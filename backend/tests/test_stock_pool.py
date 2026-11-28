@@ -138,6 +138,24 @@ class TestBuiltins:
     def test_get_builtin_is_case_insensitive(self):
         assert sp_builtins.get_builtin("CSI300") is sp_builtins.get_builtin("csi300")
 
+    def test_builtin_pool_types_accepted_by_dto(self):
+        """内置池类型必须能被 StockPool DTO 接受。
+
+        回归护栏：新增 system_etf 时漏改 schemas.PoolType，列表接口读库即 500。
+        """
+        from backend.shared.stock_pool.schemas import StockPool
+
+        for pool in sp_builtins.BUILTIN_POOLS:
+            dto = StockPool(
+                pool_id=pool.pool_id,
+                code=pool.code,
+                name=pool.name,
+                market=pool.market,
+                pool_type=pool.pool_type,
+                is_system=True,
+            )
+            assert dto.pool_type == pool.pool_type
+
 
 # ---------------------------------------------------------------------------
 # ref 解析（不触库的分支）
