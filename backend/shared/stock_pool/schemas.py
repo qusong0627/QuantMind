@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-PoolType = Literal["system_index", "static", "imported"]
+PoolType = Literal["system_index", "system_etf", "static", "imported"]
 PoolScope = Literal["global", "tenant", "user"]
 PoolStatus = Literal["active", "archived"]
 BindingMode = Literal["filter", "whitelist", "blacklist"]
