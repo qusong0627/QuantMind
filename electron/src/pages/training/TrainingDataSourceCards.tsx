@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { clsx } from 'clsx';
-import { Database } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Database } from 'lucide-react';
 import type { QuantDBTrainingSource } from '../../features/admin/types';
 
 interface Props {
@@ -12,9 +12,12 @@ interface Props {
 }
 
 /**
- * 模型训练数据源三选一卡片（L1 / L2 / L1+L2 合并宽表）。
+ * 模型训练数据源卡片（L1 / L1+L2 / 动态因子库 / ETF 因子 …）。
  * 点击即切换 factorSource，上层已有的 factorSource effect 会自动刷新
  * 特征清单、覆盖日期与目录版本，无需额外逻辑。
+ *
+ * 数据源数量会持续增加（ETF 因子等），一行放不下时用左右箭头翻页，
+ * 不再把所有卡片压成三等分。
  */
 export const TrainingDataSourceCards: React.FC<Props> = ({
   sources,
@@ -23,6 +26,42 @@ export const TrainingDataSourceCards: React.FC<Props> = ({
   onChange,
   onManage,
 }) => {
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const [overflow, setOverflow] = useState({ left: false, right: false });
+
+  const syncOverflow = useCallback(() => {
+    const el = trackRef.current;
+    if (!el) {
+      setOverflow({ left: false, right: false });
+      return;
+    }
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    setOverflow({
+      left: el.scrollLeft > 4,
+      right: maxScroll > 4 && el.scrollLeft < maxScroll - 4,
+    });
+  }, []);
+
+  useEffect(() => {
+    syncOverflow();
+    const el = trackRef.current;
+    if (!el) return undefined;
+    el.addEventListener('scroll', syncOverflow, { passive: true });
+    const observer = new ResizeObserver(syncOverflow);
+    observer.observe(el);
+    return () => {
+      el.removeEventListener('scroll', syncOverflow);
+      observer.disconnect();
+    };
+  }, [syncOverflow, sources.length, loading]);
+
+  const scrollByPage = (direction: -1 | 1) => {
+    const el = trackRef.current;
+    if (!el) return;
+    const step = Math.max(240, Math.floor(el.clientWidth * 0.8));
+    el.scrollBy({ left: direction * step, behavior: 'smooth' });
+  };
+
   if (loading && sources.length === 0) {
     return (
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -39,8 +78,43 @@ export const TrainingDataSourceCards: React.FC<Props> = ({
         <Database size={15} className="text-indigo-500" />
         <span className="text-sm font-bold text-slate-800">因子数据源</span>
         <span className="text-[11px] text-slate-400">决定可用因子清单、覆盖起点与默认勾选</span>
+        {(overflow.left || overflow.right) && (
+          <span className="ml-auto flex items-center gap-1">
+            <button
+              type="button"
+              aria-label="上一页数据源"
+              disabled={!overflow.left}
+              onClick={() => scrollByPage(-1)}
+              className={clsx(
+                'flex h-6 w-6 items-center justify-center rounded-full border transition',
+                overflow.left
+                  ? 'border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-600 shadow-sm'
+                  : 'border-slate-100 bg-slate-50 text-slate-300 cursor-not-allowed',
+              )}
+            >
+              <ChevronLeft size={14} />
+            </button>
+            <button
+              type="button"
+              aria-label="下一页数据源"
+              disabled={!overflow.right}
+              onClick={() => scrollByPage(1)}
+              className={clsx(
+                'flex h-6 w-6 items-center justify-center rounded-full border transition',
+                overflow.right
+                  ? 'border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-600 shadow-sm'
+                  : 'border-slate-100 bg-slate-50 text-slate-300 cursor-not-allowed',
+              )}
+            >
+              <ChevronRight size={14} />
+            </button>
+          </span>
+        )}
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <div
+        ref={trackRef}
+        className="flex gap-3 overflow-x-auto scroll-smooth pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
         {sources.map((item) => {
           const active = item.id === value;
           const selectable = item.trainable;
@@ -52,7 +126,7 @@ export const TrainingDataSourceCards: React.FC<Props> = ({
               disabled={!selectable}
               onClick={() => onChange(item.id)}
               className={clsx(
-                'text-left rounded-2xl border p-4 transition-all min-h-[118px] flex flex-col gap-1',
+                'text-left rounded-2xl border p-4 transition-all min-h-[118px] flex flex-col gap-1 shrink-0 w-[280px] max-w-full',
                 active
                   ? 'border-blue-500 ring-2 ring-blue-100 bg-blue-50/40 shadow-sm'
                   : 'border-slate-200 bg-white hover:border-blue-300 hover:shadow-sm',

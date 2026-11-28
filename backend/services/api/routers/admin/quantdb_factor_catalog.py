@@ -110,6 +110,7 @@ FACTOR_SOURCE_LABELS = {
     "l1_factors": "L1 因子",
     "l1_l2_factors": "L1 + L2 合并宽表",
     "factor_dictionary": "动态因子库",
+    "etf_factors": "ETF 因子",
     "ccass_factors": "CCASS 持仓结构",
     "south_factors": "南向资金结构",
 }

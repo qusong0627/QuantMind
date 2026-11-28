@@ -26,6 +26,7 @@ const MARKET_SOURCE_FALLBACK: Record<string, { value: string; label: string }[]>
     { value: 'l1_factors', label: 'L1 因子（默认）' },
     { value: 'l1_l2_factors', label: 'L1 + L2 合并宽表' },
     { value: 'factor_dictionary', label: '动态因子库' },
+    { value: 'etf_factors', label: 'ETF 因子' },
   ],
   HK: [
     { value: 'l1_factors', label: 'L1 因子（默认）' },
