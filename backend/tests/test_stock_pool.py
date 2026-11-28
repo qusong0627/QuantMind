@@ -50,10 +50,33 @@ class TestNormalize:
             ("600036", "600036.SH"),
             ("SZ000001", "000001.SZ"),
             ("830001", "830001.BJ"),
+            # ETF：沪市 51/52/56/58，深市 15/16
+            ("510300", "510300.SH"),
+            ("159915", "159915.SZ"),
+            ("SH510300", "510300.SH"),
         ],
     )
     def test_cn_storage_symbol(self, raw, expected):
         assert sp_normalize.to_storage_symbol(raw, "CN") == expected
+
+    @pytest.mark.parametrize(
+        "code,expected",
+        [
+            ("510300.SH", True),
+            ("512880.SH", True),
+            ("588000.SH", True),
+            ("159915.SZ", True),
+            ("161725.SZ", True),
+            ("sh510300", True),
+            ("600036.SH", False),
+            ("300750.SZ", False),
+            ("830001.BJ", False),
+        ],
+    )
+    def test_is_etf(self, code, expected):
+        from backend.shared.stock_utils import StockCodeUtil
+
+        assert StockCodeUtil.is_etf(code) is expected
 
     def test_cn_api_symbol_is_prefix(self):
         assert sp_normalize.to_api_symbol("600036.SH", "CN") == "SH600036"
