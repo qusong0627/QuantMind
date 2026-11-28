@@ -57,8 +57,8 @@ class StockCodeUtil:
                 return f"{symbol}.SZ"
             elif symbol.startswith(('83', '43', '87', '88', '92')):
                 return f"{symbol}.BJ"
-            # ETF / LOF（场内基金）：沪市 51/52/56/58，深市 15/16
-            elif symbol.startswith(('51', '52', '56', '58')):
+            # ETF / LOF（场内基金）：沪市 51/52/53/55/56/58，深市 15/16
+            elif symbol.startswith(('51', '52', '53', '55', '56', '58')):
                 return f"{symbol}.SH"
             elif symbol.startswith(('15', '16')):
                 return f"{symbol}.SZ"
@@ -194,7 +194,7 @@ class StockCodeUtil:
 
     @staticmethod
     def is_etf(code: str) -> bool:
-        """是否场内基金（ETF/LOF）：沪市 51/52/56/58、深市 15/16 开头。
+        """是否场内基金（ETF/LOF）：沪市 51/52/53/55/56/58、深市 15/16 开头。
 
         仅做代码段判定（不查表）：ETF 与股票在回测里涨跌停、印花税、
         过户费口径不同，调用方据此分流。
@@ -203,7 +203,7 @@ class StockCodeUtil:
         if not code6:
             return False
         if market == "SH":
-            return code6.startswith(("51", "52", "56", "58"))
+            return code6.startswith(("51", "52", "53", "55", "56", "58"))
         if market == "SZ":
             return code6.startswith(("15", "16"))
         return False
