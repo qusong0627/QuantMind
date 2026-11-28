@@ -15,11 +15,7 @@ import {
     Tag,
     message,
 } from 'antd';
-import {
-    ExperimentOutlined,
-    PlusOutlined,
-    ReloadOutlined,
-} from '@ant-design/icons';
+import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { ShieldCheck } from 'lucide-react';
 import type { ColumnsType } from 'antd/es/table';
 import { riskControlService } from '../../../services/riskControlService';
@@ -104,7 +100,7 @@ interface Props {
 
 const isGlobalRule = (rule: RiskRuleAdmin) => !!rule.applies_to_all;
 
-export const RiskControlTab: React.FC<Props> = ({ tenantId = 'default' }) => {
+export const RiskControlTab: React.FC<Props> = () => {
     const [rules, setRules] = useState<RiskRuleAdmin[]>([]);
     const [events, setEvents] = useState<RiskEventAdmin[]>([]);
     const [loading, setLoading] = useState(false);
@@ -198,24 +194,10 @@ export const RiskControlTab: React.FC<Props> = ({ tenantId = 'default' }) => {
     const removeRule = async (rule: RiskRuleAdmin) => {
         try {
             await riskControlService.deleteRule(rule.id);
-            message.success('已删除');
+            message.success(isGlobalRule(rule) ? '全局规则已删除' : '已删除');
             await loadAll();
         } catch (error: any) {
             message.error(error?.response?.data?.detail || error?.message || '删除失败');
-        }
-    };
-
-    const runDryRun = async (rule: RiskRuleAdmin) => {
-        try {
-            const rows = await riskControlService.dryRunRule(rule.id, { tenant_id: tenantId });
-            if (!rows?.length) {
-                message.info('当前持仓不会触发此规则');
-                return;
-            }
-            message.success(`预演 ${rows.length} 条：${rows.map((item) => `${item.symbol} ${item.status}`).join('；')}`);
-            await loadAll();
-        } catch (error: any) {
-            message.error(error?.response?.data?.detail || error?.message || '预演失败');
         }
     };
 
@@ -269,7 +251,7 @@ export const RiskControlTab: React.FC<Props> = ({ tenantId = 'default' }) => {
             },
             {
                 title: '操作',
-                width: 220,
+                width: 160,
                 align: 'center',
                 render: (_, rule) => (
                     <Space>
@@ -278,23 +260,22 @@ export const RiskControlTab: React.FC<Props> = ({ tenantId = 'default' }) => {
                                 编辑
                             </Button>
                         )}
-                        {isTriggerType(rule.rule_type) && (
-                            <Button
-                                type="link"
-                                size="small"
-                                icon={<ExperimentOutlined />}
-                                onClick={() => void runDryRun(rule)}
-                            >
-                                预演
+                        <Popconfirm
+                            title={isGlobalRule(rule) ? '确认删除该全局规则？' : '确认删除该规则？'}
+                            description={
+                                isGlobalRule(rule)
+                                    ? '全局规则对所有用户生效，删除后不可恢复。'
+                                    : undefined
+                            }
+                            okText="删除"
+                            cancelText="取消"
+                            okButtonProps={{ danger: true }}
+                            onConfirm={() => void removeRule(rule)}
+                        >
+                            <Button type="link" size="small" danger>
+                                删除
                             </Button>
-                        )}
-                        {!isGlobalRule(rule) && (
-                            <Popconfirm title="确认删除该规则？" onConfirm={() => void removeRule(rule)}>
-                                <Button type="link" size="small" danger>
-                                    删除
-                                </Button>
-                            </Popconfirm>
-                        )}
+                        </Popconfirm>
                     </Space>
                 ),
             },
@@ -328,7 +309,7 @@ export const RiskControlTab: React.FC<Props> = ({ tenantId = 'default' }) => {
                     风险控制
                 </h3>
                 <p className="text-xs text-gray-500">
-                    触发规则独立扫描（默认 60 秒）；触及后模拟盘自动平仓并当日禁买。全局规则仅只读展示本人规则可新建/编辑/删除。
+                    触发规则独立扫描（默认 60 秒）；触及后模拟盘自动平仓并当日禁买。本人规则可新建/编辑/删除，全局规则仅可删除。
                 </p>
                 <div className="ml-auto">
                     <Space>

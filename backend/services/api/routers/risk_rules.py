@@ -4,7 +4,8 @@
 与 admin/risk.py 的区别：
 - 鉴权为普通登录用户（get_current_user），不再要求 admin；
 - 创建/修改强制 applies_to_all=False、user_ids=[本人]、parameters.trading_mode=SIMULATION；
-- 列表只返回本人规则 + 全局生效中的规则；修改/删除/预演仅限本人规则（全局规则只读）。
+- 列表只返回本人规则 + 全局生效中的规则；修改/预演仅限本人规则（全局规则只读）；
+- 删除允许本人规则，也允许删除全局规则（全局规则由管理员维护，普通用户不可编辑但可删除）。
 """
 
 from __future__ import annotations
@@ -87,6 +88,16 @@ async def _require_owned_rule(service: RiskService, rule_id: int, uid: int):
         raise HTTPException(status_code=404, detail="规则不存在")
     if not _is_owner(rule, uid):
         raise HTTPException(status_code=403, detail="仅可管理本人创建的模拟盘规则")
+    return rule
+
+
+async def _require_deletable_rule(service: RiskService, rule_id: int, uid: int):
+    """可删除：本人规则，或全局规则（全局规则只读但允许删除）。"""
+    rule = await service.get_rule(rule_id)
+    if rule is None:
+        raise HTTPException(status_code=404, detail="规则不存在")
+    if not (_is_owner(rule, uid) or bool(getattr(rule, "applies_to_all", False))):
+        raise HTTPException(status_code=403, detail="仅可删除本人规则或全局规则")
     return rule
 
 
@@ -175,7 +186,7 @@ async def delete_my_risk_rule(
     uid = _uid_of(current_user)
     async with get_session() as db:
         service = RiskService(db, _ensure_redis())
-        await _require_owned_rule(service, rule_id, uid)
+        await _require_deletable_rule(service, rule_id, uid)
         deleted = await service.delete_rule(rule_id)
         if not deleted:
             raise HTTPException(status_code=404, detail="规则不存在")
