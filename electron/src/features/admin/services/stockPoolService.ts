@@ -15,7 +15,7 @@ export interface StockPool {
     name: string;
     description?: string | null;
     market: string;
-    pool_type: 'system_index' | 'static' | 'imported';
+    pool_type: 'system_index' | 'system_etf' | 'static' | 'imported';
     scope: 'global' | 'tenant' | 'user';
     tenant_id?: string | null;
     owner_user_id?: string | null;

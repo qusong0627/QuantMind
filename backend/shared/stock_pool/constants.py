@@ -26,11 +26,17 @@ MEMBER_MAX = 20000
 # 池类型
 # ---------------------------------------------------------------------------
 POOL_TYPE_SYSTEM_INDEX = "system_index"  # 指数成分池（成分来自 QuantDB，刷新成 TXT）
+POOL_TYPE_SYSTEM_ETF = "system_etf"  # ETF 池（成分来自 QuantDB ETF 数据集，刷新成 TXT）
 POOL_TYPE_STATIC = "static"  # 手工维护的固定成分
 POOL_TYPE_IMPORTED = "imported"  # 文件导入
 
 POOL_TYPES = frozenset(
-    {POOL_TYPE_SYSTEM_INDEX, POOL_TYPE_STATIC, POOL_TYPE_IMPORTED}
+    {
+        POOL_TYPE_SYSTEM_INDEX,
+        POOL_TYPE_SYSTEM_ETF,
+        POOL_TYPE_STATIC,
+        POOL_TYPE_IMPORTED,
+    }
 )
 
 # ---------------------------------------------------------------------------

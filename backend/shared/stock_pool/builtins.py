@@ -17,6 +17,7 @@ from .constants import (
     MARKET_CN,
     MARKET_HK,
     MARKET_US,
+    POOL_TYPE_SYSTEM_ETF,
     POOL_TYPE_SYSTEM_INDEX,
     SCOPE_GLOBAL,
 )
@@ -32,6 +33,10 @@ class BuiltinPool:
     aliases: tuple[str, ...] = ()
     # 该池在 QuantDB 缺少成分数据时不报错，仅记录警告（用于 HK/US 等未接入场景）
     optional_source: bool = False
+    # 池类型：system_index=指数成分派生成分；system_etf=ETF 数据集派生成分
+    pool_type: str = POOL_TYPE_SYSTEM_INDEX
+    # 成分来源标识（落 qm_stock_pool.source_kind，便于排查）
+    source_kind: str = "quantdb_index_weights"
 
     @property
     def pool_id(self) -> str:
@@ -113,6 +118,19 @@ BUILTIN_POOLS: tuple[BuiltinPool, ...] = (
         description="美股标普500（依赖 QuantUS 指数权重接入，未就绪时返回空并警告）",
         optional_source=True,
     ),
+    BuiltinPool(
+        code="etf_all",
+        name="全部场内ETF",
+        index_symbol=None,
+        description=(
+            "沪深两市全部场内 ETF（成分来自 QuantDB etf_factors / etf_kline 最新分区，"
+            "离线时回退 etf_pcf 申赎清单标的表）"
+        ),
+        aliases=("etf", "etf_cn", "etf_all_cn"),
+        optional_source=True,
+        pool_type=POOL_TYPE_SYSTEM_ETF,
+        source_kind="quantdb_etf_universe",
+    ),
 )
 
 # code → BuiltinPool
@@ -175,11 +193,11 @@ def seed_rows() -> list[dict]:
                 "name": pool.name,
                 "description": pool.description,
                 "market": pool.market,
-                "pool_type": POOL_TYPE_SYSTEM_INDEX,
+                "pool_type": pool.pool_type,
                 "scope": SCOPE_GLOBAL,
                 "tenant_id": None,
                 "owner_user_id": None,
-                "source_kind": "quantdb_index_weights",
+                "source_kind": pool.source_kind,
                 "source_ref": pool.index_symbol,
                 "is_system": True,
                 "created_by": "system",

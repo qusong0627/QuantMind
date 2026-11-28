@@ -84,6 +84,7 @@ const TARGET_TYPE_LABEL: Record<string, string> = {
 
 const POOL_TYPE_LABEL: Record<string, string> = {
     system_index: '指数成分',
+    system_etf: 'ETF 池',
     static: '静态维护',
     imported: '文件导入',
 };
@@ -1182,7 +1183,7 @@ const AdminStockPool: React.FC = () => {
                             <Form.Item name="pool_type" label="类型" rules={[{ required: true }]}>
                                 <Select
                                     options={(meta?.pool_types || [])
-                                        .filter((t) => t !== 'system_index')
+                                        .filter((t) => !t.startsWith('system_'))
                                         .map((t) => ({ value: t, label: POOL_TYPE_LABEL[t] || t }))}
                                 />
                             </Form.Item>
