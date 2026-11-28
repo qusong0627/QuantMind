@@ -26,9 +26,11 @@ GET /api/v1/market/kline/{symbol}?market=A&days=120
 
 from __future__ import annotations
 
+import json
 import logging
+import os
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
 
 import pandas as pd
@@ -43,7 +45,7 @@ router = APIRouter(prefix="/api/v1/market", tags=["Market"])
 # K 线内存缓存：历史行情静态不变，按 (market, symbol, period, days 窗口) 缓存。
 # 命中即跳过 QuantDB parquet / DuckDB 读取，冷读 2s+ → 缓存命中 <5ms。
 _KLINE_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
-_KLINE_CACHE_TTL = int(__import__("os").getenv("KLINE_CACHE_TTL_SECONDS", "300"))
+_KLINE_CACHE_TTL = int(os.getenv("KLINE_CACHE_TTL_SECONDS", "300"))
 _KLINE_CACHE_MAX = 2048
 
 
@@ -568,17 +570,223 @@ async def get_index_ma(
 _QUOTES_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
 _QUOTES_TTL = 60.0
 
+# ── 实时层：远端行情总线（market:snapshot / market:series）───────────────────────
+# 本地 parquet 是 EOD（收盘后才回填）；盘中指数要跟着行情走，叠加一层远端行情总线：
+#   market:snapshot:{sh000001}  Hash（TTL 300s，写侧 tdx_quote_feed / tdx_aidata collector）
+#   market:series:{SH000001}    ZSET（TTL 48h，最后一点 = 当日最后一个 tick）
+# 新鲜度口径：snapshot.timestamp 距今 ≤ MARKET_QUOTE_REALTIME_FRESH_S → source=realtime；
+# 否则用 series 末点 → source=last_tick（收盘 tick，仍比 parquet 新）；都没有 → EOD。
+# 只对 CN 指数生效（其它市场/品种写侧未接入总线）。
+QUOTE_REALTIME_FRESH_S = float(os.getenv("MARKET_QUOTE_REALTIME_FRESH_S", "180"))
+_REALTIME_CACHE: dict[str, tuple[float, dict[str, dict[str, Any]]]] = {}
+_REALTIME_CACHE_TTL = 5.0
+_CST = timezone(timedelta(hours=8))
+
+
+def _index_prefix(symbol: str) -> str:
+    """后缀式 → 前缀式大写（``000001.SH`` → ``SH000001``），失败返回空串。"""
+    try:
+        from backend.shared.stock_utils import StockCodeUtil
+
+        return str(StockCodeUtil.to_prefix(symbol) or "").upper()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _read_market_bus_ticks(prefixes: list[str]) -> dict[str, dict[str, Any]]:
+    """一次 pipeline 读 snapshot Hash + series 末点；未配置/失败 → 空表（回落 EOD）。
+
+    返回值：{prefix: {price, pre_close, open, high, low, amount, ts, source}}。
+    不做重试——行情总线是增强层，读不到就如实回落，绝不阻塞指数条。
+    """
+    if not prefixes:
+        return {}
+    try:
+        from backend.shared.remote_quote_config import make_sync_client
+
+        client = make_sync_client(socket_timeout=1.2, socket_connect_timeout=1.2)
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("remote quote client unavailable: %s", exc)
+        return {}
+    if client is None:
+        return {}
+
+    rows: list[Any] = []
+    try:
+        pipe = client.pipeline(transaction=False)
+        for prefix in prefixes:
+            pipe.hgetall(f"market:snapshot:{prefix.lower()}")
+            pipe.zrange(f"market:series:{prefix}", -1, -1)
+        rows = pipe.execute()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("market bus read failed: %s", exc)
+        return {}
+    finally:
+        try:
+            client.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+    ticks: dict[str, dict[str, Any]] = {}
+    for i, prefix in enumerate(prefixes):
+        snap = rows[2 * i] if 2 * i < len(rows) else None
+        series_tail = rows[2 * i + 1] if 2 * i + 1 < len(rows) else None
+        tick = _tick_from_snapshot(snap) if snap else None
+        if tick is None and series_tail:
+            tick = _tick_from_series(series_tail[0])
+        if tick is not None:
+            ticks[prefix] = tick
+    return ticks
+
+
+def _fnum(value: Any) -> float | None:
+    try:
+        x = float(value)
+    except (TypeError, ValueError):
+        return None
+    if x != x or x in (float("inf"), float("-inf")):
+        return None
+    return x
+
+
+def _tick_time(ts: Any) -> datetime | None:
+    try:
+        raw = float(ts)
+    except (TypeError, ValueError):
+        return None
+    if raw > 1e12:  # 毫秒 → 秒（快照契约是秒，防御性折算）
+        raw /= 1000.0
+    if raw <= 0:
+        return None
+    return datetime.fromtimestamp(raw, tz=_CST)
+
+
+def _tick_from_snapshot(snap: dict[str, Any]) -> dict[str, Any] | None:
+    price = _fnum(snap.get("Now"))
+    pre_close = _fnum(snap.get("PreClose"))
+    when = _tick_time(snap.get("timestamp"))
+    if not price or price <= 0 or when is None:
+        return None
+    return {
+        "price": price,
+        "pre_close": pre_close if pre_close and pre_close > 0 else None,
+        "open": _fnum(snap.get("Open")),
+        "high": _fnum(snap.get("High")),
+        "low": _fnum(snap.get("Low")),
+        "amount": _fnum(snap.get("Amount")),
+        "ts": when,
+        "source": "snapshot",
+    }
+
+
+def _tick_from_series(raw: Any) -> dict[str, Any] | None:
+    if not raw:
+        return None
+    try:
+        payload = json.loads(raw if isinstance(raw, str) else raw)
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    price = _fnum(payload.get("price"))
+    when = _tick_time(payload.get("timestamp"))
+    if not price or price <= 0 or when is None:
+        return None
+    return {
+        "price": price,
+        "pre_close": None,  # series 契约无 PreClose，由调用方用 parquet 前收推
+        "open": _fnum(payload.get("open")),
+        "high": _fnum(payload.get("high")),
+        "low": _fnum(payload.get("low")),
+        "amount": _fnum(payload.get("amount")),
+        "ts": when,
+        "source": "series",
+    }
+
+
+def _apply_realtime_ticks(quotes: list[dict[str, Any]], market: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """EOD quotes 叠加实时 tick（返回新列表，不改缓存对象）。
+
+    规则：tick 交易日 ≤ parquet 交易日 → parquet 已是该日权威收盘，保持 EOD；
+    tick 更晚（盘中/收盘后 parquet 未回填）→ 用 tick 价，前收取 parquet 最新收盘。
+    """
+    meta: dict[str, Any] = {"mode": "eod", "as_of": "", "realtime_count": 0}
+    if market != "CN" or not quotes:
+        return [dict(q, source="eod", quote_time=q.get("trade_date", "")) for q in quotes], meta
+
+    prefix_by_symbol = {q["symbol"]: _index_prefix(q["symbol"]) for q in quotes}
+    prefixes = [p for p in prefix_by_symbol.values() if p]
+    cache_key = ",".join(sorted(prefixes))
+    cached = _REALTIME_CACHE.get(cache_key)
+    if cached is not None and time.monotonic() - cached[0] < _REALTIME_CACHE_TTL:
+        ticks = cached[1]
+    else:
+        ticks = _read_market_bus_ticks(prefixes)
+        _REALTIME_CACHE[cache_key] = (time.monotonic(), ticks)
+
+    now = datetime.now(tz=_CST)
+    out: list[dict[str, Any]] = []
+    last_tick_at: datetime | None = None
+    live_count = 0
+    for q in quotes:
+        tick = ticks.get(prefix_by_symbol.get(q["symbol"], ""))
+        item = dict(q)
+        parquet_date = str(item.get("trade_date") or "")[:10]
+        if tick is None or not parquet_date:
+            item.update(source="eod", quote_time=parquet_date)
+            out.append(item)
+            continue
+        tick_date = tick["ts"].strftime("%Y-%m-%d")
+        if tick_date <= parquet_date:
+            item.update(source="eod", quote_time=parquet_date)
+            out.append(item)
+            continue
+
+        pre_close = tick.get("pre_close") or _fnum(item.get("price"))
+        if not pre_close or pre_close <= 0:
+            item.update(source="eod", quote_time=parquet_date)
+            out.append(item)
+            continue
+        price = tick["price"]
+        change = price - pre_close
+        age_s = (now - tick["ts"]).total_seconds()
+        is_live = 0 <= age_s <= QUOTE_REALTIME_FRESH_S
+        item.update(
+            price=round(price, 4),
+            pre_close=round(pre_close, 4),
+            change=round(change, 4),
+            change_percent=round(change / pre_close * 100, 4),
+            source="realtime" if is_live else "last_tick",
+            quote_time=tick["ts"].strftime("%Y-%m-%d %H:%M:%S"),
+        )
+        for field in ("open", "high", "low", "amount"):
+            if tick.get(field):
+                item[field] = round(float(tick[field]), 4)
+        if is_live:
+            live_count += 1
+        if last_tick_at is None or tick["ts"] > last_tick_at:
+            last_tick_at = tick["ts"]
+        out.append(item)
+
+    if last_tick_at is not None:
+        meta["as_of"] = last_tick_at.strftime("%Y-%m-%d %H:%M:%S")
+        meta["mode"] = "realtime" if live_count else "last_tick"
+        meta["realtime_count"] = live_count
+    return out, meta
+
 
 @router.get("/quotes")
 async def get_index_quotes(
     market: str = Query("CN", description="CN / HK / US / CRYPTO / FUTURES"),
     asof: str | None = Query(None, description="历史快照日 YYYY-MM-DD，取该日及之前最近行情（缺省=最新）"),
+    realtime: bool = Query(True, description="叠加远端行情总线（盘中实时/收盘 tick）；false=纯 EOD"),
     current_user: dict = Depends(get_current_user),
 ):
     """多市场指数/品种行情快照（轻量版 /overview，用于页面指数条）。
 
-    一次返回 {quotes: [{symbol, name, price, change, change_percent, trade_date}]}，
-    各市场本地 parquet 读取，带 60s 快照缓存（asof 指定历史日时不走缓存）。
+    一次返回 {quotes: [{symbol, name, price, change, change_percent, trade_date,
+    source, quote_time}]}，本地 parquet EOD + 远端行情总线实时层叠加，
+    带 60s EOD 缓存与 5s 实时缓存（asof 指定历史日时纯 EOD、不走缓存）。
     """
     _ = current_user
     market_upper = str(market or "CN").upper()
@@ -586,7 +794,7 @@ async def get_index_quotes(
 
     cached = None if asof else _QUOTES_CACHE.get(market_upper)
     if cached is not None and time.monotonic() - cached[0] < _QUOTES_TTL:
-        quotes = cached[1]
+        quotes = [dict(q) for q in cached[1]]
     else:
         quotes = []
         for meta in metas:
@@ -594,11 +802,27 @@ async def get_index_quotes(
             if q is not None:
                 quotes.append(q)
         if not asof:
-            _QUOTES_CACHE[market_upper] = (time.monotonic(), quotes)
+            _QUOTES_CACHE[market_upper] = (time.monotonic(), [dict(q) for q in quotes])
 
     if not quotes:
         return {"success": False, "data": {"market": market_upper, "quotes": []}, "error": f"market {market_upper} 无可用行情数据"}
-    return {"success": True, "data": {"market": market_upper, "quotes": quotes}}
+
+    if realtime and not asof:
+        quotes, rt_meta = _apply_realtime_ticks(quotes, market_upper)
+    else:
+        quotes = [dict(q, source="eod", quote_time=str(q.get("trade_date") or "")) for q in quotes]
+        rt_meta = {"mode": "eod", "as_of": "", "realtime_count": 0}
+
+    return {
+        "success": True,
+        "data": {
+            "market": market_upper,
+            "quotes": quotes,
+            "mode": rt_meta["mode"],
+            "as_of": rt_meta["as_of"],
+            "realtime_count": rt_meta["realtime_count"],
+        },
+    }
 
 
 # ── 多市场指数概览 ─────────────────────────────────────────────────────────────

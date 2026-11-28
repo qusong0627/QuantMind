@@ -1,0 +1,20 @@
+{
+  "name": "QuantMind 手机版",
+  "short_name": "QuantMind",
+  "description": "行情 / 持仓 / 推理信号 / 资讯，一屏看完",
+  "start_url": "/mobile.html",
+  "scope": "/mobile.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f6f7f9",
+  "theme_color": "#f6f7f9",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

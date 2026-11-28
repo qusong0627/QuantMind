@@ -29,6 +29,12 @@ REGIME_INDEXES: tuple[str, ...] = (
     "399001.SZ",
     "399006.SZ",
 )
+#: 展示面补充指数（指数条 6 只里的中证500/科创50）：只为盘中实时快照常驻，
+#: **不参与 regime 口径**（regime 仍只看 REGIME_INDEXES）。
+BOARD_EXTRA_INDEXES: tuple[str, ...] = (
+    "000905.SH",
+    "000688.SH",
+)
 
 
 def normalize_hot_symbol(symbol: object) -> str | None:

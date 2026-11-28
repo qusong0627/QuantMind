@@ -2374,6 +2374,173 @@ async def get_research_universe_by_date(
     return payload
 
 
+# ── 推理信号 · 最近 N 个交易日的分数截面（移动端「推理信号」用）────────────────
+_SIGNAL_HISTORY_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+_SIGNAL_HISTORY_TTL = 120.0
+_PRED_DATES_CACHE: dict[str, tuple[float, list[str]]] = {}
+_PRED_DATES_TTL = 300.0
+_INDUSTRY_CACHE: tuple[float, dict[str, str]] | None = None
+_INDUSTRY_TTL = 600.0
+
+
+def _stock_industry_map() -> dict[str, str]:
+    """{prefix_symbol: 行业名}（QuantDB instrument_list 的 rs_hyname，进程内缓存 10 分钟）。
+
+    读失败返回空表——行业只是展示增强，绝不因此让信号列表 500。
+    """
+    global _INDUSTRY_CACHE
+    now = time.time()
+    if _INDUSTRY_CACHE is not None and now - _INDUSTRY_CACHE[0] < _INDUSTRY_TTL:
+        return _INDUSTRY_CACHE[1]
+    try:
+        raw = _load_quantdb_name_industry()
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("stock industry map failed: %s", exc)
+        raw = {}
+    mapping = {
+        str(sym): str(info.get("industry") or "")
+        for sym, info in (raw or {}).items()
+        if info.get("industry")
+    }
+    _INDUSTRY_CACHE = (now, mapping)
+    return mapping
+
+
+def _recent_pred_dates(parquet_file: Path, n: int, end_date: str | None = None) -> list[str]:
+    """pred.parquet 里最近 n 个有分数的交易日（YYYY-MM-DD，倒序）。
+
+    优先列按日物化分片（毫秒级）；分片不全时用 DuckDB 从全量算 DISTINCT。
+    结果按 (文件, mtime, n, end_date) 缓存 5 分钟——merge 会整文件重写，mtime 键控。
+    """
+    try:
+        mtime = parquet_file.stat().st_mtime_ns
+    except OSError:
+        return []
+    cache_key = f"{parquet_file}|{mtime}|{n}|{end_date or ''}"
+    hit = _PRED_DATES_CACHE.get(cache_key)
+    if hit and time.time() - hit[0] < _PRED_DATES_TTL:
+        return hit[1]
+
+    dates: list[str] = []
+    daily_dir = parquet_file.parent / _PRED_DAILY_DIR_NAME
+    if daily_dir.is_dir():
+        parts = sorted(
+            (p.name[3:] for p in daily_dir.iterdir() if p.is_dir() and p.name.startswith("dt=")),
+            reverse=True,
+        )
+        valid = [p for p in parts if len(p) == 8 and p.isdigit()]
+        if end_date:
+            cut = str(end_date).replace("-", "")
+            valid = [p for p in valid if p <= cut]
+        if len(valid) >= n:
+            dates = [f"{p[:4]}-{p[4:6]}-{p[6:]}" for p in valid[:n]]
+
+    if not dates:
+        import duckdb
+
+        con = duckdb.connect()
+        try:
+            cols = [
+                r[0]
+                for r in con.execute(f"SELECT * FROM read_parquet('{str(parquet_file)}') LIMIT 0").description
+            ]
+            date_col = "trade_date" if "trade_date" in cols else "date" if "date" in cols else None
+            if date_col is not None:
+                sql = f"SELECT DISTINCT CAST({date_col} AS DATE) AS d FROM read_parquet('{str(parquet_file)}')"
+                params: list[Any] = []
+                if end_date:
+                    sql += f" WHERE CAST({date_col} AS DATE) <= CAST(? AS DATE)"
+                    params.append(str(end_date)[:10])
+                sql += " ORDER BY d DESC LIMIT ?"
+                params.append(int(n))
+                dates = [str(r[0])[:10] for r in con.execute(sql, params).fetchall()]
+        except Exception as exc:  # noqa: BLE001 - 读不到日期返回空表，接口如实给空
+            logger.debug("recent pred dates failed: %s", exc)
+        finally:
+            try:
+                con.close()
+            except Exception:  # noqa: BLE001
+                pass
+
+    _PRED_DATES_CACHE[cache_key] = (time.time(), dates)
+    if len(_PRED_DATES_CACHE) > 512:
+        _PRED_DATES_CACHE.clear()
+    return dates
+
+
+async def get_research_signal_history(
+    tid: str,
+    uid: str,
+    model_id: str,
+    *,
+    days: int = 3,
+    top: int = 20,
+    end_date: str | None = None,
+) -> dict[str, Any]:
+    """模型最近 N 个交易日的信号截面（每天前 top 只 + 当日均分/总数）。
+
+    返回 ``{days: [{date, total, avg_score, top: [{symbol,name,score,rank}]}]}``，
+    日期倒序（最新在前）。同一只票跨日的分数由前端按 symbol 合并成 3 日走势。
+    """
+    days = min(max(int(days), 1), 10)
+    top = min(max(int(top), 1), 200)
+    end = str(end_date)[:10] if end_date else None
+    cache_key = f"v2:{tid}:{uid}:{model_id}:{days}:{top}:{end or ''}"
+    hit = _SIGNAL_HISTORY_CACHE.get(cache_key)
+    if hit and time.time() - hit[0] < _SIGNAL_HISTORY_TTL:
+        return hit[1]
+
+    storage_path, _market = await _model_market(tid, uid, model_id)
+    parquet_file = _pred_parquet_file(storage_path) if storage_path else None
+    if parquet_file is None:
+        payload = {"model_id": model_id, "dates": [], "days": []}
+        _SIGNAL_HISTORY_CACHE[cache_key] = (time.time(), payload)
+        return payload
+
+    dates = await asyncio.to_thread(_recent_pred_dates, parquet_file, days, end)
+    try:
+        quantdb_names = await asyncio.to_thread(_get_quantdb_stock_names)
+    except Exception:  # noqa: BLE001
+        quantdb_names = {}
+    industry_map = await asyncio.to_thread(_stock_industry_map)
+
+    out: list[dict[str, Any]] = []
+    for trade_date in dates:
+        rows = await asyncio.to_thread(_read_model_pred_day, storage_path, trade_date)
+        if not rows:
+            continue
+        scores = [float(r["score"]) for r in rows]
+        top_rows = [
+            {
+                "symbol": r["symbol"],
+                "name": quantdb_names.get(StockCodeUtil.to_suffix(r["symbol"])) or "",
+                "industry": industry_map.get(r["symbol"]) or "",
+                "score": round(float(r["score"]), 6),
+                "rank": int(r["rank"]),
+            }
+            for r in rows[:top]
+        ]
+        out.append(
+            {
+                "date": trade_date,
+                "total": len(rows),
+                "avg_score": round(sum(scores) / len(scores), 6) if scores else None,
+                "top": top_rows,
+            }
+        )
+
+    payload = {
+        "model_id": model_id,
+        "dates": [d["date"] for d in out],
+        "days": out,
+        "end_date": end,
+    }
+    _SIGNAL_HISTORY_CACHE[cache_key] = (time.time(), payload)
+    if len(_SIGNAL_HISTORY_CACHE) > 256:
+        _SIGNAL_HISTORY_CACHE.clear()
+    return payload
+
+
 async def get_user_watchlist(tid: str, uid: str, limit: int, offset: int) -> dict[str, Any]:
     async with get_session(read_only=True) as session:
         res = await session.execute(

@@ -1,0 +1,419 @@
+/* 手机端设计 token —— 与站内 slate/white + indigo 同一套语言，但更透气、层级更狠。
+   页面里不写裸色值，一律用这里的变量 / ui.tsx 里的 kit 组件。 */
+
+:root {
+  --m-bg: #f6f7f9;
+  --m-card: #ffffff;
+  --m-line: rgba(15, 23, 42, 0.08);
+  --m-line-strong: rgba(15, 23, 42, 0.14);
+
+  --m-text: #0f172a;
+  --m-sub: #64748b;
+  --m-muted: #94a3b8;
+
+  --m-accent: #6366f1;
+  --m-accent-weak: rgba(99, 102, 241, 0.1);
+
+  /* A 股口径：涨红跌绿 */
+  --m-up: #e11d48;
+  --m-down: #10b981;
+  /* 状态语义：绿=正常 黄=警告 红=严重 */
+  --m-ok: #10b981;
+  --m-warn: #f59e0b;
+  --m-bad: #ef4444;
+
+  --m-radius: 16px;
+  --m-radius-sm: 12px;
+  --m-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 24px rgba(15, 23, 42, 0.06);
+  --m-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+
+  --m-safe-b: env(safe-area-inset-bottom, 0px);
+  --m-safe-t: env(safe-area-inset-top, 0px);
+  --m-tab-h: 56px;
+  --m-rail-w: 84px;
+
+  --m-dur: 180ms;
+  --m-ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* 手机端是「整页滚动」：桌面端 global.css 里 body 是 overflow:hidden（滚动发生在 .app-root 内），
+   直接继承会把整页锁死。这里把文档层恢复成正常滚动。 */
+html,
+body,
+#root {
+  height: auto;
+  min-height: 100%;
+}
+
+body {
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 数据密度（由显示设置切换） */
+  --m-gap: 10px;
+  --m-pad: 16px;
+  --m-fs-body: 14px;
+}
+
+[data-density='compact'] {
+  --m-gap: 7px;
+  --m-pad: 12px;
+  --m-fs-body: 13px;
+}
+
+/* 主滚动容器：手机 = 视口减去底部 Tab 与安全区；平板 = 整个视口。
+   用「内部滚动容器」而不是 body 滚动，iOS 上更稳（地址栏伸缩不会把内容顶飞）。 */
+.m-main {
+  block-size: calc(100dvh - var(--m-tab-h) - var(--m-safe-b));
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+@media (min-width: 768px) {
+  .m-main {
+    block-size: 100dvh;
+  }
+}
+
+.m-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-gap);
+  padding: var(--m-pad);
+  padding-block-end: calc(var(--m-pad) + 8px);
+}
+
+/* 平板：底部 Tab 换成左侧竖栏，内容居中限宽 */
+@media (min-width: 768px) {
+  .m-page {
+    max-inline-size: 880px;
+    margin-inline: auto;
+    padding-block-end: var(--m-pad);
+  }
+}
+
+.m-card {
+  background: var(--m-card);
+  border: 1px solid var(--m-line);
+  border-radius: var(--m-radius);
+  box-shadow: var(--m-shadow-sm);
+}
+
+.m-num {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.m-up {
+  color: var(--m-up);
+}
+.m-down {
+  color: var(--m-down);
+}
+.m-flat {
+  color: var(--m-sub);
+}
+
+.m-hit {
+  min-block-size: 44px;
+  display: flex;
+  align-items: center;
+}
+
+.m-scroll-x {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.m-scroll-x::-webkit-scrollbar {
+  display: none;
+}
+
+/* 底部抽屉（原生 dialog 改造） */
+.m-sheet {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  inline-size: 100%;
+  max-inline-size: 560px;
+  max-block-size: 82dvh;
+  border-start-start-radius: 20px;
+  border-start-end-radius: 20px;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  background: var(--m-card);
+  color: var(--m-text);
+  box-shadow: 0 -12px 40px rgba(15, 23, 42, 0.18);
+}
+
+@media (min-width: 768px) {
+  .m-sheet {
+    margin: auto;
+    border-radius: 20px;
+  }
+}
+
+/* 全屏抽屉：内容重的确认页（如「运行推理」选模型+预览）用，避免只显示一半 */
+.m-sheet.m-sheet--full {
+  inline-size: 100%;
+  max-inline-size: none;
+  block-size: 100dvh;
+  max-block-size: 100dvh;
+  border-radius: 0;
+  margin: 0;
+}
+
+@media (min-width: 768px) {
+  .m-sheet.m-sheet--full {
+    margin: auto;
+    block-size: 100dvh;
+    max-block-size: 100dvh;
+    border-radius: 0;
+  }
+}
+
+.m-sheet::backdrop {
+  background: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(2px);
+}
+
+.m-sheet[open] {
+  animation: mSheetIn var(--m-dur) var(--m-ease);
+}
+
+@keyframes mSheetIn {
+  from {
+    translate: 0 24px;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m-sheet[open] {
+    animation: none;
+  }
+}
+
+/* ── 深色主题 ─────────────────────────────────────────────────
+   策略：变量换色 + 对移动端实际用到的那批 Tailwind 工具类做定点覆盖。
+   移动端组件是自建 kit，类名集合可控，所以不需要给每个元素写 dark: 变体。 */
+[data-theme='dark'] {
+  --m-bg: #0b1220;
+  --m-card: #121a2b;
+  --m-line: rgba(255, 255, 255, 0.08);
+  --m-line-strong: rgba(255, 255, 255, 0.16);
+  --m-text: #e2e8f0;
+  --m-sub: #94a3b8;
+  --m-muted: #64748b;
+  --m-accent: #818cf8;
+  --m-accent-weak: rgba(129, 140, 248, 0.16);
+  --m-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 8px 24px rgba(0, 0, 0, 0.35);
+  --m-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  /* 深色下红涨绿跌提亮，保证对比度 */
+  --m-up: #fb7185;
+  --m-down: #34d399;
+  --m-ok: #34d399;
+  --m-warn: #fbbf24;
+  --m-bad: #f87171;
+}
+
+[data-theme='dark'] body {
+  background: #0b1220;
+}
+
+[data-theme='dark'] .bg-white {
+  background-color: var(--m-card);
+}
+[data-theme='dark'] .bg-slate-50,
+[data-theme='dark'] .bg-slate-100 {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+[data-theme='dark'] .bg-slate-50\/70 {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+[data-theme='dark'] .bg-slate-200 {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+
+[data-theme='dark'] .text-slate-900,
+[data-theme='dark'] .text-slate-800 {
+  color: #e2e8f0;
+}
+[data-theme='dark'] .text-slate-700,
+[data-theme='dark'] .text-slate-600 {
+  color: #cbd5e1;
+}
+[data-theme='dark'] .text-slate-500 {
+  color: #94a3b8;
+}
+[data-theme='dark'] .text-slate-400 {
+  color: #64748b;
+}
+
+[data-theme='dark'] .border-slate-200,
+[data-theme='dark'] .border-slate-100 {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+[data-theme='dark'] .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme='dark'] input,
+[data-theme='dark'] textarea {
+  background-color: #0f172a;
+  color: #e2e8f0;
+}
+[data-theme='dark'] input::placeholder {
+  color: #64748b;
+}
+
+[data-theme='dark'] .bg-indigo-50 {
+  background-color: rgba(99, 102, 241, 0.18);
+}
+[data-theme='dark'] .text-indigo-600,
+[data-theme='dark'] .text-indigo-700 {
+  color: #a5b4fc;
+}
+[data-theme='dark'] .bg-emerald-50 {
+  background-color: rgba(16, 185, 129, 0.16);
+}
+[data-theme='dark'] .text-emerald-600 {
+  color: #34d399;
+}
+[data-theme='dark'] .bg-rose-50 {
+  background-color: rgba(244, 63, 94, 0.14);
+}
+[data-theme='dark'] .bg-amber-50 {
+  background-color: rgba(245, 158, 11, 0.16);
+}
+[data-theme='dark'] .text-rose-600,
+[data-theme='dark'] .text-rose-700 {
+  color: #fb7185;
+}
+
+/* 后台任务坞：移动端深色下也跟主题走（桌面端不受影响，作用域带 data-theme） */
+[data-theme='dark'] .bgdock {
+  color: #e2e8f0;
+}
+[data-theme='dark'] .bgdock-bar,
+[data-theme='dark'] .bgdock-panel {
+  background: rgba(18, 26, 43, 0.97);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+[data-theme='dark'] .bgdock-grip__label,
+[data-theme='dark'] .bgdock-panel__title,
+[data-theme='dark'] .bgdock-row__title {
+  color: #e2e8f0;
+}
+[data-theme='dark'] .bgdock-panel__count,
+[data-theme='dark'] .bgdock-row__meta,
+[data-theme='dark'] .bgdock-empty,
+[data-theme='dark'] .bgdock-meter__label {
+  color: #94a3b8;
+}
+[data-theme='dark'] .bgdock-meter__value {
+  color: #e2e8f0;
+}
+[data-theme='dark'] .bgdock-row {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.06);
+}
+[data-theme='dark'] .bgdock-row:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+[data-theme='dark'] .bgdock-icon,
+[data-theme='dark'] .bgdock-bar__close {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #94a3b8;
+}
+[data-theme='dark'] .bgdock-meter__track,
+[data-theme='dark'] .bgdock-row__bar {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* ── 深色主题 · 覆盖补全（2026-11-29 全页面体检）────────────────────────
+   上面那批是初版定点覆盖；页面里还有几类没被覆盖到，深色下会露浅底或对比不足：
+   半透明浅底（bg-slate-50/50 之类）、浅色边框、彩色文字、以及 active: 伪类
+   （深色下点一下会闪一块浅灰白，就是「点击那下颜色不好看」的来源）。 */
+
+/* 半透明浅底 → 白色低透明度 */
+[data-theme='dark'] .bg-slate-50\/50,
+[data-theme='dark'] .bg-slate-50\/60,
+[data-theme='dark'] .bg-slate-50\/80,
+[data-theme='dark'] .bg-slate-100\/60,
+[data-theme='dark'] .bg-slate-100\/80 {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+[data-theme='dark'] .bg-indigo-50\/60 {
+  background-color: rgba(99, 102, 241, 0.22);
+}
+[data-theme='dark'] .bg-white\/95 {
+  background-color: rgba(18, 26, 43, 0.95);
+}
+
+/* 点击态：深色下用白色低透明度，不用浅灰白闪一下 */
+[data-theme='dark'] .active\:bg-slate-50:active,
+[data-theme='dark'] .active\:bg-slate-100:active,
+[data-theme='dark'] .active\:bg-white:active {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+/* 彩色文字：浅色档在深底上对比不足，统一提亮 */
+[data-theme='dark'] .text-amber-600,
+[data-theme='dark'] .text-amber-700 {
+  color: #fbbf24;
+}
+[data-theme='dark'] .text-emerald-700 {
+  color: #34d399;
+}
+[data-theme='dark'] .text-indigo-500 {
+  color: #818cf8;
+}
+[data-theme='dark'] .text-orange-700,
+[data-theme='dark'] .text-orange-600 {
+  color: #fb923c;
+}
+/* 琥珀底色此前误用了玫红（rose）的 rgba，深色下黄底变红，单独拆出来 */
+[data-theme='dark'] .bg-amber-100 {
+  background-color: rgba(245, 158, 11, 0.2);
+}
+[data-theme='dark'] .text-slate-300 {
+  color: #94a3b8;
+}
+
+/* 浅色边框在深底上太扎眼 → 收敛到低透明度彩色描边 */
+[data-theme='dark'] .border-rose-100,
+[data-theme='dark'] .border-rose-200 {
+  border-color: rgba(251, 113, 133, 0.28);
+}
+[data-theme='dark'] .border-emerald-100,
+[data-theme='dark'] .border-emerald-200 {
+  border-color: rgba(52, 211, 153, 0.28);
+}
+[data-theme='dark'] .border-amber-200 {
+  border-color: rgba(251, 191, 36, 0.28);
+}
+[data-theme='dark'] .border-indigo-200 {
+  border-color: rgba(129, 140, 248, 0.32);
+}
+[data-theme='dark'] .border-slate-300 {
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+/* 底部 Tab 栏：语义类（不依赖 bg-white/95 是否被覆盖） */
+.m-tabbar {
+  background: var(--m-card);
+  background: color-mix(in srgb, var(--m-card) 95%, transparent);
+}
+
+/* 移动端去掉浏览器默认的点击高亮（那块半透明蓝/灰在深色下很脏），
+   点击反馈交给各组件自己的 :active 样式 */
+.m-page,
+.m-page * {
+  -webkit-tap-highlight-color: transparent;
+}

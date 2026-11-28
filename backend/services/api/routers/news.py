@@ -158,6 +158,17 @@ def _empty_enrichment() -> dict:
     }
 
 
+# 期货筛选用的大宗/期货关键词（enrichment.key_terms 口径）。
+# 为什么不用 ticker：news enrichment 里的裸 ticker 几乎全是美股（CL/GC 这类
+# 商品代码会和 Colgate/个股混淆），期货代码基本不出现；实测 key_terms 里
+# 「期货 3614 / 大宗商品 2797 / 原油 2392 / 黄金 1693」稳定可用。
+_FUTURES_KEY_TERMS: tuple[str, ...] = (
+    "期货", "大宗商品", "原油", "黄金", "白银", "铜", "铝", "镍", "锡", "锌", "铅",
+    "螺纹钢", "铁矿石", "焦煤", "焦炭", "动力煤", "煤炭", "天然气", "豆粕", "棕榈油",
+    "棉花", "白糖", "橡胶", "燃油", "沥青", "聚丙烯", "PTA", "甲醇", "玻璃", "纯碱",
+)
+
+
 def _build_enrichment_where(
     *,
     want_tickers: set[str] | None = None,
@@ -174,12 +185,32 @@ def _build_enrichment_where(
     want_politicians: set[str] | None = None,
     want_visits: set[str] | None = None,
     want_departments: set[str] | None = None,
+    market: str | None = None,
     only_ids: set[int] | None = None,
 ) -> tuple[list[str], list]:
     where: list[str] = []
     params: list = []
     if want_tickers:
         where.append("tickers && %s"); params.append(list(want_tickers))
+    # 按「文中提及的股票所属市场」过滤：
+    #   CN → .SH/.SZ/.BJ；HK → .HK；US → 不带后缀的裸 ticker。
+    # 口径来自 enrichment 的 tickers 数组（如 {603986.SH,3986.HK,JD}）；
+    # 裸 ticker 里会混入 CL/GC 这类商品，属已知近似。
+    # 注意：psycopg2 会把 SQL 里未转义的 % 当占位符 —— LIKE 的百分号要写成 %%%
+    if market:
+        m = str(market).upper()
+        if m in ("CN", "A"):
+            where.append(
+                "EXISTS (SELECT 1 FROM unnest(tickers) t "
+                "WHERE t LIKE '%%.SH' OR t LIKE '%%.SZ' OR t LIKE '%%.BJ')"
+            )
+        elif m == "HK":
+            where.append("EXISTS (SELECT 1 FROM unnest(tickers) t WHERE t LIKE '%%.HK')")
+        elif m in ("US", "USA"):
+            where.append("EXISTS (SELECT 1 FROM unnest(tickers) t WHERE t NOT LIKE '%%.%%')")
+        elif m in ("FUTURES", "FUT"):
+            where.append("EXISTS (SELECT 1 FROM unnest(key_terms) k WHERE k = ANY(%s))")
+            params.append(list(_FUTURES_KEY_TERMS))
     if want_industries:
         where.append("industries && %s"); params.append(list(want_industries))
     if want_event_tags:
@@ -226,6 +257,7 @@ def _query_enrichment_page_ids(
     want_politicians: set[str] | None = None,
     want_visits: set[str] | None = None,
     want_departments: set[str] | None = None,
+    market: str | None = None,
     keyword: str | None = None,
     restrict_to_ids: list[int] | None = None,
     limit: int = 2000,
@@ -252,6 +284,7 @@ def _query_enrichment_page_ids(
         want_politicians=want_politicians,
         want_visits=want_visits,
         want_departments=want_departments,
+        market=market,
     )
     if keyword:
         # 关键词匹配：PG title 列（trigram 索引，毫秒级）+ enrichment 标签数组。
@@ -529,6 +562,9 @@ def _sqlite_page_ids_in_range(
         where.append("connected_at >= ?"); params.append(s)
     if u:
         where.append("connected_at <= ?"); params.append(u)
+    # 与 _list_articles_from_sqlite 同口径：未来时间条目不计入候选（否则会挤掉最新位置）
+    where.append("connected_at <= ?")
+    params.append(datetime.now(_HUNTLY_TZ).strftime("%Y-%m-%d %H:%M:%S.000"))
 
     where_sql = (" WHERE " + " AND ".join(where)) if where else ""
     sql = f"SELECT id FROM page{where_sql} ORDER BY connected_at DESC LIMIT ?"
@@ -661,6 +697,12 @@ def _list_articles_from_sqlite(
         where.append("p.connected_at >= ?"); params.append(since_local)
     if until_local:
         where.append("p.connected_at <= ?"); params.append(until_local)
+
+    # 「未来时间」条目挡在列表外：财新周刊这类按下一期发行日（次日 00:00）打
+    # connected_at，排序后永久钉在最新第一位，表现为「资讯不更新」。到点自然出现。
+    now_local = datetime.now(_HUNTLY_TZ).strftime("%Y-%m-%d %H:%M:%S.000")
+    where.append("p.connected_at <= ?")
+    params.append(now_local)
 
     if keyword and keyword.strip() and only_ids is None:
         # 仅在无 only_ids 限制时走 SQLite 关键词搜索;
@@ -1199,6 +1241,9 @@ async def list_articles(
     keyword: str | None = Query(None, description="标题关键词"),
     only_financial_event: bool = Query(False, description="仅返回财务事件"),
     tickers: str | None = Query(None, description="股票 ticker, 逗号分隔 e.g. 600519.SH,000858.SZ"),
+    market: str | None = Query(
+        None, description="按文中提及股票所属市场过滤：CN(A股) / HK(港股) / US(美股) / FUTURES(期货关键词)"
+    ),
     industries: str | None = Query(None, description="行业, 逗号分隔"),
     sentiment: str | None = Query(None, description="情感: bullish/bearish/neutral"),
     event_tags: str | None = Query(None, description="事件标签, 逗号分隔"),
@@ -1268,6 +1313,7 @@ async def list_articles(
         or want_date_entities
         or want_provinces or want_cities or want_politicians or want_visits
         or want_departments
+        or (market and market.strip())
     )
 
     # keyword 同时走 enrichment 标签匹配 (key_terms 等) + SQLite 标题/描述匹配,
@@ -1317,6 +1363,7 @@ async def list_articles(
             want_politicians=want_politicians,
             want_visits=want_visits,
             want_departments=want_departments,
+            market=market,
             keyword=keyword,
             restrict_to_ids=restrict_ids,
             limit=5000,

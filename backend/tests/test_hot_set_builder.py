@@ -302,16 +302,19 @@ async def test_build_once_empty_sources_replaces_empty_real_env():
         # T-P6-13 起：空股票源 → 仅常驻指数（regime 源）；旧集合被**替换**（过期订阅退订）
         # Stage 2 第二批（丁5）：REGIME_INDEXES 扩容 399001.SZ/399006.SZ（四指数常驻，
         # 大盘指数块展示用；不占 cap）
-        assert report["kept"] == 4
+        # 2026-11-29：再补 BOARD_EXTRA_INDEXES（中证500/科创50）供指数条盘中实时快照
+        assert report["kept"] == 6
         assert set(hs.smembers(hot_key)) == {
             "000300.SH",
             "000001.SH",
             "399001.SZ",
             "399006.SZ",
+            "000905.SH",
+            "000688.SH",
         }
         assert (
             json.loads(hs.hget(f"{hot_key}:meta", "sources") or "{}").get("indexes")
-            == 4
+            == 6
         )
     finally:
         hs.delete(hot_key, f"{hot_key}:meta")

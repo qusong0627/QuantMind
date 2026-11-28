@@ -1580,6 +1580,327 @@ async def get_remote_diff(
 
 
 # ---------------------------------------------------------------------------
+# 同步看板（移动端「数据同步」）：云端 vs 本地，按数据集一行，可勾选更新
+# ---------------------------------------------------------------------------
+_SYNC_BOARD_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+_SYNC_BOARD_TTL = 300.0
+
+#: 股票字段查询可选的本地分区数据集（按展示顺序；只取最新分区那一行）
+_STOCK_FIELD_DATASETS: tuple[tuple[str, str], ...] = (
+    ("daily_forward", "行情（前复权）"),
+    ("valuation", "估值"),
+    ("technical_indicators", "技术指标"),
+    ("features_daily", "ML 特征"),
+)
+_STOCK_FIELDS_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+_STOCK_FIELDS_TTL = 120.0
+
+
+def _remote_meta_map() -> dict[str, dict[str, Any]]:
+    """云端各数据集元信息（一次 query_meta，不消耗下载流量）；失败返回空表。
+
+    ``query_meta`` 的列口径：``dataset`` 是云端大类（kline/ml/...），
+    **``dimension`` 才是数据集名**（daily_forward/valuation/...）。
+    只有按日分区的数据集会出现在这里；单文件/按标的数据集没有日期维度。
+    """
+    try:
+        from backend.services.engine.data_platform.adapters.quantdb_adapter import _get_client
+
+        df = _get_client().query_meta()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("quantdb query_meta failed: %s", exc)
+        return {}
+    if df is None or len(df) == 0:
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    for row in df.to_dict("records"):
+        name = str(row.get("dimension") or "").strip()
+        if not name:
+            continue
+        out[name] = {
+            "category": str(row.get("dataset") or ""),
+            "min_date": str(row.get("min_date") or "")[:10],
+            "max_date": str(row.get("max_date") or "")[:10],
+            "file_count": int(row.get("file_count") or 0),
+            "file_size": int(row.get("file_size") or 0),
+            "updated_at": str(row.get("updated_at") or ""),
+        }
+    return out
+
+
+def _classify_sync(spec: DatasetSpec, item: dict[str, Any], remote: dict[str, Any] | None) -> dict[str, Any]:
+    """单个数据集的「云端 vs 本地」状态。
+
+    - not_synced：本地没落盘
+    - no_meta：云端没有日期元信息（单文件/按标的数据集，或云端未收录）
+    - updates_available：分区数据集云端最新日 > 本地最新日；非分区数据集云端文件数更多
+    - up_to_date：其余
+    """
+    local_end = str(item.get("end_date") or "")  # YYYYMMDD
+    if not item.get("synced"):
+        return {"status": "not_synced", "new_days": None, "new_files": None}
+    if not remote:
+        return {"status": "no_meta", "new_days": None, "new_files": None}
+    if spec.layout == "partition":
+        remote_end = str(remote.get("max_date") or "").replace("-", "")
+        if remote_end and (not local_end or remote_end > local_end):
+            gap = None
+            if local_end:
+                try:
+                    gap = (
+                        datetime.strptime(remote_end, "%Y%m%d") - datetime.strptime(local_end, "%Y%m%d")
+                    ).days
+                except ValueError:
+                    gap = None
+            return {"status": "updates_available", "new_days": gap, "new_files": None}
+        return {"status": "up_to_date", "new_days": None, "new_files": None}
+    remote_files = int(remote.get("file_count") or 0)
+    if remote_files > int(item.get("files") or 0):
+        return {
+            "status": "updates_available",
+            "new_days": None,
+            "new_files": remote_files - int(item.get("files") or 0),
+        }
+    return {"status": "up_to_date", "new_days": None, "new_files": None}
+
+
+def _build_sync_board(root: Path) -> dict[str, Any]:
+    """同步看板载荷（全量磁盘扫盘 + 一次云端元信息）。调用方须放线程池。"""
+    catalog = _build_catalog_payload(root)
+    remote_map = _remote_meta_map()
+    summary = {
+        "total": 0,
+        "up_to_date": 0,
+        "updates_available": 0,
+        "not_synced": 0,
+        "no_meta": 0,
+        "unknown": 0,
+    }
+    datasets: list[dict[str, Any]] = []
+    for item in catalog["datasets"]:
+        spec = _BY_NAME[item["dataset"]]
+        remote = remote_map.get(spec.dataset)
+        verdict = _classify_sync(spec, item, remote)
+        summary["total"] += 1
+        summary[verdict["status"]] = summary.get(verdict["status"], 0) + 1
+        datasets.append(
+            {
+                "dataset": spec.dataset,
+                "name": spec.name,
+                "group": spec.group,
+                "category_id": spec.category_id,
+                "layout": spec.layout,
+                "note": spec.note,
+                "sync_mode": spec.sync,
+                "local": {
+                    "synced": bool(item.get("synced")),
+                    "files": int(item.get("files") or 0),
+                    "size_mb": float(item.get("size_mb") or 0),
+                    "end_date": item.get("end_date"),
+                    "partitions": item.get("partitions"),
+                    "updated_at": item.get("updated_at"),
+                },
+                "remote": remote,
+                **verdict,
+            }
+        )
+    groups = []
+    for g in catalog["groups"]:
+        members = [d for d in datasets if d["group"] == g["id"]]
+        groups.append(
+            {
+                **g,
+                "dataset_count": len(members),
+                "updates": sum(1 for d in members if d["status"] == "updates_available"),
+                "not_synced": sum(1 for d in members if d["status"] == "not_synced"),
+            }
+        )
+    return {
+        "data_dir": catalog["data_dir"],
+        "groups": groups,
+        "datasets": datasets,
+        "summary": summary,
+        "generated_at": _now_iso(),
+    }
+
+
+@router.get("/sync-board")
+async def get_sync_board(
+    refresh: bool = Query(False, description="强制重扫（默认 5 分钟缓存，扫盘约 3 秒）"),
+    current_user: dict = Depends(require_admin),
+):
+    """数据集同步看板：每个数据集「云端最新 / 本地最新 / 是否有更新」，供勾选更新。"""
+    cached = _SYNC_BOARD_CACHE.get("cn")
+    if not refresh and cached is not None and time.monotonic() - cached[0] < _SYNC_BOARD_TTL:
+        return {"success": True, "data": {**cached[1], "cached": True}}
+    try:
+        payload = await asyncio.to_thread(_build_sync_board, _data_dir())
+    except Exception as exc:  # noqa: BLE001
+        logger.error("sync board failed: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail=f"failed: {exc}") from None
+    _SYNC_BOARD_CACHE["cn"] = (time.monotonic(), payload)
+    return {"success": True, "data": {**payload, "cached": False}}
+
+
+def _latest_partition_file(root: Path, rel_dir: str) -> Path | None:
+    """最新 dt= 分区里的 parquet 文件（无分区时回落目录内第一个 parquet）。"""
+    d = root / rel_dir
+    if not d.is_dir():
+        return None
+    dates = sorted(p.name for p in d.iterdir() if p.is_dir() and p.name.startswith("dt="))
+    if dates:
+        files = sorted((d / dates[-1]).glob("*.parquet"))
+        return files[0] if files else None
+    files = sorted(d.glob("*.parquet"))
+    return files[0] if files else None
+
+
+def _stock_row(root: Path, spec: DatasetSpec, column: str, symbol: str) -> tuple[dict[str, Any] | None, str]:
+    """从数据集最新分区取出单只标的的行（Suffix 形 symbol）。返回 (行, 数据日)。"""
+    import pandas as pd
+
+    file = _latest_partition_file(root, spec.rel_dir)
+    if file is None:
+        return None, ""
+    try:
+        df = pd.read_parquet(file)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("stock-fields read %s failed: %s", spec.dataset, exc)
+        return None, ""
+    if column not in df.columns:
+        return None, ""
+    hit = df[df[column].astype(str).str.upper() == symbol.upper()]
+    if hit.empty:
+        return None, ""
+    row = hit.iloc[0].to_dict()
+    data_day = ""
+    m = re.search(r"dt=(\d{8})", str(file))
+    if m:
+        data_day = m.group(1)
+    elif "time" in row and row.get("time") is not None:
+        data_day = str(row.get("time"))[:10].replace("-", "")
+    return row, data_day
+
+
+def _json_scalar(value: Any) -> Any:
+    """numpy / NaN 值 → JSON 安全标量（NaN/Inf → None，绝不假填 0）。"""
+    import math
+
+    if value is None:
+        return None
+    try:
+        import numpy as np
+
+        if isinstance(value, (np.integer,)):
+            return int(value)
+        if isinstance(value, (np.floating,)):
+            value = float(value)
+        elif isinstance(value, np.bool_):
+            return bool(value)
+    except Exception:  # noqa: BLE001
+        pass
+    if isinstance(value, float):
+        return None if math.isnan(value) or math.isinf(value) else value
+    if isinstance(value, (str, int, bool)):
+        return value
+    return str(value)
+
+
+def _field_item(key: str, value: Any) -> dict[str, Any]:
+    """单个字段项：值 + 中文名/单位/类型（未登记字段回退原始列名，绝不猜）。"""
+    from backend.shared.quantdb_field_meta import field_meta
+
+    item: dict[str, Any] = {"key": key, "value": _json_scalar(value), "kind": "text"}
+    meta = field_meta(key)
+    if meta:
+        item.update(meta)
+    return item
+
+
+def _build_stock_fields(root: Path, symbol: str, names: tuple[str, ...]) -> dict[str, Any]:
+    """个股字段快照：基础信息 + 各数据集最新一行（全列）。调用方须放线程池。"""
+    from backend.shared.stock_utils import StockCodeUtil
+
+    suffix = str(StockCodeUtil.to_suffix(symbol) or "").strip().upper()
+    sections: list[dict[str, Any]] = []
+
+    basic = _BY_NAME.get("instrument_detail")
+    if basic is not None:
+        row, _ = _stock_row(root, basic, "Symbol", suffix)
+        if row:
+            name = str(row.get("Name") or "").strip()
+            sections.append(
+                {
+                    "id": "basic",
+                    "name": "基础信息（个股详情）",
+                    "data_date": "",
+                    "fields": [_field_item(k, v) for k, v in row.items()],
+                }
+            )
+        else:
+            name = ""
+    else:
+        name = ""
+
+    for dataset, label in _STOCK_FIELD_DATASETS:
+        if names and dataset not in names:
+            continue
+        spec = _BY_NAME.get(dataset)
+        if spec is None:
+            continue
+        row, data_day = _stock_row(root, spec, "symbol", suffix)
+        if row is None:
+            sections.append({"id": dataset, "name": label, "data_date": "", "missing": True, "fields": []})
+            continue
+        sections.append(
+            {
+                "id": dataset,
+                "name": label,
+                "data_date": data_day,
+                "fields": [_field_item(k, v) for k, v in row.items()],
+            }
+        )
+
+    field_count = sum(len(s["fields"]) for s in sections)
+    return {
+        "symbol": suffix or symbol,
+        "name": name,
+        "field_count": field_count,
+        "sections": sections,
+        "generated_at": _now_iso(),
+    }
+
+
+@router.get("/stock-fields")
+async def get_stock_fields(
+    symbol: str = Query(..., description="股票代码：600519 / SH600519 / 600519.SH 均可"),
+    datasets: str | None = Query(None, description="逗号分隔，留空=全部（行情/估值/技术指标/ML特征）"),
+    current_user: dict = Depends(require_admin),
+):
+    """单只股票的字段快照（基础信息 + 各数据集最新一行），本地 parquet 直读。"""
+    from backend.shared.stock_utils import StockCodeUtil
+
+    cleaned = str(symbol or "").strip()
+    suffix = str(StockCodeUtil.to_suffix(cleaned) or "").strip().upper()
+    if not suffix:
+        raise HTTPException(status_code=400, detail=f"无法识别的股票代码: {cleaned}")
+    names = tuple(s.strip() for s in (datasets or "").split(",") if s.strip())
+    key = f"{suffix}|{','.join(names)}"
+    cached = _STOCK_FIELDS_CACHE.get(key)
+    if cached is not None and time.monotonic() - cached[0] < _STOCK_FIELDS_TTL:
+        return {"success": True, "data": cached[1]}
+    try:
+        payload = await asyncio.to_thread(_build_stock_fields, _data_dir(), suffix, names)
+    except Exception as exc:  # noqa: BLE001
+        logger.error("stock fields failed: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail=f"failed: {exc}") from None
+    if len(_STOCK_FIELDS_CACHE) > 256:
+        _STOCK_FIELDS_CACHE.clear()
+    _STOCK_FIELDS_CACHE[key] = (time.monotonic(), payload)
+    return {"success": True, "data": payload}
+
+
+# ---------------------------------------------------------------------------
 # API Key 配置
 # ---------------------------------------------------------------------------
 class QuantDBConfigRequest(BaseModel):

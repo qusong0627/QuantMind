@@ -274,7 +274,7 @@ class HotSetBuilder:
             pool=pool,
             anomalies=anomalies,
             candidates=candidates,
-            indexes=hot_set_pure.REGIME_INDEXES,  # T-P6-13：regime 常驻指数（不占 cap）
+            indexes=(*hot_set_pure.REGIME_INDEXES, *hot_set_pure.BOARD_EXTRA_INDEXES),  # T-P6-13：regime 常驻指数 + 展示面补充（不占 cap）
             cap=self.cap,
         )
         shard_count = 1
@@ -293,7 +293,7 @@ class HotSetBuilder:
                 "pool": len(pool),
                 "candidates": len(candidates),
                 "anomalies": len(anomalies),
-                "indexes": len(hot_set_pure.REGIME_INDEXES),
+                "indexes": len(hot_set_pure.REGIME_INDEXES) + len(hot_set_pure.BOARD_EXTRA_INDEXES),
             },
             # 池的**出处**（文件路径）如实带上：``pool=0`` 有两种含义——「今天还没有池」
             # 与「池读失败」，只有文件名能把它们分开（另一条区分在 errors 里）。

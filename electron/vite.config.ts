@@ -48,6 +48,8 @@ export default defineConfig(({ mode }) => {
       'process.env.COS_SECRET_KEY': JSON.stringify(''),
       'process.env.COS_BUCKET': JSON.stringify(''),
       'process.env.COS_REGION': JSON.stringify(''),
+      // 移动端构建标记：页面底部显示，用来确认浏览器加载的是哪一版
+      __QM_MOBILE_BUILD__: JSON.stringify(new Date().toISOString().slice(0, 16).replace('T', ' ')),
       'process.env.TENCENT_SECRET_ID': JSON.stringify(''),
       'process.env.TENCENT_SECRET_KEY': JSON.stringify(''),
       'process.env.TENCENT_BUCKET': JSON.stringify(''),
@@ -60,7 +62,8 @@ export default defineConfig(({ mode }) => {
       sourcemap: mode === 'development',
       rollupOptions: {
         input: {
-          main: 'index.html'
+          main: 'index.html',
+          mobile: 'mobile.html'
         },
         output: {
           manualChunks(id) {

@@ -24,6 +24,7 @@ from backend.services.api.routers.research_service import (
     get_available_models as get_available_models_service,
     get_inference_runs as get_inference_runs_service,
     get_research_overview as get_research_overview_service,
+    get_research_signal_history as get_research_signal_history_service,
     get_research_universe as get_research_universe_service,
     get_research_universe_by_date as get_research_universe_by_date_service,
     get_stock_kline as get_stock_kline_service,
@@ -164,6 +165,24 @@ async def get_research_universe(
     return await get_research_universe_service(tid, uid, run_id, limit, offset)
 
 
+@router.get("/signal-history")
+async def get_research_signal_history(
+    model_id: str = Query(..., description="模型 ID"),
+    days: int = Query(3, ge=1, le=10, description="最近 N 个有分数的交易日"),
+    top: int = Query(20, ge=1, le=200, description="每天取前 N 只"),
+    date: str | None = Query(None, description="截止数据日 YYYY-MM-DD（缺省=最新）"),
+    current_user: dict = Depends(get_current_user),
+):
+    """模型最近 N 个交易日的推理信号（每天前 N 只 + 当日均分/总数），日期倒序。
+
+    移动端「推理信号」用它把同一只票的 3 日分数并排展示（直读 pred.parquet 分片）。
+    """
+    tid, uid = str(current_user["tenant_id"]), str(current_user["user_id"])
+    return await get_research_signal_history_service(
+        tid, uid, model_id, days=days, top=top, end_date=date
+    )
+
+
 @router.get("/watchlist")
 async def get_user_watchlist(
     limit: int = Query(50),
@@ -270,7 +289,9 @@ async def get_batch_features(
 ):
     """批量 QuantDB 特征投影：按 fields 返回指定字段（按需加载）。"""
     _ = current_user
-    return await get_batch_full_features_service(req.symbols, req.fields, req.trade_date)
+    return await get_batch_full_features_service(
+        req.symbols, req.fields, req.trade_date, req.entry
+    )
 
 
 @router.post("/predict-stock")

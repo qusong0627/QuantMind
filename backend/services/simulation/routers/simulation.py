@@ -1,5 +1,8 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
+from typing import Any
+import asyncio
+import time
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status, File, UploadFile
 from pydantic import BaseModel
@@ -578,6 +581,289 @@ async def get_simulation_account(
     }
 
     return {"success": True, "data": account}
+
+
+# ── 模拟盘增强：基准超额 + 下次调仓 ────────────────────────────────────────────
+SIM_BENCHMARK_SYMBOL = "000300.SH"
+SIM_BENCHMARK_NAME = "沪深300"
+_SIM_AUX_TTL = 300.0
+_SIM_INCEPTION_CACHE: dict[str, tuple[float, date | None]] = {}
+_SIM_BENCHMARK_CACHE: dict[str, tuple[float, dict[str, Any] | None]] = {}
+_SIM_NEXTREBAL_CACHE: dict[str, tuple[float, dict[str, Any] | None]] = {}
+
+
+def _index_daily_root():
+    import os as _os
+    from pathlib import Path
+
+    return Path(_os.getenv("QM_QUANTDB_DATA_DIR") or "/data/quantdb") / "1_kline_data" / "index_daily"
+
+
+def _benchmark_return(start: date | None) -> dict[str, Any] | None:
+    """基准（沪深300）自 start 日起到最新数据日的收益。只读两个日期分区，30 行/次。"""
+    if start is None:
+        return None
+    root = _index_daily_root()
+    if not root.is_dir():
+        return None
+    import bisect
+
+    import pandas as pd
+
+    try:
+        dts = sorted(p.name[3:] for p in root.iterdir() if p.is_dir() and p.name.startswith("dt="))
+    except OSError:
+        return None
+    if not dts:
+        return None
+    idx = bisect.bisect_right(dts, start.strftime("%Y%m%d")) - 1
+    if idx < 0:
+        return None
+    start_key, end_key = dts[idx], dts[-1]
+
+    def _close(dt_key: str) -> float | None:
+        f = root / f"dt={dt_key}" / "data.parquet"
+        if not f.is_file():
+            return None
+        try:
+            df = pd.read_parquet(f)
+            row = df[df["symbol"].astype(str).str.upper() == SIM_BENCHMARK_SYMBOL]
+            if row.empty:
+                return None
+            v = float(row.iloc[0]["close"])
+        except Exception:  # noqa: BLE001 - 基准只是展示增强，读不到就缺席
+            return None
+        return v if v > 0 else None
+
+    c0, c1 = _close(start_key), _close(end_key)
+    if not c0 or not c1:
+        return None
+
+    def _iso(dt_key: str) -> str:
+        return f"{dt_key[:4]}-{dt_key[4:6]}-{dt_key[6:]}" if len(dt_key) == 8 else dt_key
+
+    return {
+        "symbol": SIM_BENCHMARK_SYMBOL,
+        "name": SIM_BENCHMARK_NAME,
+        "start_date": _iso(start_key),
+        "end_date": _iso(end_key),
+        "start_close": round(c0, 4),
+        "end_close": round(c1, 4),
+        "return_ratio": round((c1 / c0) - 1.0, 6),
+    }
+
+
+async def _sim_inception_date(tenant_id: str, user_id: str) -> date | None:
+    """账户起点（最早一条日快照的日期）；查不到返回 None（超额就不显示，不猜）。"""
+    key = f"{tenant_id}:{user_id}"
+    hit = _SIM_INCEPTION_CACHE.get(key)
+    if hit and time.time() - hit[0] < _SIM_AUX_TTL:
+        return hit[1]
+    started: date | None = None
+    try:
+        from backend.services.simulation.services.fund_snapshot_service import (
+            SimulationFundSnapshotService,
+        )
+
+        rows = await SimulationFundSnapshotService.list_user_daily(
+            tenant_id, str(user_id), days=3650, market="CN"
+        )
+        if rows:
+            started = rows[-1].snapshot_date
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("sim inception snapshot read failed: %s", exc)
+    _SIM_INCEPTION_CACHE[key] = (time.time(), started)
+    return started
+
+
+def _next_rebalance(redis: RedisClient, tenant_id: str, user_id: str) -> dict[str, Any] | None:
+    """下一次调仓时点：读活跃策略的 live_trade_config，按 interval/weekly 节奏推。
+
+    与真正执行调仓的托管调度器（simulation_hosted_scheduler）用同一套
+    ``_is_interval_rebalance_day`` / ``_build_candidate_trigger_datetimes``，
+    口径不分叉；没有活跃策略返回 None。
+    """
+    cache_key = f"{tenant_id}:{user_id}"
+    hit = _SIM_NEXTREBAL_CACHE.get(cache_key)
+    if hit and time.time() - hit[0] < 60.0:
+        return hit[1]
+
+    payload: dict[str, Any] | None = None
+    try:
+        from backend.shared.simulation_account_keys import active_strategy_lookup_keys
+
+        for key in active_strategy_lookup_keys(tenant_id, user_id):
+            try:
+                got = redis.get(key)
+            except Exception:  # noqa: BLE001
+                got = None
+            if isinstance(got, dict) and got:
+                payload = got
+                break
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("active strategy lookup failed: %s", exc)
+
+    if not payload:
+        _SIM_NEXTREBAL_CACHE[cache_key] = (time.time(), None)
+        return None
+
+    try:
+        from backend.services.simulation.services.simulation_hosted_scheduler import (
+            _build_candidate_trigger_datetimes,
+            _is_interval_rebalance_day,
+            _is_trading_day,
+            _parse_started_at,
+        )
+        from backend.shared.market_sessions import market_timezone
+
+        ltc = payload.get("live_trade_config") or {}
+        market = ltc.get("market") or "CN"
+        tz = market_timezone(market)
+        now = datetime.now(tz)
+        started_day = _parse_started_at(payload.get("started_at"), market)
+        schedule_type = str(ltc.get("schedule_type") or "interval").lower()
+        rebalance_days = max(1, int(ltc.get("rebalance_days") or 3))
+        weekdays = {str(w).upper() for w in (ltc.get("trade_weekdays") or [])}
+
+        for offset in range(0, 120):
+            day = (now + timedelta(days=offset)).date()
+            if not _is_trading_day(day, market):
+                continue
+            if schedule_type == "weekly":
+                if day.strftime("%a").upper()[:3] not in weekdays:
+                    continue
+            elif not _is_interval_rebalance_day(
+                day, started_day=started_day, rebalance_days=rebalance_days, market=market
+            ):
+                continue
+            for when, phase in _build_candidate_trigger_datetimes(
+                current_day=day, live_trade_config=ltc
+            ):
+                if when > now:
+                    info = {
+                        "when": when.isoformat(),
+                        "date": when.date().isoformat(),
+                        "time": when.strftime("%H:%M"),
+                        "phase": phase,
+                        "strategy": str(payload.get("strategy_name") or ""),
+                        "schedule_type": schedule_type,
+                        "rebalance_days": rebalance_days,
+                        "market": market,
+                    }
+                    _SIM_NEXTREBAL_CACHE[cache_key] = (time.time(), info)
+                    return info
+    except Exception as exc:  # noqa: BLE001 - 推算失败不拖垮摘要
+        logger.warning("next rebalance compute failed: %s", exc)
+
+    _SIM_NEXTREBAL_CACHE[cache_key] = (time.time(), None)
+    return None
+
+
+@router.get("/mobile-summary")
+async def get_simulation_mobile_summary(
+    market: str = Query("CN", description="模拟账户市场（CN/HK/US/FUTURES/CRYPTO）"),
+    limit: int = Query(20, ge=1, le=100, description="按市值返回的持仓条数"),
+    auth: AuthContext = Depends(get_auth_context),
+    redis: RedisClient = Depends(get_redis),
+):
+    """移动端模拟盘摘要：账户总览 + 持仓列表（含中文名/浮动盈亏）+ 盈亏榜。
+
+    复用 ``/account`` 已补算的字段（今日/本月盈亏、浮动盈亏），只把 positions 字典
+    摊平成按市值排序的列表，并用本地名称索引补中文名（查不到回退代码，不编造）。
+    """
+    payload = await get_simulation_account(market=market, auth=auth, redis=redis)
+    account = dict(payload.get("data") or {})
+    try:
+        from backend.shared.stock_name_mapper import resolve_name
+    except Exception:  # noqa: BLE001 - 名称索引是增强层，读不到只影响展示名
+        resolve_name = lambda _s: ""  # noqa: E731
+
+    positions = account.get("positions") or {}
+    rows: list[dict[str, Any]] = []
+    if isinstance(positions, dict):
+        for sym, pos in positions.items():
+            if not isinstance(pos, dict):
+                continue
+            try:
+                volume = float(pos.get("volume") or 0)
+            except (TypeError, ValueError):
+                volume = 0.0
+            if volume <= 0:
+                continue
+            try:
+                price = float(pos.get("price") or pos.get("last_price") or 0)
+            except (TypeError, ValueError):
+                price = 0.0
+            try:
+                cost = float(pos.get("cost_price") or pos.get("cost") or 0)
+            except (TypeError, ValueError):
+                cost = 0.0
+            try:
+                market_value = float(pos.get("market_value") or 0)
+            except (TypeError, ValueError):
+                market_value = 0.0
+            if market_value <= 0 and price > 0:
+                market_value = price * volume
+            pnl = (price - cost) * volume if price > 0 and cost > 0 else None
+            cost_value = cost * volume
+            pnl_ratio = (pnl / cost_value) if pnl is not None and cost_value > 0 else None
+            rows.append(
+                {
+                    "symbol": str(sym),
+                    "name": resolve_name(str(sym)) or "",
+                    "volume": volume,
+                    "available_volume": float(pos.get("available_volume") or 0),
+                    "cost_price": round(cost, 4),
+                    "price": round(price, 4),
+                    "market_value": round(market_value, 2),
+                    "pnl": None if pnl is None else round(pnl, 2),
+                    "pnl_ratio": None if pnl_ratio is None else round(pnl_ratio, 6),
+                    "side": str(pos.get("side") or "long"),
+                }
+            )
+    rows.sort(key=lambda r: r["market_value"], reverse=True)
+    priced = [r for r in rows if r.get("pnl_ratio") is not None]
+    gainers = sorted(priced, key=lambda r: r["pnl_ratio"], reverse=True)[:5]
+    losers = sorted(priced, key=lambda r: r["pnl_ratio"])[:5]
+
+    summary = {k: v for k, v in account.items() if k != "positions"}
+
+    # 基准超额：以账户首日快照为起点，与沪深300同窗口比较；任一端缺失就不显示（不猜）
+    inception = await _sim_inception_date(str(auth.tenant_id), str(auth.user_id))
+    bench_key = inception.isoformat() if inception else ""
+    bench_hit = _SIM_BENCHMARK_CACHE.get(bench_key)
+    if bench_hit and time.time() - bench_hit[0] < _SIM_AUX_TTL:
+        benchmark = bench_hit[1]
+    else:
+        benchmark = await asyncio.to_thread(_benchmark_return, inception)
+        _SIM_BENCHMARK_CACHE[bench_key] = (time.time(), benchmark)
+    excess_return_ratio = None
+    if benchmark is not None and inception is not None:
+        try:
+            excess_return_ratio = round(
+                float(account.get("total_return_ratio") or 0.0) - float(benchmark["return_ratio"]),
+                6,
+            )
+        except (TypeError, ValueError):
+            excess_return_ratio = None
+
+    next_rebalance = _next_rebalance(redis, str(auth.tenant_id), str(auth.user_id))
+
+    return {
+        "success": True,
+        "data": {
+            **summary,
+            "market": market.upper(),
+            "position_total": len(rows),
+            "positions": rows[:limit],
+            "top_gainers": gainers,
+            "top_losers": losers,
+            "inception_date": inception.isoformat() if inception else None,
+            "benchmark": benchmark,
+            "excess_return_ratio": excess_return_ratio,
+            "next_rebalance": next_rebalance,
+        },
+    }
 
 
 @router.post("/snapshots/capture")

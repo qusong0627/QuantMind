@@ -14,6 +14,7 @@ POST /api/v1/admin/data-platform/sources/{name}/sync     触发指定源同步�
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 from datetime import date, datetime, timezone
@@ -221,6 +222,66 @@ async def list_markets(current_user: dict = Depends(require_admin)):
         }
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=f"failed: {exc}")
+
+
+# ---------------------------------------------------------------------------
+# 各市场本地数据日（移动端「数据同步」顶栏；CN/HK/US/FUTURES/CRYPTO 全覆盖）
+# ---------------------------------------------------------------------------
+#: (市场码, 数据目录 env, 缺省目录, 展示名)
+_MARKET_DATA_DIRS: tuple[tuple[str, str, str, str], ...] = (
+    ("CN", "QM_QUANTDB_DATA_DIR", "/data/quantdb", "A股"),
+    ("HK", "QM_QUANTHK_DATA_DIR", "/data/quanthk", "港股"),
+    ("US", "QM_QUANTUS_DATA_DIR", "/data/quantus", "美股"),
+    ("FUTURES", "QM_QUANTFUTURES_DATA_DIR", "/data/quantfutures", "期货"),
+    ("CRYPTO", "QM_QUANTBC_DATA_DIR", "/data/quantbc", "加密"),
+)
+
+
+def _scan_kline_partitions(root: Path) -> dict[str, Any]:
+    """扫 ``<root>/1_kline_data/daily_forward`` 的 dt= 分区名（不读 parquet，毫秒级）。"""
+    d = root / "1_kline_data" / "daily_forward"
+    if not d.is_dir():
+        return {"exists": False, "latest": "", "prev": "", "partitions": 0}
+    dates = sorted(p.name[3:] for p in d.iterdir() if p.is_dir() and p.name.startswith("dt="))
+    return {
+        "exists": bool(dates),
+        "latest": dates[-1] if dates else "",
+        "prev": dates[-2] if len(dates) > 1 else "",
+        "partitions": len(dates),
+    }
+
+
+@router.get("/market-dates")
+async def get_market_dates(current_user: dict = Depends(require_admin)):
+    """各市场本地日线最新数据日。
+
+    口径 = ``<市场数据目录>/1_kline_data/daily_forward`` 的 dt= 分区名；
+    ``lag_days`` 相对预期交易日（周末回退到周五）。期货/加密一并返回——
+    它们是本地摄取（akshare/Binance），不参与 QuantDB 云端比对。
+    """
+    expected = _expected_trade_date()
+    out: list[dict[str, Any]] = []
+    for market, env_key, default_dir, label in _MARKET_DATA_DIRS:
+        root = Path(os.getenv(env_key) or default_dir)
+        info = await asyncio.to_thread(_scan_kline_partitions, root)
+        lag: int | None = None
+        if info["latest"]:
+            try:
+                dd = datetime.strptime(info["latest"], "%Y%m%d").date()
+                lag = (expected - dd).days
+            except ValueError:
+                lag = None
+        out.append(
+            {
+                "market": market,
+                "label": label,
+                "root": str(root),
+                "expected": expected.strftime("%Y%m%d"),
+                "lag_days": lag,
+                **info,
+            }
+        )
+    return {"success": True, "data": {"markets": out, "timestamp": _now_iso()}}
 
 
 @router.get("/sources")
