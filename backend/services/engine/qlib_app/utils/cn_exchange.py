@@ -265,12 +265,13 @@ class CnExchange(Exchange):
         from backend.shared.stock_utils import StockCodeUtil as _SCU
 
         _code, _mkt = _SCU.split_suffix(stock_id)
-        if (_mkt or _SCU.split_prefix(stock_id)[0]) == "SH":
+        is_etf = _SCU.is_etf(stock_id)
+        if not is_etf and (_mkt or _SCU.split_prefix(stock_id)[0]) == "SH":
             tf = max(trade_val * self.transfer_fee, self.min_transfer_fee)
 
-        # 3. Stamp Duty (Sell only)
+        # 3. Stamp Duty (Sell only, 场内基金免征)
         tax = 0.0
-        if direction == OrderDir.SELL:
+        if direction == OrderDir.SELL and not is_etf:
             tax = trade_val * self.stamp_duty
 
         # 4. Market Impact Cost (Slippage)
@@ -344,6 +345,11 @@ class CnExchange(Exchange):
         """
         symbol = StockCodeUtil.to_suffix(stock_id)
         if not symbol.endswith((".SH", ".SZ", ".BJ")):
+            return False
+        if StockCodeUtil.is_etf(symbol):
+            # ETF 涨跌幅随跟踪指数而变（宽基 10%、创业板/科创板 20%），
+            # 仅凭代码无法判定；这里不做价格闸门，避免把 20% 品种的合法
+            # 大涨误判成涨停而整日拒绝成交。量能与成本约束照旧生效。
             return False
         try:
             from backend.services.simulation.services.local_market_data import (

@@ -27,7 +27,7 @@ from backend.services.engine.auth_context import (
 from backend.services.engine.qlib_app.services.rd_agent_persistence import (
     RDAgentFactorPersistence,
 )
-from backend.shared.stock_pool.builtins import cn_index_symbols
+from backend.shared.stock_pool.builtins import BUILTIN_POOLS
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +62,11 @@ persistence = RDAgentFactorPersistence()
 
 # P2：CN 可选股票池由 shared.stock_pool.builtins 派生（唯一事实源），
 # 与 quantdb_hub.UNIVERSE_MAP / Strategy Lab 白名单同源，不再各写一份。
-_VALID_CN_UNIVERSES: list[str] = list(cn_index_symbols().keys())
+# 这里取「全部 CN 内置池」（含 etf_all 等 optional 池）：内置池一律走 Qlib
+# instruments 文件，不要落到下面按成分逐个查 Qlib 的慢路径。
+_VALID_CN_UNIVERSES: list[str] = sorted(
+    pool.code for pool in BUILTIN_POOLS if pool.market == "CN"
+)
 
 
 def _normalize_pool_ref(universe: str) -> str:
@@ -2177,7 +2181,7 @@ _MARKET_TO_QLIB: dict[str, str] = {
     "futures": "FUTURES",
 }
 
-_QLIB_NATIVE_UNIVERSES = ("csi300", "csi500", "csi1000", "csi800")
+_QLIB_NATIVE_UNIVERSES = ("csi300", "csi500", "csi1000", "csi800", "etf_all")
 
 
 def _detect_factor_kind(factor_code: str) -> str:
