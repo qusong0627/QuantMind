@@ -39,7 +39,9 @@ interface TopBarProps {
 
 /**
  * 交易页顶部账户概览（浅色主题）：
- * 浅色渐变总资产卡 + 2×2 指标卡 + 环形仓位卡，三栏栅格。
+ * 渐变总资产主卡 + 2×2 指标卡 + 环形仓位卡，三栏栅格。
+ * 主卡沿用页面主色（靛蓝）做极浅渐变，左上更深、右下渐白，
+ * 与右侧白卡共用 slate 文字体系与同参数投影，颜色只承担"这是主卡"的层级。
  */
 const TopBar: React.FC<TopBarProps> = ({
     accountInfo,
@@ -64,10 +66,10 @@ const TopBar: React.FC<TopBarProps> = ({
         return `${signed && value > 0 ? '+' : ''}${(value * 100).toFixed(2)}%`;
     };
     // A 股习惯：红涨绿跌
-    const pnlColor = (value: number, dark = false) => {
-        if (value > 0) return dark ? 'text-[#fb7185]' : 'text-red-600';
-        if (value < 0) return dark ? 'text-[#34d399]' : 'text-emerald-600';
-        return dark ? 'text-white' : 'text-slate-800';
+    const pnlColor = (value: number) => {
+        if (value > 0) return 'text-red-600';
+        if (value < 0) return 'text-emerald-600';
+        return 'text-slate-800';
     };
     const strategyStatusLabel = strategyStatus === 'running'
         ? '策略运行中'
@@ -155,27 +157,27 @@ const TopBar: React.FC<TopBarProps> = ({
             </div>
 
             <div className="relative grid grid-cols-1 gap-3 xl:grid-cols-[1.12fr_1.35fr_0.78fr]">
-                {/* 总资产：浅色渐变主卡 */}
-                <section className="relative min-h-[164px] overflow-hidden rounded-[22px] border border-orange-200/70 bg-[linear-gradient(135deg,#f7a259_0%,#fdcfa4_34%,#fff1e2_68%,#ffffff_100%)] px-6 py-5 text-slate-900 shadow-[0_16px_36px_-24px_rgba(234,88,12,0.45)]">
-                    <div className="pointer-events-none absolute -right-12 -top-20 h-56 w-56 rounded-full bg-orange-200/30 blur-2xl" />
-                    <div className="pointer-events-none absolute bottom-0 right-0 h-24 w-48 bg-gradient-to-tl from-amber-200/30 to-transparent" />
+                {/* 总资产：浅色渐变主卡（靛蓝，左上更深） */}
+                <section className="relative min-h-[164px] overflow-hidden rounded-[22px] border border-indigo-100 bg-[linear-gradient(135deg,#e6ebff_0%,#f4f7ff_45%,#ffffff_100%)] px-6 py-5 text-slate-900 shadow-[0_8px_28px_-20px_rgba(15,23,42,0.25)]">
+                    <div className="pointer-events-none absolute -right-12 -top-20 h-56 w-56 rounded-full bg-indigo-200/40 blur-2xl" />
+                    <div className="pointer-events-none absolute bottom-0 right-0 h-24 w-48 bg-gradient-to-tl from-indigo-50/60 to-transparent" />
                     <div className="relative flex h-full flex-col">
                         <div className="flex items-center justify-between">
-                            <span className="text-[12px] font-semibold tracking-[0.14em] text-orange-900/60">TOTAL EQUITY · 总资产</span>
-                            <Activity size={15} className="text-orange-500" />
+                            <span className="text-[12px] font-semibold tracking-[0.14em] text-slate-500">TOTAL EQUITY · 总资产</span>
+                            <Activity size={15} className="text-indigo-500" />
                         </div>
                         <div className="mt-2 flex items-end gap-2 whitespace-nowrap">
-                            <span className="mb-1.5 text-lg font-medium text-orange-900/50">¥</span>
+                            <span className="mb-1.5 text-lg font-medium text-slate-400">¥</span>
                             <span className="font-mono text-[34px] font-bold leading-none tracking-[-0.045em] text-slate-900">{formatMoney(info?.total_asset)}</span>
                         </div>
                         <div className="mt-3 flex items-center gap-2.5">
                             <span className={`font-mono text-sm font-bold ${pnlColor(totalPnl)}`}>{formatSignedMoney(info?.total_pnl)}</span>
-                            <span className="rounded-md border border-orange-200/70 bg-white/70 px-2 py-0.5 font-mono text-[12px] text-orange-900/70 backdrop-blur-sm">
+                            <span className="rounded-md border border-slate-200/80 bg-white/70 px-2 py-0.5 font-mono text-[12px] text-slate-600 backdrop-blur-sm">
                                 累计 {formatPercent(info?.total_pnl_percent, true)}
                             </span>
                         </div>
-                        <div className="mt-auto flex items-center justify-between border-t border-orange-200/60 pt-3 text-[12px] text-orange-900/60">
-                            <span>初始权益 <b className="ml-1 font-mono font-semibold text-orange-950/80">{formatMoney(info?.initial_equity)}</b></span>
+                        <div className="mt-auto flex items-center justify-between border-t border-slate-200/70 pt-3 text-[12px] text-slate-500">
+                            <span>初始权益 <b className="ml-1 font-mono font-semibold text-slate-700">{formatMoney(info?.initial_equity)}</b></span>
                             <span className="inline-flex items-center gap-1.5"><span className="h-1 w-1 rounded-full bg-emerald-500" />{isLive ? '容器节点' : '本地沙箱'}</span>
                         </div>
                     </div>
