@@ -28,6 +28,8 @@ export const TrainingDataSourceCards: React.FC<Props> = ({
 }) => {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [overflow, setOverflow] = useState({ left: false, right: false });
+  // 一页固定 N 张（窄屏降级为 2 / 1 张，避免卡片被压扁）
+  const [pageSize, setPageSize] = useState(3);
 
   const syncOverflow = useCallback(() => {
     const el = trackRef.current;
@@ -35,6 +37,8 @@ export const TrainingDataSourceCards: React.FC<Props> = ({
       setOverflow({ left: false, right: false });
       return;
     }
+    const width = el.clientWidth;
+    setPageSize(width < 640 ? 1 : width < 1000 ? 2 : 3);
     const maxScroll = el.scrollWidth - el.clientWidth;
     setOverflow({
       left: el.scrollLeft > 4,
@@ -58,8 +62,16 @@ export const TrainingDataSourceCards: React.FC<Props> = ({
   const scrollByPage = (direction: -1 | 1) => {
     const el = trackRef.current;
     if (!el) return;
-    const step = Math.max(240, Math.floor(el.clientWidth * 0.8));
-    el.scrollBy({ left: direction * step, behavior: 'smooth' });
+    // 固定一页 N 张：按「卡片宽 + 间距」精确翻页，避免停在半张卡上
+    const card = el.querySelector<HTMLElement>('[data-source-card]');
+    const gap = 12; // 与 gap-3 一致
+    const cardWidth = card ? card.getBoundingClientRect().width : el.clientWidth / pageSize;
+    el.scrollBy({ left: direction * pageSize * (cardWidth + gap), behavior: 'smooth' });
+  };
+
+  const cardStyle: React.CSSProperties = {
+    flexBasis: `calc((100% - ${(pageSize - 1) * 12}px) / ${pageSize})`,
+    maxWidth: `calc((100% - ${(pageSize - 1) * 12}px) / ${pageSize})`,
   };
 
   if (loading && sources.length === 0) {
@@ -122,11 +134,13 @@ export const TrainingDataSourceCards: React.FC<Props> = ({
           return (
             <button
               key={item.id}
+              data-source-card
               type="button"
               disabled={!selectable}
               onClick={() => onChange(item.id)}
+              style={cardStyle}
               className={clsx(
-                'text-left rounded-2xl border p-4 transition-all min-h-[118px] flex flex-col gap-1 shrink-0 w-[280px] max-w-full',
+                'text-left rounded-2xl border p-4 transition-all min-h-[118px] flex flex-col gap-1 shrink-0 grow-0',
                 active
                   ? 'border-blue-500 ring-2 ring-blue-100 bg-blue-50/40 shadow-sm'
                   : 'border-slate-200 bg-white hover:border-blue-300 hover:shadow-sm',
