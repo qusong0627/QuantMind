@@ -113,12 +113,17 @@ def _resolve_cn_qlib_dir() -> Path:
 
 def _latest_parquet_date() -> str | None:
     """daily_forward 最新分区日期（YYYYMMDD）。"""
+    return _latest_partition_date("1_kline_data/daily_forward")
+
+
+def _latest_partition_date(rel: str) -> str | None:
+    """指定数据集最新分区日期（YYYYMMDD）；目录缺失返回 None。"""
     from backend.scripts.quantdb_daily_sync import QUANTDB_DATA_DIR
 
-    fwd = QUANTDB_DATA_DIR / "1_kline_data" / "daily_forward"
-    if not fwd.is_dir():
+    d = QUANTDB_DATA_DIR / rel
+    if not d.is_dir():
         return None
-    parts = [p.name for p in fwd.glob("dt=*")]
+    parts = [p.name for p in d.glob("dt=*")]
     if not parts:
         return None
     latest = max(parts)
@@ -175,7 +180,49 @@ async def get_qlib_status(
         "lag_days": lag_days,
         "lag_status": lag_status,
         "lag_hint": lag_hint,
+        "etf": _etf_qlib_status(qlib_dir),
         "checked_at": _now_iso(),
+    }
+
+
+def _etf_qlib_status(qlib_dir: Path) -> dict[str, Any]:
+    """ETF 侧 Qlib 覆盖情况：池文件标的数 + etf_kline 最新分区 + 对齐判断。"""
+    etf_file = qlib_dir / "instruments" / "etf_all.txt"
+    etf_instruments = 0
+    if etf_file.exists():
+        try:
+            etf_instruments = sum(1 for x in etf_file.read_text(encoding="utf-8").splitlines() if x.strip())
+        except Exception:  # noqa: BLE001
+            etf_instruments = 0
+
+    etf_latest = _latest_partition_date("4_bond_etf/etf_kline")
+    etf_lag_days = etf_lag_status = etf_lag_hint = None
+    from backend.services.api.routers.admin.data_status_scanner import _scan_qlib_info
+
+    calendar_last = _scan_qlib_info(qlib_dir, "a_share").get("calendar_last_date")
+    if calendar_last and etf_latest:
+        try:
+            q_last = date.fromisoformat(calendar_last)
+            e_last = date.fromisoformat(f"{etf_latest[:4]}-{etf_latest[4:6]}-{etf_latest[6:]}")
+            etf_lag_days = max(0, (e_last - q_last).days)
+            if etf_lag_days > 0:
+                etf_lag_status = "lagging"
+                etf_lag_hint = f"Qlib 日历最新 {calendar_last}，etf_kline 已到 {e_last.isoformat()}，需重建 Qlib"
+            elif q_last > e_last:
+                etf_lag_status = "ahead"
+                etf_lag_hint = f"Qlib 日历最新 {calendar_last} 晚于 etf_kline 覆盖 {e_last.isoformat()}，等待上游更新"
+            else:
+                etf_lag_status = "aligned"
+                etf_lag_hint = "ETF 行情已并入 Qlib 并与 etf_kline 对齐"
+        except Exception:  # noqa: BLE001
+            etf_lag_hint = None
+
+    return {
+        "instruments": etf_instruments,
+        "parquet_latest_date": etf_latest,
+        "lag_days": etf_lag_days,
+        "lag_status": etf_lag_status,
+        "lag_hint": etf_lag_hint,
     }
 
 

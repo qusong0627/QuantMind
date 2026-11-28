@@ -375,13 +375,29 @@ export interface QlibStatus {
         calendar_start_date: string | null;
         calendar_last_date: string | null;
         calendar_files: string[];
-        instruments: { total: number; sh: number; sz: number; bj: number; other: number };
+        instruments: {
+            total: number;
+            sh: number;
+            sz: number;
+            bj: number;
+            other: number;
+            etf?: number;
+            stock?: number;
+            index?: number;
+        };
         feature_dirs_total: number;
     };
     parquet_latest_date: string | null;
     lag_days: number | null;
     lag_status: 'lagging' | 'ahead' | 'aligned' | null;
     lag_hint: string | null;
+    etf?: {
+        instruments: number;
+        parquet_latest_date: string | null;
+        lag_days: number | null;
+        lag_status: 'lagging' | 'ahead' | 'aligned' | null;
+        lag_hint: string | null;
+    };
     checked_at: string;
 }
 

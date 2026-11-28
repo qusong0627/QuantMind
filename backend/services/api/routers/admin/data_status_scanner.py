@@ -169,7 +169,7 @@ def _scan_qlib_info(qlib_data_dir: Path, market: str) -> dict[str, Any]:
         "calendar_start_date": None,
         "calendar_last_date": None,
         "calendar_files": calendar_files,
-        "instruments": {"total": 0, "sh": 0, "sz": 0, "bj": 0, "other": 0},
+        "instruments": {"total": 0, "sh": 0, "sz": 0, "bj": 0, "other": 0, "etf": 0, "stock": 0, "index": 0},
         "feature_dirs_total": 0,
         "feature_dirs_sh_sz_bj": 0,
         "latest_date_coverage": {
@@ -197,6 +197,8 @@ def _scan_qlib_info(qlib_data_dir: Path, market: str) -> dict[str, Any]:
 
     if instruments_all_path.exists():
         try:
+            from backend.shared.stock_utils import StockCodeUtil
+
             for line in instruments_all_path.read_text(encoding="utf-8").splitlines():
                 if not line.strip():
                     continue
@@ -210,6 +212,13 @@ def _scan_qlib_info(qlib_data_dir: Path, market: str) -> dict[str, Any]:
                     qlib_info["instruments"]["bj"] += 1
                 else:
                     qlib_info["instruments"]["other"] += 1
+                # 标的类型：ETF 池与股票池在回测里口径不同，单独计数便于核对
+                if StockCodeUtil.is_etf(code):
+                    qlib_info["instruments"]["etf"] += 1
+                elif code[2:].startswith("000") and code.startswith("SH"):
+                    qlib_info["instruments"]["index"] += 1
+                else:
+                    qlib_info["instruments"]["stock"] += 1
         except Exception:
             pass
 
