@@ -302,8 +302,8 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
                       ['min_data_in_leaf', '叶子最小样本', { min: 1, max: 10000, step: 1 }],
                       ['path_smooth', '路径平滑', { min: 0, max: 10, step: 0.1 }],
                       ['bagging_freq', 'Bagging 频率', { min: 0, max: 100, step: 1 }],
-                      ['lambda_l1', 'L1 正则', { min: 0, max: 10, step: 0.1 }],
-                      ['lambda_l2', 'L2 正则', { min: 0, max: 10, step: 0.1 }],
+                      ['lambda_l1', 'L1 正则', { min: 0, max: 100, step: 0.1 }],
+                      ['lambda_l2', 'L2 正则', { min: 0, max: 100, step: 0.1 }],
                       ['feature_fraction', '特征采样', { min: 0.1, max: 1, step: 0.01 }],
                       ['bagging_fraction', '行采样', { min: 0.1, max: 1, step: 0.01 }],
                       ['num_boost_round', '最大迭代轮数', { min: 1, max: 10000, step: 10 }],
@@ -361,8 +361,8 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
                     {[
                       ['xgb_subsample', '行采样 (subsample)', { min: 0.1, max: 1, step: 0.05 }],
                       ['xgb_colsample_bytree', '列采样', { min: 0.1, max: 1, step: 0.05 }],
-                      ['xgb_reg_alpha', 'L1 正则', { min: 0, max: 10, step: 0.1 }],
-                      ['xgb_reg_lambda', 'L2 正则', { min: 0, max: 10, step: 0.1 }],
+                      ['xgb_reg_alpha', 'L1 正则', { min: 0, max: 100, step: 0.1 }],
+                      ['xgb_reg_lambda', 'L2 正则', { min: 0, max: 100, step: 0.1 }],
                       ['xgb_min_child_weight', '最小叶子权重', { min: 1, max: 1000, step: 10 }],
                       ['num_boost_round', '最大迭代轮数', { min: 1, max: 10000, step: 10 }],
                       ['early_stopping_rounds', '早停轮数', { min: 1, max: 1000, step: 5 }],
@@ -417,7 +417,7 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
                   <div className="text-xs font-medium text-slate-500 border-t pt-3">CatBoost 超参</div>
                   <Row gutter={[12, 12]}>
                     {[
-                      ['cb_l2_leaf_reg', 'L2 正则', { min: 0, max: 10, step: 0.5 }],
+                      ['cb_l2_leaf_reg', 'L2 正则', { min: 0, max: 100, step: 0.5 }],
                       ['cb_random_strength', '随机扰动', { min: 0, max: 10, step: 0.5 }],
                       ['cb_bagging_temperature', 'Bagging 温度', { min: 0, max: 10, step: 0.5 }],
                       ['cb_od_wait', '早停等待轮数', { min: 1, max: 1000, step: 10 }],
