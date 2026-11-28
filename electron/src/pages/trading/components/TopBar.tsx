@@ -156,26 +156,26 @@ const TopBar: React.FC<TopBarProps> = ({
 
             <div className="relative grid grid-cols-1 gap-3 xl:grid-cols-[1.12fr_1.35fr_0.78fr]">
                 {/* 总资产：浅色渐变主卡 */}
-                <section className="relative min-h-[164px] overflow-hidden rounded-[22px] border border-indigo-100/80 bg-gradient-to-br from-indigo-50 via-white to-cyan-50 px-6 py-5 text-slate-900 shadow-[0_16px_36px_-24px_rgba(79,70,229,0.45)]">
-                    <div className="pointer-events-none absolute -right-12 -top-20 h-56 w-56 rounded-full bg-indigo-200/40 blur-2xl" />
-                    <div className="pointer-events-none absolute bottom-0 right-0 h-24 w-48 bg-gradient-to-tl from-cyan-200/30 to-transparent" />
+                <section className="relative min-h-[164px] overflow-hidden rounded-[22px] border border-orange-200/70 bg-[linear-gradient(135deg,#f7a259_0%,#fdcfa4_34%,#fff1e2_68%,#ffffff_100%)] px-6 py-5 text-slate-900 shadow-[0_16px_36px_-24px_rgba(234,88,12,0.45)]">
+                    <div className="pointer-events-none absolute -right-12 -top-20 h-56 w-56 rounded-full bg-orange-200/30 blur-2xl" />
+                    <div className="pointer-events-none absolute bottom-0 right-0 h-24 w-48 bg-gradient-to-tl from-amber-200/30 to-transparent" />
                     <div className="relative flex h-full flex-col">
                         <div className="flex items-center justify-between">
-                            <span className="text-[12px] font-semibold tracking-[0.14em] text-slate-500">TOTAL EQUITY · 总资产</span>
-                            <Activity size={15} className="text-indigo-500" />
+                            <span className="text-[12px] font-semibold tracking-[0.14em] text-orange-900/60">TOTAL EQUITY · 总资产</span>
+                            <Activity size={15} className="text-orange-500" />
                         </div>
                         <div className="mt-2 flex items-end gap-2 whitespace-nowrap">
-                            <span className="mb-1.5 text-lg font-medium text-slate-400">¥</span>
+                            <span className="mb-1.5 text-lg font-medium text-orange-900/50">¥</span>
                             <span className="font-mono text-[34px] font-bold leading-none tracking-[-0.045em] text-slate-900">{formatMoney(info?.total_asset)}</span>
                         </div>
                         <div className="mt-3 flex items-center gap-2.5">
                             <span className={`font-mono text-sm font-bold ${pnlColor(totalPnl)}`}>{formatSignedMoney(info?.total_pnl)}</span>
-                            <span className="rounded-md border border-slate-200/80 bg-white/70 px-2 py-0.5 font-mono text-[12px] text-slate-600 backdrop-blur-sm">
+                            <span className="rounded-md border border-orange-200/70 bg-white/70 px-2 py-0.5 font-mono text-[12px] text-orange-900/70 backdrop-blur-sm">
                                 累计 {formatPercent(info?.total_pnl_percent, true)}
                             </span>
                         </div>
-                        <div className="mt-auto flex items-center justify-between border-t border-slate-200/80 pt-3 text-[12px] text-slate-500">
-                            <span>初始权益 <b className="ml-1 font-mono font-semibold text-slate-700">{formatMoney(info?.initial_equity)}</b></span>
+                        <div className="mt-auto flex items-center justify-between border-t border-orange-200/60 pt-3 text-[12px] text-orange-900/60">
+                            <span>初始权益 <b className="ml-1 font-mono font-semibold text-orange-950/80">{formatMoney(info?.initial_equity)}</b></span>
                             <span className="inline-flex items-center gap-1.5"><span className="h-1 w-1 rounded-full bg-emerald-500" />{isLive ? '容器节点' : '本地沙箱'}</span>
                         </div>
                     </div>
