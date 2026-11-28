@@ -72,6 +72,7 @@ V2_DATASETS = [
     {"category_id": "6", "sub_category": "factor_dictionary", "dir": "6_ml_datasets"},
     {"category_id": "6", "sub_category": "l1_l2_factors", "dir": "6_ml_datasets"},
     {"category_id": "6", "sub_category": "etf_factors", "dir": "6_ml_datasets"},
+    {"category_id": "4", "sub_category": "etf_kline", "dir": "4_bond_etf"},
 ]
 
 # 没有服务端 sha256 指纹时仍按「全量重写」处理的数据集：上游每次 release 都

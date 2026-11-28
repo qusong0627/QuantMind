@@ -52,6 +52,7 @@ V2_DATASETS = [
     {"category_id": "6", "sub_category": "l1_factors",        "dir": "6_ml_datasets"},
     {"category_id": "6", "sub_category": "factor_dictionary", "dir": "6_ml_datasets"},
     {"category_id": "6", "sub_category": "etf_factors",    "dir": "6_ml_datasets"},
+    {"category_id": "4", "sub_category": "etf_kline",      "dir": "4_bond_etf"},
 ]
 
 # V1 数据集: 使用 sync_dataset (V1 Manifest + ETag 增量)

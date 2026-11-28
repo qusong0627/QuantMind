@@ -67,6 +67,7 @@ DATASETS: tuple[DatasetSpec, ...] = (
     DatasetSpec("etf_adjust_factors", "ETF复权因子", "3", "financial", "3_financial_data/etf_adjust_factors", "symbol", "ETF 复权因子（SDK 0.5.2 新增）"),
     # 4 债券/ETF
     DatasetSpec("etf_pcf", "ETF申赎清单", "4", "bond_etf", "4_bond_etf/etf_pcf", "symbol", "ETF 申购赎回清单"),
+    DatasetSpec("etf_kline", "ETF日线", "4", "bond_etf", "4_bond_etf/etf_kline", "partition", "ETF 日线 OHLCV（回测/推理标的行情）"),
     DatasetSpec("convertible_bond", "可转债", "4", "bond_etf", "4_bond_etf/convertible_bond", "symbol", "可转债行情与条款"),
     # 5 技术衍生
     DatasetSpec("valuation", "估值", "5", "technical", "5_technical_derived/valuation", "partition", "PE/PB/市值"),

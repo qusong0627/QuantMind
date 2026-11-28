@@ -30,6 +30,7 @@ from backend.shared.qlib_multiplicative_factor import (
     unexplained_ex_dates,
 )
 from backend.shared.stock_utils import StockCodeUtil
+from backend.shared.stock_pool.constants import MARKET_CN, POOL_TYPE_SYSTEM_ETF
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +65,9 @@ CN_QLIB_INDEX_SYMBOLS: list[str] = [
     "000905.SH",
     "000852.SH",
 ]
+
+# ETF 日线数据集（不并入 daily_* 分区，需单独建 features）
+ETF_KLINE_REL = "4_bond_etf/etf_kline"
 
 _MARKET_HUB_FACTORY = {}
 
@@ -250,18 +254,21 @@ class QlibDataBuilder:
         return len(dates)
 
     def _data_coverage_end(self) -> str | None:
-        """已有行情的最大日期（YYYY-MM-DD），取 daily_forward 最新分区目录名。
+        """已有行情的最大日期（YYYY-MM-DD），取股票与 ETF 日线分区的较晚者。
 
         分区目录名 dt=YYYYMMDD 即上游真实同步到的交易日；目录不可用时返回
         None（不裁剪，保持旧行为，如首次构建前行情尚未落地）。
         """
-        fwd = self._hub.data_dir / "1_kline_data" / "daily_forward"
-        if not fwd.is_dir():
+        latest: str | None = None
+        for rel in ("1_kline_data/daily_forward", ETF_KLINE_REL):
+            d = self._hub.data_dir / rel
+            if not d.is_dir():
+                continue
+            parts = [p.name[len("dt="):] for p in d.glob("dt=*") if len(p.name) == len("dt=YYYYMMDD")]
+            if parts:
+                latest = max(parts) if latest is None else max(latest, max(parts))
+        if not latest:
             return None
-        parts = [p.name[len("dt="):] for p in fwd.glob("dt=*") if len(p.name) == len("dt=YYYYMMDD")]
-        if not parts:
-            return None
-        latest = max(parts)
         try:
             return f"{latest[:4]}-{latest[4:6]}-{latest[6:]}"
         except Exception:  # noqa: BLE001 - 目录名异常则放弃裁剪
@@ -351,11 +358,13 @@ class QlibDataBuilder:
 
         logger.info("Qlib[%s] instruments: %d symbols -> %s", self._market, len(qlib_symbols), inst_file)
 
-        # 各市场股票池成分文件（P2：仅 A 股有内置指数池，其他市场跳过）
+        # 各市场股票池成分文件（P2：仅 A 股有内置指数池，其他市场跳过；
+        # ETF 池（system_etf）走同一套产物，Qlib 侧同样按 instruments/<pool>.txt 读）
         if self._market == "CN":
-            from backend.shared.stock_pool.builtins import cn_index_symbols
+            from backend.shared.stock_pool.builtins import BUILTIN_POOLS, cn_index_symbols
 
-            if cn_index_symbols():
+            has_etf_pool = any(p.pool_type == POOL_TYPE_SYSTEM_ETF for p in BUILTIN_POOLS)
+            if cn_index_symbols() or has_etf_pool:
                 self._build_universe_instruments(
                     inst_dir, start_date, end_date, set(qlib_symbols)
                 )
@@ -418,22 +427,63 @@ class QlibDataBuilder:
                 qs = self._to_qlib_symbol(idx_code)
                 if qs:
                     symbols.add(qs)
+            # 4) ETF：只纳入 etf_kline 里真正有行情的标的，避免 instruments 列了
+            #    却没有 features（Qlib 读缺失文件会直接报错）
+            for qs in self._etf_qlib_symbols():
+                symbols.add(qs)
 
         return symbols
+
+    def _etf_qlib_symbols(self) -> list[str]:
+        """etf_kline 中出现过的 ETF（qlib 小写格式），按实例缓存。"""
+        cached = getattr(self, "_etf_symbol_cache", None)
+        if cached is not None:
+            return cached
+        out: list[str] = []
+        root = self._hub.data_dir / ETF_KLINE_REL
+        if root.is_dir() and any(root.glob("dt=*")):
+            import duckdb
+
+            try:
+                con = duckdb.connect(config={"memory_limit": "4GB", "threads": "2"})
+                try:
+                    df = con.execute(
+                        f"SELECT DISTINCT symbol FROM read_parquet('{root / 'dt=*' / '*.parquet'}', hive_partitioning=1)"
+                    ).fetchdf()
+                finally:
+                    con.close()
+                out = sorted(
+                    {
+                        self._to_qlib_symbol(str(s))
+                        for s in df["symbol"].dropna().unique()
+                        if str(s).strip()
+                    }
+                )
+                logger.info("Qlib[CN] etf_kline 标的: %d 只", len(out))
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("读取 etf_kline 标的失败: %s", exc)
+        self._etf_symbol_cache = out
+        return out
 
     def _build_universe_instruments(
         self, inst_dir: Path, start_date: str, end_date: str, known: set[str]
     ) -> None:
-        """为内置 A 股股票池生成 Qlib instruments 文件。
+        """为内置 A 股股票池（指数池 + ETF 池）生成 Qlib instruments 文件。
 
         P2：池目录直读 shared.stock_pool.builtins（唯一事实源），
-        不再依赖 hub 上的 UNIVERSE_MAP 属性；只处理 CN 且有指数来源的池，
+        不再依赖 hub 上的 UNIVERSE_MAP 属性；只处理 CN 池，
         避免把 HK/US 池写进 A 股 qlib 缓存。
         """
-        from backend.shared.stock_pool.builtins import cn_index_symbols
+        from backend.shared.stock_pool.builtins import BUILTIN_POOLS
 
-        universes = cn_index_symbols()
-        for universe in universes:
+        pools = [
+            p
+            for p in BUILTIN_POOLS
+            if p.market == MARKET_CN
+            and (p.pool_type == POOL_TYPE_SYSTEM_ETF or not p.optional_source)
+        ]
+        for builtin in pools:
+            universe = builtin.code
             try:
                 df = self._hub.fetch_universe_stocks(universe)
                 if df is None or df.empty or "symbol" not in df.columns:
@@ -498,7 +548,105 @@ class QlibDataBuilder:
                         logger.warning("构建指数 %s features 失败: %s", qlib_sym, exc)
                         result["skipped"] += 1
 
+            # ETF 同样不在 daily_* 分区，单独从 etf_kline 建 features
+            if self._hub.data_dir.joinpath(ETF_KLINE_REL).is_dir():
+                etf_subset = None
+                if symbols is not None:
+                    etf_all = set(self._etf_qlib_symbols())
+                    etf_subset = [s for s in symbols if s in etf_all]
+                if etf_subset != []:
+                    try:
+                        etf_res = self.build_etf_features(etf_subset)
+                        result["updated"] += etf_res["updated"]
+                        result["skipped"] += etf_res["skipped"]
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning("构建 ETF features 失败: %s", exc)
+
         return result
+
+    def build_etf_features(self, symbols: list[str] | None = None) -> dict:
+        """从 ``4_bond_etf/etf_kline`` 分区写入 ETF 的 features/*.day.bin。
+
+        ETF 日线不在 ``daily_*`` 分区内，复用与股票相同的字段集
+        （open/high/low/close/volume/amount/factor/change）。ETF 日线是不复权价，
+        这里 factor 恒为 1.0；若要后复权口径，用 etf_adjust_factors 相乘即可扩展。
+        """
+        import duckdb
+
+        root = self._hub.data_dir / ETF_KLINE_REL
+        if not root.is_dir() or next(root.glob("dt=*"), None) is None:
+            return {"updated": 0, "skipped": 0}
+
+        cal_dates = self._load_calendar()
+        if not cal_dates:
+            logger.warning("请先构建日历 (build_calendar)")
+            return {"updated": 0, "skipped": 0}
+        cal_index = {d: i for i, d in enumerate(cal_dates)}
+
+        glob_path = str(root / "dt=*" / "*.parquet")
+        con = duckdb.connect(config={"memory_limit": "4GB", "threads": "2"})
+        try:
+            df = con.execute(
+                f"""
+                SELECT symbol, CAST(time AS DATE) AS d,
+                       open, high, low, close, volume, amount
+                FROM read_parquet('{glob_path}', hive_partitioning=1)
+                WHERE close > 0
+                ORDER BY symbol, d
+                """
+            ).fetchdf()
+        finally:
+            con.close()
+
+        if df.empty:
+            return {"updated": 0, "skipped": 0}
+
+        df["ci"] = df["d"].astype(str).map(cal_index)
+        df = df[df["ci"].notna()]
+        if df.empty:
+            return {"updated": 0, "skipped": 0}
+        df["ci"] = df["ci"].astype(np.int64)
+
+        if symbols is not None:
+            wanted = set(symbols)
+            df = df[df["symbol"].map(self._to_qlib_symbol).isin(wanted)]
+            if df.empty:
+                return {"updated": 0, "skipped": 0}
+
+        updated = skipped = 0
+        for qdb_sym, group in df.groupby("symbol", sort=False):
+            qlib_sym = self._to_qlib_symbol(qdb_sym)
+            positions = group["ci"].values
+            start_idx = int(positions.min())
+            span = int(positions.max()) - start_idx + 1
+            offsets = positions - start_idx
+
+            feat_dir = self._qlib_dir / "features" / self._feat_dir_name(qlib_sym)
+            feat_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                aligned: dict[str, np.ndarray] = {}
+                for field in ("open", "high", "low", "close", "volume", "amount"):
+                    arr = np.full(span, np.nan, dtype=np.float32)
+                    arr[offsets] = np.asarray(group[field].values, dtype=np.float32)
+                    aligned[field] = arr
+                f_aligned = np.full(span, 1.0, dtype=np.float32)
+                f_aligned[offsets] = 1.0
+                aligned["factor"] = f_aligned
+                for field, arr in aligned.items():
+                    self._write_bin_file(feat_dir / f"{field}.day.bin", start_idx, arr)
+
+                close_arr = aligned["close"]
+                chg = np.full(span, np.nan, dtype=np.float32)
+                with np.errstate(invalid="ignore", divide="ignore"):
+                    chg[1:] = close_arr[1:] / close_arr[:-1] - 1.0
+                self._write_bin_file(feat_dir / "change.day.bin", start_idx, chg)
+                updated += 1
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("构建 ETF %s features 失败: %s", qlib_sym, exc)
+                skipped += 1
+
+        logger.info("Qlib[CN] ETF features: updated=%d, skipped=%d", updated, skipped)
+        return {"updated": updated, "skipped": skipped}
 
     def _factor_book(self) -> EventBook:
         if self._events is None:
