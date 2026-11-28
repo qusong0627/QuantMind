@@ -568,8 +568,13 @@ class QlibDataBuilder:
         """从 ``4_bond_etf/etf_kline`` 分区写入 ETF 的 features/*.day.bin。
 
         ETF 日线不在 ``daily_*`` 分区内，复用与股票相同的字段集
-        （open/high/low/close/volume/amount/factor/change）。ETF 日线是不复权价，
-        这里 factor 恒为 1.0；若要后复权口径，用 etf_adjust_factors 相乘即可扩展。
+        （open/high/low/close/volume/amount/factor/change）：
+
+        - 价格写成 ``未复权价 × 后复权因子``，``$factor`` 即该因子，
+          保证 ``$close / $factor == 原始终价``，与 A 股口径一致；
+        - 因子来自 ``3_financial_data/etf_adjust_factors``（逐标每日累计因子），
+          缺文件/缺行时该标的按 1.0 处理（未复权）；
+        - ``$change`` 用复权价计算，除息日分母自然换成参考价。
         """
         import duckdb
 
@@ -595,11 +600,33 @@ class QlibDataBuilder:
                 ORDER BY symbol, d
                 """
             ).fetchdf()
+
+            # 后复权因子（逐标每日累计）：有则乘、无则 1.0
+            adj_glob = str(self._hub.data_dir / "3_financial_data/etf_adjust_factors/*.parquet")
+            adj = pd.DataFrame()
+            if next((self._hub.data_dir / "3_financial_data" / "etf_adjust_factors").glob("*.parquet"), None):
+                adj = con.execute(
+                    f"""
+                    SELECT Symbol AS symbol, CAST(time AS DATE) AS d,
+                           CAST(adj_factor AS DOUBLE) AS adj_factor
+                    FROM read_parquet('{adj_glob}', union_by_name=true)
+                    """
+                ).fetchdf()
         finally:
             con.close()
 
         if df.empty:
             return {"updated": 0, "skipped": 0}
+
+        if not adj.empty:
+            df = df.merge(adj, on=["symbol", "d"], how="left")
+            # 因子发布可能滞后一两天：按标的向前填充，避免除息日后突然跳回 1.0
+            df = df.sort_values(["symbol", "d"])
+            df["adj_factor"] = (
+                df.groupby("symbol")["adj_factor"].ffill().fillna(1.0)
+            )
+        else:
+            df["adj_factor"] = 1.0
 
         df["ci"] = df["d"].astype(str).map(cal_index)
         df = df[df["ci"].notna()]
@@ -614,6 +641,7 @@ class QlibDataBuilder:
                 return {"updated": 0, "skipped": 0}
 
         updated = skipped = 0
+        factorized = 0
         for qdb_sym, group in df.groupby("symbol", sort=False):
             qlib_sym = self._to_qlib_symbol(qdb_sym)
             positions = group["ci"].values
@@ -624,13 +652,19 @@ class QlibDataBuilder:
             feat_dir = self._qlib_dir / "features" / self._feat_dir_name(qlib_sym)
             feat_dir.mkdir(parents=True, exist_ok=True)
             try:
+                f_mult = np.asarray(group["adj_factor"].values, dtype=np.float64)
                 aligned: dict[str, np.ndarray] = {}
-                for field in ("open", "high", "low", "close", "volume", "amount"):
+                for field in ("open", "high", "low", "close"):
+                    raw = np.asarray(group[field].values, dtype=np.float64)
+                    arr = np.full(span, np.nan, dtype=np.float32)
+                    arr[offsets] = np.where(np.isfinite(raw) & (raw > 0), raw * f_mult, np.nan)
+                    aligned[field] = arr
+                for field in ("volume", "amount"):
                     arr = np.full(span, np.nan, dtype=np.float32)
                     arr[offsets] = np.asarray(group[field].values, dtype=np.float32)
                     aligned[field] = arr
                 f_aligned = np.full(span, 1.0, dtype=np.float32)
-                f_aligned[offsets] = 1.0
+                f_aligned[offsets] = f_mult.astype(np.float32)
                 aligned["factor"] = f_aligned
                 for field, arr in aligned.items():
                     self._write_bin_file(feat_dir / f"{field}.day.bin", start_idx, arr)
@@ -641,11 +675,16 @@ class QlibDataBuilder:
                     chg[1:] = close_arr[1:] / close_arr[:-1] - 1.0
                 self._write_bin_file(feat_dir / "change.day.bin", start_idx, chg)
                 updated += 1
+                if float(f_mult.max()) != 1.0:
+                    factorized += 1
             except Exception as exc:  # noqa: BLE001
                 logger.warning("构建 ETF %s features 失败: %s", qlib_sym, exc)
                 skipped += 1
 
-        logger.info("Qlib[CN] ETF features: updated=%d, skipped=%d", updated, skipped)
+        logger.info(
+            "Qlib[CN] ETF features: updated=%d, skipped=%d, 带复权因子=%d",
+            updated, skipped, factorized,
+        )
         return {"updated": updated, "skipped": skipped}
 
     def _factor_book(self) -> EventBook:
