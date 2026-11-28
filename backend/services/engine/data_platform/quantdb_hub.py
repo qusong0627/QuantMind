@@ -269,6 +269,7 @@ class QuantDBDataHub:
             "qdb_features_daily": "6_ml_datasets/features_daily",
             "qdb_margin_trading": "2_base_sector/margin_trading",
             "qdb_l1_l2_factors": "6_ml_datasets/l1_l2_factors",
+            "qdb_etf_factors": "6_ml_datasets/etf_factors",
         }
         # l1_factors has mixed format (flat files + partitioned dirs); only read partitioned dirs
         l1_dir = dd / "6_ml_datasets" / "l1_factors"
@@ -298,6 +299,7 @@ class QuantDBDataHub:
         # 非分区 per-symbol parquet 视图（无 dt= Hive 分区）
         per_symbol_views = {
             "qdb_hsgt_north_daily": "2_base_sector/hsgt_north/daily_freq/*.parquet",
+            "qdb_etf_adjust_factors": "3_financial_data/etf_adjust_factors/*.parquet",
         }
         for view_name, parquet_rel in per_symbol_views.items():
             glob_path = dd / parquet_rel
@@ -342,6 +344,7 @@ class QuantDBDataHub:
         "qdb_l1_l2_factors": "6_ml_datasets/l1_l2_factors",
         "qdb_l1_factors": "6_ml_datasets/l1_factors",
         "qdb_alpha_library": "6_ml_datasets/alpha_library",
+        "qdb_etf_factors": "6_ml_datasets/etf_factors",
     }
 
     def _exact_conn(self):

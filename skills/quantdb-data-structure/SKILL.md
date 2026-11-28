@@ -31,10 +31,10 @@ description: "QuantDB 服务器数据结构与读取口径 — 数据目录组�
 |---|---|---|
 | `1_kline_data/` | 日K（daily_forward/backward/unadjusted 三种复权）、index_daily、min1_kline、min5_kline、tick | 日K/指数=分区；分钟线=单文件 |
 | `2_base_sector/` | instrument_detail、sector_concept、trading_calendar、index_weights、margin_trading、hsgt_north | 混合 |
-| `3_financial_data/` | balance/income/cashflow/股本/分红因子等财务报表 | 单文件为主 |
+| `3_financial_data/` | balance/income/cashflow/股本/分红因子/etf_adjust_factors 等财务与复权因子 | 单文件为主 |
 | `4_bond_etf/` | 债券 / ETF | 单文件 |
 | `5_technical_derived/` | valuation（估值）、technical_indicators、market_sentiment | 分区 |
-| `6_ml_datasets/` | features_daily、l1_factors、l1_l2_factors、alpha_library（Alpha101+GTJA191+Alpha158 三库因子） | 分区 |
+| `6_ml_datasets/` | features_daily、l1_factors、l1_l2_factors、factor_dictionary、etf_factors、alpha_library（Alpha101+GTJA191+Alpha158 三库因子） | 分区 |
 
 辅助文件：`releases/`（数据包版本）、`.sync_state` / `quantdb_sync.sqlite`（增量同步状态）、`.qlib_cache`、`_meta`。
 
@@ -85,6 +85,8 @@ description: "QuantDB 服务器数据结构与读取口径 — 数据目录组�
 | `qdb_l1_l2_factors` | L1+L2 因子 |
 | `qdb_l1_factors` | L1 因子（仅当存在 `dt=*` 分区时挂载） |
 | `qdb_alpha_library` | 三库因子 429 列（训练直读） |
+| `qdb_etf_factors` | ETF 多维因子 73 列（仅当本地已同步 `6_ml_datasets/etf_factors`） |
+| `qdb_etf_adjust_factors` | ETF 复权因子（`3_financial_data/etf_adjust_factors/*.parquet` 逐标文件） |
 | `qdb_hsgt_north_daily` / `qdb_hsgt_north` | 北向资金日频 / 季度 |
 
 临时探查可直接 DuckDB 查文件：

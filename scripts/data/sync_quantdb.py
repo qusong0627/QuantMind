@@ -51,6 +51,7 @@ V2_DATASETS = [
     {"category_id": "6", "sub_category": "features_daily",    "dir": "6_ml_datasets"},
     {"category_id": "6", "sub_category": "l1_factors",        "dir": "6_ml_datasets"},
     {"category_id": "6", "sub_category": "factor_dictionary", "dir": "6_ml_datasets"},
+    {"category_id": "6", "sub_category": "etf_factors",    "dir": "6_ml_datasets"},
 ]
 
 # V1 数据集: 使用 sync_dataset (V1 Manifest + ETag 增量)
@@ -68,6 +69,7 @@ V1_DATASETS = [
     {"category_id": "3", "sub_category": "pershare_index",    "dir": "3_financial_data"},
     {"category_id": "3", "sub_category": "dividend_factors",  "dir": "3_financial_data"},
     {"category_id": "3", "sub_category": "holder_num",        "dir": "3_financial_data"},
+    {"category_id": "3", "sub_category": "etf_adjust_factors", "dir": "3_financial_data"},
 ]
 
 # ─── 日志 ────────────────────────────────────────────────────────────────

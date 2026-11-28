@@ -3,7 +3,7 @@
 GET  /api/v1/admin/data-platform/quantdb/info            SDK 安装/连接状态、账户与流量配额
 GET  /api/v1/admin/data-platform/quantdb/config          API Key 配置状态（脱敏）
 POST /api/v1/admin/data-platform/quantdb/config          写入 API Key（落盘 config/runtime.env）
-GET  /api/v1/admin/data-platform/quantdb/catalog         数据集目录（6 大类 / 28 数据集）+ 本地落盘统计
+GET  /api/v1/admin/data-platform/quantdb/catalog         数据集目录（6 大类，清单见 shared/quantdb_datasets.py）+ 本地落盘统计
 GET  /api/v1/admin/data-platform/quantdb/preview         数据集预览（本地 parquet 优先，零流量）
 GET  /api/v1/admin/data-platform/quantdb/remote-meta     远端各数据集日期范围/行数
 GET  /api/v1/admin/data-platform/quantdb/diff            远端 vs 本地差异（哪些数据集有更新）
@@ -481,14 +481,29 @@ def _is_valid_parquet(path: str) -> bool:
         return False
 
 
+def _resolve_dataset_category_id(client: Any, dataset: str) -> str:
+    """数据集大类 ID：SDK 常量没有的新数据集改用 0.5.2 目录发现接口取。"""
+    from quantdb_sdk.client import SYNC_DATASET_CATEGORIES
+
+    category_id = SYNC_DATASET_CATEGORIES.get(dataset)
+    if category_id:
+        return category_id
+    entry_fn = getattr(getattr(client, "data", None), "_entry", None)
+    if entry_fn is not None:
+        category_id = getattr(entry_fn(dataset), "category_id", None)
+        if category_id:
+            return str(category_id)
+    raise KeyError(f"未知数据集: {dataset}")
+
+
 def _sync_manifest_fallback(client: Any, dataset: str, save_dir: str, job_id: str | None = None) -> dict[str, Any]:
     """用 V2 manifest 逐文件下载，跳过不可信的 SHA-256/size 校验，多线程并行。"""
     from concurrent.futures import ThreadPoolExecutor, as_completed
     from contextlib import closing, suppress
-    from quantdb_sdk.client import SYNC_DATASET_CATEGORIES, safe_join
+    from quantdb_sdk.client import safe_join
     import sqlite3 as _sqlite3
 
-    category_id = SYNC_DATASET_CATEGORIES[dataset]
+    category_id = _resolve_dataset_category_id(client, dataset)
     # V2 manifest 包含所有文件元数据
     manifest = client.query_manifest(category_id, dataset, layout="v2")
     if not manifest:

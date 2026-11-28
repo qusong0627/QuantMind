@@ -66,10 +66,10 @@ QuantDB 按 6 大类 28 个数据集组织，本地已全部落盘（2016-01 至
 | `margin_trading` | 融资融券 |
 
 ### 3 财务数据（按 symbol 文件）
-`balance`（资产负债表）/ `income`（利润表）/ `cashflow`（现金流量表）/ `capital`（股本结构）/ `pershare_index`（每股指标）/ `dividend_factors`（分红因子）/ `holder_num`（股东户数）
+`balance`（资产负债表）/ `income`（利润表）/ `cashflow`（现金流量表）/ `capital`（股本结构）/ `pershare_index`（每股指标）/ `dividend_factors`（分红因子）/ `holder_num`（股东户数）/ `etf_adjust_factors`（ETF 复权因子，字段 `time/type/interest/allotPrice/stockBonus/allotment/Symbol/adj_factor`）
 
 ### 4 债券/ETF
-`etf_pcf`（ETF申赎清单）/ `convertible_bond`（可转债）
+`etf_pcf`（ETF申赎清单）/ `convertible_bond`（可转债）/ `etf_kline`（ETF 日线，服务端已上线，同步清单暂未接入）
 
 ### 5 技术衍生
 | 数据集 | 内容 |
@@ -84,6 +84,10 @@ QuantDB 按 6 大类 28 个数据集组织，本地已全部落盘（2016-01 至
 | `features_daily` | 日频特征（技术指标+估值+交易属性合并，**78 列**，2026-09 起） |
 | `l1_factors` | **L1 因子（98 因子）**：动量/波动/流动性/技术/基本面/风格/行业/筹码/概念 |
 | `l1_l2_factors` | **L1+L2 合并宽表**：L1 因子 + L2 高频微观因子（216 因子：VPIN/资金流/价差/深度/订单/竞价/跳跃/冲击，现已并入本表；独立 l2 目录已下线） |
+| `factor_dictionary` | V5 因子宽表（571 列，schema 随版本演进） |
+| `etf_factors` | **ETF 多维因子集（73 列）**：OHLCV + 动量/位置/波动/成交/技术共 65 因子，按 `dt=YYYYMMDD` 分区 |
+
+> SDK 0.5.2 起新增 `etf_adjust_factors` / `etf_factors` 两个数据集（由服务端目录发现，不再依赖 SDK 内置常量）；0.5.0 会报「未知数据集」。
 
 ### 查看数据集目录统计
 ```bash
