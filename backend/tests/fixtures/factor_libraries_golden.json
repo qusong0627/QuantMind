@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "checked_at": "2026-11-06",
+  "checked_at": "2026-11-28",
   "libraries": [
     {
       "id": "l1_factors",
@@ -135,6 +135,26 @@
       "excluded": false,
       "markets": [
         "CN"
+      ]
+    },
+    {
+      "id": "fused189",
+      "name": "融合189 快照",
+      "kind": "training_features",
+      "description": "训练时按 189 个特征物化的融合快照（CUSTOM，来源 10 个因子库）；供推理直读，不作为挖掘方向",
+      "excluded": true,
+      "markets": [
+        "CUSTOM"
+      ]
+    },
+    {
+      "id": "fused146",
+      "name": "融合146 快照",
+      "kind": "training_features",
+      "description": "训练时按 146 个特征物化的融合快照（CUSTOM）；供推理直读，不作为挖掘方向",
+      "excluded": true,
+      "markets": [
+        "CUSTOM"
       ]
     },
     {

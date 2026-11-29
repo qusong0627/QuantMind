@@ -555,10 +555,45 @@ def step_l1(ctx: Context) -> StepResult:
     return result
 
 
+def _expected_rd_columns(custom: Path) -> set[str]:
+    """rd_mined 已物化列（manifest status=materialized）；读不到返回空集。"""
+    path = custom / "6_ml_datasets" / "rd_mined" / "_materialize_manifest.json"
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return set()
+    if not isinstance(manifest, dict):
+        return set()
+    return {
+        str(entry.get("column"))
+        for entry in manifest.values()
+        if isinstance(entry, dict)
+        and entry.get("status") == "materialized"
+        and entry.get("column")
+    }
+
+
 def rd_mined_target_ready(custom: Path, target: str) -> bool:
-    """refresh 失败时判断目标日是否已落盘（写出一半也必须镜像，不能整批丢弃）。"""
+    """目标日分区是否**完整**落盘。
+
+    旧实现只看 `data.parquet` 存在且非空：11-27 的刷新被容器重启打断后只写了
+    33/124 列，下一次编排把它当「已就绪」直接 promote/跳过，缺列一直留着。
+    现在额外要求已物化列覆盖 ≥90%（manifest 读不到时退回文件存在判断）。
+    """
     path = custom / "6_ml_datasets" / "rd_mined" / f"dt={target}" / "data.parquet"
-    return path.is_file() and path.stat().st_size > 0
+    if not (path.is_file() and path.stat().st_size > 0):
+        return False
+    expected = _expected_rd_columns(custom)
+    if not expected:
+        return True
+    try:
+        import pyarrow.parquet as pq
+
+        actual = set(pq.read_schema(path).names)
+    except Exception:  # noqa: BLE001 - 坏文件按未就绪处理
+        return False
+    present = len(expected & actual)
+    return present >= max(1, int(len(expected) * 0.9))
 
 
 def step_rd_mined(ctx: Context) -> StepResult:

@@ -242,3 +242,38 @@ def test_rd_mined_target_ready_requires_nonempty_partition(tmp_path: Path) -> No
 
     partition.write_bytes(b"parquet")
     assert rd_mined_target_ready(tmp_path, "20261019") is True
+
+
+@pytest.mark.unit
+def test_rd_mined_target_ready_requires_manifest_column_coverage(tmp_path: Path) -> None:
+    """分区存在≠完整：33/124 列的半成品不得判 ready（11-27 事故回归）。"""
+    import json
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    root = tmp_path / "6_ml_datasets" / "rd_mined"
+    partition = root / "dt=20261019" / "data.parquet"
+    partition.parent.mkdir(parents=True)
+    (root / "_materialize_manifest.json").write_text(
+        json.dumps(
+            {
+                "a": {"status": "materialized", "column": "rd_a"},
+                "b": {"status": "materialized", "column": "rd_b"},
+                "c": {"status": "materialized", "column": "rd_c"},
+                "d": {"status": "rejected_duplicate", "column": "rd_d"},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    pq.write_table(pa.table({"symbol": ["SH600000"], "rd_a": [1.0]}), partition)
+    assert rd_mined_target_ready(tmp_path, "20261019") is False
+
+    pq.write_table(
+        pa.table(
+            {"symbol": ["SH600000"], "rd_a": [1.0], "rd_b": [1.0], "rd_c": [1.0]}
+        ),
+        partition,
+    )
+    assert rd_mined_target_ready(tmp_path, "20261019") is True

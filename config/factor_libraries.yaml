@@ -19,7 +19,7 @@
 #   Alpha 集 | mined 挖掘产出 | manifest 清单库 | auxiliary 辅助数据 |
 #   labels 标签/泄露库（强制 excluded: true）
 version: 1
-checked_at: "2026-11-06"
+checked_at: "2026-11-28"
 libraries:
   - id: l1_factors
     name: L1 因子
@@ -86,6 +86,18 @@ libraries:
     kind: mined
     description: 候选因子库（跨库训练基线习用的锚库）
     markets: [CN]
+  - id: fused189
+    name: 融合189 快照
+    kind: training_features
+    description: 训练时按 189 个特征物化的融合快照（CUSTOM，来源 10 个因子库）；供推理直读，不作为挖掘方向
+    markets: [CUSTOM]
+    excluded: true
+  - id: fused146
+    name: 融合146 快照
+    kind: training_features
+    description: 训练时按 146 个特征物化的融合快照（CUSTOM）；供推理直读，不作为挖掘方向
+    markets: [CUSTOM]
+    excluded: true
   - id: factor_defs
     name: 因子清单库
     kind: manifest

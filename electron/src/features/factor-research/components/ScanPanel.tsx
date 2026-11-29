@@ -384,7 +384,17 @@ export const ScanPanel: React.FC<Props> = ({ dataset, market, onRebuild, onClose
                       const missing = Number(lib.missing_count || 0);
                       return (
                         <tr key={lib.library} className="border-t border-slate-50">
-                          <td className="px-2 py-0.5 text-slate-600">{lib.label || lib.library}</td>
+                          <td className="px-2 py-0.5 text-slate-600">
+                            {lib.label || lib.library}
+                            {lib.derived ? (
+                              <span
+                                className="ml-1 rounded bg-slate-100 px-1 py-0.5 text-[8px] font-bold text-slate-500"
+                                title="训练时物化的融合快照；推理直读，不作为挖掘方向"
+                              >
+                                快照
+                              </span>
+                            ) : null}
+                          </td>
                           <td
                             className={`px-2 py-0.5 text-right font-mono ${stale || missing ? 'text-amber-600 font-bold' : 'text-slate-500'}`}
                             title={missing ? `最新分区有 ${missing} 个因子列整列为空，推理会拒绝` : stale ? '落后于本次扫描的最新日期，请先物化该因子库' : undefined}

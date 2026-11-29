@@ -65,7 +65,12 @@ LIB_LABELS = {
     "gap_mined": "空档挖掘因子",  # GAP_MINED_MARK
     "rd_mined": "RD-Agent 挖掘因子",  # RD_MINED_MARK：缺条目时分类直接显示原始目录名
     "cand_factors": "候选因子池",
+    "fused189": "融合189 快照",
+    "fused146": "融合146 快照",
 }
+
+#: CUSTOM 市场的 fused* 派生快照前缀（训练时物化，不作为挖掘源）。
+CUSTOM_SNAPSHOT_PREFIX = "fused"
 
 # 数值因子列少于这个数的目录视为记录/元数据目录，跳过（不是因子库）
 MIN_FACTOR_COLUMNS = 5
@@ -250,6 +255,56 @@ def scan_libraries(
     return {lib: [it["name"] for it in items] for lib, items in external.items()}
 
 
+def custom_snapshot_rows(market: str = "CN") -> list[dict]:
+    """CUSTOM 市场 ``fused*`` 派生快照的新鲜度行（只展示，不进入 auto 因子源）。
+
+    融合快照是训练时按特征清单物化的派生产物，不是原始因子库；把它塞进
+    ``load_auto`` 会让「市值/派生列」进因子轴，也会让跨库去重把真因子顶掉。
+    但用户需要在「因子研究」看到它的最新日与缺列侧车（推理会因缺列拒绝）。
+    """
+    if _market_key(market) != "CN":
+        return []
+    from backend.shared.feature_source import resolve_market_root
+
+    try:
+        root = resolve_market_root("CUSTOM") / "6_ml_datasets"
+    except Exception:  # noqa: BLE001 - 自定义市场未配置时只缺展示行
+        return []
+    if not root.is_dir():
+        return []
+    rows: list[dict] = []
+    for lib_dir in sorted(root.iterdir()):
+        if not lib_dir.is_dir() or not lib_dir.name.startswith(CUSTOM_SNAPSHOT_PREFIX):
+            continue
+        parts = sorted(lib_dir.glob("dt=*/data.parquet"))
+        if not parts:
+            continue
+        latest = parts[-1].parent.name.split("=", 1)[1]
+        try:
+            names = numeric_factor_names(parts[-1], "CN")
+        except Exception:  # noqa: BLE001 - 事实层失败只降级该库
+            names = []
+        missing_count = 0
+        sidecar = parts[-1].parent / "_missing_features.json"
+        if sidecar.is_file():
+            try:
+                payload = json.loads(sidecar.read_text(encoding="utf-8"))
+                missing_count = len(payload.get("missing_features") or ())
+            except Exception:  # noqa: BLE001 - 侧车损坏按无标记处理
+                missing_count = 0
+        rows.append(
+            {
+                "library": lib_dir.name,
+                "label": lib_label(lib_dir.name),
+                "latest_dt": latest,
+                "factor_count": len(names),
+                "missing_count": missing_count,
+                "derived": True,
+            }
+        )
+    return rows
+
+
 def library_freshness(
     qroot: Path | None = None,
     market: str = "CN",
@@ -292,6 +347,7 @@ def library_freshness(
         )
     order = {name: idx for idx, name in enumerate(AUTO_PRIORITY)}
     rows.sort(key=lambda row: (order.get(row["library"], len(order)), row["library"]))
+    rows.extend(custom_snapshot_rows(mk))
     return rows
 
 

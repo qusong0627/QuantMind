@@ -179,6 +179,8 @@ export interface ScanLibraryInfo {
   new_count: number;
   /** 最新分区侧车记录的缺列数（0/null = 无标记） */
   missing_count?: number;
+  /** CUSTOM 市场的 fused* 训练快照（只展示，不进入 auto 因子源） */
+  derived?: boolean;
 }
 
 export interface ScanDiff {

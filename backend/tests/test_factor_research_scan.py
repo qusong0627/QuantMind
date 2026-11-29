@@ -182,3 +182,47 @@ def test_scan_libraries_raises_when_root_missing(tmp_path: Path):
     """6_ml_datasets 不存在时明确报错，不返回空表（空表会被读成「没有新因子」）。"""
     with pytest.raises(FileNotFoundError, match="6_ml_datasets"):
         discovery.scan_libraries(tmp_path / "nope")
+
+
+def test_custom_snapshot_rows_surface_fused_latest_and_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """fused* 训练快照要出现在因子研究新鲜度表（含缺列侧车），但不进 auto 因子源。"""
+    import json
+
+    import backend.shared.feature_source as feature_source
+
+    custom = tmp_path / "quantcustom"
+    day = custom / "6_ml_datasets" / "fused189" / "dt=20261127"
+    day.mkdir(parents=True)
+    pq.write_table(
+        pa.table(
+            {
+                "symbol": ["000001.SZ"],
+                "date": ["2026-11-27"],
+                "f1": [1.0],
+                "f2": [2.0],
+            }
+        ),
+        day / "data.parquet",
+    )
+    (day / "_missing_features.json").write_text(
+        json.dumps({"missing_features": ["f2"]}), encoding="utf-8"
+    )
+    monkeypatch.setattr(
+        feature_source,
+        "resolve_market_root",
+        lambda market: custom if market == "CUSTOM" else tmp_path,
+    )
+
+    rows = discovery.custom_snapshot_rows("CN")
+
+    assert len(rows) == 1
+    assert rows[0]["library"] == "fused189"
+    assert rows[0]["latest_dt"] == "20261127"
+    assert rows[0]["missing_count"] == 1
+    assert rows[0]["derived"] is True
+    # 派生快照不得混进 auto 扫描的因子源（避免派生列顶掉真因子）
+    qroot = tmp_path / "quantdb"
+    (qroot / "6_ml_datasets").mkdir(parents=True)
+    assert "fused189" not in discovery.scan_libraries(qroot)
