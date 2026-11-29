@@ -446,3 +446,127 @@ def test_target_breadth_ignores_live_quote_when_today_bar_landed(monkeypatch):
     # 日线口径：600036 +20%、600519 -5% → 1 涨 1 跌；Redis 的 99 元不得影响统计。
     assert data['target_breadth'] == {'rising': 1, 'falling': 1, 'flat': 0, 'coverage': 2, 'missing': 0}
     assert data['stocks'][0]['daily'] == pytest.approx(20)
+
+
+def test_daily_return_uses_previous_session(monkeypatch):
+    stocks = [{'code': '600036.SH'}]
+    history = {
+        '600036.SH': {
+            '2026-11-05': {'open': 10, 'close': 11},
+            '2026-11-06': {'open': 11, 'close': 12},
+        }
+    }
+    monkeypatch.setattr(review, '_historical', lambda *args: (stocks, history, {}, 0))
+    monkeypatch.setattr(review, '_previous_closes', lambda *args: {})
+    monkeypatch.setattr(remote_redis_source, 'RemoteRedisDataSource', NoQuotes)
+    data = asyncio.run(review.calculate_review({'summary': {'prediction_trade_date': '2026-11-05'}}, 10, False, '000300.SH'))
+    assert data['days'][0]['daily'] == pytest.approx(10)  # 首行：目标日开盘→收盘
+    assert data['days'][1]['prev_date'] == '2026-11-05'
+    assert data['days'][1]['daily'] == pytest.approx((1.2 / 1.1 - 1) * 100)
+
+
+def test_daily_return_is_null_when_previous_session_missing(monkeypatch):
+    """11-06（11-09 的前一交易日）缺分区时，11-09 不得把两日收益当成单日。"""
+    stocks = [{'code': '600036.SH'}]
+    history = {
+        '600036.SH': {
+            '2026-11-05': {'open': 10, 'close': 10},
+            '2026-11-09': {'open': 10, 'close': 13},
+        }
+    }
+    monkeypatch.setattr(review, '_historical', lambda *args: (stocks, history, {}, 0))
+    monkeypatch.setattr(review, '_previous_closes', lambda *args: {})
+    monkeypatch.setattr(remote_redis_source, 'RemoteRedisDataSource', NoQuotes)
+    data = asyncio.run(review.calculate_review({'summary': {'prediction_trade_date': '2026-11-05'}}, 10, False, '000300.SH'))
+    assert [d['date'] for d in data['days']] == ['2026-11-05', '2026-11-09']
+    assert data['days'][1]['cumulative'] == pytest.approx(30)
+    assert data['days'][1]['prev_date'] == '2026-11-05'
+    assert data['days'][1]['daily'] is None
+
+
+def test_partial_coverage_keeps_series_with_flag(monkeypatch):
+    codes = ['600036.SH', '600519.SH', '000001.SZ', '300750.SZ', '601318.SH']
+    stocks = [{'code': code} for code in codes]
+    history = {
+        code: {
+            '2026-11-05': {'open': 10, 'close': 11},
+            '2026-11-06': {'open': 11, 'close': 12},
+        }
+        for code in codes
+    }
+    history['300750.SZ'].pop('2026-11-06')  # 一只停牌不能让整条曲线塌成 None
+    monkeypatch.setattr(review, '_historical', lambda *args: (stocks, history, {}, 0))
+    monkeypatch.setattr(review, '_previous_closes', lambda *args: {})
+    monkeypatch.setattr(remote_redis_source, 'RemoteRedisDataSource', NoQuotes)
+    data = asyncio.run(review.calculate_review({'summary': {'prediction_trade_date': '2026-11-05'}}, 10, False, '000300.SH'))
+    latest = data['days'][-1]
+    assert latest['date'] == '2026-11-06'
+    assert latest['coverage'] == 4
+    assert latest['partial'] is True
+    assert latest['cumulative'] == pytest.approx(20)
+    assert latest['daily'] == pytest.approx((1.2 / 1.1 - 1) * 100)
+
+
+def test_coverage_below_threshold_reports_missing(monkeypatch):
+    codes = ['600036.SH', '600519.SH', '000001.SZ', '300750.SZ', '601318.SH']
+    stocks = [{'code': code} for code in codes]
+    history = {
+        code: {
+            '2026-11-05': {'open': 10, 'close': 11},
+            '2026-11-06': {'open': 11, 'close': 12},
+        }
+        for code in codes
+    }
+    for code in codes[2:]:
+        history[code].pop('2026-11-06')  # 3/5 可用，低于阈值
+    monkeypatch.setattr(review, '_historical', lambda *args: (stocks, history, {}, 0))
+    monkeypatch.setattr(review, '_previous_closes', lambda *args: {})
+    monkeypatch.setattr(remote_redis_source, 'RemoteRedisDataSource', NoQuotes)
+    data = asyncio.run(review.calculate_review({'summary': {'prediction_trade_date': '2026-11-05'}}, 10, False, '000300.SH'))
+    latest = data['days'][-1]
+    assert latest['coverage'] == 2
+    assert latest['cumulative'] is None
+    assert latest['daily'] is None
+
+
+def test_quotes_outside_same_day_window_are_dropped(monkeypatch):
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 11, 6, 15, 30, tzinfo=review._TZ).astimezone(tz or timezone.utc)
+
+    close_ts = datetime(2026, 11, 6, 14, 59, 6, tzinfo=review._TZ)
+    early_ts = datetime(2026, 11, 6, 9, 31, tzinfo=review._TZ)
+    codes = ['600036.SH', '600519.SH', '000001.SZ', '300750.SZ', '601318.SH']
+    stocks = [{'code': code} for code in codes]
+    history = {
+        code: {
+            '2026-11-05': {'open': 10, 'close': 10},
+            '2026-11-06': {'open': 10, 'close': 11},
+        }
+        for code in codes
+    }
+    history['601318.SH'].pop('2026-11-06')  # 该股只有 09:31 的旧报价
+
+    class Quotes:
+        _client = None
+        async def fetch_quotes(self, symbols, **kwargs):
+            return [
+                {'symbol': code, 'timestamp': early_ts if code == '601318.SH' else close_ts,
+                 'is_stale': False, 'open_price': 10, 'current_price': 11, 'close_price': 10}
+                for code in codes
+            ]
+
+    monkeypatch.setattr(review, 'datetime', FixedDateTime)
+    monkeypatch.setattr(review, '_historical', lambda *args: (stocks, history, {}, 0))
+    monkeypatch.setattr(review, '_previous_closes', lambda *args: {'601318.SH': 10})
+    monkeypatch.setattr(remote_redis_source, 'RemoteRedisDataSource', Quotes)
+    monkeypatch.setattr(review, '_series_quotes', lambda *args: asyncio.sleep(0, result={}))
+    data = asyncio.run(review.calculate_review({'summary': {'prediction_trade_date': '2026-11-05'}}, 10, False, '000300.SH'))
+    latest = data['days'][-1]
+    # 09:31 的报价与 14:59 属不同时点，不得拼进同一横截面。
+    assert data['quote_coverage'] == 4
+    assert data['quote_time'] == close_ts
+    assert latest['coverage'] == 4
+    assert latest['partial'] is True
+    assert latest['cumulative'] == pytest.approx(10)

@@ -3,7 +3,7 @@
 import asyncio
 import math
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from backend.shared.stock_utils import StockCodeUtil
@@ -35,6 +35,27 @@ def _previous_session(day):
         return str(session.date())
     except Exception:
         return None
+
+
+# 单日可用样本低于该比例时不出组合收益：残缺横截面不能冒充全组合。
+_MIN_COVERAGE = 0.8
+# 同一「最新日」内，落后于最新一笔超过该窗口的报价属于不同时点，剔除。
+_QUOTE_WINDOW = timedelta(minutes=15)
+
+
+def _portfolio(values):
+    """等权组合累计收益；样本不足时返回 None。
+
+    返回 (cumulative, coverage, partial)。partial 表示当日有缺样本但仍在
+    阈值之上，调用方可据此提示覆盖度，而不是把整条曲线打断。
+    """
+    usable = [v for v in values if v is not None]
+    if not usable:
+        return None, 0, bool(values)
+    partial = len(usable) < len(values)
+    if len(usable) / len(values) < _MIN_COVERAGE:
+        return None, len(usable), partial
+    return sum(usable) / len(usable), len(usable), partial
 
 
 def _breadth(values):
@@ -280,6 +301,15 @@ async def calculate_review(detail, top_k, exclude_st, benchmark, buy_close=False
         if q["timestamp"].astimezone(_TZ).date().isoformat() == latest_date
         and latest_date >= target
     }
+    if live:
+        # 同一天内混用不同时点的报价，等于把盘中旧价当成收盘价参与当日收益。
+        # 以最新一笔为基准，落后超过窗口的报价剔除；收盘后各笔同源，不受影响。
+        newest_quote = max(q["timestamp"] for q in live.values())
+        live = {
+            code: q
+            for code, q in live.items()
+            if q["timestamp"] >= newest_quote - _QUOTE_WINDOW
+        }
     rows = []
     if buy_close and asof_str:
         index_start = index.get(asof_str, {}).get("close")
@@ -308,16 +338,16 @@ async def calculate_review(detail, top_k, exclude_st, benchmark, buy_close=False
             close = history.get(s["code"], {}).get(d, {}).get("close")
             values.append((close / start - 1) * 100 if start and close else None)
         close = index.get(d, {}).get("close")
+        cumulative, coverage, partial = _portfolio(values)
         rows.append(
             {
                 "date": d,
-                "cumulative": sum(values) / len(values)
-                if values and all(v is not None for v in values)
-                else None,
+                "cumulative": cumulative,
                 "benchmark": (close / index_start - 1) * 100
                 if close and index_start
                 else None,
-                "coverage": sum(v is not None for v in values),
+                "coverage": coverage,
+                "partial": partial,
                 "source": "日线",
             }
         )
@@ -399,15 +429,15 @@ async def calculate_review(detail, top_k, exclude_st, benchmark, buy_close=False
                 "最近行情估算" if has_estimate else "最近行情" if has_old else "实时"
             )
             index_close = index.get(latest_date, {}).get("close")
+            cumulative, coverage, partial = _portfolio(values)
             latest_row = {
                 "date": latest_date,
-                "cumulative": sum(values) / len(values)
-                if values and all(value is not None for value in values)
-                else None,
+                "cumulative": cumulative,
                 "benchmark": (index_close / index_start - 1) * 100
                 if index_close and index_start
                 else None,
-                "coverage": sum(value is not None for value in values),
+                "coverage": coverage,
+                "partial": partial,
                 "source": f"日线+{live_source}" if daily_count else live_source,
             }
             if rows and rows[-1]["date"] == latest_date:
@@ -444,6 +474,28 @@ async def calculate_review(detail, top_k, exclude_st, benchmark, buy_close=False
                 )
     else:
         benchmark_reason = "暂无组合行情"
+
+    # 日收益只在「上一行确实是上一交易日」时成立。中间缺分区时，拿两日收益
+    # 冒充单日收益会直接放大最新日收益，宁可置空由前端显示缺失。
+    for index, row in enumerate(rows):
+        if index == 0:
+            row["daily"] = row["cumulative"] if row["date"] == target else None
+            row["prev_date"] = None
+            continue
+        previous_row = rows[index - 1]
+        base = 1 + (previous_row["cumulative"] or 0) / 100
+        previous_session = _previous_session(row["date"])
+        # 日历不可用时退回相邻行（旧行为），可用时必须日期对得上。
+        linked = previous_session is None or previous_session == previous_row["date"]
+        row["prev_date"] = previous_row["date"]
+        row["daily"] = (
+            ((1 + row["cumulative"] / 100) / base - 1) * 100
+            if row["cumulative"] is not None
+            and previous_row["cumulative"] is not None
+            and abs(base) > 1e-9
+            and linked
+            else None
+        )
 
     # 历史日线的日涨跌必须使用同一复权口径的上一交易日收盘价。
     historical_previous = {}
@@ -569,7 +621,7 @@ async def calculate_review(detail, top_k, exclude_st, benchmark, buy_close=False
         "buy_close": buy_close,
         "entry_label": "推理日收盘起算" if buy_close else "目标日开盘起算",
         "quote_coverage": len(live),
-        "quote_time": min((q["timestamp"] for q in live.values()), default=None),
+        "quote_time": max((q["timestamp"] for q in live.values()), default=None),
         "target_date": target,
         "target_breadth": _breadth(target_values),
         "message": "备注：固定等权组合，历史行情采用前复权；上涨/下跌按目标日收盘对前一交易日收盘统计，当日涨跌以昨收为基准，累计收益以目标日开盘价为基准，尾盘买入时以推理日收盘价为基准。结果为事后观察，未计费用和成交限制。当日行情依上一交易日前复权价与昨收换算，时序数据缺少交易所昨收时使用上日原始收盘价估算，除权除息日可能失真；行情缺失时不展示组合收益。",
