@@ -50,9 +50,19 @@ export const RecentSignals: React.FC<{
   const latest = ordered[ordered.length - 1];
   const rows = latest?.top ?? [];
 
+  // 每列的最大绝对分：把分数映射成底色深浅（红=正分、绿=负分，越深越强）
+  const maxAbs = maps.map((m) => {
+    let mx = 0;
+    rows.forEach((r) => {
+      const c = m?.get(r.symbol);
+      if (c) mx = Math.max(mx, Math.abs(c.score));
+    });
+    return mx || 1;
+  });
+
   // 注意：这是 inline style 的 gridTemplateColumns，必须用真空格——
   // 写成 Tailwind 类时才用下划线占位，混用会让浏览器整条作废（表现为数字竖着堆）。
-  const cols = `minmax(0, 1fr) repeat(${days}, 2.7rem)`;
+  const cols = `minmax(0, 1fr) repeat(${days}, 2.72rem)`;
 
   return (
     <Card
@@ -119,22 +129,33 @@ export const RecentSignals: React.FC<{
                 {Array.from({ length: days }).map((_, i) => {
                   const c: Cell | undefined = maps[i]?.get(r.symbol);
                   const isLatest = i === days - 1;
+                  const strength = c ? Math.min(1, Math.abs(c.score) / maxAbs[i]) : 0;
+                  const bg = c
+                    ? c.score > 0
+                      ? `rgba(225,29,72,${(0.05 + 0.22 * strength).toFixed(3)})`
+                      : c.score < 0
+                        ? `rgba(16,185,129,${(0.05 + 0.22 * strength).toFixed(3)})`
+                        : undefined
+                    : undefined;
                   return (
                     <span key={i} className="m-num whitespace-nowrap text-right leading-tight">
                       <span
-                        className={`text-[10px] ${
+                        className={`inline-block rounded-[3px] px-[3px] py-[1px] text-[9.5px] ${
                           c === undefined
                             ? 'text-slate-300'
-                            : isLatest
-                              ? 'font-bold text-slate-900'
-                              : 'text-slate-500'
+                            : c.score > 0
+                              ? `m-up ${isLatest ? 'font-bold' : ''}`
+                              : c.score < 0
+                                ? `m-down ${isLatest ? 'font-bold' : ''}`
+                                : 'text-slate-500'
                         }`}
+                        style={bg ? { background: bg } : undefined}
                       >
                         {score3(c?.score)}
+                        {c !== undefined ? (
+                          <span className="ml-0.5 text-[6.5px] font-normal text-slate-400">#{c.rank}</span>
+                        ) : null}
                       </span>
-                      {c !== undefined ? (
-                        <span className="ml-0.5 text-[7px] text-slate-400">#{c.rank}</span>
-                      ) : null}
                     </span>
                   );
                 })}
@@ -146,7 +167,7 @@ export const RecentSignals: React.FC<{
             <span>
               {weekday(latest.date)} · 前 {rows.length} 名（共 {latest.total.toLocaleString()} 只）
             </span>
-            <span>「—」= 当日未进前 {top}</span>
+            <span>红=正分 绿=负分 · 「—」= 未进前 {top}</span>
           </div>
         </>
       )}

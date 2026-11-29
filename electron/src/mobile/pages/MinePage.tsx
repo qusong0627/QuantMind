@@ -1,8 +1,8 @@
 import React, { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronRight, Database, LogOut, Moon, Settings2, ShieldCheck, SlidersHorizontal, Sun, Wallet } from 'lucide-react';
+import { Bot, ChevronRight, Database, FlaskConical, Landmark, LogOut, Moon, Settings2, ShieldCheck, SlidersHorizontal, Sun, Wallet } from 'lucide-react';
 import { Card, ListRow, SectionHeader, SkeletonBlock } from '../ui';
-import { useSimSummary } from '../api';
+import { useLiveAccount, useSimSummary, useTradingFlags } from '../api';
 import { money, pct, signed, toneOf } from '../money';
 import { resolveTheme, setPrefs, usePrefs } from '../prefs';
 import { clearSession } from '../auth';
@@ -26,6 +26,11 @@ const MinePage: React.FC = () => {
   const prefs = usePrefs();
   const user = useMemo(currentUser, []);
   const sim = useSimSummary(3);
+  const flags = useTradingFlags();
+  const liveOn = flags.data?.realTradingEnabled === true;
+  const live = useLiveAccount(liveOn);
+  // 实盘未开启时模拟盘必须显示；开启了才允许用户隐藏模拟交易
+  const simVisible = !liveOn || prefs.showSimulation;
 
   const logout = () => {
     clearSession();
@@ -56,6 +61,71 @@ const MinePage: React.FC = () => {
         </button>
       </header>
 
+      {liveOn ? (
+        <>
+          <SectionHeader
+            title="实盘"
+            extra={live.data?.isOnline === false ? '离线 · 只读' : '只读 · 手机不下单'}
+          />
+          <Card onClick={() => navigate('/mine/live')}>
+            {live.isLoading ? (
+              <div className="space-y-2">
+                <div className="text-[10.5px] text-slate-400">读取券商快照…（券商离线时约几秒）</div>
+                <SkeletonBlock h={36} />
+              </div>
+            ) : !live.data?.available ? (
+              <div className="flex items-center justify-between text-[12px] text-slate-500">
+                <span className="inline-flex items-center gap-1.5">
+                  <Landmark size={14} className="text-rose-500" /> 实盘账户暂不可用
+                </span>
+                <ChevronRight size={16} className="text-slate-400" />
+              </div>
+            ) : (
+              <>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-[11px] text-slate-500">总资产（实盘）</div>
+                    <div className="m-num text-[24px] font-black leading-tight text-slate-900">
+                      {live.data.totalAsset != null
+                        ? live.data.totalAsset.toLocaleString('zh-CN', {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })
+                        : '—'}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-slate-500">
+                      今日{' '}
+                      <b className={`m-num ${toneOf(live.data.todayPnl)}`}>
+                        {live.data.todayPnl != null ? signed(live.data.todayPnl) : '—'}
+                      </b>
+                      <span className={`m-num ml-1 ${toneOf(live.data.dailyReturnRatio)}`}>
+                        {live.data.dailyReturnRatio != null ? `(${pct(live.data.dailyReturnRatio)})` : ''}
+                      </span>
+                      <span className="ml-2 text-slate-400">持仓 {live.data.positionCount ?? 0} 只</span>
+                    </div>
+                  </div>
+                  <ChevronRight size={16} className="mt-1 shrink-0 text-slate-400" />
+                </div>
+                {live.data.positions.length ? (
+                  <div className="mt-2 space-y-1 border-t border-slate-100 pt-2">
+                    {live.data.positions.slice(0, 3).map((p) => (
+                      <div key={p.symbol} className="flex items-center justify-between gap-2">
+                        <span className="min-w-0 truncate text-[11.5px] text-slate-600">{p.name || p.symbol}</span>
+                        <span className={`m-num shrink-0 text-[11px] font-semibold ${toneOf(p.pnlRatio)}`}>
+                          {p.pnlRatio != null ? pct(p.pnlRatio) : '—'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </>
+            )}
+          </Card>
+        </>
+      ) : null}
+
+      {simVisible ? (
+        <>
       <SectionHeader
         title="模拟盘"
         extra={sim.data?.initialized ? `${sim.data.positionTotal} 只持仓` : ''}
@@ -114,6 +184,9 @@ const MinePage: React.FC = () => {
         )}
       </Card>
 
+        </>
+      ) : null}
+
       <SectionHeader title="数据" />
       <Card padded={false}>
         <ListRow
@@ -135,6 +208,30 @@ const MinePage: React.FC = () => {
           sub="默认模型 · 一键补推 · 最近任务"
           right={<ChevronRight size={16} className="text-slate-400" />}
           onClick={() => navigate('/inference')}
+        />
+      </Card>
+
+      <SectionHeader title="研究" />
+      <Card padded={false}>
+        <ListRow
+          title={
+            <span className="inline-flex items-center gap-1.5">
+              <Bot size={14} className="text-indigo-500" /> 智能体对话
+            </span>
+          }
+          sub="模型对话 · 成交 · 持仓 · 实盘 · 比赛配置"
+          right={<ChevronRight size={16} className="text-slate-400" />}
+          onClick={() => navigate('/mine/agents')}
+        />
+        <ListRow
+          title={
+            <span className="inline-flex items-center gap-1.5">
+              <FlaskConical size={14} className="text-indigo-500" /> 因子挖掘
+            </span>
+          }
+          sub="AI 因子演化 · 任务台账 · 最近因子"
+          right={<ChevronRight size={16} className="text-slate-400" />}
+          onClick={() => navigate('/mine/alpha')}
         />
       </Card>
 
@@ -174,7 +271,7 @@ const MinePage: React.FC = () => {
       </Card>
 
       <div className="px-1 pt-2 text-[11px] leading-relaxed text-slate-400">
-        手机版只做「看 + 少量动作」。训练、回测、因子研究请在桌面端操作，或直接问 QuantBot。
+        手机版只做「看 + 少量动作」。训练、回测请在桌面端操作，或直接问 QuantBot。
       </div>
       <div className="px-1 text-[10px] text-slate-300">构建 {__QM_MOBILE_BUILD__}</div>
     </div>

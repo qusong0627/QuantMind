@@ -1513,28 +1513,41 @@ async def _list_articles_via_rest(
 
 @router.get("/articles/{article_id}")
 async def get_article(article_id: int):
-    """获取单篇正文 (代理 Huntly /api/page/{id})"""
-    r = await _huntly_request("GET", f"/api/page/{article_id}")
-    if r.status_code == 404:
-        raise HTTPException(status_code=404, detail=f"Article {article_id} not found")
-    if r.status_code != 200:
-        raise HTTPException(status_code=502, detail=f"Huntly /page/{article_id} HTTP {r.status_code}")
-    page = _unwrap(r.json()) or {}
-    # Huntly /api/page/{id} 实际返回 {"page": {...}, "contents": [...]}
-    if isinstance(page, dict) and "page" in page and isinstance(page["page"], dict):
-        contents = page.get("contents") or []
-        page_obj = page["page"]
-        detail = _normalize_page(page_obj)
-        # 优先取 contents[0].content，回退到 page.content
-        if contents and isinstance(contents[0], dict):
-            detail["content"] = contents[0].get("content") or page_obj.get("content") or ""
+    """获取单篇正文。
+
+    优先直读 Huntly SQLite（与列表同源，毫秒级）——Huntly 的 `/api/page/{id}`
+    对部分来源会现场抓取/解析，实测单篇 3~9 秒；只有 SQLite 不可用或查不到该篇时
+    才回落代理 Huntly API。
+    """
+    detail: dict | None = None
+    if _huntly_sqlite_available():
+        try:
+            detail = await asyncio.to_thread(_article_detail_from_sqlite, int(article_id))
+        except Exception as exc:  # noqa: BLE001 - 快路径失败一律回落，不影响可用性
+            logger.warning("sqlite 单篇正文读取失败 id=%s: %s", article_id, exc)
+            detail = None
+    if detail is None:
+        r = await _huntly_request("GET", f"/api/page/{article_id}")
+        if r.status_code == 404:
+            raise HTTPException(status_code=404, detail=f"Article {article_id} not found")
+        if r.status_code != 200:
+            raise HTTPException(status_code=502, detail=f"Huntly /page/{article_id} HTTP {r.status_code}")
+        page = _unwrap(r.json()) or {}
+        # Huntly /api/page/{id} 实际返回 {"page": {...}, "contents": [...]}
+        if isinstance(page, dict) and "page" in page and isinstance(page["page"], dict):
+            contents = page.get("contents") or []
+            page_obj = page["page"]
+            detail = _normalize_page(page_obj)
+            # 优先取 contents[0].content，回退到 page.content
+            if contents and isinstance(contents[0], dict):
+                detail["content"] = contents[0].get("content") or page_obj.get("content") or ""
+            else:
+                detail["content"] = page_obj.get("content") or ""
+            detail["content_html"] = page_obj.get("contentHtml") or detail["content"]
         else:
-            detail["content"] = page_obj.get("content") or ""
-        detail["content_html"] = page_obj.get("contentHtml") or detail["content"]
-    else:
-        detail = _normalize_page(page)
-        detail["content"] = page.get("content") or ""
-        detail["content_html"] = page.get("contentHtml") or ""
+            detail = _normalize_page(page)
+            detail["content"] = page.get("content") or ""
+            detail["content_html"] = page.get("contentHtml") or ""
 
     # 合并 enrichment (同步 psycopg2 调用放到线程池)
     if detail.get("id"):
@@ -1543,6 +1556,54 @@ async def get_article(article_id: int):
     else:
         detail["enrichment"] = _empty_enrichment()
     return detail
+
+
+def _article_detail_from_sqlite(article_id: int) -> dict | None:
+    """直读 Huntly SQLite 的单篇（与 `_list_articles_from_sqlite` 同库同源）。
+
+    正文优先 `page_article_content`（RSS 抓取的全文），其次 `page.content`，
+    再退 `description`；查不到该 id 返回 None（上层回落 Huntly API）。
+    """
+
+    def _q(conn: sqlite3.Connection) -> dict | None:
+        row = conn.execute(
+            "SELECT p.id, p.title, p.description, p.url, p.connector_id, p.source_id, "
+            "       p.folder_id, p.connected_at, p.created_at, p.is_mark_read, p.is_starred, "
+            "       p.thumb_url, p.content, c.name AS connector_name, c.icon_url AS connector_icon "
+            "FROM page p LEFT JOIN connector c ON c.id = p.connector_id "
+            "WHERE p.id = ?",
+            (int(article_id),),
+        ).fetchone()
+        if row is None:
+            return None
+        pac = conn.execute(
+            "SELECT content FROM page_article_content WHERE page_id = ? ORDER BY id DESC LIMIT 1",
+            (int(article_id),),
+        ).fetchone()
+        full = (pac["content"] if pac is not None else "") or ""
+        title = row["title"] or "(无标题)"
+        summary = row["description"] or ""
+        if summary and len(summary) > 280:
+            summary = summary[:280] + "..."
+        content = full or (row["content"] or "") or summary
+        return {
+            "id": int(row["id"]),
+            "title": title,
+            "summary": summary or None,
+            "url": row["url"],
+            "source_id": row["connector_id"] or row["source_id"],
+            "source_name": row["connector_name"] or "未知来源",
+            "folder_id": row["folder_id"],
+            "published_at": _huntly_dt_to_iso(row["connected_at"]) or _huntly_dt_to_iso(row["created_at"]),
+            "read": bool(row["is_mark_read"]),
+            "starred": bool(row["is_starred"]),
+            "is_financial_event": _is_financial_event(title, summary),
+            "thumbnail": row["thumb_url"] or row["connector_icon"],
+            "content": content,
+            "content_html": content,
+        }
+
+    return _huntly_read(_q)
 
 
 @router.post("/articles/{article_id}/star")

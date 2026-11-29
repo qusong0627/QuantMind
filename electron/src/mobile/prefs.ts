@@ -9,6 +9,8 @@ export interface MobilePrefs {
   tabs: Record<'home' | 'news' | 'inference', boolean>;
   homeBlocks: Record<HomeBlockId, boolean>;
   showAdmin: boolean;
+  /** 实盘开启后是否仍显示模拟交易（实盘未开启时强制显示模拟盘） */
+  showSimulation: boolean;
   /** 后台任务坞：手机上默认关闭（默认开着会挡内容） */
   showTaskDock: boolean;
   density: 'comfortable' | 'compact';
@@ -37,6 +39,7 @@ export const DEFAULT_PREFS: MobilePrefs = {
   tabs: defaultTabs(),
   homeBlocks: defaultBlocks(),
   showAdmin: true,
+  showSimulation: true,
   showTaskDock: false,
   density: 'comfortable',
   theme: 'system',
@@ -62,6 +65,7 @@ function normalize(raw: unknown): MobilePrefs {
     chartAnim: r.chartAnim !== false,
     wifiImagesOnly: r.wifiImagesOnly === true,
     showAdmin: r.showAdmin !== false,
+    showSimulation: r.showSimulation !== false,
   };
 }
 

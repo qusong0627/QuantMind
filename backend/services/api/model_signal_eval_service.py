@@ -487,6 +487,7 @@ def topn_evaluation(
     min_adv: float,
     execution_price: str = "open",
     excluded_symbols: frozenset[str] = frozenset(),
+    on_progress: Callable[[int, int], None] | None = None,
 ) -> list[dict]:
     symbols = sorted(frame["sym_suffix"].unique())
     market = equal_weight_market_returns(
@@ -496,7 +497,7 @@ def topn_evaluation(
         window["start"], window["end"], price=execution_price
     )
     rows: list[dict] = []
-    for n in TOPN_LIST:
+    for idx, n in enumerate(TOPN_LIST):
         picks = _picks_from_frame(frame, n, excluded_symbols=excluded_symbols)
         daily, cohort = build_cohort_daily_returns(
             picks,
@@ -518,6 +519,8 @@ def topn_evaluation(
                 "cohorts": cohort.get("cohorts"),
             }
         )
+        if on_progress:
+            on_progress(idx + 1, len(TOPN_LIST))
     return rows
 
 
@@ -857,6 +860,15 @@ def compute_report(
         }
     else:
         blacklist_meta = {"applied": False, "excluded": 0, "pit": False}
+    def topn_progress(done_n: int, total_n: int) -> None:
+        # TopN 模拟是最重的一步（逐日选股 + 涨跌停/ADV 过滤）：按 N 推进 70→95，
+        # 否则前端只会看到「卡在 70%」。
+        tick(
+            "portfolio",
+            70 + int(round(25 * done_n / max(total_n, 1))),
+            f"模拟 TopN 长多…（{done_n}/{total_n}）",
+        )
+
     topn = topn_evaluation(
         frame,
         window,
@@ -865,6 +877,7 @@ def compute_report(
         min_adv=min_adv,
         execution_price=execution_price,
         excluded_symbols=excluded_symbols,
+        on_progress=topn_progress,
     )
     verdict = build_verdict(raw, neutral, quant, stab, topn)
     benchmarks = index_daily_returns(start_iso, end_iso, price=execution_price)
@@ -1008,8 +1021,12 @@ def get_state(
     cached_report = cached.get("report") if cached else None
     history = read_history(model_id, window_days, exclude_blacklist=exclude_blacklist)
     status = read_status(model_id, window_days, exclude_blacklist) or {}
-    # 进程被杀时 lock 会在 finally 前残留/状态停在 running：锁文件不在即视为无作业
-    if status.get("status") == "running" and not paths["lock"].is_file():
+    # 进程被杀时 lock 会在 finally 前残留/状态停在 running：锁文件不在、
+    # 或锁已超过 LOCK_STALE_SECONDS 没有心跳（长任务每推进一次 progress 会刷新 mtime）
+    # 都视为无作业，不能让前端永远停在「running 70%」。
+    if status.get("status") == "running" and (
+        not paths["lock"].is_file() or _lock_is_stale(paths["lock"])
+    ):
         status = {}
     stale = bool(cached) and cached.get("fingerprint") != fingerprint
     if status.get("status") == "running":
@@ -1114,6 +1131,14 @@ def _release_lock(lock_path: Path) -> None:
         pass
 
 
+def _touch_lock(lock_path: Path) -> None:
+    """长任务心跳：每次进度推进刷新锁 mtime，避免活跃作业被当作僵尸锁清掉。"""
+    try:
+        os.utime(lock_path, None)
+    except OSError:
+        pass
+
+
 def _compute_and_store(
     model_id: str,
     storage_path: str,
@@ -1178,6 +1203,7 @@ def _run_job(
     paths = _cache_paths(model_id, window_days, exclude_blacklist)
 
     def progress(step: str, pct: int, message: str) -> None:
+        _touch_lock(paths["lock"])
         _atomic_write_json(
             paths["status"],
             _status_payload("running", progress=pct, step=step, message=message),
@@ -1227,6 +1253,7 @@ def refresh_sync(
         return None
 
     def progress(step: str, pct: int, message: str) -> None:
+        _touch_lock(paths["lock"])
         _atomic_write_json(
             paths["status"],
             _status_payload("running", progress=pct, step=step, message=message),

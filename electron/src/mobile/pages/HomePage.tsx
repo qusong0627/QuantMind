@@ -2,10 +2,11 @@ import React, { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Cpu, Database, MessageSquare, Moon, RefreshCw, Sun } from 'lucide-react';
 import { Card, ErrorState, SectionHeader, SkeletonBlock } from '../ui';
-import { MiniBar, Sparkline } from '../charts';
-import { useBackfillJobs, useHoldingAlerts, useIndexQuotes, useModelSignals, useModels, useRegimeDigest, useSentimentDigest, useSimSummary, useSystemLoad, useTiming } from '../api';
+import { BarChart, LineChart, MiniBar } from '../charts';
+import { useBackfillJobs, useHoldingAlerts, useIndexQuotes, useModelSignals, useModels, useRegimeDigest, useSentimentDigest, useSimSummary, useSystemLoad, useTiming, useTradingFlags } from '../api';
 import { money, pct, signed, toneOf } from '../money';
 import { AlertRow } from '../AlertRow';
+import { SignalReturnsTable } from '../SignalReturnsTable';
 import { usePrefs, resolveTheme, setPrefs } from '../prefs';
 import { errText, isUnauthorized } from '../errors';
 
@@ -108,6 +109,10 @@ const HomePage: React.FC = () => {
   const regime = useRegimeDigest();
   const sentiment = useSentimentDigest();
   const sim = useSimSummary(5);
+  const tradingFlags = useTradingFlags();
+  const liveOn = tradingFlags.data?.realTradingEnabled === true;
+  // 实盘开启后允许隐藏模拟持仓；实盘未开时模拟盘必须显示
+  const simVisible = !liveOn || prefs.showSimulation;
   const alerts = useHoldingAlerts('active', 5);
   // 今日信号：默认模型 + 它的最近推理日，直读 pred.parquet（秒级）
   const topSignals = useModelSignals(defaultModel?.id ?? '', defaultModel?.lastPredDate ?? '', 5);
@@ -225,7 +230,8 @@ const HomePage: React.FC = () => {
       {block('stage') ? (
         <Card
           title="市场阶段 · 情绪"
-          extra={regime.isError && sentiment.isError ? '暂不可用' : ''}
+          extra={regime.isError && sentiment.isError ? '暂不可用' : '六块雷达 / 大盘情绪 / 板块热力 ›'}
+          onClick={() => navigate('/market')}
         >
           <div className="grid grid-cols-2 gap-3">
             <div className="min-w-0">
@@ -245,11 +251,50 @@ const HomePage: React.FC = () => {
               <div className="m-num text-[11px] text-slate-500">
                 压力分 {sentiment.data?.score != null ? Math.round(sentiment.data.score) : '—'}
                 {sentiment.data?.percentile != null
-                  ? ` · 分位 ${Math.round(sentiment.data.percentile)}%`
+                  ? ` · 分位 ${Math.round(sentiment.data.percentile * 100)}%`
                   : ''}
               </div>
             </div>
           </div>
+
+          {/* 五层打分（长期/中期/短期/当日/个股）：正红负绿 */}
+          {regime.data?.layers?.length ? (
+            <div className="mt-2">
+              <div className="mb-0.5 text-[10px] text-slate-500">五层打分（-2 ~ +2）</div>
+              <BarChart
+                groups={regime.data.layers.map((l) => ({
+                  label: l.label,
+                  bars: [{ value: l.score }],
+                }))}
+                height={96}
+                format={(v) => v.toFixed(0)}
+              />
+            </div>
+          ) : null}
+
+          {/* 情绪压力历史（近 250 个交易日，越高越承压） */}
+          {(sentiment.data?.stressHistory?.length ?? 0) > 2 ? (
+            <div className="mt-2">
+              <div className="mb-0.5 flex items-center justify-between text-[10px] text-slate-500">
+                <span>情绪压力 · 近 {sentiment.data?.stressHistory.length} 日</span>
+                <span className="m-num">当前 {sentiment.data?.score != null ? sentiment.data.score.toFixed(1) : '—'}</span>
+              </div>
+              <LineChart
+                x={(sentiment.data?.stressHistory ?? []).map((h) => h.date)}
+                series={[
+                  {
+                    name: '情绪压力',
+                    values: (sentiment.data?.stressHistory ?? []).map((h) => h.stress),
+                    color: '#f59e0b',
+                    area: true,
+                  },
+                ]}
+                height={104}
+                format={(v) => v.toFixed(0)}
+              />
+            </div>
+          ) : null}
+
           <div className="mt-2 line-clamp-2 text-[11px] leading-relaxed text-slate-500">
             {regime.data?.oneLiner || sentiment.data?.detail || sentiment.data?.phase || '—'}
           </div>
@@ -267,37 +312,91 @@ const HomePage: React.FC = () => {
           ) : !timing.data ? (
             <div className="text-[12px] text-slate-500">快照尚未生成（盘后自动计算）</div>
           ) : (
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex items-baseline gap-2">
-                  <span className="m-num text-[30px] font-black leading-none text-slate-900">
-                    {Math.round((timing.data.exposure ?? 0) * 100)}%
-                  </span>
-                  <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700">
-                    {timing.data.label}
-                  </span>
+            <div>
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-baseline gap-2">
+                    <span className="m-num text-[30px] font-black leading-none text-slate-900">
+                      {Math.round((timing.data.exposure ?? 0) * 100)}%
+                    </span>
+                    <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700">
+                      {timing.data.label}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex gap-3 text-[11px] text-slate-500">
+                    <span>
+                      TFT z <b className="m-num text-slate-700">{timing.data.tftZ?.toFixed(2) ?? '—'}</b>
+                    </span>
+                    <span>
+                      MLP z <b className="m-num text-slate-700">{timing.data.mlpZ?.toFixed(2) ?? '—'}</b>
+                    </span>
+                    <span>
+                      Sharpe <b className="m-num text-slate-700">{timing.data.sharpe?.toFixed(2) ?? '—'}</b>
+                    </span>
+                  </div>
                 </div>
-                <div className="mt-1.5 flex gap-3 text-[11px] text-slate-500">
-                  <span>
-                    TFT z <b className="m-num text-slate-700">{timing.data.tftZ?.toFixed(2) ?? '—'}</b>
-                  </span>
-                  <span>
-                    MLP z <b className="m-num text-slate-700">{timing.data.mlpZ?.toFixed(2) ?? '—'}</b>
-                  </span>
-                  <span>
-                    Sharpe <b className="m-num text-slate-700">{timing.data.sharpe?.toFixed(2) ?? '—'}</b>
-                  </span>
-                </div>
+                {timing.data.ann != null ? (
+                  <div className="shrink-0 text-right">
+                    <div className="text-[10px] text-slate-400">年化</div>
+                    <div className={`m-num text-[13px] font-bold ${timing.data.ann >= 0 ? 'm-up' : 'm-down'}`}>
+                      {(timing.data.ann * 100).toFixed(1)}%
+                    </div>
+                  </div>
+                ) : null}
               </div>
+
+              {/* 净值曲线：策略 vs 买入持有（首日=100） */}
               {timing.data.equity.length > 2 ? (
-                <Sparkline values={timing.data.equity.map((p) => p.nav)} width={104} height={44} />
+                (() => {
+                  const base = timing.data!.equity[0]?.nav || 1;
+                  const ns = (arr: Array<{ nav: number }>) =>
+                    arr.map((p) => (base > 0 ? (p.nav / base) * 100 : null));
+                  const bh = timing.data!.equityBuyHold;
+                  const useBh = bh.length === timing.data!.equity.length && bh[0]?.nav;
+                  return (
+                    <div className="mt-2">
+                      <div className="mb-0.5 text-[10px] text-slate-500">净值（首日=100）</div>
+                      <LineChart
+                        x={timing.data!.equity.map((p) => p.date)}
+                        series={[
+                          { name: '择时策略', values: ns(timing.data!.equity), color: '#6366f1', area: true },
+                          ...(useBh
+                            ? [{ name: '买入持有', values: ns(bh), color: '#94a3b8' }]
+                            : []),
+                        ]}
+                        height={124}
+                        format={(v) => v.toFixed(0)}
+                      />
+                    </div>
+                  );
+                })()
+              ) : null}
+
+              {/* 月度收益柱状图（近 12 个月） */}
+              {(timing.data.monthly?.length ?? 0) > 0 ? (
+                <div className="mt-2">
+                  <div className="mb-0.5 text-[10px] text-slate-500">
+                    月度收益 · 近 {Math.min(12, timing.data.monthly.length)} 个月
+                    {timing.data.monthly.length
+                      ? `（${timing.data.monthly[Math.max(0, timing.data.monthly.length - 12)]?.month} ~ ${timing.data.monthly[timing.data.monthly.length - 1]?.month}）`
+                      : ''}
+                  </div>
+                  <BarChart
+                    groups={timing.data.monthly.slice(-12).map((m) => ({
+                      label: m.month.slice(5),
+                      bars: [{ value: m.ret * 100 }],
+                    }))}
+                    height={88}
+                    format={(v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}%`}
+                  />
+                </div>
               ) : null}
             </div>
           )}
         </Card>
       )}
 
-      {block('holding') ? (
+      {block('holding') && simVisible ? (
         <Card
           title="模拟持仓"
           extra={
@@ -438,6 +537,11 @@ const HomePage: React.FC = () => {
             </div>
           ) : null}
         </Card>
+      ) : null}
+
+      {/* 推理收益：默认模型最近一个完整 T+N 周期的兑现情况（紧凑表格） */}
+      {block('signal') && defaultModel ? (
+        <SignalReturnsTable modelId={defaultModel.id} topN={20} compact title="推理收益 · T+N" />
       ) : null}
 
       {block('alert') ? (

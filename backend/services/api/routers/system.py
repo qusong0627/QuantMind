@@ -200,6 +200,29 @@ def _collect_load() -> dict:
     return payload
 
 
+@router.get("/trading-flags")
+async def system_trading_flags():
+    """运行时交易开关（手机端展示用）。
+
+    实盘是否开启以**后端闸门** `ENABLE_REAL_TRADING` 为准：手机 Web 构建拿不到
+    桌面端的 VITE 构建变量，只看闸门才能与「端点通不通」保持一致（fail-closed：
+    读取异常一律按未开启）。模拟盘始终可用。
+    """
+    try:
+        from backend.shared.live_trading_gate import is_real_trading_enabled
+
+        real_enabled = bool(is_real_trading_enabled())
+    except Exception:  # noqa: BLE001 - 开关读取失败按未开启，绝不误报实盘可用
+        real_enabled = False
+    return {
+        "success": True,
+        "data": {
+            "real_trading_enabled": real_enabled,
+            "simulation_enabled": True,
+        },
+    }
+
+
 @router.get("/load")
 async def system_load():
     """当前服务器负载（CPU / 内存 / 磁盘 / GPU）。

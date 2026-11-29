@@ -759,6 +759,43 @@ def _next_rebalance(redis: RedisClient, tenant_id: str, user_id: str) -> dict[st
     return None
 
 
+def _account_card_fields(account: dict, rows: list[dict]) -> dict:
+    """手机「模拟盘」首屏账户卡口径：仓位 / 浮动盈亏率 / 持仓只数。
+
+    浮动盈亏率分母 = **持仓市值**（与桌面顶栏同口径：-193,898.70 / 785,904 ≈ -24.67%），
+    不是持仓成本；缺失一律 None（界面写 —），绝不回落成 0。
+    """
+    out: dict[str, Any] = {}
+    try:
+        total_asset = float(account.get("total_asset") or 0.0)
+    except (TypeError, ValueError):
+        total_asset = 0.0
+    try:
+        market_value = float(account.get("market_value") or 0.0)
+    except (TypeError, ValueError):
+        market_value = 0.0
+    out["position_ratio"] = (market_value / total_asset) if total_asset > 0 else None
+    cost_total = 0.0
+    for r in rows:
+        try:
+            cost_total += float(r.get("cost_price") or 0.0) * float(r.get("volume") or 0.0)
+        except (TypeError, ValueError):
+            continue
+    out["position_cost"] = round(cost_total, 2) if cost_total > 0 else None
+    floating = account.get("floating_pnl")
+    try:
+        floating_val = float(floating) if floating is not None else None
+    except (TypeError, ValueError):
+        floating_val = None
+    out["floating_pnl_ratio"] = (
+        round(floating_val / market_value, 6)
+        if floating_val is not None and market_value > 0
+        else None
+    )
+    out["position_total"] = len(rows)
+    return out
+
+
 @router.get("/mobile-summary")
 async def get_simulation_mobile_summary(
     market: str = Query("CN", description="模拟账户市场（CN/HK/US/FUTURES/CRYPTO）"),
@@ -827,6 +864,7 @@ async def get_simulation_mobile_summary(
     losers = sorted(priced, key=lambda r: r["pnl_ratio"])[:5]
 
     summary = {k: v for k, v in account.items() if k != "positions"}
+    summary.update(_account_card_fields(account, rows))
 
     # 基准超额：以账户首日快照为起点，与沪深300同窗口比较；任一端缺失就不显示（不猜）
     inception = await _sim_inception_date(str(auth.tenant_id), str(auth.user_id))

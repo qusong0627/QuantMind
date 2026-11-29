@@ -124,7 +124,7 @@ const NewsPage: React.FC = () => {
   const pickSentiment = (s: SentimentFilter) =>
     update((p) => (s === 'all' ? p.delete('senti') : p.set('senti', s)));
   const pickMarket = (m: string) =>
-    update((p) => (m ? p.set('market', m) : p.delete('market')));
+    update((p) => (m && newsMarket !== m ? p.set('market', m) : p.delete('market')));
 
   // ── 日期范围 ──
   const setRange = (from: string, to: string) => {
@@ -254,126 +254,122 @@ const NewsPage: React.FC = () => {
 
   return (
     <div className="m-page">
-      {/* 标题 + 订阅/日期/全部/利好/利空 同一行 */}
-      <div className="flex items-center gap-2 px-1 pt-1">
-        <div className="shrink-0 text-[20px] font-black tracking-tight text-slate-900">资讯</div>
-        <div className="m-scroll-x flex flex-1 items-center gap-2">
-          <button
-            type="button"
-            onClick={() =>
-              navigate(`/news/subscriptions${params.toString() ? `?${params.toString()}` : ''}`)
-            }
-            className="m-hit shrink-0 gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-3 text-[12px] font-semibold text-indigo-700"
-          >
-            订阅 <ChevronDown size={13} />
-          </button>
-          <span
-            className={`inline-flex shrink-0 items-center rounded-full border ${
-              hasRange
-                ? 'border-indigo-200 bg-indigo-50 text-indigo-700'
-                : 'border-slate-200 bg-white text-slate-600'
-            }`}
-          >
+      {/* 顶栏（筛选 + 检索）：吸顶；只有下面的新闻列表滚动 */}
+      <div className="sticky top-0 z-20 -mx-[var(--m-pad)] space-y-1.5 bg-[var(--m-bg)] px-[var(--m-pad)] pb-1.5 pt-1">
+        <div className="flex items-center gap-2">
+          <div className="shrink-0 text-[20px] font-black tracking-tight text-slate-900">资讯</div>
+          <div className="m-scroll-x flex flex-1 items-center gap-2">
             <button
               type="button"
-              onClick={openDateSheet}
-              className="m-hit gap-1 rounded-full px-3 text-[12px] font-semibold"
+              onClick={() =>
+                navigate(`/news/subscriptions${params.toString() ? `?${params.toString()}` : ''}`)
+              }
+              className="m-hit shrink-0 gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-3 text-[12px] font-semibold text-indigo-700"
             >
-              <CalendarDays size={13} />
-              {rangeLabel}
+              订阅 <ChevronDown size={13} />
             </button>
-            {hasRange ? (
+            <span
+              className={`inline-flex shrink-0 items-center rounded-full border ${
+                hasRange
+                  ? 'border-indigo-200 bg-indigo-50 text-indigo-700'
+                  : 'border-slate-200 bg-white text-slate-600'
+              }`}
+            >
               <button
                 type="button"
-                aria-label="清除日期范围"
-                onClick={() => setRange('', '')}
-                className="m-hit w-7 justify-center rounded-full pr-2 text-[15px] leading-none opacity-70"
+                onClick={openDateSheet}
+                className="m-hit gap-1 rounded-full px-3 text-[12px] font-semibold"
               >
-                ×
+                <CalendarDays size={13} />
+                {rangeLabel}
               </button>
-            ) : null}
-          </span>
-          <Chip active={sentiment === 'all'} onClick={() => pickSentiment('all')}>
-            全部
-          </Chip>
-          <Chip active={sentiment === 'bull'} onClick={() => pickSentiment('bull')}>
-            利好
-          </Chip>
-          <Chip active={sentiment === 'bear'} onClick={() => pickSentiment('bear')}>
-            利空
-          </Chip>
-          {folderId != null || sourceId != null ? <Chip onClick={pickAll}>清除订阅</Chip> : null}
+              {hasRange ? (
+                <button
+                  type="button"
+                  aria-label="清除日期范围"
+                  onClick={() => setRange('', '')}
+                  className="m-hit w-7 justify-center rounded-full pr-2 text-[15px] leading-none opacity-70"
+                >
+                  ×
+                </button>
+              ) : null}
+            </span>
+            <Chip active={sentiment === 'all'} onClick={() => pickSentiment('all')}>
+              全部
+            </Chip>
+            <Chip active={sentiment === 'bull'} onClick={() => pickSentiment('bull')}>
+              利好
+            </Chip>
+            <Chip active={sentiment === 'bear'} onClick={() => pickSentiment('bear')}>
+              利空
+            </Chip>
+            {/* 市场筛选接在利空后面（同一行）：再点一次取消回到全部市场 */}
+            <Chip active={newsMarket === 'CN'} onClick={() => pickMarket('CN')}>
+              A股
+            </Chip>
+            <Chip active={newsMarket === 'HK'} onClick={() => pickMarket('HK')}>
+              港股
+            </Chip>
+            <Chip active={newsMarket === 'US'} onClick={() => pickMarket('US')}>
+              美股
+            </Chip>
+            <Chip active={newsMarket === 'FUTURES'} onClick={() => pickMarket('FUTURES')}>
+              期货
+            </Chip>
+            {folderId != null || sourceId != null ? <Chip onClick={pickAll}>清除订阅</Chip> : null}
+          </div>
         </div>
-      </div>
 
-      {/* 市场筛选：按「文中提及的股票所属市场」过滤（A股/港股/美股/期货） */}
-      <div className="m-scroll-x flex gap-2 px-1">
-        <Chip active={!newsMarket} onClick={() => pickMarket('')}>
-          全部市场
-        </Chip>
-        <Chip active={newsMarket === 'CN'} onClick={() => pickMarket('CN')}>
-          A股
-        </Chip>
-        <Chip active={newsMarket === 'HK'} onClick={() => pickMarket('HK')}>
-          港股
-        </Chip>
-        <Chip active={newsMarket === 'US'} onClick={() => pickMarket('US')}>
-          美股
-        </Chip>
-        <Chip active={newsMarket === 'FUTURES'} onClick={() => pickMarket('FUTURES')}>
-          期货
-        </Chip>
-      </div>
+        <div className="truncate px-1 text-[11px] text-slate-500">
+          {totalUnread > 0 ? `${totalUnread} 条未读 · ` : ''}
+          {currentLabel}
+          {newsMarket ? ` · ${NEWS_MARKET_LABEL[newsMarket] ?? newsMarket}` : ''}
+          {hasRange ? ` · ${dateFrom || '…'} ~ ${dateTo || '今天'}` : ''}
+        </div>
 
-      <div className="truncate px-1 text-[11px] text-slate-500">
-        {totalUnread > 0 ? `${totalUnread} 条未读 · ` : ''}
-        {currentLabel}
-        {newsMarket ? ` · ${NEWS_MARKET_LABEL[newsMarket] ?? newsMarket}` : ''}
-        {hasRange ? ` · ${dateFrom || '…'} ~ ${dateTo || '今天'}` : ''}
-      </div>
-
-      {/* 顶部检索 */}
-      <div className="relative px-1">
-        <Search size={15} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              setDebounced(search.trim());
-              e.currentTarget.blur();
-            }
-          }}
-          placeholder="搜索关键词 / 股票代码，如 600519 或 茅台"
-          enterKeyHint="search"
-          className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-9 text-[16px] text-slate-900 outline-none transition-colors focus:border-indigo-400"
-        />
-        {news.isFetching && !news.isFetchingNextPage ? (
-          <span className="absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin rounded-full border-2 border-indigo-400 border-t-transparent" />
-        ) : search ? (
-          <button
-            type="button"
-            aria-label="清空搜索"
-            onClick={() => {
-              setSearch('');
-              setDebounced('');
+        {/* 顶部检索 */}
+        <div className="relative">
+          <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                setDebounced(search.trim());
+                e.currentTarget.blur();
+              }
             }}
-            className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full bg-slate-100 text-[13px] text-slate-500"
-          >
-            ×
-          </button>
+            placeholder="搜索关键词 / 股票代码，如 600519 或 茅台"
+            enterKeyHint="search"
+            className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-9 text-[16px] text-slate-900 outline-none transition-colors focus:border-indigo-400"
+          />
+          {news.isFetching && !news.isFetchingNextPage ? (
+            <span className="absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin rounded-full border-2 border-indigo-400 border-t-transparent" />
+          ) : search ? (
+            <button
+              type="button"
+              aria-label="清空搜索"
+              onClick={() => {
+                setSearch('');
+                setDebounced('');
+              }}
+              className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full bg-slate-100 text-[13px] text-slate-500"
+            >
+              ×
+            </button>
+          ) : null}
+        </div>
+        {debounced ? (
+          <div className="px-1 text-[11px] text-slate-500">
+            {ticker ? `按股票代码 ${ticker} 过滤` : `关键词「${debounced}」`}
+            {hasRange
+              ? ` · ${dateFrom || '不限'} ~ ${dateTo || '今天'}`
+              : ' · 近 90 天'}
+            {' · '}共 {total} 条
+            {news.isFetching ? ' · 搜索中…' : ''}
+          </div>
         ) : null}
       </div>
-      {debounced ? (
-        <div className="px-1 text-[11px] text-slate-500">
-          {ticker ? `按股票代码 ${ticker} 过滤` : `关键词「${debounced}」`}
-          {hasRange
-            ? ` · ${dateFrom || '不限'} ~ ${dateTo || '今天'}`
-            : ' · 近 90 天'}
-          {' · '}共 {total} 条
-          {news.isFetching ? ' · 搜索中…' : ''}
-        </div>
-      ) : null}
 
       <Card padded={false}>
         {news.isLoading ? (

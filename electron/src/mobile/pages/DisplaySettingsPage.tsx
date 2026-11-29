@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Card, PrimaryButton, SectionHeader, SegmentedTabs } from '../ui';
 import { HOME_BLOCKS, TABS } from '../moduleRegistry';
 import { resetPrefs, setPrefs, usePrefs, type MobilePrefs } from '../prefs';
+import { useTradingFlags } from '../api';
 
 const Switch: React.FC<{ checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }> = ({
   checked,
@@ -41,6 +42,8 @@ const Row: React.FC<{ title: string; sub?: string; right: React.ReactNode }> = (
 const DisplaySettingsPage: React.FC = () => {
   const navigate = useNavigate();
   const prefs = usePrefs();
+  const flags = useTradingFlags();
+  const liveOn = flags.data?.realTradingEnabled === true;
 
   const setTab = (id: 'home' | 'news' | 'inference', on: boolean) =>
     setPrefs({ tabs: { ...prefs.tabs, [id]: on } });
@@ -158,6 +161,17 @@ const DisplaySettingsPage: React.FC = () => {
           title="仅 Wi-Fi 加载图片"
           sub="资讯列表图片懒加载策略"
           right={<Switch checked={prefs.wifiImagesOnly} onChange={(v) => setPrefs({ wifiImagesOnly: v })} />}
+        />
+        <Row
+          title="显示模拟交易"
+          sub={liveOn ? '实盘已开启：可以收掉模拟盘，只看实盘' : '实盘未开启：模拟盘必须显示（唯一交易面）'}
+          right={
+            <Switch
+              checked={liveOn ? prefs.showSimulation : true}
+              disabled={!liveOn}
+              onChange={(v) => setPrefs({ showSimulation: v })}
+            />
+          }
         />
         <Row
           title="后台管理入口"

@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ChevronLeft, ExternalLink } from 'lucide-react';
-import { Card, ErrorState, Numeric, SectionHeader, SkeletonBlock, StatTile } from '../ui';
-import { Sparkline } from '../charts';
+import { Card, Chip, ErrorState, SectionHeader, SkeletonBlock, StatTile } from '../ui';
+import { RegimeChart } from '../charts';
 import { useInferenceCoverage, useMarketRegime, useModelDetail } from '../api';
 import { RecentSignals } from '../RecentSignals';
+import { SignalReturnsTable } from '../SignalReturnsTable';
+import { SignalEvalPanel } from '../SignalEvalPanel';
+import { ModelPerformanceCard } from '../ModelPerformanceCard';
 import { errText } from '../errors';
 
 const InfoRow: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value }) => (
@@ -18,9 +21,30 @@ const ModelDetailPage: React.FC = () => {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const q = useModelDetail(id);
-  const regime = useMarketRegime(id);
+  const [indexOffset, setIndexOffset] = useState(1);
+  const regime = useMarketRegime(id, 90, indexOffset);
   const coverage = useInferenceCoverage(id);
   const [signalDate, setSignalDate] = useState('');
+  const [regimeIdx, setRegimeIdx] = useState<string[]>([]);
+
+  // 数据/对齐方式变化后：选择收敛到实际可用指数（默认首个），不静默画空线；
+  // 用户手动清空（仅均分）后不再自动塞回
+  const regimeIndices = regime.data?.indices;
+  const regimeTouched = React.useRef(false);
+  React.useEffect(() => {
+    const avail = regimeIndices ?? [];
+    if (!avail.length) return;
+    setRegimeIdx((prev) => {
+      const kept = prev.filter((c) => avail.some((i) => i.code === c));
+      if (kept.length === prev.length && prev.length > 0) return prev;
+      if (regimeTouched.current) return kept;
+      return kept.length ? kept : [avail[0].code];
+    });
+  }, [regimeIndices]);
+  const toggleRegimeIdx = (code: string) => {
+    regimeTouched.current = true;
+    setRegimeIdx((prev) => (prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]));
+  };
 
   React.useEffect(() => {
     if (signalDate) return;
@@ -28,9 +52,6 @@ const ModelDetailPage: React.FC = () => {
     if (d0) setSignalDate(d0);
   }, [coverage.data, q.data, signalDate]);
   const d = q.data;
-  const regimeScores = (regime.data?.series ?? [])
-    .map((p) => p.score)
-    .filter((v): v is number => v !== null && Number.isFinite(v));
 
   return (
     <div className="m-page">
@@ -101,44 +122,178 @@ const ModelDetailPage: React.FC = () => {
             )}
           </Card>
 
-          <SectionHeader title="大盘分析" extra={regime.data?.indexName || '近 90 日'} />
+          <SectionHeader
+            title="大盘分析"
+            extra={
+              regime.data
+                ? `近 ${regime.data.series.length} 日 · T+${regime.data.indexOffset}`
+                : '近 90 日'
+            }
+          />
           <Card>
             {regime.isLoading ? (
-              <SkeletonBlock h={56} />
+              <SkeletonBlock h={168} />
             ) : regime.isError ? (
               <div className="text-[12px] text-slate-500">大盘分析暂不可用（需模型已有推理均分）</div>
             ) : !regime.data?.series.length ? (
               <div className="text-[12px] text-slate-500">暂无推理均分时序 —— 先跑一次推理。</div>
             ) : (
-              <>
-                <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="text-[11px] text-slate-500">
-                      最新均分 · {regime.data.latestDate || '—'}
+              (() => {
+                const rd = regime.data!;
+                const indices = rd.indices ?? [];
+                const selected = indices.filter((i) => regimeIdx.includes(i.code));
+                const primary = selected[0] ?? indices[0];
+                // 单选有成分映射的指数时，均分按该指数范围算（与桌面口径一致）
+                const scoped = selected.length === 1 ? selected[0] : null;
+                const scopedPts = scoped?.points.filter((p) => p.score != null) ?? [];
+                const useScoped = Boolean(
+                  scoped &&
+                    scoped.points.length > 0 &&
+                    scopedPts.length >= Math.max(2, Math.floor(scoped.points.length * 0.6)),
+                );
+                const scoreSeries = useScoped
+                  ? scopedPts.map((p) => ({ date: p.date, score: p.score as number }))
+                  : rd.series;
+                const scoreLabel = useScoped && scoped ? `均分（${scoped.name}）` : '均分（全市场）';
+                const lastPoint = [...scoreSeries].reverse().find((p) => p.score != null);
+                const bull = rd.thresholds.bull;
+                const bear = rd.thresholds.bear;
+                const bullDays = scoreSeries.filter((p) => p.score != null && p.score >= bull).length;
+                const bearDays = scoreSeries.filter((p) => p.score != null && p.score < bear).length;
+                const lastScore = lastPoint?.score ?? rd.latestScore;
+                const lastRegime =
+                  lastScore == null ? '' : lastScore >= bull ? 'bull' : lastScore < bear ? 'bear' : 'sideways';
+                const regimeChip =
+                  lastRegime === 'bull'
+                    ? { label: '偏强', cls: 'bg-rose-50 text-rose-600' }
+                    : lastRegime === 'bear'
+                      ? { label: '偏弱', cls: 'bg-emerald-50 text-emerald-600' }
+                      : { label: '震荡', cls: 'bg-slate-100 text-slate-500' };
+                return (
+                  <>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-[11px] text-slate-500">
+                          {scoreLabel} · {lastPoint?.date || rd.latestDate || '—'}（信号日 T）
+                        </div>
+                        <div className="m-num text-[26px] font-black leading-tight text-slate-900">
+                          {lastScore == null ? '—' : lastScore.toFixed(4)}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-slate-500">
+                          近 {scoreSeries.length} 日 · 最新样本{' '}
+                          {(useScoped
+                            ? (scoped?.points[scoped.points.length - 1]?.count ?? rd.latestCount)
+                            : rd.latestCount
+                          ).toLocaleString()}{' '}
+                          只
+                        </div>
+                      </div>
+                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${regimeChip.cls}`}>
+                        {regimeChip.label}
+                      </span>
                     </div>
-                    <div className="m-num text-[26px] font-black leading-tight text-slate-900">
-                      {regime.data.latestScore == null ? '—' : regime.data.latestScore.toFixed(4)}
+
+                    {indices.length ? (
+                      <>
+                        <div className="m-scroll-x mt-2 flex gap-2">
+                          {indices.map((i) => (
+                            <Chip
+                              key={i.code}
+                              active={regimeIdx.includes(i.code)}
+                              onClick={() => toggleRegimeIdx(i.code)}
+                            >
+                              {i.name}
+                            </Chip>
+                          ))}
+                          {selected.length ? (
+                            <Chip
+                              active={false}
+                              onClick={() => {
+                                regimeTouched.current = true;
+                                setRegimeIdx([]);
+                              }}
+                            >
+                              仅均分
+                            </Chip>
+                          ) : null}
+                        </div>
+                        <div className="mt-1.5 flex items-center gap-2">
+                          <span className="shrink-0 text-[10px] text-slate-400">指数对齐</span>
+                          {[0, 1, 2].map((n) => (
+                            <Chip
+                              key={n}
+                              active={indexOffset === n}
+                              onClick={() => setIndexOffset(n)}
+                            >
+                              T+{n}
+                            </Chip>
+                          ))}
+                          <span className="text-[9.5px] text-slate-400">
+                            {indexOffset === 1 ? '次日可交易口径' : indexOffset === 0 ? '同日期' : `T+${indexOffset}`}
+                          </span>
+                        </div>
+                      </>
+                    ) : null}
+
+                    <div className="mt-1">
+                      <RegimeChart
+                        series={scoreSeries}
+                        indices={selected.map((i) => ({ code: i.code, name: i.name, points: i.points }))}
+                        thresholds={rd.thresholds}
+                      />
                     </div>
-                    <div className="mt-0.5 text-[11px] text-slate-500">
-                      样本 {regime.data.latestCount || 0} 只 · 近 {regime.data.series.length} 日
+
+                    <div className="mt-2 grid grid-cols-3 gap-2 border-t border-slate-100 pt-2">
+                      <div>
+                        <div className="text-[10px] text-slate-400">{primary?.name ?? '指数'} 区间</div>
+                        <div
+                          className={`m-num text-[13px] font-bold ${
+                            primary?.changePct == null
+                              ? 'text-slate-500'
+                              : primary.changePct > 0
+                                ? 'm-up'
+                                : primary.changePct < 0
+                                  ? 'm-down'
+                                  : 'text-slate-500'
+                          }`}
+                        >
+                          {primary?.changePct == null
+                            ? '—'
+                            : `${primary.changePct > 0 ? '+' : primary.changePct < 0 ? '−' : ''}${Math.abs(primary.changePct).toFixed(2)}%`}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-400">偏强 / 偏弱天数</div>
+                        <div className="m-num text-[13px] font-bold text-slate-800">
+                          <span className="m-up">{bullDays}</span>
+                          <span className="mx-0.5 text-slate-300">/</span>
+                          <span className="m-down">{bearDays}</span>
+                          <span className="ml-1 text-[10px] font-normal text-slate-400">
+                            /{scoreSeries.length} 日
+                          </span>
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-400">指数口径</div>
+                        <div className="truncate text-[12px] font-semibold text-slate-700">
+                          {primary?.scope === 'constituents'
+                            ? `成分股${primary.constituentCount ? `（${primary.constituentCount}）` : ''}`
+                            : primary?.scope === 'exchange'
+                              ? '交易所'
+                              : '全市场'}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                  {regimeScores.length > 2 ? (
-                    <Sparkline values={regimeScores} width={108} height={46} byDirection={false} />
-                  ) : null}
-                </div>
-                {regime.data.indexPoints.length > 1 ? (
-                  <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
-                    <div className="min-w-0 text-[12px] text-slate-600">
-                      {regime.data.indexName || '指数'} · 最新 {regime.data.indexPoints[regime.data.indexPoints.length - 1].date}
+
+                    <div className="mt-2 text-[11px] leading-relaxed text-slate-500">
+                      {scoreLabel} = 当日该范围 pred 均值（信号日 T）；指数按窗口首日=100
+                      归一、右轴显示，按 T+{rd.indexOffset} 对齐。背景带按阈值 {'>'}
+                      {rd.thresholds.bull.toFixed(3)} 偏强、{'<'}
+                      {rd.thresholds.bear.toFixed(3)} 偏弱划分；点按图表看当日读数，可多选指数叠加。
                     </div>
-                    <Numeric value={regime.data.indexChangePct} digits={2} pct />
-                  </div>
-                ) : null}
-                <div className="mt-2 text-[11px] leading-relaxed text-slate-500">
-                  均分 = 当日全市场 pred 均值（信号日 T），指数按 T+1 对齐；完整口径与多指数对比在桌面端「模型管理 → 大盘分析」。
-                </div>
-              </>
+                  </>
+                );
+              })()
             )}
           </Card>
 
@@ -165,79 +320,44 @@ const ModelDetailPage: React.FC = () => {
           </Card>
           <RecentSignals modelId={id} endDate={signalDate} top={20} />
 
-          <SectionHeader title="训练指标" extra={d.metrics.length ? `${d.metrics.length} 项` : ''} />
-          {(() => {
-            const r = d.ranking;
-            const hasIc = r && (r.valIc != null || r.testIc != null || r.testIcir != null || r.valIcir != null);
-            const hasAuc = r && (r.valAuc != null || r.testAuc != null);
-            if (!hasIc && !hasAuc) return null;
-            const pct = (v: number | null | undefined) =>
-              v == null || !Number.isFinite(v) ? '—' : `${(v * 100).toFixed(2)}%`;
-            const num = (v: number | null | undefined, dg = 3) =>
-              v == null || !Number.isFinite(v) ? '—' : v.toFixed(dg);
-            return (
+          <SignalReturnsTable modelId={id} topN={20} />
+
+          <ModelPerformanceCard model={d} />
+
+          {/* 测试集实盘力：滚动 3 个月、可执行口径；未计算时一键计算 */}
+          <SignalEvalPanel modelId={id} />
+
+          {d.featureNames.length || d.featureCategories.length ? (
+            <>
+              <SectionHeader
+                title="特征工程"
+                extra={d.featureNames.length ? `${d.featureNames.length} 维` : ''}
+              />
               <Card>
-                <div className="mb-2 text-[11px] font-semibold text-slate-500">
-                  {hasIc ? '排序质量（验证 / 测试）' : '分类质量（AUC 口径）'}
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {hasIc ? (
-                    <>
-                      <StatTile label="验证 IC" size="sm" value={num(r?.valIc)} />
-                      <StatTile label="测试 IC" size="sm" value={num(r?.testIc)} />
-                      <StatTile label="验证 ICIR" size="sm" value={num(r?.valIcir, 2)} />
-                      <StatTile label="测试 ICIR" size="sm" value={num(r?.testIcir, 2)} />
-                      <StatTile label="验证多空" size="sm" value={pct(r?.valLs)} />
-                      <StatTile label="测试多空" size="sm" value={pct(r?.testLs)} />
-                    </>
-                  ) : (
-                    <>
-                      <StatTile label="验证 AUC" size="sm" value={num(r?.valAuc)} />
-                      <StatTile label="测试 AUC" size="sm" value={num(r?.testAuc)} />
-                    </>
-                  )}
-                </div>
-                {!hasIc && hasAuc ? (
-                  <div className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-500">
-                    这是<b>分类目标</b>（涨/跌）模型：AUC/RMSE 衡量分类准确度，不是选股排序能力。
-                    要看排序赚不赚钱，用下面的「推理信号」分数排名，或桌面端「测试集实盘力」（IC / 多空）。
+                {d.featureCategories.length ? (
+                  <div className="mb-2 flex flex-wrap gap-1.5">
+                    {d.featureCategories.map((c) => (
+                      <span
+                        key={c}
+                        className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700"
+                      >
+                        {c}
+                      </span>
+                    ))}
                   </div>
                 ) : null}
-              </Card>
-            );
-          })()}
-          <Card>
-            {d.metrics.length ? (
-              <>
-                <div className="mb-2 text-[11px] font-semibold text-slate-500">全部指标（训练 / 验证 / 测试分列）</div>
-                <div className="grid grid-cols-2 gap-x-4 gap-y-2">
-                  {d.metrics.map((m) => (
-                    <div key={m.key} className="min-w-0">
-                      <div className="truncate text-[11px] text-slate-500">{m.key}</div>
-                      <div className="m-num text-[14px] font-bold text-slate-900">{m.value}</div>
-                    </div>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <div className="text-[12px] text-slate-500">这个模型没有落训练指标（可能是导入模型）。</div>
-            )}
-          </Card>
-
-          {d.featureNames.length ? (
-            <>
-              <SectionHeader title="特征" extra={`共 ${d.featureNames.length} 个`} />
-              <Card>
-                <div className="flex flex-wrap gap-1.5">
-                  {d.featureNames.slice(0, 24).map((f) => (
-                    <span key={f} className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600">
-                      {f}
-                    </span>
-                  ))}
-                  {d.featureNames.length > 24 ? (
-                    <span className="text-[10px] text-slate-400">… 还有 {d.featureNames.length - 24} 个</span>
-                  ) : null}
-                </div>
+                {d.featureNames.length ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {d.featureNames.slice(0, 24).map((f) => (
+                      <span key={f} className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600">
+                        {f}
+                      </span>
+                    ))}
+                    {d.featureNames.length > 24 ? (
+                      <span className="text-[10px] text-slate-400">… 还有 {d.featureNames.length - 24} 个</span>
+                    ) : null}
+                  </div>
+                ) : null}
               </Card>
             </>
           ) : null}

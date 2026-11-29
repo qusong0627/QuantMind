@@ -17,6 +17,10 @@ const SyncPage = lazy(() => import('./pages/SyncPage'));
 const SimAccountPage = lazy(() => import('./pages/SimAccountPage'));
 const AlertsPage = lazy(() => import('./pages/AlertsPage'));
 const AdminHomePage = lazy(() => import('./pages/AdminHomePage'));
+const MarketPage = lazy(() => import('./pages/MarketPage'));
+const AlphaMiningPage = lazy(() => import('./pages/AlphaMiningPage'));
+const LiveAccountPage = lazy(() => import('./pages/LiveAccountPage'));
+const AgentArenaPage = lazy(() => import('./pages/AgentArenaPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 
 const PageFallback: React.FC = () => (
@@ -56,7 +60,11 @@ export const MobileRouter: React.FC = () => (
             <Route path="/mine/settings" element={<DisplaySettingsPage />} />
             <Route path="/mine/sync" element={<SyncPage />} />
             <Route path="/mine/sim" element={<SimAccountPage />} />
+            <Route path="/mine/live" element={<LiveAccountPage />} />
             <Route path="/alerts" element={<AlertsPage />} />
+            <Route path="/market" element={<MarketPage />} />
+            <Route path="/mine/alpha" element={<AlphaMiningPage />} />
+            <Route path="/mine/agents" element={<AgentArenaPage />} />
             <Route path="/mine/admin" element={<AdminHomePage />} />
             <Route path="*" element={<Navigate to="/home" replace />} />
           </Route>

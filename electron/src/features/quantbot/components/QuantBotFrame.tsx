@@ -64,7 +64,8 @@ export interface QuantBotFrameState {
 }
 
 /** iframe 的地址推导与加载状态机；顶栏（状态徽标/刷新按钮）从这里取状态。 */
-export function useQuantBotFrame(): QuantBotFrameState {
+export function useQuantBotFrame(opts: { mobileBootstrap?: boolean } = {}): QuantBotFrameState {
+  const mobileBootstrap = opts.mobileBootstrap === true;
   const [iframeKey, setIframeKey] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(true);
   const [connected, setConnected] = useState<boolean>(false);
@@ -84,11 +85,14 @@ export function useQuantBotFrame(): QuantBotFrameState {
     // Web：dsh 部署在提供页面的同一台服务器，按当前主机名直连 8088，
     // 避免走网关代理导致实时（WebSocket）链路不稳定。
     if (typeof window !== 'undefined' && window.location?.hostname) {
-      return `http://${window.location.hostname}:${QWENPAW_DIRECT_PORT}/`;
+      const base = `http://${window.location.hostname}:${QWENPAW_DIRECT_PORT}`;
+      // 手机端先过同源引导页：把 dsh 侧栏默认折叠写进 dsh 自己的 localStorage，
+      // 再重定向回首页（不裁切/偏移 iframe，避免 iOS 输入框命中测试失效）。
+      return mobileBootstrap ? `${base}/qm-collapse.html` : `${base}/`;
     }
 
     return QWENPAW_LOCAL_FALLBACK_URL;
-  }, []);
+  }, [mobileBootstrap]);
 
   const clearTimer = useCallback(() => {
     if (timerRef.current) {
@@ -204,10 +208,13 @@ const SURFACE_DEFAULT_CLASS =
  * iframe 本体 + 加载中 / 未响应两套遮罩。
  * 超时那屏同时承担「dsh 没起来」的排障指引，所以文案跟着部署形态走。
  */
-export const QuantBotSurface: React.FC<{ frame: QuantBotFrameState; className?: string }> = ({
-  frame,
-  className,
-}) => (
+export const QuantBotSurface: React.FC<{
+  frame: QuantBotFrameState;
+  className?: string;
+  /** false = 不挂 sandbox。手机 PWA 上 iOS 对「sandbox 的跨域 iframe」输入焦点有 bug，
+   *  输入框点不中/不弹键盘；dsh 是本部署自有服务，去掉 sandbox 不改变信任边界。 */
+  sandbox?: string | false;
+}> = ({ frame, className, sandbox }) => (
   <div className={className ?? SURFACE_DEFAULT_CLASS}>
     {frame.loading && !frame.timedOut && (
       <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/90 backdrop-blur-xs">
@@ -256,7 +263,14 @@ export const QuantBotSurface: React.FC<{ frame: QuantBotFrameState; className?: 
       className="w-full h-full border-0"
       title="QuantBot Agent"
       allow="clipboard-read; clipboard-write; fullscreen; microphone; camera"
-      sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups allow-popups-to-escape-sandbox allow-modals allow-presentation"
+      {...(sandbox === false
+        ? {}
+        : {
+            sandbox:
+              typeof sandbox === 'string'
+                ? sandbox
+                : 'allow-scripts allow-same-origin allow-forms allow-downloads allow-popups allow-popups-to-escape-sandbox allow-modals allow-presentation',
+          })}
       onLoad={frame.handleIframeLoad}
       onError={frame.handleIframeError}
     />

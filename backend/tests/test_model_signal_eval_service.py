@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import tempfile
+import time
 from pathlib import Path
 from unittest.mock import patch
 
@@ -147,6 +149,14 @@ def test_get_state_ready_stale_and_crash_recovery():
             )
             assert svc.get_state("m1", "/fake", window_days=63)["status"] == "ready"
 
+            # 进程被杀但锁文件残留（超过 LOCK_STALE_SECONDS 没心跳）→ 同样视为无作业，
+            # 否则前端会永远停在「running 70%」（2026-11-29 用户反馈）
+            paths["lock"].write_text("999")
+            old = time.time() - svc.LOCK_STALE_SECONDS - 60
+            os.utime(paths["lock"], (old, old))
+            assert svc.get_state("m1", "/fake", window_days=63)["status"] == "ready"
+            paths["lock"].unlink()
+
         with (
             patch.object(svc, "_cache_dir", return_value=cache),
             patch.object(svc, "pred_parquet_path", return_value=pred),
@@ -155,6 +165,19 @@ def test_get_state_ready_stale_and_crash_recovery():
             state = svc.get_state("m1", "/fake", window_days=63)
             assert state["status"] == "stale"
             assert state["report"] == {"status": "ready"}
+
+
+def test_touch_lock_refreshes_mtime():
+    """长任务心跳：progress 推进时刷新锁 mtime，活跃作业不会被当成僵尸锁。"""
+    with tempfile.TemporaryDirectory() as tmp:
+        lock = Path(tmp) / "job.lock"
+        lock.write_text("123")
+        old = time.time() - svc.LOCK_STALE_SECONDS - 60
+        os.utime(lock, (old, old))
+        assert svc._lock_is_stale(lock) is True
+        svc._touch_lock(lock)
+        assert svc._lock_is_stale(lock) is False
+        assert abs(time.time() - lock.stat().st_mtime) < 5
 
 
 def _verdict(**overrides: bool) -> dict:

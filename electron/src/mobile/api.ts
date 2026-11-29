@@ -1,7 +1,7 @@
 /** 移动端数据层：只做「取数 + 归一化」，不在这里做业务判断。
  *  全部走现有 services/api-client（自动带 JWT），路径一律写全 `/api/v1/...`。 */
 
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../services/api-client';
 import { usePrefs } from './prefs';
 import { stripHtml } from './htmlText';
@@ -122,6 +122,10 @@ export interface TimingSnapshot {
   ann: number | null;
   windowN: number;
   equity: Array<{ date: string; nav: number }>;
+  /** 买入持有对照（同日轴） */
+  equityBuyHold: Array<{ date: string; nav: number }>;
+  /** 月度收益（近 15 个月，小数） */
+  monthly: Array<{ month: string; ret: number }>;
 }
 
 export function useTiming() {
@@ -132,10 +136,9 @@ export function useTiming() {
       try {
         const d = await apiClient.get<any>('/api/v1/market-analysis/timing-v2');
         const eq = d?.performance?.equity;
-        const equity =
-          eq?.dates && Array.isArray(eq.dates)
-            ? (eq.dates as string[]).map((date, i) => ({ date, nav: Number(eq.combined?.[i] ?? 0) }))
-            : [];
+        const dates: string[] = eq?.dates && Array.isArray(eq.dates) ? (eq.dates as string[]) : [];
+        const curve = (arr: unknown): Array<{ date: string; nav: number }> =>
+          dates.map((date, i) => ({ date, nav: Number(Array.isArray(arr) ? arr[i] : 0) }));
         return {
           mode: str(d?.mode) || 'tft_mlp',
           asOf: str(d?.as_of),
@@ -148,7 +151,12 @@ export function useTiming() {
           sharpe: num(d?.performance?.combined?.sharpe),
           ann: num(d?.performance?.combined?.ann),
           windowN: num(d?.performance?.combined?.n) ?? 0,
-          equity,
+          equity: curve(eq?.combined),
+          equityBuyHold: curve(eq?.buy_hold),
+          monthly: (Array.isArray(d?.performance?.monthly) ? d.performance.monthly : []).map((m: any) => ({
+            month: str(m.month),
+            ret: num(m.ret) ?? 0,
+          })),
         };
       } catch {
         return null;
@@ -418,6 +426,57 @@ export interface ModelDetail {
   assetGaps: string[];
   /** 训练用的特征名（桌面「特征」页签同源） */
   featureNames: string[];
+  /** 训练端落库的入模特征分类（Alpha158多窗 / GTJA191价量 …） */
+  featureCategories: string[];
+  /** 训练 run id：性能指标图表的 IC/RankIC 权威来源（桌面同款） */
+  sourceRunId: string;
+  /** reversed = 训练 IC 为负、推理分已取反；展示时统一翻正 */
+  scoreDirection: 'normal' | 'reversed';
+  /** 训练集/验证集/测试集的原始 IC / RankIC / ICIR（性能指标图表用） */
+  splits: {
+    train: { ic: number | null; rankIc: number | null; icir: number | null };
+    valid: { ic: number | null; rankIc: number | null; icir: number | null };
+    test: { ic: number | null; rankIc: number | null; icir: number | null };
+  };
+}
+
+export type SplitEvalMetrics = ModelDetail['splits'];
+
+/** 训练 run 的 fit 指标（result.metrics.{train,val,test}.{ic,rank_ic,icir}）——桌面 IC 评估图同源。
+ *  只在详情页模型有 source_run_id 时请求；失败时上层回落到 metadata 的 splits。 */
+export function useTrainingRunEval(runId: string, direction: 'normal' | 'reversed') {
+  return useQuery({
+    queryKey: ['m', 'run-eval', runId, direction],
+    queryFn: async (): Promise<SplitEvalMetrics> => {
+      const body = await apiClient.get<any>(
+        `/api/v1/models/training-runs/${encodeURIComponent(runId)}`,
+      );
+      const r = body?.data ?? body ?? {};
+      const m = (r?.result?.metrics ?? r?.metrics ?? {}) as Record<string, any>;
+      const orient = (v: unknown): number | null => {
+        const n = Number(v);
+        if (!Number.isFinite(n)) return null;
+        return direction === 'reversed' ? -n : n;
+      };
+      const seg = (keys: string[]) => {
+        for (const k of keys) {
+          const s = m[k];
+          if (s && typeof s === 'object') {
+            return {
+              ic: orient(s.ic ?? s.mean_ic ?? s.IC),
+              rankIc: orient(s.rank_ic ?? s.mean_rank_ic ?? s.RankIC),
+              icir: orient(s.icir ?? s.rank_icir ?? s.ICIR ?? s.ic_ir),
+            };
+          }
+        }
+        return { ic: null, rankIc: null, icir: null };
+      };
+      return { train: seg(['train']), valid: seg(['val', 'valid']), test: seg(['test']) };
+    },
+    enabled: Boolean(runId),
+    staleTime: 10 * 60_000,
+    retry: 0,
+  });
 }
 
 const METRIC_LABELS: Record<string, string> = {
@@ -479,21 +538,83 @@ function metricPriority(label: string): number {
   return i === -1 ? METRIC_PRIORITY.length : i;
 }
 
+/** 扁平键里的分段前缀（val_rank_ic / test_ic / train_icir …）→ 中文分段 + 指标名 */
+const FLAT_SPLIT_RE = /^(train|val|valid|test|oos)_(.+)$/i;
+
 function flattenMetrics(raw: unknown, out: ModelMetric[], split = '', depth = 0): void {
   if (!raw || typeof raw !== 'object' || depth > 2 || out.length >= 40) return;
   Object.entries(raw as Record<string, unknown>).forEach(([k, v]) => {
     if (out.length >= 40) return;
     const lk = k.toLowerCase();
     if (typeof v === 'number' && Number.isFinite(v)) {
-      const label = METRIC_LABELS[lk] ?? k;
+      // 平铺键（val_rank_ic）先拆出分段，否则「全部指标」图表认不出训练/验证/测试
+      const flat = lk.match(FLAT_SPLIT_RE);
+      const flatSplit = flat ? SPLIT_LABELS[flat[1]] ?? split : split;
+      const base = flat ? flat[2] : lk;
+      const label = METRIC_LABELS[base] ?? base ?? k;
       out.push({
-        key: split ? `${split} ${label}` : label,
+        key: flatSplit ? `${flatSplit} ${label}` : label,
         value: Math.abs(v) < 1 ? v.toFixed(4) : v.toFixed(3),
       });
     } else if (v && typeof v === 'object') {
       flattenMetrics(v, out, SPLIT_LABELS[lk] ?? split, depth + 1);
     }
   });
+}
+
+/** 训练/验证/测试三段 IC/RankIC/ICIR（别名表对齐桌面 modelRegistryUtils.resolveSplitMetrics）。
+ *  优先级：performance_metrics.{split} → metadata.metrics.{split}_* 平铺 → metrics_json.{split} 嵌套；
+ *  reversed 模型（训练 IC 为负、推理分已取反）统一翻正，取不到一律 null。 */
+function resolveSplitMetrics(
+  meta: Record<string, any>,
+  rawMetrics: Record<string, any>,
+): ModelDetail['splits'] {
+  const perf =
+    meta.performance_metrics && typeof meta.performance_metrics === 'object'
+      ? (meta.performance_metrics as Record<string, any>)
+      : null;
+  const mm = meta.metrics && typeof meta.metrics === 'object' ? (meta.metrics as Record<string, any>) : null;
+  const direction =
+    String(mm?.score_direction ?? meta.score_direction ?? '').toLowerCase() === 'reversed'
+      ? 'reversed'
+      : 'normal';
+  const orient = (v: number | null): number | null => (v != null && direction === 'reversed' ? -v : v);
+  const pick = (obj: Record<string, any> | null, keys: string[]): number | null => {
+    if (!obj) return null;
+    for (const k of keys) {
+      const raw = obj[k];
+      if (raw == null || raw === '') continue;
+      const n = Number(raw);
+      if (Number.isFinite(n)) return n;
+    }
+    return null;
+  };
+  const seg = (key: 'train' | 'valid' | 'test') => {
+    const aliases = key === 'valid' ? ['valid', 'val'] : [key];
+    const sources = [perf, mm, rawMetrics]
+      .map((src) => {
+        if (!src) return null;
+        for (const a of aliases) {
+          if (src[a] && typeof src[a] === 'object') return src[a] as Record<string, any>;
+        }
+        return null;
+      })
+      .filter((x): x is Record<string, any> => Boolean(x));
+    const ic =
+      pick(sources[0] ?? null, ['ic', 'mean_ic', 'IC']) ??
+      pick(mm, aliases.flatMap((a) => [`${a}_ic`, `${a}_rank_ic`])) ??
+      pick(rawMetrics, aliases.flatMap((a) => [`${a}_ic`, `${a}_rank_ic`]));
+    const rankIc =
+      pick(sources[0] ?? null, ['rank_ic', 'mean_rank_ic', 'RankIC']) ??
+      pick(mm, aliases.flatMap((a) => [`${a}_rank_ic`, `rank_ic_${a}`])) ??
+      pick(rawMetrics, aliases.flatMap((a) => [`${a}_rank_ic`, `rank_ic_${a}`]));
+    const icir =
+      pick(sources[0] ?? null, ['icir', 'rank_icir', 'ICIR', 'ic_ir']) ??
+      pick(mm, aliases.flatMap((a) => [`${a}_icir`, `${a}_rank_icir`])) ??
+      pick(rawMetrics, aliases.flatMap((a) => [`${a}_icir`, `${a}_rank_icir`]));
+    return { ic: orient(ic), rankIc: orient(rankIc), icir: orient(icir) };
+  };
+  return { train: seg('train'), valid: seg('valid'), test: seg('test') };
 }
 
 export function useModelDetail(modelId: string) {
@@ -532,6 +653,17 @@ export function useModelDetail(modelId: string) {
           : Array.isArray(meta.feature_columns)
             ? (meta.feature_columns as unknown[]).map(str)
             : [],
+        featureCategories: Array.isArray((meta as any).feature_categories)
+          ? ((meta as any).feature_categories as unknown[]).map(str).filter(Boolean)
+          : [],
+        sourceRunId: str(r.source_run_id ?? meta.source_run_id ?? ''),
+        scoreDirection:
+          String(
+            (meta.metrics as any)?.score_direction ?? meta.score_direction ?? '',
+          ).toLowerCase() === 'reversed'
+            ? 'reversed'
+            : 'normal',
+        splits: resolveSplitMetrics(meta as Record<string, any>, rawMetrics as Record<string, any>),
       };
     },
     enabled: Boolean(modelId),
@@ -578,17 +710,46 @@ export function useInferenceCoverage(modelId: string) {
 export interface RegimePoint {
   date: string;
   score: number | null;
+  median?: number | null;
+  count?: number;
+  regime?: 'bull' | 'sideways' | 'bear' | string;
+}
+
+export interface RegimeIndex {
+  code: string;
+  name: string;
+  scope?: string;
+  constituentCount?: number | null;
+  points: Array<{
+    date: string;
+    close: number;
+    score?: number | null;
+    median?: number | null;
+    count?: number | null;
+  }>;
+  /** 指数在窗口内的涨跌幅（首尾比，%） */
+  changePct: number | null;
 }
 
 export interface MarketRegime {
   series: RegimePoint[];
   latestScore: number | null;
+  latestMedian: number | null;
   latestDate: string;
   latestCount: number;
+  latestRegime: string;
+  thresholds: { bull: number; bear: number };
+  horizonDays: number;
+  indexOffset: number;
+  indices: RegimeIndex[];
+  /** 兼容旧字段（首页/卡片用） */
   indexName: string;
   indexPoints: Array<{ date: string; close: number }>;
   indexChangePct: number | null;
 }
+
+const REGIME_OF = (score: number | null, bull: number, bear: number): string =>
+  score == null ? '' : score >= bull ? 'bull' : score < bear ? 'bear' : 'sideways';
 
 export function useMarketRegime(modelId: string, window = 90, indexOffset = 1) {
   return useQuery({
@@ -598,25 +759,56 @@ export function useMarketRegime(modelId: string, window = 90, indexOffset = 1) {
         `/api/v1/models/${encodeURIComponent(modelId)}/market-regime`,
         { window, index_offset: indexOffset },
       );
-      const series: RegimePoint[] = (body?.series ?? []).map((r: any) => ({
-        date: str(r.trade_date ?? r.date),
-        score: num(r.avg_score ?? r.score),
-      }));
-      const cur = body?.current ?? series[series.length - 1] ?? {};
-      const idx = (body?.indices ?? [])[0] ?? {};
-      const points = (idx.points ?? [])
-        .map((p: any) => ({ date: str(p.trade_date ?? p.date), close: num(p.close ?? p.value) ?? 0 }))
-        .filter((p: { close: number }) => p.close > 0);
-      const last = points[points.length - 1];
-      const prev = points[points.length - 2];
+      const bull = num(body?.thresholds?.bull) ?? 0.01;
+      const bear = num(body?.thresholds?.bear) ?? 0;
+      const series: RegimePoint[] = (body?.series ?? []).map((r: any) => {
+        const score = num(r.avg_score ?? r.score);
+        return {
+          date: str(r.trade_date ?? r.date),
+          score,
+          median: num(r.median_score),
+          count: num(r.count) ?? 0,
+          regime: str(r.regime) || REGIME_OF(score, bull, bear),
+        };
+      });
+      const indices: RegimeIndex[] = (body?.indices ?? []).map((idx: any) => {
+        const points = (idx.points ?? [])
+          .map((p: any) => ({
+            date: str(p.trade_date ?? p.date),
+            close: num(p.close ?? p.value) ?? 0,
+            score: num(p.score ?? p.avg_score),
+            median: num(p.median_score ?? p.median),
+            count: num(p.count),
+          }))
+          .filter((p: { close: number }) => p.close > 0);
+        const first = points[0];
+        const last = points[points.length - 1];
+        return {
+          code: str(idx.code),
+          name: str(idx.name) || str(idx.code),
+          scope: str(idx.scope),
+          constituentCount: num(idx.constituent_count),
+          points,
+          changePct: first && last && first.close > 0 ? (last.close / first.close - 1) * 100 : null,
+        };
+      });
+      const cur = body?.current ?? {};
+      const latestScore = num(cur.avg_score ?? cur.score) ?? series[series.length - 1]?.score ?? null;
+      const primary = indices[0];
       return {
         series,
-        latestScore: num(cur.avg_score ?? cur.score),
-        latestDate: str(cur.trade_date ?? cur.date),
-        latestCount: num(cur.count) ?? 0,
-        indexName: str(idx.name ?? ''),
-        indexPoints: points,
-        indexChangePct: last && prev ? (last.close / prev.close - 1) * 100 : null,
+        latestScore,
+        latestMedian: num(cur.median_score) ?? series[series.length - 1]?.median ?? null,
+        latestDate: str(cur.trade_date ?? cur.date) || series[series.length - 1]?.date || '',
+        latestCount: num(cur.count) ?? series[series.length - 1]?.count ?? 0,
+        latestRegime: str(cur.regime) || REGIME_OF(latestScore, bull, bear),
+        thresholds: { bull, bear },
+        horizonDays: num(body?.horizon_days) ?? 1,
+        indexOffset: num(body?.index_offset) ?? indexOffset,
+        indices,
+        indexName: primary?.name ?? '',
+        indexPoints: (primary?.points ?? []).map((p) => ({ date: p.date, close: p.close })),
+        indexChangePct: primary?.changePct ?? null,
       };
     },
     enabled: Boolean(modelId),
@@ -884,10 +1076,20 @@ export function useModelSignals(modelId: string, date: string, limit = 100) {
 
 // ─────────────────────────── 市场阶段 / 大盘情绪 ───────────────────────────
 
+export interface RegimeLayer {
+  key: string;
+  label: string;
+  stage: string;
+  score: number | null;
+}
+
 export interface RegimeDigest {
+  date: string;
   score: number | null;
   state: string;
   oneLiner: string;
+  /** 长期/中期/短期/当日/个股 五层打分（-2..+2） */
+  layers: RegimeLayer[];
 }
 
 export function useRegimeDigest() {
@@ -898,7 +1100,18 @@ export function useRegimeDigest() {
       const body = await apiClient.get<any>('/api/v1/market-analysis/regime');
       const r = body?.data ?? body ?? {};
       const s = r.summary ?? {};
-      return { score: num(s.score), state: str(s.state), oneLiner: str(s.one_liner) };
+      return {
+        date: str(r.date),
+        score: num(s.score),
+        state: str(s.state),
+        oneLiner: str(s.one_liner),
+        layers: (Array.isArray(r.layers) ? r.layers : []).map((l: any) => ({
+          key: str(l.key),
+          label: str(l.label) || str(l.key),
+          stage: str(l.stage),
+          score: num(l.score),
+        })),
+      };
     },
     refetchInterval: refresh,
     staleTime: 120_000,
@@ -912,6 +1125,8 @@ export interface SentimentDigest {
   phase: string;
   detail: string;
   percentile: number | null;
+  /** 情绪压力近 250 个交易日（0-100，越高越承压） */
+  stressHistory: Array<{ date: string; stress: number | null; breadth20: number | null }>;
 }
 
 export function useSentimentDigest() {
@@ -928,10 +1143,366 @@ export function useSentimentDigest() {
         phase: str(s.phase ?? ''),
         detail: str(s.phase_detail ?? s.zone_note ?? ''),
         percentile: num(s.percentile),
+        stressHistory: (Array.isArray(r.stress_history) ? r.stress_history : []).map((h: any) => ({
+          date: str(h.date),
+          stress: num(h.stress),
+          breadth20: num(h.breadth20),
+        })),
       };
     },
     refetchInterval: refresh,
     staleTime: 120_000,
+    retry: 1,
+  });
+}
+
+// ─────────────── 市场阶段详情（六块雷达 / 五层明细 / 大盘情绪 / 板块热力） ───────────────
+
+export interface RegimeMetricRow {
+  label: string;
+  value: string | number | null;
+  unit: string;
+}
+
+export interface RegimeLayerDetail {
+  key: string;
+  label: string;
+  stage: string;
+  score: number | null;
+  color: string;
+  metrics: RegimeMetricRow[];
+  action: string;
+}
+
+export interface RegimeBlockRow {
+  key: string;
+  label: string;
+  score: number;
+  read: string;
+  value: string;
+  unit: string;
+}
+
+export interface RegimeSectorRow {
+  name: string;
+  n: number | null;
+  ret: number | null;
+  upShare: number | null;
+  median: number | null;
+  amountYi: number | null;
+}
+
+export interface MarketRegimeDetail {
+  date: string;
+  summary: { score: number | null; state: string; oneLiner: string };
+  exposure: { ceiling: number | null; actual: number | null; label: string };
+  topRisk: { flag: boolean; text: string };
+  bottom: { flag: boolean; text: string };
+  layers: RegimeLayerDetail[];
+  blocks: RegimeBlockRow[];
+  /** 每块 20 日前的分数（雷达灰虚线用）；取 block_history 倒数第 21 个点 */
+  blocksPrev: Record<string, number | null>;
+  sector: { upShare: number | null; dispersion: number | null; list: RegimeSectorRow[] };
+  universeLabel: string;
+}
+
+export function useMarketRegimeDetail() {
+  const refresh = useRefreshMs();
+  return useQuery({
+    queryKey: ['m', 'regime-detail'],
+    queryFn: async (): Promise<MarketRegimeDetail> => {
+      const body = await apiClient.get<any>('/api/v1/market-analysis/regime');
+      const r = body?.data ?? body ?? {};
+      const s = r.summary ?? {};
+      const blocks: RegimeBlockRow[] = (Array.isArray(r.blocks) ? r.blocks : []).map((b: any) => ({
+        key: str(b.key),
+        label: str(b.label) || str(b.key),
+        score: num(b.score) ?? 0,
+        read: str(b.read),
+        value: b.value == null ? '—' : str(b.value),
+        unit: str(b.unit),
+      }));
+      // 20 日前：block_history 是 [{date, scores:[..]}]，scores 与 blocks 同序
+      const hist = Array.isArray(r.block_history) ? r.block_history : [];
+      const prevPoint = hist.length > 21 ? hist[hist.length - 21] : null;
+      const blocksPrev: Record<string, number | null> = {};
+      blocks.forEach((b, i) => {
+        const v = Number(prevPoint?.scores?.[i]);
+        blocksPrev[b.key] = Number.isFinite(v) ? v : null;
+      });
+      return {
+        date: str(r.date),
+        summary: { score: num(s.score), state: str(s.state), oneLiner: str(s.one_liner) },
+        exposure: {
+          ceiling: num(r.exposure?.ceiling),
+          actual: num(r.exposure?.actual),
+          label: str(r.exposure?.label),
+        },
+        topRisk: { flag: Boolean(r.top_risk?.flag), text: str(r.top_risk?.text) },
+        bottom: { flag: Boolean(r.bottom?.flag), text: str(r.bottom?.text) },
+        layers: (Array.isArray(r.layers) ? r.layers : []).map((l: any) => ({
+          key: str(l.key),
+          label: str(l.label) || str(l.key),
+          stage: str(l.stage),
+          score: num(l.score),
+          color: str(l.color),
+          metrics: (Array.isArray(l.metrics) ? l.metrics : []).map((m: any) => ({
+            label: str(m.label),
+            value: m.value ?? null,
+            unit: str(m.unit),
+          })),
+          action: str(l.action),
+        })),
+        blocks,
+        blocksPrev,
+        sector: {
+          upShare: num(r.sector?.up_share),
+          dispersion: num(r.sector?.dispersion),
+          list: (Array.isArray(r.sector?.list) ? r.sector.list : []).map((x: any) => ({
+            name: str(x.name),
+            n: num(x.n),
+            ret: num(x.ret),
+            upShare: num(x.up_share),
+            median: num(x.median),
+            amountYi: num(x.amount_yi),
+          })),
+        },
+        universeLabel: str(r.universe_label),
+      };
+    },
+    refetchInterval: refresh,
+    staleTime: 120_000,
+    retry: 1,
+  });
+}
+
+export interface SentimentIndicatorRow {
+  key: string;
+  label: string;
+  value: number | null;
+  unit: string;
+  pct: number | null;
+  zone: string;
+}
+
+export interface SentimentIndexRow {
+  key: string;
+  name: string;
+  last: number | null;
+  changePct: number | null;
+  stress: {
+    score: number | null;
+    zone: string;
+    zoneLabel: string;
+    percentile: number | null;
+    phase: string;
+  };
+  forecasts: Array<{ h: string; pred: number | null; probUp: number | null }>;
+  /** 该指数自己宇宙的七档涨跌分布（旧快照没有 → 空对象，前端按缺失隐藏） */
+  distribution: Record<string, number>;
+  /** 该指数自己宇宙的广度分项 */
+  indicators: SentimentIndicatorRow[];
+  dispersion: { value: number | null; pct: number | null } | null;
+}
+
+export interface MarketSentimentDetail {
+  tradeDate: string;
+  stress: {
+    score: number | null;
+    zone: string;
+    zoneLabel: string;
+    zoneNote: string;
+    percentile: number | null;
+    phase: string;
+    phaseDetail: string;
+  };
+  dispersion: { value: number | null; pct: number | null } | null;
+  distribution: Record<string, number>;
+  indicators: SentimentIndicatorRow[];
+  mainForce: {
+    available: boolean;
+    score: number | null;
+    pressure: number | null;
+    indicators: SentimentIndicatorRow[];
+  } | null;
+  retail: {
+    available: boolean;
+    score: number | null;
+    verdict: { label: string; tone: string; hint: string };
+    thresholds: { hot: number; cold: number } | null;
+    indicators: SentimentIndicatorRow[];
+  } | null;
+  indices: SentimentIndexRow[];
+  stressHistory: Array<{ date: string; stress: number | null; breadth20: number | null }>;
+}
+
+const mapIndicators = (raw: unknown): SentimentIndicatorRow[] =>
+  (Array.isArray(raw) ? raw : []).map((i: any) => ({
+    key: str(i.key),
+    label: str(i.label) || str(i.key),
+    value: num(i.value),
+    unit: str(i.unit),
+    pct: num(i.pct),
+    zone: str(i.zone),
+  }));
+
+export function useMarketSentimentDetail() {
+  const refresh = useRefreshMs();
+  return useQuery({
+    queryKey: ['m', 'sentiment-detail'],
+    queryFn: async (): Promise<MarketSentimentDetail> => {
+      const body = await apiClient.get<any>('/api/v1/market-analysis/sentiment');
+      const r = body?.data ?? body ?? {};
+      const s = r.stress ?? {};
+      const idx = r.indices && typeof r.indices === 'object' ? r.indices : {};
+      const indices: SentimentIndexRow[] = Object.entries(idx).map(([key, v]: [string, any]) => ({
+        key,
+        name: str(v?.name) || key,
+        last: num(v?.last),
+        changePct: num(v?.change_pct),
+        stress: {
+          score: num(v?.stress?.score),
+          zone: str(v?.stress?.zone),
+          zoneLabel: str(v?.stress?.zone_label),
+          percentile: num(v?.stress?.percentile),
+          phase: str(v?.stress?.phase),
+        },
+        forecasts: ['5', '10', '20'].map((h) => ({
+          h,
+          pred: num(v?.forecast?.[h]?.pred),
+          probUp: num(v?.forecast?.[h]?.prob_up),
+        })),
+        distribution: (v?.distribution && typeof v.distribution === 'object'
+          ? v.distribution
+          : {}) as Record<string, number>,
+        indicators: mapIndicators(v?.indicators),
+        dispersion: v?.dispersion
+          ? { value: num(v.dispersion.value), pct: num(v.dispersion.pct) }
+          : null,
+      }));
+      return {
+        tradeDate: str(r.trade_date),
+        stress: {
+          score: num(s.score),
+          zone: str(s.zone),
+          zoneLabel: str(s.zone_label ?? s.zone),
+          zoneNote: str(s.zone_note),
+          percentile: num(s.percentile),
+          phase: str(s.phase),
+          phaseDetail: str(s.phase_detail),
+        },
+        dispersion: r.dispersion
+          ? { value: num(r.dispersion.value), pct: num(r.dispersion.pct) }
+          : null,
+        distribution: (r.distribution && typeof r.distribution === 'object' ? r.distribution : {}) as Record<
+          string,
+          number
+        >,
+        indicators: mapIndicators(r.indicators),
+        mainForce: r.main_force
+          ? {
+              available: r.main_force.available !== false,
+              score: num(r.main_force.score),
+              pressure: num(r.main_force.pressure),
+              indicators: mapIndicators(r.main_force.indicators),
+            }
+          : null,
+        retail: r.retail
+          ? {
+              available: r.retail.available !== false,
+              score: num(r.retail.score),
+              verdict: {
+                label: str(r.retail.verdict?.label),
+                tone: str(r.retail.verdict?.tone),
+                hint: str(r.retail.verdict?.hint),
+              },
+              thresholds: r.retail.thresholds
+                ? { hot: num(r.retail.thresholds.hot) ?? 0, cold: num(r.retail.thresholds.cold) ?? 0 }
+                : null,
+              indicators: mapIndicators(r.retail.indicators),
+            }
+          : null,
+        indices,
+        stressHistory: (Array.isArray(r.stress_history) ? r.stress_history : []).map((h: any) => ({
+          date: str(h.date),
+          stress: num(h.stress),
+          breadth20: num(h.breadth20),
+        })),
+      };
+    },
+    refetchInterval: refresh,
+    staleTime: 120_000,
+    retry: 1,
+  });
+}
+
+// ── 板块热力矩形图谱（/market-analysis/heatmap，实时全量） ──
+
+export interface HeatmapSectorRow {
+  name: string;
+  value: number;
+  pct: number;
+  flowNet: number | null;
+}
+
+export interface HeatmapStockRow {
+  symbol: string;
+  name: string;
+  value: number;
+  pct: number;
+  flowNet: number | null;
+  isLeader: boolean;
+}
+
+export function useHeatmapTop(category: string, period: string) {
+  return useQuery({
+    queryKey: ['m', 'heatmap-top', category, period],
+    queryFn: async (): Promise<HeatmapSectorRow[]> => {
+      const body = await apiClient.get<any>('/api/v1/market-analysis/heatmap', {
+        category,
+        period,
+        realtime: 1,
+      });
+      const items = Array.isArray(body?.items) ? body.items : [];
+      return items
+        .map((x: any) => ({
+          name: str(x.name),
+          value: num(x.value) ?? 0,
+          pct:
+            num(x.pct_period) ??
+            num(x.pct_change) ??
+            0,
+          flowNet: num(x.flow_net),
+        }))
+        .filter((x: HeatmapSectorRow) => x.name && x.value > 0);
+    },
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
+}
+
+export function useHeatmapDrill(category: string, name: string | null) {
+  return useQuery({
+    queryKey: ['m', 'heatmap-drill', category, name],
+    queryFn: async (): Promise<HeatmapStockRow[]> => {
+      const body = await apiClient.get<any>('/api/v1/market-analysis/heatmap/drill', {
+        category,
+        name,
+      });
+      const items = Array.isArray(body?.items) ? body.items : [];
+      return items
+        .map((x: any) => ({
+          symbol: str(x.symbol),
+          name: str(x.name),
+          value: num(x.value) ?? 0,
+          pct: num(x.pct_change) ?? 0,
+          flowNet: num(x.flow_net),
+          isLeader: Boolean(x.is_leader),
+        }))
+        .filter((x: HeatmapStockRow) => x.name && x.value > 0);
+    },
+    enabled: Boolean(name),
+    staleTime: 5 * 60_000,
     retry: 1,
   });
 }
@@ -1432,10 +2003,18 @@ export interface SimSummary {
   initialized: boolean;
   market: string;
   cash: number;
+  /** 冻结资金（挂单占用） */
+  frozenCash: number;
   marketValue: number;
   totalAsset: number;
   initialEquity: number;
   floatingPnl: number | null;
+  /** 浮动盈亏率（分母=全部持仓成本） */
+  floatingPnlRatio: number | null;
+  /** 持仓成本合计（浮动盈亏率分母） */
+  positionCost: number | null;
+  /** 仓位 = 持仓市值 / 总资产 */
+  positionRatio: number | null;
   totalPnl: number;
   todayPnl: number;
   monthlyPnl: number;
@@ -1483,17 +2062,21 @@ export function useSimSummary(limit = 20) {
         initialized: !d.account_not_initialized,
         market: str(d.market) || 'CN',
         cash: num(d.cash) ?? 0,
+        frozenCash: num(d.frozen_cash) ?? 0,
         marketValue: num(d.market_value) ?? 0,
         totalAsset: num(d.total_asset) ?? 0,
         initialEquity: num(d.initial_equity) ?? 0,
         floatingPnl: num(d.floating_pnl),
+        floatingPnlRatio: num(d.floating_pnl_ratio),
+        positionCost: num(d.position_cost),
+        positionRatio: num(d.position_ratio),
         totalPnl: num(d.total_pnl) ?? 0,
         todayPnl: num(d.today_pnl) ?? 0,
         monthlyPnl: num(d.monthly_pnl) ?? 0,
         totalReturnRatio: num(d.total_return_ratio) ?? 0,
         dailyReturnRatio: num(d.daily_return_ratio) ?? 0,
         positionCount: num(d.position_count) ?? 0,
-        positionTotal: num(d.position_total) ?? 0,
+        positionTotal: num(d.position_total) ?? num(d.position_count) ?? 0,
         positions: list(d.positions),
         topGainers: list(d.top_gainers),
         topLosers: list(d.top_losers),
@@ -1593,6 +2176,351 @@ export function useDismissAlert() {
       void qc.invalidateQueries({ queryKey: ['m', 'holding-alerts'] });
     },
   });
+}
+
+// ─────────────────────── 推理收益（T+N 兑现）───────────────────────
+
+export interface SignalReturnRow {
+  date: string;
+  entryDate: string;
+  exitDate: string;
+  count: number;
+  avg: number | null;
+  median: number | null;
+  winRate: number | null;
+  benchmark: number | null;
+  excess: number | null;
+}
+
+export interface SignalReturns {
+  horizonDays: number;
+  topN: number;
+  days: number;
+  entry: string;
+  exit: string;
+  rows: SignalReturnRow[];
+  pending: Array<{ date: string; entryDate: string }>;
+}
+
+/** 最近若干期推理的 T+N 兑现收益（T+1 开盘买 → T+N 收盘卖，对标沪深300）。
+ *  days 缺省 = 模型训练周期（后端按 metadata.target_horizon_days）。 */
+export function useSignalReturns(modelId: string, days?: number, topN = 20) {
+  return useQuery({
+    queryKey: ['m', 'signal-returns', modelId, days ?? 0, topN],
+    enabled: Boolean(modelId),
+    queryFn: async (): Promise<SignalReturns> => {
+      const body = await apiClient.get<any>('/api/v1/research/signal-returns', {
+        model_id: modelId,
+        top_n: topN,
+        ...(days ? { days } : {}),
+      });
+      const d = body?.data ?? body ?? {};
+      const rows: any[] = Array.isArray(d.rows) ? d.rows : [];
+      const pending: any[] = Array.isArray(d.pending) ? d.pending : [];
+      return {
+        horizonDays: num(d.horizon_days) ?? 0,
+        topN: num(d.top_n) ?? topN,
+        days: num(d.days) ?? 0,
+        entry: str(d.entry) || 'T+1 开盘',
+        exit: str(d.exit) || '',
+        rows: rows.map((r) => ({
+          date: str(r.date),
+          entryDate: str(r.entry_date),
+          exitDate: str(r.exit_date),
+          count: num(r.count) ?? 0,
+          avg: num(r.avg_return),
+          median: num(r.median_return),
+          winRate: num(r.win_rate),
+          benchmark: num(r.benchmark_return),
+          excess: num(r.excess),
+        })),
+        pending: pending.map((p) => ({ date: str(p.date), entryDate: str(p.entry_date) })),
+      };
+    },
+    staleTime: 120_000,
+    retry: 1,
+  });
+}
+
+// ─────────────────────── 测试集实盘力（signal-eval）───────────────────────
+
+export interface SignalEval {
+  status: 'ready' | 'stale' | 'running' | 'missing' | 'unavailable' | string;
+  reason: string;
+  progress: number;
+  step: string;
+  message: string;
+  report: any | null;
+  /** running 时后端带出的上一次结果：重算期间继续显示旧报告，不把页面清空 */
+  cachedReport: any | null;
+  admission: any | null;
+  stale: boolean;
+}
+
+/** 测试集实盘力（滚动 3 个月）：ready/stale 时有 report；running 时 4 秒轮询进度。 */
+export function useSignalEval(modelId: string) {
+  return useQuery({
+    queryKey: ['m', 'signal-eval', modelId],
+    enabled: Boolean(modelId),
+    queryFn: async (): Promise<SignalEval> => {
+      const body = await apiClient.get<any>(
+        `/api/v1/models/${encodeURIComponent(modelId)}/signal-eval`,
+      );
+      const d = body?.data ?? body ?? {};
+      return {
+        status: str(d.status) || 'missing',
+        reason: str(d.reason),
+        progress: num(d.progress) ?? 0,
+        step: str(d.step),
+        message: str(d.message),
+        report: d.report ?? null,
+        cachedReport: d.cached_report ?? null,
+        admission: d.admission ?? null,
+        stale: Boolean(d.stale),
+      };
+    },
+    refetchInterval: (q) => (q.state.data?.status === 'running' ? 4000 : false),
+    staleTime: 60_000,
+    retry: 1,
+  });
+}
+
+/** 触发重算（后台任务；随后 useSignalEval 会自动轮询进度） */
+export function useRefreshSignalEval(modelId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const body = await apiClient.post<any>(
+        `/api/v1/models/${encodeURIComponent(modelId)}/signal-eval/refresh`,
+      );
+      return body?.data ?? body ?? {};
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['m', 'signal-eval', modelId] });
+    },
+  });
+}
+
+// ─────────────────────── 实盘开关 / 实盘账户（只读） ───────────────────────
+
+export interface TradingFlags {
+  realTradingEnabled: boolean;
+  simulationEnabled: boolean;
+}
+
+/** 运行时交易开关：实盘是否开启以后端闸门 ENABLE_REAL_TRADING 为准（手机构建拿不到 VITE 变量）。 */
+export function useTradingFlags() {
+  return useQuery({
+    queryKey: ['m', 'trading-flags'],
+    queryFn: async (): Promise<TradingFlags> => {
+      const body = await apiClient.get<any>('/api/v1/system/trading-flags');
+      const d = body?.data ?? body ?? {};
+      return {
+        realTradingEnabled: Boolean(d.real_trading_enabled),
+        simulationEnabled: d.simulation_enabled !== false,
+      };
+    },
+    staleTime: 10 * 60_000,
+    retry: 1,
+  });
+}
+
+export interface LivePosition {
+  symbol: string;
+  name: string;
+  volume: number;
+  marketValue: number;
+  price: number;
+  costPrice: number;
+  pnl: number | null;
+  pnlRatio: number | null;
+}
+
+export interface LiveAccount {
+  available: boolean;
+  reason: string;
+  totalAsset: number | null;
+  cash: number | null;
+  frozenCash: number | null;
+  marketValue: number | null;
+  positionCount: number | null;
+  todayPnl: number | null;
+  dailyReturnRatio: number | null;
+  totalPnl: number | null;
+  totalReturnRatio: number | null;
+  floatingPnl: number | null;
+  initialEquity: number | null;
+  isOnline: boolean | null;
+  updatedAt: string;
+  positions: LivePosition[];
+}
+
+/** 实盘账户（只读展示）：/api/v1/real-trading/account，未绑定/未上报按不可用呈现。 */
+export function useLiveAccount(enabled: boolean) {
+  return useQuery({
+    queryKey: ['m', 'live-account'],
+    enabled,
+    queryFn: async (): Promise<LiveAccount> => {
+      const empty: LiveAccount = {
+        available: false,
+        reason: '',
+        totalAsset: null,
+        cash: null,
+        frozenCash: null,
+        marketValue: null,
+        positionCount: null,
+        todayPnl: null,
+        dailyReturnRatio: null,
+        totalPnl: null,
+        totalReturnRatio: null,
+        floatingPnl: null,
+        initialEquity: null,
+        isOnline: null,
+        updatedAt: '',
+        positions: [],
+      };
+      try {
+        const body = await apiClient.get<any>('/api/v1/real-trading/account', { live_overlay: 0 });
+        const a = body?.data ?? body ?? {};
+        const rawPos = a.positions;
+        const list: any[] = Array.isArray(rawPos)
+          ? rawPos
+          : rawPos && typeof rawPos === 'object'
+            ? Object.entries(rawPos).map(([symbol, v]) => ({ symbol, ...(v as object) }))
+            : [];
+        const positions: LivePosition[] = list
+          .map((p) => {
+            const volume = num(p.volume) ?? 0;
+            const price = num(p.price) ?? num(p.last_price) ?? 0;
+            const cost = num(p.cost_price) ?? 0;
+            const marketValue = num(p.market_value) ?? (price > 0 ? price * volume : 0);
+            const pnl = price > 0 && cost > 0 ? (price - cost) * volume : null;
+            const costValue = cost * volume;
+            return {
+              symbol: str(p.symbol),
+              name: str(p.name),
+              volume,
+              marketValue,
+              price,
+              costPrice: cost,
+              pnl,
+              pnlRatio: pnl != null && costValue > 0 ? pnl / costValue : null,
+            };
+          })
+          .filter((p) => p.symbol && p.volume > 0)
+          .sort((x, y) => y.marketValue - x.marketValue);
+        const reason = str(a.account_unavailable_reason);
+        return {
+          ...empty,
+          available: !reason,
+          reason,
+          totalAsset: num(a.total_asset),
+          cash: num(a.available_cash) ?? num(a.cash),
+          frozenCash: num(a.frozen_cash) ?? num(a.frozen),
+          marketValue: num(a.market_value),
+          positionCount: num(a.position_count) ?? positions.length,
+          todayPnl: num(a.today_pnl) ?? num(a.daily_pnl),
+          dailyReturnRatio: num(a.daily_return_ratio) ?? num(a.daily_return_pct),
+          totalPnl: num(a.total_pnl),
+          totalReturnRatio: num(a.total_return_ratio) ?? num(a.total_return_pct),
+          floatingPnl: num(a.floating_pnl),
+          initialEquity: num(a.initial_equity) ?? num(a.baseline?.initial_equity),
+          isOnline: a.is_online == null ? null : Boolean(a.is_online),
+          updatedAt: str(a.timestamp),
+          positions,
+        };
+      } catch (err) {
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        return {
+          ...empty,
+          reason:
+            status === 404
+              ? 'unbound'
+              : status === 401 || status === 403
+                ? 'forbidden'
+                : 'unavailable',
+        };
+      }
+    },
+    refetchInterval: 30_000,
+    staleTime: 15_000,
+    retry: 0,
+  });
+}
+
+// ─────────────────────── 模型列表偏好（桌面置顶/收藏/文件夹）───────────────────────
+
+export interface ModelFolder {
+  id: string;
+  name: string;
+  market: string;
+}
+
+export interface ModelListPrefs {
+  /** 置顶（人工顺序） */
+  pinned: string[];
+  /** 收藏 */
+  favorites: string[];
+  /** 桌面上的文件夹（含所属市场） */
+  folders: ModelFolder[];
+  /** model_id → folder_id */
+  modelFolders: Record<string, string>;
+}
+
+const PREF_MARKETS = ['CN', 'HK', 'US', 'FUTURES', 'CRYPTO'];
+
+/** 桌面模型管理里的置顶/收藏/文件夹（按市场存服务端；这里把 5 个市场合并回来，
+ *  手机列表就能按「置顶 → 收藏 → 其它」排，并能按桌面文件夹筛选。 */
+export function useModelListPrefs() {
+  const results = useQueries({
+    queries: PREF_MARKETS.map((market) => ({
+      queryKey: ['m', 'model-list-prefs', market],
+      queryFn: async () => {
+        const body = await apiClient.get<any>('/api/v1/models/list-prefs', { market });
+        const d = body?.data ?? body ?? {};
+        return {
+          market,
+          pinned: Array.isArray(d.pinned) ? (d.pinned as unknown[]).map((x) => String(x)) : [],
+          favorites: Array.isArray(d.favorites) ? (d.favorites as unknown[]).map((x) => String(x)) : [],
+          folders: Array.isArray(d.folders)
+            ? (d.folders as any[])
+                .filter((f) => f && f.id && f.name)
+                .map((f) => ({ id: String(f.id), name: String(f.name), market }))
+            : [],
+          modelFolders:
+            d.model_folders && typeof d.model_folders === 'object'
+              ? (Object.fromEntries(
+                  Object.entries(d.model_folders as Record<string, unknown>).map(([k, v]) => [String(k), String(v)]),
+                ) as Record<string, string>)
+              : {},
+        };
+      },
+      staleTime: 5 * 60_000,
+      retry: 1,
+    })),
+  });
+
+  const merged = mergePrefs(results);
+  return merged;
+}
+
+/** useQueries 结果合并（保持 hook 数量固定，避免在组件里做动态 hooks） */
+function mergePrefs(
+  results: Array<{ data?: { pinned: string[]; favorites: string[]; folders: ModelFolder[]; modelFolders: Record<string, string> } }>,
+): { data: ModelListPrefs; isLoading: boolean } {
+  const data: ModelListPrefs = { pinned: [], favorites: [], folders: [], modelFolders: {} };
+  let loading = false;
+  results.forEach((r) => {
+    if (!r.data) {
+      loading = true;
+      return;
+    }
+    data.pinned.push(...r.data.pinned);
+    data.favorites.push(...r.data.favorites);
+    data.folders.push(...r.data.folders);
+    Object.assign(data.modelFolders, r.data.modelFolders);
+  });
+  return { data, isLoading: loading };
 }
 
 /** 单只股票的字段快照（基础信息 + 行情/估值/技术/ML 特征最新一行，本地 parquet 直读） */

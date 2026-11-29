@@ -1106,6 +1106,10 @@ async def get_account(
         None,
         description="快照源（qmt_exec / tdx_bridge）。留空=当前实盘券商；显式传入=按源看",
     ),
+    live_overlay: bool = Query(
+        True,
+        description="盘中实时价覆盖。券商/桥离线时覆盖层会等到超时（实测 ~6s）；手机端只读展示可传 0 直接读 PG 快照。",
+    ),
     auth: AuthContext = Depends(get_auth_context),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1168,14 +1172,16 @@ async def get_account(
         account_info = dict(latest_snapshot)
         # 盘中实时口径（tdx_bridge）：桥不回现价、落库用昨收补 → 概览浮盈整天不动。
         # 读侧按桥实时价重算（快照/账本口径不动）；失败静默回退快照值，绝不阻断读取。
-        try:
-            from backend.services.live_trading.services.account_live_overlay import (
-                overlay_account_live_prices,
-            )
+        # live_overlay=0（手机只读）直接跳过：离线时覆盖层会等桥超时，拖慢首屏。
+        if live_overlay:
+            try:
+                from backend.services.live_trading.services.account_live_overlay import (
+                    overlay_account_live_prices,
+                )
 
-            account_info = await overlay_account_live_prices(account_info)
-        except Exception as e:  # noqa: BLE001 - 覆盖层失败绝不阻断账户读取
-            logger.warning("account live overlay failed: %s", e)
+                account_info = await overlay_account_live_prices(account_info)
+            except Exception as e:  # noqa: BLE001 - 覆盖层失败绝不阻断账户读取
+                logger.warning("account live overlay failed: %s", e)
         snapshot_ts = _parse_snapshot_timestamp(account_info.get("snapshot_at"))
         stale_threshold_sec = max(
             30, int(os.getenv("QMT_AGENT_ACCOUNT_STALE_THRESHOLD_SEC", "120") or 120)
@@ -1230,6 +1236,22 @@ async def get_account(
                     account_info.get("month_open_equity") or 0.0
                 ),
             }
+            # 持仓中文名：券商快照的 name 常为空 → 用本地名称索引补齐（读不到就保留空，
+            # 手机/桌面列表回退显示代码，不编造名称）。
+            positions = account_info.get("positions")
+            if isinstance(positions, list):
+                try:
+                    from backend.shared.stock_name_mapper import resolve_name
+
+                    for pos in positions:
+                        if (
+                            isinstance(pos, dict)
+                            and not pos.get("name")
+                            and pos.get("symbol")
+                        ):
+                            pos["name"] = resolve_name(str(pos["symbol"])) or ""
+                except Exception as exc:  # noqa: BLE001 - 名称是增强层
+                    logger.warning("real account position names unavailable: %s", exc)
 
             return account_info
         except Exception as e:

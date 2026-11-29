@@ -9,6 +9,7 @@ import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, RefreshCw, TrendingDown, TrendingUp } from 'lucide-react';
 import { Card, EmptyState, ErrorState, SectionHeader, SkeletonBlock } from '../ui';
 import { useSimSummary, type SimPosition } from '../api';
+import { TradingHealthCard } from '../TradingHealthCard';
 import { errText } from '../errors';
 import { money, pct, signed, toneOf } from '../money';
 
@@ -17,6 +18,22 @@ const weekdayOf = (iso: string): string => {
   const d = new Date(`${iso}T00:00:00`);
   return Number.isNaN(d.getTime()) ? '' : `周${WD[d.getDay()]}`;
 };
+
+/** 账户卡的金额要「逐分对账」：不用万/亿缩写，带千分位两位小数 */
+const yuan = (v: number | null | undefined): string =>
+  v == null || !Number.isFinite(v)
+    ? '—'
+    : v.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const signedYuan = (v: number | null | undefined): string =>
+  v == null || !Number.isFinite(v)
+    ? '—'
+    : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toLocaleString('zh-CN', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })}`;
+/** 仓位这类「占比」不带正号 */
+const plainPct = (v: number | null | undefined): string =>
+  v == null || !Number.isFinite(v) ? '—' : `${(v * 100).toFixed(2)}%`;
 
 const PositionRow: React.FC<{ p: SimPosition }> = ({ p }) => (
   <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-2 last:border-0">
@@ -109,41 +126,91 @@ const SimAccountPage: React.FC = () => {
       ) : (
         <>
           <Card>
-            <div className="text-[11px] text-slate-500">总资产</div>
-            <div className="m-num text-[28px] font-black leading-tight text-slate-900">
-              {d.totalAsset.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                  账户权益 · 总资产
+                </div>
+                <div className="m-num text-[30px] font-black leading-tight text-slate-900">
+                  {yuan(d.totalAsset)}
+                </div>
+                <div className="mt-0.5 text-[10px] text-slate-400">
+                  初始权益 / 收益计算基线{' '}
+                  <b className="m-num text-slate-600">{yuan(d.initialEquity)}</b>
+                </div>
+              </div>
+              <div className="w-24 shrink-0">
+                <div className="text-right text-[9.5px] text-slate-400">仓位</div>
+                <div className="m-num text-right text-[17px] font-black text-slate-900">
+                  {plainPct(d.positionRatio)}
+                </div>
+                <div className="mt-1 h-1.5 rounded-full bg-slate-100">
+                  <div
+                    className="h-full rounded-full bg-indigo-500"
+                    style={{
+                      width: `${Math.max(0, Math.min(100, (d.positionRatio ?? 0) * 100))}%`,
+                    }}
+                  />
+                </div>
+                <div className="mt-0.5 text-right text-[9px] text-slate-400">
+                  {d.positionCount} 只持仓
+                </div>
+              </div>
             </div>
-            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]">
-              <span className="text-slate-500">
-                今日 <b className={`m-num ${toneOf(d.todayPnl)}`}>{signed(d.todayPnl)}</b>
-                <span className={`m-num ml-1 ${toneOf(d.dailyReturnRatio)}`}>({pct(d.dailyReturnRatio)})</span>
-              </span>
-              <span className="text-slate-500">
-                累计 <b className={`m-num ${toneOf(d.totalPnl)}`}>{signed(d.totalPnl)}</b>
-                <span className={`m-num ml-1 ${toneOf(d.totalReturnRatio)}`}>({pct(d.totalReturnRatio)})</span>
-              </span>
+
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <div className="rounded-xl bg-slate-50/70 px-2.5 py-2">
+                <div className="text-[9.5px] text-slate-400">累计总盈亏</div>
+                <div className={`m-num truncate text-[14px] font-black ${toneOf(d.totalPnl)}`}>
+                  {signedYuan(d.totalPnl)}
+                </div>
+                <div className={`m-num mt-0.5 text-[9.5px] font-semibold ${toneOf(d.totalReturnRatio)}`}>
+                  {pct(d.totalReturnRatio)}
+                </div>
+              </div>
+              <div className="rounded-xl bg-slate-50/70 px-2.5 py-2">
+                <div className="text-[9.5px] text-slate-400">今日盈亏</div>
+                <div className={`m-num truncate text-[14px] font-black ${toneOf(d.todayPnl)}`}>
+                  {signedYuan(d.todayPnl)}
+                </div>
+                <div className={`m-num mt-0.5 text-[9.5px] font-semibold ${toneOf(d.dailyReturnRatio)}`}>
+                  {pct(d.dailyReturnRatio)}
+                </div>
+              </div>
+              <div className="rounded-xl bg-slate-50/70 px-2.5 py-2">
+                <div className="text-[9.5px] text-slate-400">浮动盈亏</div>
+                <div className={`m-num truncate text-[14px] font-black ${toneOf(d.floatingPnl)}`}>
+                  {d.floatingPnl == null ? '—' : signedYuan(d.floatingPnl)}
+                </div>
+                <div
+                  className={`m-num mt-0.5 text-[9.5px] font-semibold ${
+                    d.floatingPnlRatio == null ? 'text-slate-400' : toneOf(d.floatingPnlRatio)
+                  }`}
+                >
+                  {d.floatingPnlRatio == null ? '成本缺失，不估算' : pct(d.floatingPnlRatio)}
+                </div>
+              </div>
+              <div className="rounded-xl bg-slate-50/70 px-2.5 py-2">
+                <div className="text-[9.5px] text-slate-400">持仓市值</div>
+                <div className="m-num truncate text-[14px] font-black text-slate-800">
+                  {yuan(d.marketValue)}
+                </div>
+                <div className="mt-0.5 text-[9.5px] text-slate-400">{d.positionCount} 只</div>
+              </div>
+              <div className="rounded-xl bg-slate-50/70 px-2.5 py-2">
+                <div className="text-[9.5px] text-slate-400">可用资金</div>
+                <div className="m-num truncate text-[14px] font-black text-slate-800">{yuan(d.cash)}</div>
+              </div>
+              <div className="rounded-xl bg-slate-50/70 px-2.5 py-2">
+                <div className="text-[9.5px] text-slate-400">冻结</div>
+                <div className="m-num truncate text-[14px] font-black text-slate-800">
+                  {yuan(d.frozenCash)}
+                </div>
+              </div>
             </div>
-            <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-2">
-              <div>
-                <div className="text-[10px] text-slate-400">持仓市值</div>
-                <div className="m-num text-[13px] font-bold text-slate-800">{money(d.marketValue)}</div>
-              </div>
-              <div>
-                <div className="text-[10px] text-slate-400">可用现金</div>
-                <div className="m-num text-[13px] font-bold text-slate-800">{money(d.cash)}</div>
-              </div>
-              <div>
-                <div className="text-[10px] text-slate-400">持仓</div>
-                <div className="m-num text-[13px] font-bold text-slate-800">{d.positionTotal} 只</div>
-              </div>
-            </div>
-            {d.floatingPnl != null ? (
-              <div className="mt-2 text-[11px] text-slate-500">
-                浮动盈亏 <b className={`m-num ${toneOf(d.floatingPnl)}`}>{signed(d.floatingPnl)}</b>
-                <span className="ml-2 text-slate-400">初始资金 {money(d.initialEquity)}</span>
-              </div>
-            ) : null}
           </Card>
+
+          <TradingHealthCard market="CN" />
 
           <SectionHeader title="超额与调仓" />
           <Card padded={false}>

@@ -88,7 +88,9 @@ const InferencePage: React.FC = () => {
 
   return (
     <div className="m-page">
-      <header className="flex items-end justify-between px-1 pt-1">
+      {/* 标题行吸顶：下面滚动时不跟着走 */}
+      <div className="sticky top-0 z-20 -mx-[var(--m-pad)] bg-[var(--m-bg)] px-[var(--m-pad)] pb-1.5 pt-1">
+      <header className="flex items-end justify-between">
         <div>
           <div className="text-[20px] font-black tracking-tight text-slate-900">推理</div>
           <div className="mt-0.5 text-[11px] text-slate-500">默认模型 · 一键补推到最新交易日</div>
@@ -101,6 +103,7 @@ const InferencePage: React.FC = () => {
           模型库 <ChevronRight size={14} />
         </button>
       </header>
+      </div>
 
       <Card title="默认模型" extra={defaultModel ? `${defaultModel.market} · ${defaultModel.type || '—'}` : ''}>
         {models.isLoading ? (

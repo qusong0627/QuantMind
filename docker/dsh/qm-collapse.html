@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QuantBot</title>
+  </head>
+  <body>
+    <script>
+      /* 手机端 QB 首次进入的引导页（只写一次）：
+       * dsh 的左侧栏默认展开；这里把「默认折叠」写进 dsh 自己的 localStorage，
+       * 然后回首页。之后用户在 dsh 里手动展开/收起会被尊重（MARK 只写一次）。
+       * 用同源引导页而不是父页面改 iframe DOM：跨域 localStorage 无法从父页写入。 */
+      (function () {
+        try {
+          var MARK = 'qm:sidebar-default-hidden:v1';
+          if (!localStorage.getItem(MARK)) {
+            localStorage.setItem(
+              'ds-bot:sidebar',
+              JSON.stringify({ pref: 'hidden', shown: 'open', width: 280 }),
+            );
+            localStorage.setItem(MARK, '1');
+          }
+        } catch (e) {
+          /* localStorage 不可用时直接回首页，不阻塞对话 */
+        }
+        location.replace('/');
+      })();
+    </script>
+  </body>
+</html>

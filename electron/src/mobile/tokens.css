@@ -68,7 +68,9 @@ body {
   block-size: calc(100dvh - var(--m-tab-h) - var(--m-safe-b));
   overflow-y: auto;
   overflow-x: hidden;
-  -webkit-overflow-scrolling: touch;
+  /* 不要加 -webkit-overflow-scrolling: touch：iOS 上它会给滚动容器另建
+     合成层，页面内的 position: sticky（顶栏/返回）会整个失效（2026-11-29
+     用户实测「顶部那一行不固定，返回点不动」）。iOS 13+ 默认就有惯性滚动。 */
   overscroll-behavior: contain;
 }
 
@@ -269,6 +271,23 @@ body {
 }
 [data-theme='dark'] input::placeholder {
   color: #64748b;
+}
+
+/* 原生日期/时间控件：深色下弹层是一整块灰黑（Chrome 日历），很脏。
+   让**弹层固定走浅色**，输入框本身仍用上面的深色；图标反色保证看得见。 */
+[data-theme='dark'] input[type='date'],
+[data-theme='dark'] input[type='time'],
+[data-theme='dark'] input[type='datetime-local'],
+[data-theme='dark'] input[type='month'] {
+  color-scheme: light;
+}
+[data-theme='dark'] input[type='date']::-webkit-calendar-picker-indicator,
+[data-theme='dark'] input[type='time']::-webkit-calendar-picker-indicator,
+[data-theme='dark'] input[type='datetime-local']::-webkit-calendar-picker-indicator,
+[data-theme='dark'] input[type='month']::-webkit-calendar-picker-indicator {
+  filter: invert(0.75);
+  opacity: 0.9;
+  cursor: pointer;
 }
 
 [data-theme='dark'] .bg-indigo-50 {

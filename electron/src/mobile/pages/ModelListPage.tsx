@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, Search } from 'lucide-react';
 import { Card, Chip, EmptyState, ErrorState, SkeletonBlock } from '../ui';
-import { useModels, useSystemModels, type ModelMetrics, type ModelSummary } from '../api';
+import { useModelListPrefs, useModels, useSystemModels, type ModelMetrics, type ModelSummary } from '../api';
 import { errText } from '../errors';
 
 const MARKET_LABEL: Record<string, string> = {
@@ -64,9 +64,27 @@ const ModelListPage: React.FC = () => {
   const navigate = useNavigate();
   const mine = useModels();
   const system = useSystemModels();
+  const listPrefs = useModelListPrefs();
   const [market, setMarket] = useState<string | null>(null);
   const [source, setSource] = useState<SourceFilter>('all');
+  const [folderId, setFolderId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+
+  // 桌面置顶/收藏：手机上同样优先（置顶按人工顺序，其次收藏，再次原有排序）
+  const pinnedOrder = useMemo(
+    () => new Map(listPrefs.data.pinned.map((id, i) => [id, i])),
+    [listPrefs.data.pinned],
+  );
+  const favSet = useMemo(() => new Set(listPrefs.data.favorites), [listPrefs.data.favorites]);
+  const rankOf = (id: string): number => (pinnedOrder.has(id) ? 0 : favSet.has(id) ? 1 : 2);
+  const folders = useMemo(
+    () => listPrefs.data.folders.filter((f) => (market ? f.market === market : true)),
+    [listPrefs.data.folders, market],
+  );
+  // 切市场时清掉文件夹筛选（否则会筛出空列表）
+  React.useEffect(() => {
+    setFolderId(null);
+  }, [market]);
 
   const all = useMemo(() => {
     const userItems = mine.data ?? [];
@@ -87,6 +105,7 @@ const ModelListPage: React.FC = () => {
   const rows = useMemo(() => {
     return all
       .filter((m) => (market ? m.market === market : true))
+      .filter((m) => (folderId ? listPrefs.data.modelFolders[m.id] === folderId : true))
       .filter((m) => {
         if (source === 'all') return true;
         if (source === 'system') return Boolean(m.isSystem);
@@ -99,11 +118,17 @@ const ModelListPage: React.FC = () => {
         return hay.includes(query);
       })
       .sort((a, b) => {
+        const ra = rankOf(a.id);
+        const rb = rankOf(b.id);
+        if (ra !== rb) return ra - rb;
+        if (ra === 0) {
+          return (pinnedOrder.get(a.id) ?? 0) - (pinnedOrder.get(b.id) ?? 0);
+        }
         if (Boolean(a.isSystem) !== Boolean(b.isSystem)) return a.isSystem ? -1 : 1;
         if (a.archived !== b.archived) return a.archived ? 1 : -1;
         return (b.lastPredDate || '').localeCompare(a.lastPredDate || '');
       });
-  }, [all, market, source, query]);
+  }, [all, market, source, query, folderId, listPrefs.data.modelFolders, pinnedOrder, favSet]);
 
   const sourceCounts = useMemo(() => {
     return {
@@ -119,8 +144,10 @@ const ModelListPage: React.FC = () => {
 
   return (
     <div className="m-page">
+      {/* 顶部 3 行（返回/市场 · 模型库/来源 · 文件夹 · 搜索）吸顶；只滑模型列表 */}
+      <div className="sticky top-0 z-20 -mx-[var(--m-pad)] space-y-1.5 bg-[var(--m-bg)] px-[var(--m-pad)] pb-1.5 pt-1">
       {/* 第一行：返回推理 + 市场分类 */}
-      <div className="flex items-center gap-2 px-1">
+      <div className="flex items-center gap-2">
         <button
           type="button"
           onClick={() => navigate('/inference')}
@@ -141,7 +168,7 @@ const ModelListPage: React.FC = () => {
       </div>
 
       {/* 第二行：模型库 + 来源分类 */}
-      <div className="flex items-center gap-2 px-1">
+      <div className="flex items-center gap-2">
         <div className="shrink-0 text-[20px] font-black tracking-tight text-slate-900">模型库</div>
         <div className="m-scroll-x flex flex-1 items-center gap-2">
           {SOURCE_OPTIONS.map((s) => (
@@ -152,8 +179,26 @@ const ModelListPage: React.FC = () => {
         </div>
       </div>
 
+      {/* 桌面文件夹分类（与电脑端同步；只显示当前市场下的文件夹） */}
+      {folders.length ? (
+        <div className="m-scroll-x flex gap-2">
+          <Chip active={!folderId} onClick={() => setFolderId(null)}>
+            全部文件夹
+          </Chip>
+          {folders.map((f) => (
+            <Chip
+              key={`${f.market}-${f.id}`}
+              active={folderId === f.id}
+              onClick={() => setFolderId(folderId === f.id ? null : f.id)}
+            >
+              {f.name}
+            </Chip>
+          ))}
+        </div>
+      ) : null}
+
       {/* 检索模型 */}
-      <div className="relative px-1">
+      <div className="relative">
         <Search size={15} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
         <input
           value={search}
@@ -175,10 +220,11 @@ const ModelListPage: React.FC = () => {
       </div>
 
       {query ? (
-        <div className="px-1 text-[11px] text-slate-500">
+        <div className="text-[11px] text-slate-500">
           命中 {rows.length} 个模型
         </div>
       ) : null}
+      </div>
 
       <Card padded={false}>
         {loading ? (
@@ -199,6 +245,8 @@ const ModelListPage: React.FC = () => {
             <ModelRow
               key={`${m.isSystem ? 'sys' : 'usr'}-${m.id}`}
               model={m}
+              pinned={pinnedOrder.has(m.id)}
+              favorite={favSet.has(m.id)}
               onOpen={() => navigate(`/inference/models/${encodeURIComponent(m.id)}`)}
             />
           ))
@@ -208,7 +256,12 @@ const ModelListPage: React.FC = () => {
   );
 };
 
-const ModelRow: React.FC<{ model: ModelSummary; onOpen: () => void }> = ({ model, onOpen }) => {
+const ModelRow: React.FC<{
+  model: ModelSummary;
+  pinned?: boolean;
+  favorite?: boolean;
+  onOpen: () => void;
+}> = ({ model, pinned = false, favorite = false, onOpen }) => {
   const stale = !model.lastPredDate;
   return (
     <button
@@ -234,6 +287,11 @@ const ModelRow: React.FC<{ model: ModelSummary; onOpen: () => void }> = ({ model
           ) : null}
           {model.archived ? (
             <span className="shrink-0 rounded bg-slate-200 px-1 py-0.5 text-[9px] font-bold text-slate-600">已归档</span>
+          ) : null}
+          {pinned ? (
+            <span className="shrink-0 rounded bg-indigo-600 px-1 py-0.5 text-[9px] font-bold text-white">置顶</span>
+          ) : favorite ? (
+            <span className="shrink-0 rounded bg-amber-50 px-1 py-0.5 text-[9px] font-bold text-amber-700">★收藏</span>
           ) : null}
         </span>
         <span className="mt-0.5 block truncate text-[11px] text-slate-500">
