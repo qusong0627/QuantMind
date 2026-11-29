@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bot, ChevronRight, Database, FlaskConical, Landmark, LogOut, Moon, Settings2, ShieldCheck, SlidersHorizontal, Sun, Wallet } from 'lucide-react';
+import { Bot, ChevronRight, Database, FlaskConical, Landmark, LogOut, Moon, Settings2, ShieldCheck, SlidersHorizontal, Store, Sun, Wallet } from 'lucide-react';
 import { Card, ListRow, SectionHeader, SkeletonBlock } from '../ui';
 import { useLiveAccount, useSimSummary, useTradingFlags } from '../api';
 import { money, pct, signed, toneOf } from '../money';
@@ -208,6 +208,20 @@ const MinePage: React.FC = () => {
           sub="默认模型 · 一键补推 · 最近任务"
           right={<ChevronRight size={16} className="text-slate-400" />}
           onClick={() => navigate('/inference')}
+        />
+      </Card>
+
+      <SectionHeader title="模型" />
+      <Card padded={false}>
+        <ListRow
+          title={
+            <span className="inline-flex items-center gap-1.5">
+              <Store size={14} className="text-indigo-500" /> 模型广场
+            </span>
+          }
+          sub="浏览社区模型 · 下载模型包 · 一键导入到本地模型库"
+          right={<ChevronRight size={16} className="text-slate-400" />}
+          onClick={() => navigate('/model-hub')}
         />
       </Card>
 

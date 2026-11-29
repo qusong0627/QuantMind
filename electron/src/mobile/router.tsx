@@ -11,6 +11,7 @@ const ChatPage = lazy(() => import('./pages/ChatPage'));
 const InferencePage = lazy(() => import('./pages/InferencePage'));
 const ModelListPage = lazy(() => import('./pages/ModelListPage'));
 const ModelDetailPage = lazy(() => import('./pages/ModelDetailPage'));
+const ModelHubPage = lazy(() => import('./pages/ModelHubPage'));
 const MinePage = lazy(() => import('./pages/MinePage'));
 const DisplaySettingsPage = lazy(() => import('./pages/DisplaySettingsPage'));
 const SyncPage = lazy(() => import('./pages/SyncPage'));
@@ -56,6 +57,9 @@ export const MobileRouter: React.FC = () => (
             <Route path="/inference" element={<InferencePage />} />
             <Route path="/inference/models" element={<ModelListPage />} />
             <Route path="/inference/models/:id" element={<ModelDetailPage />} />
+            {/* 模型广场：手机「我的」入口；/model-hub 同时兼容用户分享的 hash 链接 */}
+            <Route path="/model-hub" element={<ModelHubPage />} />
+            <Route path="/mine/model-hub" element={<ModelHubPage />} />
             <Route path="/mine" element={<MinePage />} />
             <Route path="/mine/settings" element={<DisplaySettingsPage />} />
             <Route path="/mine/sync" element={<SyncPage />} />
