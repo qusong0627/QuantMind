@@ -69,6 +69,32 @@ images.tar.zst；来不及重打包时，联网部署机会自动重建补齐（
 `TORCH_DEVICE=auto|cpu|gpu|skip` 直接覆盖（`auto` = 构建期动态探测：本地 wheel >
 基础镜像已含 torch > 构建机有 GPU > CPU）。打包与部署两侧须取同一取值，指纹才对得上。
 
+### 一键烘焙整包
+
+在「源服务器」（有完整业务数据与主镜像的机器）上一次产出 `full-deploy.sh` 所需的全部工件：
+
+```bash
+sudo QUANTMIND_PKG_YES=true bash deploy/make-offline-pkg.sh
+```
+
+流程：镜像指纹闸门（一致复用 / 不一致重建）→ `docker save` 7 个镜像 → 业务数据包 →
+`pg_dumpall` → QwenPaw 四卷 → `SHA256SUMS` 自检。产物默认落在
+`/opt/quantmind-offline-build`，上传 CDN 时用 `SHA256SUMS` 自身的哈希作为
+`QUANTMIND_MANIFEST_SHA256`。
+
+常用开关：
+
+```bash
+QUANTMIND_REBUILD_IMAGE=true   # 无条件重建 quantmind-oss（把最新代码快照烙进镜像）
+QUANTMIND_PKG_REUSE=true       # 断点重跑：SHA 对得上的工件直接复用
+QUANTMIND_PKG_OUT_DIR=/path    # 产物目录
+QUANTMIND_PKG_EXTRA_EXCLUDES='dir1 dir2'  # 追加 data/ 排除项
+```
+
+`data/` 默认排除 `quantdb quantfutures qlib alpha_agent_logs backups
+training_jobs market-analysis backtest_results`——大数据走客户机在线同步或
+Qlib 装运路径，日志/备份/训练工作区属于源服务器运行残留，不进包。
+
 ## 一键更新
 
 ```bash
