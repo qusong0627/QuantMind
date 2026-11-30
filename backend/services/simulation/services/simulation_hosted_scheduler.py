@@ -19,6 +19,9 @@ except ImportError:  # pragma: no cover - optional in local/unit test env
     get_calendar = None
 
 from backend.services.trade_shared.redis_client import RedisClient
+from backend.services.live_trading.services.active_permission_service import (
+    refresh_active_permission,
+)
 from backend.services.simulation.services.rebalance_job_service import (
     SimulationRebalanceJobService,
 )
@@ -742,12 +745,6 @@ class SimulationHostedScheduler:
             return False
         if str(active_data.get("mode") or "").upper() != "SIMULATION":
             return False
-        if not hosted_trade_enabled(
-            active_data,
-            active_data.get("execution_config"),
-            active_data.get("live_trade_config"),
-        ):
-            return False
 
         parts = key.split(":")
         if len(parts) < 4:
@@ -757,6 +754,34 @@ class SimulationHostedScheduler:
         tenant_id, user_id = resolve_active_identity(
             tenant_suffix=parts[-2], user_suffix=parts[-1], payload=active_data
         )
+
+        # 启动快照里的 trading_permission 可能停在 window_pending（前一天启动），
+        # 也可能在可执行窗口过期后仍写着 trade_enabled。每轮按最新窗口重算并回写，
+        # 否则调度器会一直按旧权限跳过或继续下单。
+        try:
+            refreshed = await refresh_active_permission(
+                redis_client=self.redis,
+                tenant_id=tenant_id,
+                user_id=user_id,
+                active_key=key,
+            )
+            if isinstance(refreshed, dict):
+                active_data = refreshed
+        except Exception as exc:  # noqa: BLE001 - 刷新失败沿用快照，不阻断调度
+            logger.warning(
+                "simulation hosted permission refresh failed tenant=%s user=%s: %s",
+                tenant_id,
+                user_id,
+                exc,
+            )
+
+        if not hosted_trade_enabled(
+            active_data,
+            active_data.get("execution_config"),
+            active_data.get("live_trade_config"),
+        ):
+            return False
+
         strategy_id = str(active_data.get("strategy_id") or "").strip()
         if not user_id or not strategy_id:
             return False

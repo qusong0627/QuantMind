@@ -158,15 +158,36 @@ class SandboxSignalConsumer:
     async def _is_observe_only(self, tenant_id: str, user_id: str) -> bool:
         if not redis_client.client:
             return False
+        data: dict | None = None
         try:
-            raw = _read_active_strategy_raw(tenant_id, user_id)
-            if not raw:
+            from backend.services.live_trading.services.active_permission_service import (
+                refresh_active_permission,
+            )
+
+            # 快照里的权限会随推理窗口推进而变化，按最新窗口重算后再判断，
+            # 避免窗口已开启仍按旧的 observe_only 丢弃下单信号。
+            data = await refresh_active_permission(
+                redis_client=redis_client,
+                tenant_id=tenant_id,
+                user_id=user_id,
+            )
+        except Exception as exc:
+            logger.warning("[SandboxSignalConsumer] 刷新交易权限失败: %s", exc)
+
+        if not isinstance(data, dict):
+            try:
+                raw = _read_active_strategy_raw(tenant_id, user_id)
+                if not raw:
+                    return False
+                if isinstance(raw, bytes):
+                    raw = raw.decode("utf-8")
+                data = json.loads(raw)
+            except Exception as exc:
+                logger.warning("[SandboxSignalConsumer] 读取交易权限失败: %s", exc)
                 return False
-            if isinstance(raw, bytes):
-                raw = raw.decode("utf-8")
-            data = json.loads(raw)
-            if not isinstance(data, dict):
-                return False
+        if not isinstance(data, dict):
+            return False
+        try:
             permission = str(data.get("trading_permission") or "").strip().lower()
             if permission == "observe_only":
                 return True
@@ -176,7 +197,7 @@ class SandboxSignalConsumer:
                     return True
             return False
         except Exception as exc:
-            logger.warning("[SandboxSignalConsumer] 读取交易权限失败: %s", exc)
+            logger.warning("[SandboxSignalConsumer] 解析交易权限失败: %s", exc)
             return False
 
     async def _handle_order_target_percent(

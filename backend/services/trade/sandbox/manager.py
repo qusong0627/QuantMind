@@ -1,5 +1,6 @@
 import multiprocessing as mp
 import os
+import queue as queue_module
 import signal
 import uuid
 from typing import Any
@@ -30,6 +31,9 @@ class SandboxPlatformManager:
         self.pool_size = pool_size
         self._workers: dict[int, mp.Process] = {}
         self._task_queues: dict[int, mp.Queue] = {}
+        # worker 结束策略（含异常退出）后的回报队列：用于释放 _active_runs 占用，
+        # 否则崩溃的策略会永久占住 worker，后续启动全部 No idle sandbox worker。
+        self._done_queue: mp.Queue | None = None
 
         # 记录每个 run_id 由哪个 worker pid 在执行
         self._active_runs: dict[str, int] = {}
@@ -41,13 +45,41 @@ class SandboxPlatformManager:
 
     def _spawn_worker(self) -> int:
         q = mp.Queue()
-        p = mp.Process(target=sandbox_worker_main, args=(q,), daemon=True)
+        if self._done_queue is None:
+            self._done_queue = mp.Queue()
+        p = mp.Process(
+            target=sandbox_worker_main, args=(q, self._done_queue), daemon=True
+        )
         p.start()
         self._workers[p.pid] = p
         self._task_queues[p.pid] = q
         return p.pid
 
+    def _drain_finished(self) -> None:
+        """消费 worker 的结束回报，释放对应策略的占用。"""
+        done_queue = self._done_queue
+        if done_queue is None:
+            return
+        while True:
+            try:
+                done = done_queue.get_nowait()
+            except queue_module.Empty:
+                return
+            except Exception:
+                return
+            if not isinstance(done, dict):
+                continue
+            key = self._strategy_key(
+                str(done.get("tenant_id") or ""),
+                str(done.get("user_id") or ""),
+                str(done.get("strategy_id") or ""),
+            )
+            # 只清自己那次执行：策略可能已被停止并在新 worker 上重启
+            if self._active_runs.get(key) == done.get("pid"):
+                self._active_runs.pop(key, None)
+
     def _purge_dead_workers(self) -> None:
+        self._drain_finished()
         dead_pids = [pid for pid, proc in self._workers.items() if not proc.is_alive()]
         if not dead_pids:
             return
@@ -114,6 +146,13 @@ class SandboxPlatformManager:
         self._workers.clear()
         self._task_queues.clear()
         self._active_runs.clear()
+        done_queue = self._done_queue
+        self._done_queue = None
+        if done_queue is not None:
+            try:
+                done_queue.close()
+            except Exception:
+                pass
         logger.info("Sandbox Worker Pool stopped.")
 
     def submit_strategy(

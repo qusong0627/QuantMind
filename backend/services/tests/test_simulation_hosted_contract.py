@@ -143,6 +143,7 @@ async def test_repeat_poll_preserves_successful_job_and_does_not_execute_again()
             ),
         ),
         patch.object(hosted, "run_simulation_cycle_for_active", cycle),
+        patch.object(hosted, "refresh_active_permission", AsyncMock(return_value=None)),
     ):
         assert await scheduler._process_key(
             "trade:active_strategy:default:10000001", now=now
@@ -178,6 +179,7 @@ async def test_unacquired_lock_leaves_existing_job_untouched(lock_error):
             ),
         ),
         patch.object(hosted, "run_simulation_cycle_for_active", cycle),
+        patch.object(hosted, "refresh_active_permission", AsyncMock(return_value=None)),
     ):
         triggered = await scheduler._process_key(
             "trade:active_strategy:default:10000001",
@@ -201,7 +203,10 @@ async def test_unacquired_lock_leaves_existing_job_untouched(lock_error):
 )
 async def test_scheduler_denies_disabled_permissions_before_creating_jobs(payload):
     scheduler = _scheduler(payload)
-    with patch.object(hosted, "_should_trigger") as schedule:
+    with (
+        patch.object(hosted, "refresh_active_permission", AsyncMock(return_value=None)),
+        patch.object(hosted, "_should_trigger") as schedule,
+    ):
         triggered = await scheduler._process_key(
             "trade:active_strategy:default:10000001",
             now=datetime(2026, 6, 2, 14, 50, tzinfo=ZoneInfo("Asia/Shanghai")),
@@ -240,6 +245,7 @@ async def test_job_status_matches_cycle_outcome(result):
         patch.object(
             hosted, "run_simulation_cycle_for_active", AsyncMock(return_value=result)
         ),
+        patch.object(hosted, "refresh_active_permission", AsyncMock(return_value=None)),
     ):
         if result["status"] == "failed":
             with pytest.raises(RuntimeError):

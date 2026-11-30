@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 import os
 import signal
@@ -12,13 +14,18 @@ from backend.services.trade.sandbox.context import create_sandbox_context
 TICK_INTERVAL_SEC = 10
 
 
-def _restricted_execute(code_str: str, sandbox_context):
+def _restricted_execute(code_str: str, sandbox_context) -> bool:
     """
     在一个受限的命名空间中安全执行用户的 Python 代码。
     注入 sandbox_context 供用户的策略调用。
+
+    返回 True 表示策略主循环被正常终止，False 表示执行异常退出。
+
+    注意：必须只传 globals（不传单独的 locals）。module 级 exec 若把 globals/
+    locals 分开，`import pandas as pd` 会写进 locals，而类体（含 `score: pd.Series`
+    这类注解）只查 globals，任何在类体里引用导入名的策略都会 NameError。
     """
     # 构建安全受限的全局命名空间
-    loc_env = {}
     glob_env = {
         "__builtins__": __builtins__,
         "context": sandbox_context,  # 注入我们模拟的 SDK Context
@@ -42,9 +49,9 @@ def _restricted_execute(code_str: str, sandbox_context):
         # 定义一个简单的事件驱动钩子（真实环境需要更完备的生命周期：on_init, on_bar 等）
         # 这里为了演示，我们看看用户代码是否定义了 `on_tick`，如果定义了就调用；否则仅仅把代码顺序执行一遍
 
-        exec(compiled_code, glob_env, loc_env)
+        exec(compiled_code, glob_env)
 
-        on_tick_func = loc_env.get("on_tick") or glob_env.get("on_tick")
+        on_tick_func = glob_env.get("on_tick")
 
         # 简易的主循环，由外界的中断信号控制退出
         while True:
@@ -66,9 +73,11 @@ def _restricted_execute(code_str: str, sandbox_context):
     except KeyboardInterrupt:
         # 被停止运行
         sandbox_context.log("Sandbox execution stopped by user command.")
+        return True
     except Exception:
         error_msg = f"策略执行异常:\n{traceback.format_exc()}"
         sandbox_context.log(error_msg)
+        return False
     finally:
         # flush remnants
         signals = sandbox_context.flush_signals()
@@ -94,7 +103,29 @@ def _publish_signals_to_redis(signals: list):
         print(f"[Worker Error] Publish to Redis failed: {e}")
 
 
-def sandbox_worker_main(task_queue: Queue):
+def _report_finished(done_queue: Queue | None, task: dict) -> None:
+    """通知父进程：本次策略已结束（异常退出也算），可释放 worker 占用。
+
+    不做这一步时 `_active_runs` 会永远停在崩溃的策略上，单 worker 池会以
+    「No idle sandbox worker available」拒绝后续所有策略启动。
+    """
+    if done_queue is None:
+        return
+    try:
+        done_queue.put(
+            {
+                "pid": os.getpid(),
+                "tenant_id": task.get("tenant_id"),
+                "user_id": task.get("user_id"),
+                "strategy_id": task.get("strategy_id"),
+                "run_id": task.get("run_id"),
+            }
+        )
+    except Exception as exc:  # pragma: no cover - 队列已关闭时的兜底
+        print(f"[Sandbox Worker {os.getpid()}] Report finished failed: {exc}")
+
+
+def sandbox_worker_main(task_queue: Queue, done_queue: Queue | None = None):
     """
     子进程入口：常驻挂起，监听分配给它的策略执行任务。
     一次只能跑一个策略，所以在拿到任务后就开始内部阻塞跑策略；
@@ -110,6 +141,7 @@ def sandbox_worker_main(task_queue: Queue):
     signal.signal(signal.SIGTERM, _term_handler)
 
     while True:
+        task: dict | None = None
         try:
             # 阻塞等待属于自己的策略执行任务
             task = task_queue.get()
@@ -137,3 +169,6 @@ def sandbox_worker_main(task_queue: Queue):
         except Exception as e:
             print(f"[Sandbox Worker {os.getpid()}] Task Error: {e}")
             time.sleep(1)
+        finally:
+            if isinstance(task, dict):
+                _report_finished(done_queue, task)
