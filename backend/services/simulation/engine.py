@@ -963,9 +963,22 @@ class SimulationEngine:
 
         ticks = dict(await fetch_series_ticks(symbols))
         missing = [symbol for symbol in dict.fromkeys(symbols) if symbol not in ticks]
-        if missing:
-            # 全市场快照不依赖 WS 订阅落序列；与手动撮合共用新鲜度检查。
-            ticks.update(await fetch_snapshot_ticks(missing))
+        # 涨跌停需要今日昨收：series 未带 pre_close 的标的补读快照（批量一次）。
+        need_pre_close = [
+            symbol
+            for symbol, tick in ticks.items()
+            if isinstance(tick, dict) and tick.get("pre_close") is None
+        ]
+        snapshot_symbols = list(dict.fromkeys(missing + need_pre_close))
+        if snapshot_symbols:
+            snapshots = await fetch_snapshot_ticks(snapshot_symbols)
+            for symbol in need_pre_close:
+                snapshot_tick = snapshots.get(symbol)
+                if snapshot_tick and snapshot_tick.get("pre_close") is not None:
+                    ticks[symbol]["pre_close"] = snapshot_tick["pre_close"]
+            ticks.update(
+                {symbol: snapshots[symbol] for symbol in missing if symbol in snapshots}
+            )
         quotes: dict[str, Quote] = {}
         indexed_ticks: dict[str, dict[str, Any]] = {}
         for symbol, tick in ticks.items():

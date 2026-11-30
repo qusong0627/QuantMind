@@ -3,6 +3,7 @@ Synthetic execution engine for simulation orders.
 """
 
 import logging
+import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -70,7 +71,7 @@ class MarketSnapshot:
     price_source: str
     quote_timestamp: int | None = None
     quote_age_seconds: float | None = None
-    recent_volume: float | None = None
+    pre_close: float | None = None
     limit_up: bool = False
     limit_down: bool = False
     suspended: bool = False
@@ -177,17 +178,23 @@ class SimulationExecutionEngine:
 
     @staticmethod
     def _enrich_cn_limits(
-        symbol: str, price: float
+        symbol: str, price: float, pre_close: float | None = None
     ) -> tuple[bool, bool, bool, float | None, float | None]:
-        """用本地日线为L0/L2等缺风控字段的价格源补齐涨跌停/停牌信息。
+        """补齐涨跌停/停牌信息，只使用「今日」数据。
+
+        报价驱动撮合不再依赖成交量，但涨跌停/停牌仍要判：
+        - 今日日线已落盘：直接用当日 bar 的涨跌停与停牌标记；
+        - 今日日线未落盘：用快照昨收现算今日涨跌停；
+        - 两者都没有：返回无限制，不猜旧价，避免旧日线涨跌停误杀。
 
         返回 (limit_up, limit_down, suspended, limit_up_price, limit_down_price)。
-        任何失败返回全False，保证撮合不因 enrichment 崩。
+        任何失败返回全 False，保证撮合不因 enrichment 崩。
         """
         try:
             from datetime import date as _date
 
             from backend.services.simulation.services.local_market_data import (
+                compute_limits,
                 get_local_market_data,
             )
             from backend.services.simulation.services.market_rules import infer_market
@@ -196,22 +203,32 @@ class SimulationExecutionEngine:
             if mkt != "CN":
                 return False, False, False, None, None
             lmd = get_local_market_data(market=mkt)
+            today = _date.today()
             bar = None
-            for d in [_date.today(), lmd.latest_trade_date()]:
-                if d is None:
-                    continue
+            try:
+                bar = lmd.get_bar(symbol, today)
+            except Exception:
+                bar = None
+
+            if bar is not None:
+                if getattr(bar, "suspended", False):
+                    return False, False, True, None, None
+                limit_up_price = float(getattr(bar, "limit_up", 0) or 0) or None
+                limit_down_price = float(getattr(bar, "limit_down", 0) or 0) or None
+            elif pre_close is not None and pre_close > 0:
                 try:
-                    bar = lmd.get_bar(symbol, d)
+                    is_st = StockCodeUtil.to_suffix(symbol) in lmd.st_symbols()
                 except Exception:
-                    bar = None
-                if bar is not None:
-                    break
-            if bar is None:
+                    is_st = False
+                lu, ld = compute_limits(
+                    symbol, float(pre_close), is_st=is_st, trade_date=today
+                )
+                limit_up_price = float(lu) if math.isfinite(lu) else None
+                limit_down_price = float(ld) if ld and ld > 0 else None
+            else:
+                # 没有今日日线，也没有快照昨收：无法确定今日涨跌停，选择不拦。
                 return False, False, False, None, None
-            if getattr(bar, "suspended", False):
-                return False, False, True, None, None
-            limit_up_price = float(getattr(bar, "limit_up", 0) or 0) or None
-            limit_down_price = float(getattr(bar, "limit_down", 0) or 0) or None
+
             # 无穷大表示无限制（如新股首日），按无涨跌停处理
             if limit_up_price is not None and limit_up_price == float("inf"):
                 limit_up_price = None
@@ -236,71 +253,22 @@ class SimulationExecutionEngine:
     ) -> MarketSnapshot:
         """Build the shared execution snapshot used by manual and hosted orders."""
         price = float(tick.get("price") or 0.0)
+        pre_close = self._as_float(tick.get("pre_close"))
         lu, ld, suspended, lu_price, ld_price = self._enrich_cn_limits(
-            symbol, price
+            symbol, price, pre_close
         )
         return MarketSnapshot(
             price=price,
             price_source=str(tick.get("price_source") or "redis_series"),
             quote_timestamp=self._as_int(tick.get("timestamp")),
             quote_age_seconds=self._as_float(tick.get("age_s")),
-            recent_volume=self._as_float(tick.get("recent_volume")),
+            pre_close=pre_close,
             limit_up=lu,
             limit_down=ld,
             suspended=suspended,
             limit_up_price=lu_price,
             limit_down_price=ld_price,
         )
-
-    def _reserve_liquidity(
-        self,
-        *,
-        symbol: str,
-        requested: float,
-        capacity: float,
-        quote_timestamp: int | None,
-    ) -> float:
-        """Atomically reserve a symbol's participation capacity per quote window."""
-        client = getattr(getattr(self.manager, "redis", None), "client", None)
-        if client is None or capacity <= 0:
-            return min(requested, capacity)
-        import os
-
-        try:
-            window = max(1, int(os.getenv("SIM_LIQUIDITY_WINDOW_SEC", "60")))
-        except ValueError:
-            window = 60
-        ts = int(quote_timestamp or datetime.now(timezone.utc).timestamp())
-        bucket = ts // window
-        key = f"simulation:liquidity:{symbol}:{bucket}"
-        script = """
-local key = KEYS[1]
-local requested = tonumber(ARGV[1])
-local capacity = tonumber(ARGV[2])
-local ttl = tonumber(ARGV[3])
-local used = tonumber(redis.call("GET", key) or "0")
-local remaining = math.max(0, capacity - used)
-local granted = math.min(requested, remaining)
-redis.call("SET", key, used + granted, "EX", ttl)
-return tostring(granted)
-"""
-        try:
-            return max(
-                0.0,
-                float(
-                    client.eval(
-                        script,
-                        1,
-                        key,
-                        str(requested),
-                        str(capacity),
-                        str(window * 2),
-                    )
-                ),
-            )
-        except Exception as exc:
-            logger.warning("liquidity reservation failed for %s: %s", symbol, exc)
-            return min(requested, capacity)
 
     async def _latest_price(
         self,
@@ -317,10 +285,21 @@ return tostring(granted)
         try:
             from backend.services.simulation.services.redis_series_quote import (
                 fetch_series_ticks,
+                fetch_snapshot_tick,
             )
 
             tick = (await fetch_series_ticks([symbol])).get(symbol)
             if tick:
+                # 涨跌停需要今日昨收；series 未带 pre_close 时补读一次快照。
+                if tick.get("pre_close") is None:
+                    try:
+                        snapshot_tick = await fetch_snapshot_tick(symbol)
+                        if snapshot_tick and snapshot_tick.get("pre_close") is not None:
+                            tick["pre_close"] = snapshot_tick["pre_close"]
+                    except Exception as e:
+                        logger.debug(
+                            "Failed to fetch snapshot pre_close for %s: %s", symbol, e
+                        )
                 logger.info(
                     "Redis series price for %s: %.4f (age=%.0fs)",
                     symbol,
@@ -418,6 +397,7 @@ return tostring(granted)
                         price=px,
                         price_source="market_data_service",
                         quote_age_seconds=age_seconds,
+                        pre_close=pre_close,
                         limit_up=limit_up,
                         limit_down=limit_down,
                         suspended=suspended,
@@ -568,82 +548,8 @@ return tostring(granted)
                 success=False, message=f"Unsupported order type: {order.order_type}"
             )
 
+        # 报价驱动撮合：有新鲜价格即按委托量全额成交，不再按成交量/金额裁剪。
         fill_quantity = requested_qty
-        if snapshot.recent_volume is not None:
-            import os
-
-            try:
-                participation = min(
-                    1.0,
-                    max(
-                        0.001,
-                        float(os.getenv("SIMULATION_MAX_PARTICIPATION_RATE", "0.10")),
-                    ),
-                )
-            except ValueError:
-                participation = 0.10
-            capacity = max(0.0, float(snapshot.recent_volume) * participation)
-            if rules.market.value == "CN" and side == "buy":
-                from backend.services.simulation.services.market_rules import (
-                    lot_size_for_symbol,
-                )
-
-                lot_size = int(lot_size_for_symbol(order.symbol, rules.market))
-                capacity = int(capacity // lot_size) * lot_size
-            elif rules.market.value == "CN":
-                capacity = int(capacity)
-            fill_quantity = self._reserve_liquidity(
-                symbol=order.symbol,
-                requested=requested_qty,
-                capacity=capacity,
-                quote_timestamp=snapshot.quote_timestamp,
-            )
-            if fill_quantity <= 0:
-                return ExecutionResult(
-                    success=False,
-                    message="insufficient_realtime_liquidity",
-                )
-        else:
-            import os
-
-            try:
-                max_unverified_notional = float(
-                    os.getenv("SIM_LIQUIDITY_UNVERIFIED_MAX_NOTIONAL", "100000")
-                )
-            except ValueError:
-                max_unverified_notional = 100000.0
-            if requested_qty * exec_price > max_unverified_notional:
-                # B split: unverified over-limit partial fill, remainder stays PENDING
-                from backend.services.simulation.services.market_rules import (
-                    lot_size_for_symbol,
-                )
-
-                lot = (
-                    int(lot_size_for_symbol(order.symbol, rules.market))
-                    if rules.market.value == "CN"
-                    else 1
-                )
-                lot = max(1, lot)
-                if exec_price > 0:
-                    capacity = int(max_unverified_notional // exec_price // lot * lot)
-                else:
-                    capacity = 0
-                if capacity <= 0:
-                    return ExecutionResult(
-                        success=False,
-                        message="realtime_liquidity_unavailable_for_large_order",
-                    )
-                fill_quantity = self._reserve_liquidity(
-                    symbol=order.symbol,
-                    requested=requested_qty,
-                    capacity=float(capacity),
-                    quote_timestamp=snapshot.quote_timestamp,
-                )
-                if fill_quantity <= 0:
-                    return ExecutionResult(
-                        success=False,
-                        message="realtime_liquidity_unavailable_for_large_order",
-                    )
 
         gross = fill_quantity * exec_price
         if rules.market.value == "CN":
@@ -772,8 +678,8 @@ return tostring(granted)
         order.filled_value = new_filled_value
         order.commission = float(order.commission or 0.0) + result.commission
         order.total_fee = float(order.total_fee or 0.0) + total_fee
-        # 委托金额以实际成交金额为准（市价单无委托价，此前 quantity*(price or 0)=0 失真）
-        order.order_value = trade_value
+        # 委托金额以实际累计成交金额为准（市价单无委托价，此前 quantity*(price or 0)=0 失真）
+        order.order_value = new_filled_value
         order.execution_model = "synthetic_price"
         order.price_source = result.price_source
         audit = (
@@ -949,12 +855,26 @@ return tostring(granted)
         )
 
     async def mark_rejected(self, order: SimOrder, message: str):
-        order.status = OrderStatus.REJECTED
-        order.submitted_at = order.submitted_at or datetime.now(timezone.utc)
-        order.remarks = f"Execution rejected: {message}"
-        await self._set_projection_status(
-            order, OrderStatus.REJECTED.value, str(message or "")[:500]
-        )
+        """标记执行失败；已有成交时只能撤剩余量，绝不覆盖成 rejected。"""
+        filled = float(getattr(order, "filled_quantity", 0) or 0.0)
+        if filled > 0:
+            order.status = OrderStatus.CANCELLED
+            order.cancelled_at = datetime.now(timezone.utc)
+            order.remarks = (
+                f"{order.remarks or ''} [Remainder cancelled: {message}]"
+            ).strip()[:500]
+            await self._set_projection_status(
+                order,
+                OrderStatus.CANCELLED.value,
+                f"remainder_cancelled: {message}"[:500],
+            )
+        else:
+            order.status = OrderStatus.REJECTED
+            order.submitted_at = order.submitted_at or datetime.now(timezone.utc)
+            order.remarks = f"Execution rejected: {message}"
+            await self._set_projection_status(
+                order, OrderStatus.REJECTED.value, str(message or "")[:500]
+            )
         await self.db.commit()
         await self.db.refresh(order)
 

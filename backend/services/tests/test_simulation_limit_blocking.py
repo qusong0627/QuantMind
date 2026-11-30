@@ -5,6 +5,7 @@
 （这里用 mock 模拟，含可卖量不足的失败分支）。错误以文本消息返回。
 """
 
+from datetime import date
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -40,7 +41,6 @@ def _snapshot(
     limit_up: bool = False,
     limit_down: bool = False,
     suspended: bool = False,
-    recent_volume: float | None = None,
 ) -> MarketSnapshot:
     return MarketSnapshot(
         price=price,
@@ -48,7 +48,6 @@ def _snapshot(
         limit_up=limit_up,
         limit_down=limit_down,
         suspended=suspended,
-        recent_volume=recent_volume,
     )
 
 
@@ -124,7 +123,9 @@ async def test_execute_order_blocks_sell_exceeding_available_volume():
     """T+1：可卖量不足时，账户层拒绝，撮合不落地成交。"""
     engine, manager = _engine(
         _snapshot(),
-        _manager(balance_result={"success": False, "reason": "INSUFFICIENT_AVAILABLE_VOLUME"}),
+        _manager(
+            balance_result={"success": False, "reason": "INSUFFICIENT_AVAILABLE_VOLUME"}
+        ),
     )
 
     result = await engine.execute_order(_make_order(OrderSide.SELL, quantity=300.0))
@@ -193,33 +194,99 @@ async def test_execute_order_allows_stale_market_fill_when_flagged():
 
 
 @pytest.mark.asyncio
-async def test_execute_order_partially_fills_unverified_large_order(monkeypatch):
-    """B 拆单：无量验证超限不再整单拒绝，按金额上限部分成交。"""
-    monkeypatch.setenv("SIM_LIQUIDITY_UNVERIFIED_MAX_NOTIONAL", "100000")
-    engine, manager = _engine(_snapshot(price=32.27, recent_volume=None))
+async def test_execute_order_fills_large_order_at_quote():
+    """报价驱动：大单不再按未验证金额上限裁剪，按委托量全额成交。"""
+    engine, manager = _engine(_snapshot(price=32.27))
 
     result = await engine.execute_order(_make_order(OrderSide.BUY, quantity=8_200))
 
     assert result.success is True
-    assert result.quantity == 3_000
+    assert result.quantity == 8_200
     assert result.requested_quantity == 8_200
-    assert result.message == "partially_filled"
+    assert result.message == "filled"
     _, kwargs = manager.update_balance.call_args
-    assert kwargs["delta_volume"] == 3_000
+    assert kwargs["delta_volume"] == 8_200
 
 
 @pytest.mark.asyncio
-async def test_execute_order_partially_fills_at_participation_cap(monkeypatch):
-    monkeypatch.setenv("SIMULATION_MAX_PARTICIPATION_RATE", "0.10")
-    engine, manager = _engine(_snapshot(price=10.0, recent_volume=5_000))
+async def test_execute_order_ignores_volume_and_fills_full_quantity():
+    """没有成交量/流动性信息也照常全额成交。"""
+    engine, manager = _engine(_snapshot(price=10.0))
 
-    result = await engine.execute_order(
-        _make_order(OrderSide.BUY, quantity=1_000)
-    )
+    result = await engine.execute_order(_make_order(OrderSide.BUY, quantity=1_000))
 
     assert result.success is True
-    assert result.quantity == 500
-    assert result.requested_quantity == 1_000
-    assert result.message == "partially_filled"
+    assert result.quantity == 1_000
+    assert result.message == "filled"
     _, kwargs = manager.update_balance.call_args
-    assert kwargs["delta_volume"] == 500
+    assert kwargs["delta_volume"] == 1_000
+
+
+@pytest.mark.asyncio
+async def test_mark_rejected_keeps_partial_fill():
+    """已有成交时只能撤剩余量，不能把整单标成 rejected。"""
+    engine, _ = _engine(_snapshot())
+    engine._set_projection_status = AsyncMock()
+    engine.db = SimpleNamespace(commit=AsyncMock(), refresh=AsyncMock())
+    order = _make_order(OrderSide.BUY, quantity=900)
+    order.filled_quantity = 100
+
+    await engine.mark_rejected(order, "insufficient_realtime_liquidity")
+
+    assert order.status.value == "cancelled"
+    assert order.filled_quantity == 100
+    assert "Remainder cancelled" in (order.remarks or "")
+    engine._set_projection_status.assert_awaited_once()
+    assert engine._set_projection_status.await_args.args[1] == "cancelled"
+
+
+def test_enrich_cn_limits_ignores_stale_daily_bar(monkeypatch):
+    """今日日线缺失时不得拿旧 bar 的涨停价误杀。"""
+    from backend.services.simulation.services import local_market_data as lmd_mod
+
+    class _FakeLmd:
+        def __init__(self):
+            self.calls = []
+
+        def get_bar(self, symbol, trade_date):
+            self.calls.append((symbol, trade_date))
+            return None
+
+        def st_symbols(self):
+            return frozenset()
+
+    fake = _FakeLmd()
+    monkeypatch.setattr(lmd_mod, "get_local_market_data", lambda market=None: fake)
+
+    lu, ld, suspended, lu_price, ld_price = SimulationExecutionEngine._enrich_cn_limits(
+        "002767.SZ", 13.28
+    )
+
+    assert (lu, ld, suspended) == (False, False, False)
+    assert lu_price is None and ld_price is None
+    assert fake.calls and fake.calls[0][1] == date.today()
+
+
+def test_enrich_cn_limits_computes_today_limit_from_pre_close(monkeypatch):
+    """今日日线缺失但快照有昨收时，按板块规则现算今日涨停。"""
+    from backend.services.simulation.services import local_market_data as lmd_mod
+
+    class _FakeLmd:
+        def get_bar(self, symbol, trade_date):
+            return None
+
+        def st_symbols(self):
+            return frozenset()
+
+    monkeypatch.setattr(
+        lmd_mod, "get_local_market_data", lambda market=None: _FakeLmd()
+    )
+
+    lu, ld, suspended, lu_price, ld_price = SimulationExecutionEngine._enrich_cn_limits(
+        "002767.SZ", 13.98, 12.71
+    )
+
+    assert suspended is False
+    assert lu_price == pytest.approx(13.98, abs=0.01)
+    assert lu is True
+    assert ld_price == pytest.approx(11.44, abs=0.01)

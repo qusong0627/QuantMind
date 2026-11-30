@@ -99,7 +99,6 @@ async def test_direct_snapshot_does_not_require_http(monkeypatch):
                 "timestamp": 1_000_000,
                 "age_s": 20,
                 "price_source": "redis_snapshot",
-                "recent_volume": None,
             }
         ),
     )
@@ -113,5 +112,4 @@ async def test_direct_snapshot_does_not_require_http(monkeypatch):
     assert snapshot.price == 18.69
     assert snapshot.price_source == "redis_snapshot"
     assert snapshot.quote_age_seconds == 20
-    assert snapshot.recent_volume is None
     http.assert_not_awaited()

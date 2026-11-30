@@ -16,7 +16,6 @@ async def test_live_quotes_include_snapshot_only_symbols(with_series):
         "timestamp": 1000,
         "age_s": 20,
         "price_source": "redis_snapshot",
-        "recent_volume": None,
     }
     series = {"600036.SH": series_tick} if with_series else {}
     snapshots = AsyncMock(return_value={"301037.SZ": snapshot_tick})
@@ -33,7 +32,10 @@ async def test_live_quotes_include_snapshot_only_symbols(with_series):
         quotes, ticks = await SimulationEngine()._load_live_quotes(
             ["600036.SH", "301037.SZ"] if with_series else ["301037.SZ"]
         )
-    snapshots.assert_awaited_once_with(["301037.SZ"])
+    expected_snapshot_symbols = (
+        ["301037.SZ", "600036.SH"] if with_series else ["301037.SZ"]
+    )
+    snapshots.assert_awaited_once_with(expected_snapshot_symbols)
     assert quotes["301037.SZ"].current_price == 13.37
     assert quotes["SZ301037"].current_price == 13.37
     assert ticks["301037.SZ"] is snapshot_tick
@@ -47,7 +49,7 @@ async def test_live_quotes_do_not_read_snapshots_when_series_covers_all():
     with (
         patch(
             "backend.services.simulation.services.redis_series_quote.fetch_series_ticks",
-            AsyncMock(return_value={"600036.SH": {"price": 41.0}}),
+            AsyncMock(return_value={"600036.SH": {"price": 41.0, "pre_close": 40.0}}),
         ),
         patch(
             "backend.services.simulation.services.redis_series_quote.fetch_snapshot_ticks",

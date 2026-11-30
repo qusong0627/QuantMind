@@ -290,6 +290,7 @@ class RemoteRedisDataSource(DataSourceAdapter):
             "open": quote.get("open_price"),
             "high": quote.get("high_price"),
             "low": quote.get("low_price"),
+            "pre_close": quote.get("close_price") or quote.get("pre_close"),
             "volume": quote.get("volume"),
             "amount": quote.get("amount"),
             "is_stale": quote.get("is_stale", False),

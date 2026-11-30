@@ -164,9 +164,21 @@ class SimulationPendingOrderWorker:
 
                         # 余量重试口径：v1 SimOrder.filled_quantity 是成交进度唯一真相，
                         # v2 投影 quantity 恒为委托量，不再承载余量。
-                        remaining_qty = float(getattr(runtime_order, "quantity", 0) or 0) - float(
-                            getattr(runtime_order, "filled_quantity", 0) or 0
-                        )
+                        remaining_qty = float(
+                            getattr(runtime_order, "quantity", 0) or 0
+                        ) - float(getattr(runtime_order, "filled_quantity", 0) or 0)
+                        if remaining_qty <= 1e-6:
+                            # 历史部分成交单可能已全部成交但投影仍是 pending：
+                            # 直接收口为 filled，不能拿 0 数量去撮合再判拒单。
+                            runtime_order.status = OrderStatus.FILLED
+                            runtime_order.filled_at = (
+                                runtime_order.filled_at or datetime.now(timezone.utc)
+                            )
+                            projection_order.status = OrderStatus.FILLED.value
+                            projection_order.rejected_reason = None
+                            await session.commit()
+                            processed += 1
+                            continue
                         execution_result = await engine.execute_order(
                             runtime_order,
                             requested_quantity=max(0.0, remaining_qty),
@@ -190,8 +202,7 @@ class SimulationPendingOrderWorker:
                         update(SimulationOrderV2)
                         .where(
                             SimulationOrderV2.id == projection_order.id,
-                            SimulationOrderV2.status
-                            == OrderStatus.SUBMITTED.value,
+                            SimulationOrderV2.status == OrderStatus.SUBMITTED.value,
                         )
                         .values(status=OrderStatus.PENDING.value)
                     )

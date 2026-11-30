@@ -73,20 +73,16 @@ def test_parse_stale_or_bad_tick_returns_none():
 
 
 @pytest.mark.asyncio
-async def test_fetch_series_ticks_uses_latest_not_liquidity_window(monkeypatch):
-    """最新价走 zrevrange+max_age；流动性窗口只影响 recent_volume。
-
-    回归：曾用 60s zrangebyscore 兼作取价窗口，导致 >60s 无新 tick 的股票
-    被当成缺失，权益结算回退到过期收盘价，总资产在成本价/市价间跳动。
-    """
+async def test_fetch_series_ticks_reads_latest_only(monkeypatch):
+    """批量取价只读最新 tick，不再查询流动性窗口。"""
     now = 1_000_000.0
     monkeypatch.setattr(quote_mod.time, "time", lambda: now)
 
-    latest_member = json.dumps({"price": 1.38, "volume": 100.0, "source": "t"})
-    # 最新 tick 年龄 120s（超出默认流动性窗口 60s，但仍在 max_age 300s 内）
+    latest_member = json.dumps(
+        {"price": 1.38, "pre_close": 1.30, "volume": 100.0, "source": "t"}
+    )
+    # 最新 tick 年龄 120s（超出旧流动性窗口 60s，但仍在 max_age 300s 内）
     latest_rows = [(latest_member, now - 120)]
-    # 流动性窗口内无成交
-    window_rows: list = []
 
     class FakePipe:
         def __init__(self) -> None:
@@ -101,8 +97,7 @@ async def test_fetch_series_ticks_uses_latest_not_liquidity_window(monkeypatch):
             return self
 
         async def execute(self):
-            # 每个 symbol 两段：latest + window
-            return [latest_rows, window_rows]
+            return [latest_rows]
 
     pipe = FakePipe()
     client = MagicMock()
@@ -113,12 +108,13 @@ async def test_fetch_series_ticks_uses_latest_not_liquidity_window(monkeypatch):
         lambda: 300,
     )
 
-    result = await fetch_series_ticks(["688121.SH"], volume_window_sec=60)
-    assert pipe.ops == ["zrevrange", "zrangebyscore"]
+    result = await fetch_series_ticks(["688121.SH"])
+    assert pipe.ops == ["zrevrange"]
     assert "688121.SH" in result
     assert result["688121.SH"]["price"] == 1.38
     assert result["688121.SH"]["age_s"] == 120.0
-    assert result["688121.SH"]["recent_volume"] is None
+    assert result["688121.SH"]["pre_close"] == 1.30
+    assert "recent_volume" not in result["688121.SH"]
 
 
 @pytest.mark.asyncio
@@ -161,8 +157,8 @@ async def test_stale_suffix_falls_back_to_fresh_legacy(monkeypatch, batch):
     client = MagicMock()
     client.zrevrange = AsyncMock(side_effect=[stale, fresh])
     first, second = MagicMock(), MagicMock()
-    first.execute = AsyncMock(return_value=[stale, []])
-    second.execute = AsyncMock(return_value=[fresh, []])
+    first.execute = AsyncMock(return_value=[stale])
+    second.execute = AsyncMock(return_value=[fresh])
     client.pipeline.side_effect = [first, second]
     monkeypatch.setattr(quote_mod, "_get_client", lambda: client)
 
@@ -204,7 +200,6 @@ async def test_direct_snapshot_skips_invalid_suffix_and_checks_legacy(
     tick = await fetch_snapshot_tick("603968.SH")
     assert tick["price"] == 12
     assert tick["age_s"] == 20
-    assert tick["recent_volume"] is None
     assert tick["price_source"] == "redis_snapshot"
 
 

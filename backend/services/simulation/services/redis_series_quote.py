@@ -2,8 +2,8 @@
 
 默认直连全市场行情库 quantmindai.cn:6379 db3（密码见 quote_redis_config），
 可用 REMOTE_QUOTE_REDIS_* 覆盖。键格式遵循 AGENTS.md：序列键用后缀正典
-`market:series:600036.SH`，成员为 JSON（含 price/open/high/low/volume/amount/
-timestamp/source），score 即时间戳。读端兼容老前缀键
+`market:series:600036.SH`，成员为 JSON（含 price/open/high/low/pre_close/
+volume/amount/timestamp/source），score 即时间戳。读端兼容老前缀键
 `market:series:SH600036`（新键未命中时回退试读）。
 
 撮合取价时优先用本模块（Level 0）：盘中 tick 新鲜时直接按 Redis 现价成交；
@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import time
 from typing import Any
 
@@ -124,6 +123,22 @@ def parse_series_member(
             out[key] = float(val) if val is not None else None
         except (TypeError, ValueError):
             out[key] = None
+    # 昨收：涨跌停判定需要今日昨收。series 写入端字段为 pre_close，
+    # 外部快照/旧数据可能是 PreClose/close_price，统一从这些别名取。
+    pre_close = None
+    for key in ("pre_close", "PreClose", "close_price"):
+        try:
+            val = data.get(key)
+        except AttributeError:
+            val = None
+        if val is None:
+            continue
+        try:
+            pre_close = float(val)
+        except (TypeError, ValueError):
+            continue
+        break
+    out["pre_close"] = pre_close
     return out
 
 
@@ -200,6 +215,7 @@ async def fetch_snapshot_ticks(symbols: list[str]) -> dict[str, dict[str, Any]]:
                     "open": data.get("Open"),
                     "high": data.get("High"),
                     "low": data.get("Low"),
+                    "pre_close": data.get("PreClose") or data.get("Close"),
                     "volume": data.get("Volume"),
                     "amount": data.get("Amount"),
                     "source": data.get("source") or "remote_redis",
@@ -207,8 +223,6 @@ async def fetch_snapshot_ticks(symbols: list[str]) -> dict[str, dict[str, Any]]:
                 tick = parse_series_member(json.dumps(payload), ts, now_ts, max_age_sec)
                 if tick is not None:
                     tick["price_source"] = "redis_snapshot"
-                    # 单个累计量快照不能推算窗口内成交量。
-                    tick["recent_volume"] = None
                     result[symbol] = tick
                     break
             offset += len(keys)
@@ -261,15 +275,11 @@ async def fetch_series_ticks(
     symbols: list[str],
     *,
     max_age_sec: int | None = None,
-    volume_window_sec: int = 60,
 ) -> dict[str, dict[str, Any]]:
-    """批量取最新 tick，并附带流动性窗口内的增量成交量。
+    """批量取最新 tick（只取价，不再计算窗口成交量）。
 
-    最新价路径与 ``fetch_series_tick`` 一致：``zrevrange`` + ``max_age_sec``
-    （默认 300s）。``volume_window_sec``（默认 60s，可由
-    ``SIM_LIQUIDITY_WINDOW_SEC`` 覆盖）**只**用于 ``recent_volume``，不得再当作
-    取价窗口——否则盘中超过 60s 无新 tick 的股票会被误判为缺失，权益结算
-    回退到过期收盘价（≈成本价），总资产在「初始价 / 市价」之间跳动。
+    报价驱动撮合不需要成交量/流动性，因此这里只做 ``zrevrange`` 取最新一条；
+    新鲜度仍由 ``max_age_sec``（默认 300s）控制，避免过期行情成交。
     """
     from backend.shared.quote_redis_config import sim_redis_quote_max_age_sec
 
@@ -280,12 +290,6 @@ async def fetch_series_ticks(
             max_age_sec = int(max_age_sec)
         except (TypeError, ValueError):
             max_age_sec = sim_redis_quote_max_age_sec()
-    try:
-        volume_window_sec = int(
-            os.getenv("SIM_LIQUIDITY_WINDOW_SEC") or volume_window_sec
-        )
-    except (TypeError, ValueError):
-        pass
     keyed = [(symbol, series_key_for(symbol)) for symbol in dict.fromkeys(symbols)]
     keyed = [(symbol, key) for symbol, key in keyed if key]
     client = _get_client()
@@ -295,15 +299,7 @@ async def fetch_series_ticks(
     try:
         pipe = client.pipeline(transaction=False)
         for _, key in keyed:
-            # 最新价：不受流动性窗口限制
             pipe.zrevrange(key, 0, 0, withscores=True)
-            # 流动性：仅统计窗口内成交量增量
-            pipe.zrangebyscore(
-                key,
-                now_ts - max(1, volume_window_sec),
-                now_ts,
-                withscores=True,
-            )
         pipe_result = await pipe.execute()
     except Exception as exc:  # noqa: BLE001
         logger.warning("[RedisSeriesQuote] 批量读取失败: %s", exc)
@@ -312,11 +308,8 @@ async def fetch_series_ticks(
     result: dict[str, dict[str, Any]] = {}
     missing: list[tuple[str, str]] = []
     for idx, (symbol, _) in enumerate(keyed):
-        latest_rows = pipe_result[idx * 2]
-        window_rows = pipe_result[idx * 2 + 1]
-        tick = _build_tick(
-            latest_rows, window_rows, now_ts, max_age_sec, volume_window_sec
-        )
+        latest_rows = pipe_result[idx]
+        tick = _latest_tick(latest_rows, now_ts, max_age_sec)
         if tick is None:
             # 新键缺失、过期或价格无效时，继续尝试迁移窗口内的老键。
             legacy_key = legacy_series_key_for(symbol)
@@ -330,55 +323,26 @@ async def fetch_series_ticks(
             pipe2 = client.pipeline(transaction=False)
             for _, legacy_key in missing:
                 pipe2.zrevrange(legacy_key, 0, 0, withscores=True)
-                pipe2.zrangebyscore(
-                    legacy_key,
-                    now_ts - max(1, volume_window_sec),
-                    now_ts,
-                    withscores=True,
-                )
             pipe2_result = await pipe2.execute()
         except Exception as exc:  # noqa: BLE001
             logger.warning("[RedisSeriesQuote] 老键回退读取失败: %s", exc)
             pipe2_result = []
         for idx, (symbol, _) in enumerate(missing):
-            if idx * 2 + 1 >= len(pipe2_result):
+            if idx >= len(pipe2_result):
                 break
-            tick = _build_tick(
-                pipe2_result[idx * 2],
-                pipe2_result[idx * 2 + 1],
-                now_ts,
-                max_age_sec,
-                volume_window_sec,
-            )
+            tick = _latest_tick(pipe2_result[idx], now_ts, max_age_sec)
             if tick is not None:
                 result[symbol] = tick
     return result
 
 
-def _build_tick(
+def _latest_tick(
     latest_rows: Any,
-    window_rows: Any,
     now_ts: float,
     max_age_sec: int,
-    volume_window_sec: int,
 ) -> dict[str, Any] | None:
-    """由最新行 + 流动性窗口行组装 tick（新键/老键两轮复用）。"""
+    """由 zrevrange 结果解析最新 tick（新键/老键两轮复用）。"""
     if not latest_rows:
         return None
     member, score = latest_rows[0]
-    tick = parse_series_member(member, float(score), now_ts, max_age_sec)
-    if tick is None:
-        return None
-    volumes: list[float] = []
-    for raw_member, _raw_score in window_rows or ():
-        try:
-            payload = json.loads(raw_member)
-            volume = float(payload.get("volume"))
-            if volume >= 0:
-                volumes.append(volume)
-        except (TypeError, ValueError, KeyError):
-            continue
-    tick["recent_volume"] = (
-        max(0.0, volumes[-1] - volumes[0]) if len(volumes) >= 2 else None
-    )
-    return tick
+    return parse_series_member(member, float(score), now_ts, max_age_sec)
