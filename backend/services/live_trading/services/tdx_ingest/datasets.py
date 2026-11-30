@@ -7,6 +7,7 @@
 档位表（交易日，北京时间；探针实测耗时后的终表，见工程文档 §3.3）
 ------------------------------------------------------------------
 ===========  ==========================================================
+09:26        auction 全 A 集合竞价快照（1 次调用；窗口硬到 09:30）
 15:31        pricevol 全 A 收盘快照（1 次调用）
 15:45        universe 股票清单（分类 market 全刷）
 16:45        more_info 全 A 88 字段（5581 次单股调用 ≈31min）
@@ -259,6 +260,18 @@ class DatasetSpec:
 
 
 DATASETS: tuple[DatasetSpec, ...] = (
+    DatasetSpec(
+        key="auction",
+        name="全市场集合竞价快照",
+        method="get_pricevol",
+        table="tdx_auction_snapshot",
+        slots=("09:26",),
+        batch_size=6000,
+        est_calls=1,
+        pk_cols=("stock_code", "trade_date"),
+        desc="09:26 竞价撮合后全 A 一次调用 → 开盘价/竞价量(手)/竞价涨跌幅"
+        "（09:30 后 Volume 变盘中累计，窗口见 task.SLOT_GRACE_OVERRIDES）",
+    ),
     DatasetSpec(
         key="pricevol",
         name="全市场收盘快照",

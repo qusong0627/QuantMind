@@ -37,6 +37,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import threading
 import os
@@ -49,12 +50,22 @@ if BASE not in sys.path:
     sys.path.insert(0, BASE)
 import bridge_stability as stability  # noqa: E402
 
+# 订单请求载荷解码（b64s）；包不可用时降级为只归档原始载荷（不丢审计链）。
+try:  # pragma: no cover - Windows QMT 环境才装包
+    from bigqmt_signal_trader.redis_rpc import (  # noqa: PLC0415
+        decode_rpc_request_payload,
+    )
+except Exception:  # noqa: BLE001
+    decode_rpc_request_payload = None  # type: ignore[assignment]
+
 CONFIG_PATH = os.path.join(BASE, 'bridge_config.json')
 STATE_KEY = 'qm:qmt:strategy:watchdog'
 METRICS_KEY = 'qm:qmt:pipe:metrics'
 QUEUE_KEY_TMPL = 'bigqmt:rpc:queue:%s'
 PROCESSING_KEY_TMPL = 'bigqmt:rpc:processing:%s'
 INFLIGHT_KEY_TMPL = 'qm:qmt:pipe:inflight:%s'
+#: 超时在途记录的审计归档（受控豁免：订单请求绝不"删除"只"归档"）。
+STALE_INFLIGHT_KEY_TMPL = 'qm:qmt:watchdog:stale_inflight:%s'
 
 #: 订单/撤单类方法：出现即禁止 reload/重启（在途委托不能被 reset 打断）。
 #: 与 bridge_gates.ORDER_LIKE_METHODS 同源；这里保留一份独立常量，避免
@@ -76,6 +87,10 @@ DEFAULT_CONFIG = {
     'ping_timeout_s': 5.0,
     'asset_timeout_s': 10.0,
     'fail_threshold': 2,
+    # 在途订单记录超时（秒）：超过后不再无限 defer（2026-11-30 实盘：16 笔超时
+    # 单把看门狗锁死在 observe，账户通道瘫 20 分钟）。超时 → 归档审计键后清记录
+    # 并强制重启伴生桥；未超时的在途单一律照旧 defer（防丢单优先）。
+    'order_inflight_stale_s': 300,
     'reload_timeout_s': 25.0,
     'reload_cooldown_s': 600,
     'reload_max_per_day': 3,
@@ -196,6 +211,60 @@ def redis_has_order_intent(redis_client, account_id: str, decode_payload=None) -
     return queue_has_order_requests(items, decode_payload=decode_payload)
 
 
+def archive_inflight_records(redis_client, account_id: str,
+                             *, now_ts: float | None = None) -> int:
+    """超时在途记录 → 审计 hash 后清除；返回归档条数，-1=归档失败（不删）。
+
+    「订单类请求永不删除」护栏的本质是**不丢核对依据**。记录已随进程卡死、
+    响应不可能再回来时，把它们整体搬进 ``stale_inflight`` 审计键
+    （request_id → 解码后的方法/参数 + 原始载荷）再清除——核对面从
+    「看不见的 in-flight」变成「可查询的审计」，且自动重启得以解锁。
+    """
+    if redis_client is None:
+        return -1
+    now_ts = time.time() if now_ts is None else float(now_ts)
+    try:
+        items = list(
+            redis_client.lrange(PROCESSING_KEY_TMPL % account_id, 0, -1) or []
+        )
+        inflight = dict(redis_client.hgetall(INFLIGHT_KEY_TMPL % account_id) or {})
+    except Exception:  # noqa: BLE001 - 读失败不动任何记录
+        return -1
+    mapping: dict[str, str] = {}
+    for raw in [*items, *inflight.values()]:
+        text = raw.decode('utf-8', 'replace') if isinstance(raw, bytes) else str(raw)
+        entry: dict = {
+            'ts': now_ts,
+            'source': 'watchdog_stale_inflight',
+            'raw': text,
+        }
+        try:
+            if decode_rpc_request_payload is not None:
+                req = json.loads(decode_rpc_request_payload(text))
+                if isinstance(req, dict):
+                    entry['request_id'] = req.get('request_id')
+                    entry['method'] = req.get('method')
+                    entry['params'] = req.get('params')
+        except Exception:  # noqa: BLE001 - 解不开保留原始载荷，不丢审计
+            pass
+        field = str(
+            entry.get('request_id')
+            or hashlib.sha1(text.encode('utf-8', 'replace')).hexdigest()[:16]
+        )
+        mapping[field] = json.dumps(entry, ensure_ascii=False, default=str)
+    if not mapping:
+        return 0
+    try:
+        redis_client.hset(STALE_INFLIGHT_KEY_TMPL % account_id, mapping=mapping)
+        redis_client.delete(
+            PROCESSING_KEY_TMPL % account_id,
+            INFLIGHT_KEY_TMPL % account_id,
+        )
+    except Exception:  # noqa: BLE001
+        return -1
+    return len(mapping)
+
+
 def evaluate(
     prev: dict,
     probe: Probe,
@@ -203,6 +272,7 @@ def evaluate(
     now_ts: float,
     queue_has_orders: bool,
     cfg: dict | None = None,
+    inflight_age_s: float = 0.0,
 ) -> Decision:
     """根据上一次状态 + 本次探测 → 该做什么（纯函数，无 I/O）。
 
@@ -264,6 +334,17 @@ def evaluate(
         return Decision('observe', 'account timeout outside trading hours',
                         failures, state)
     if queue_has_orders:
+        stale_s = float(cfg.get('order_inflight_stale_s') or 0)
+        if stale_s > 0 and inflight_age_s >= stale_s:
+            # 在途记录持续超时：请求在 QMT 侧已死（响应不可能再回来），
+            # 继续 defer 等于把自愈锁死。归档不丢审计，然后强制重启。
+            return Decision(
+                'restart_bridge_stale',
+                'order rpc in flight stale %.0fs >= %ds; archive records and '
+                'force bridge restart' % (inflight_age_s, int(stale_s)),
+                failures,
+                state,
+            )
         return Decision('observe', 'order rpc in flight; reload deferred',
                         failures, state)
 
@@ -656,9 +737,22 @@ def main(argv: list[str] | None = None) -> int:
 
     queue_has_orders = False
     redis_client = None
+    sig_items: list = []
     try:
         redis_client = _connect_redis(cfg)
-        items = redis_client.lrange(QUEUE_KEY_TMPL % cfg['account_id'], 0, -1)
+        items = list(
+            redis_client.lrange(QUEUE_KEY_TMPL % cfg['account_id'], 0, -1) or []
+        )
+        try:
+            inflight_items = [
+                *redis_client.hgetall(
+                    INFLIGHT_KEY_TMPL % cfg['account_id']).values(),
+                *redis_client.lrange(
+                    PROCESSING_KEY_TMPL % cfg['account_id'], 0, -1),
+            ]
+        except Exception:  # noqa: BLE001 - 单独读失败不影响主判定
+            inflight_items = []
+        sig_items = [*items, *inflight_items]
         queue_has_orders = (
             queue_has_order_requests(items)
             or redis_has_order_intent(redis_client, cfg['account_id'])
@@ -669,8 +763,28 @@ def main(argv: list[str] | None = None) -> int:
               file=sys.stderr)
 
     prev = _load_state(redis_client) if redis_client is not None else {}
-    decision = evaluate(prev, probe, now_ts=time.time(),
-                        queue_has_orders=queue_has_orders, cfg=cfg)
+    now_ts = time.time()
+    # 在途记录签名计时：同一批卡死记录已持续多久（stale 兜底用）。
+    sig = (
+        hashlib.sha1(
+            '\n'.join(sorted(str(x) for x in sig_items)).encode(
+                'utf-8', 'replace')
+        ).hexdigest()
+        if sig_items
+        else ''
+    )
+    if sig and prev.get('inflight_sig') == sig:
+        first_seen_ts = float(prev.get('inflight_first_seen_ts') or now_ts)
+    elif sig:
+        first_seen_ts = now_ts
+    else:
+        first_seen_ts = 0.0
+    inflight_age_s = (now_ts - first_seen_ts) if sig else 0.0
+    decision = evaluate(prev, probe, now_ts=now_ts,
+                        queue_has_orders=queue_has_orders, cfg=cfg,
+                        inflight_age_s=inflight_age_s)
+    decision.state['inflight_sig'] = sig
+    decision.state['inflight_first_seen_ts'] = first_seen_ts
 
     stamp = time.strftime('%Y-%m-%d %H:%M:%S')
     print(f'{stamp} action={decision.action} reason={decision.reason} '
@@ -739,7 +853,23 @@ def main(argv: list[str] | None = None) -> int:
                         f'({after.error}) - restart the strategy in QMT strategy '
                         'editor', dec.failures, dec.state)
 
-    if decision.action == 'reload' and not args.dry_run:
+    if decision.action == 'restart_bridge_stale' and not args.dry_run:
+        archived = archive_inflight_records(
+            redis_client, cfg['account_id'], now_ts=now_ts)
+        print(f'{stamp} STALE IN-FLIGHT archived={archived}')
+        if archived < 0:
+            decision = Decision(
+                'alert',
+                'stale in-flight archive failed; manual cleanup required',
+                decision.failures, decision.state)
+        else:
+            # 记录已归档：队列层面视为无在途单，解锁重启路径。
+            queue_has_orders = False
+            decision.state['inflight_sig'] = ''
+            decision.state['inflight_first_seen_ts'] = 0.0
+            decision = _restart_or_alert(decision, decision.reason)
+        print(f'{stamp} {decision.action.upper()} {decision.reason}')
+    elif decision.action == 'reload' and not args.dry_run:
         data, err = _with_timeout(
             lambda: _call(transport, 'reload_deployment', {},
                           cfg['reload_timeout_s']),

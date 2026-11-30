@@ -9,7 +9,7 @@ Windows 通达信桥（``tools/bridge-windows/``，HTTP :8550）经 ``/api/v1/td
 
 一次建全（含尚未接入的表）
 --------------------------
-批次 1 只采集 P0 数据集，但本模块**一次性建全部 20 张表**（数据 13 + 引用 5 +
+批次 1 只采集 P0 数据集，但本模块**一次性建全部 21 张表**（数据 14 + 引用 5 +
 运维 2）——包括批次 2 才接入的 ``tdx_fin_report``/``tdx_kzz_daily``/``tdx_trackzs_daily``
 等。理由：两份 DDL 手抄件（本模块 + ``db_init.sql``）的漂移风险随**修改次数**增长，
 批 2 再翻一次 = 多一轮"改一抄一"的机会；表建着不用零成本（空表无 IO）。
@@ -56,6 +56,7 @@ TABLES: tuple[str, ...] = (
     "tdx_ipo_info",  # 新股/新债发行（批 2 接入）
     "tdx_trackzs_daily",  # ETF 追踪指数（批 2 接入）
     "tdx_pricevol_daily",  # 全市场收盘快照（pricevol 单次全 A）
+    "tdx_auction_snapshot",  # 全市场集合竞价快照（09:26 档，pricevol 单次全 A）
     # —— 引用表（5）——
     "tdx_stock_list_snapshot",  # 股票清单日快照（market 分类）
     "tdx_sector_list",  # 板块清单日快照
@@ -258,6 +259,18 @@ CREATE TABLE IF NOT EXISTS tdx_pricevol_daily (
     PRIMARY KEY (stock_code, trade_date)
 );
 CREATE INDEX IF NOT EXISTS idx_tdx_pricevol_daily_date ON tdx_pricevol_daily (trade_date);
+CREATE TABLE IF NOT EXISTS tdx_auction_snapshot (
+    stock_code  VARCHAR(16) NOT NULL,
+    symbol      VARCHAR(16) NOT NULL,
+    trade_date  VARCHAR(8)  NOT NULL,
+    last_close  DOUBLE PRECISION,
+    now_price   DOUBLE PRECISION,
+    zaf         DOUBLE PRECISION,
+    volume_hand DOUBLE PRECISION,
+    fetched_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (stock_code, trade_date)
+);
+CREATE INDEX IF NOT EXISTS idx_tdx_auction_snapshot_date ON tdx_auction_snapshot (trade_date);
 CREATE TABLE IF NOT EXISTS tdx_stock_list_snapshot (
     trade_date  VARCHAR(8)  NOT NULL,
     market_key  VARCHAR(16) NOT NULL,

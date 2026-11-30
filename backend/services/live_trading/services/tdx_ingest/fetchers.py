@@ -301,7 +301,10 @@ async def fetch_zdt(ctx: FetchContext) -> list[dict]:
 
 
 #: 数据集 key → 取数协程（注册表一致性由测试守：== DATASETS 全 key）。
+#: ``auction`` 与 ``pricevol`` 是同一条桥调用（get_pricevol 全 A 快照），
+#: 语义差异只在档位：09:26 拿到的是竞价量价，15:31 拿到的是收盘量价。
 FETCHERS: dict[str, Callable[[FetchContext], Awaitable[list[dict]]]] = {
+    "auction": fetch_pricevol,
     "pricevol": fetch_pricevol,
     "universe": fetch_universe,
     "more_info": fetch_more_info,

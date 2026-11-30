@@ -436,3 +436,79 @@ def test_with_timeout_gives_up_on_hang():
     value, hung = wd._with_timeout(lambda: _time.sleep(5), 0.2)
     assert hung is True and value is None
     assert _time.time() - start < 2.0
+
+
+# --------------------------------------------------------------------------
+# 在途订单超时兜底（2026-11-30 实盘：16 笔超时单把看门狗锁进永久 defer）
+# --------------------------------------------------------------------------
+def test_stale_inflight_forces_restart_instead_of_eternal_defer():
+    """在途记录持续超过 order_inflight_stale_s → 归档并强制重启，不再无限 defer。
+
+    2026-11-30 现场：压测 16 笔委托超时（ORDER_RESULT_UNKNOWN），processing/
+    inflight 记录永不消失 → queue_has_orders 恒真 → 看门狗 20 分钟只 observe，
+    账户查询通道瘫死无法自愈（最后人工清记录才恢复）。"""
+    now = _ts(10, 10)
+    prev = {'failures': 3, 'day': time.strftime('%Y%m%d'),
+            'unresponsive_since': now - 400}
+    d = wd.evaluate(prev, _probe(account_ok=False), now_ts=now,
+                    queue_has_orders=True, inflight_age_s=400)
+    assert d.action == 'restart_bridge_stale'
+    assert 'stale' in d.reason
+
+
+def test_fresh_inflight_still_defers():
+    """未超时的在途单照旧 defer（防丢单优先，护栏不放松）。"""
+    now = _ts(10, 10)
+    prev = {'failures': 3, 'day': time.strftime('%Y%m%d'),
+            'unresponsive_since': now - 400}
+    d = wd.evaluate(prev, _probe(account_ok=False), now_ts=now,
+                    queue_has_orders=True, inflight_age_s=30)
+    assert d.action == 'observe'
+    assert 'reload deferred' in d.reason
+
+
+def test_stale_threshold_configurable():
+    now = _ts(10, 10)
+    prev = {'failures': 3, 'day': time.strftime('%Y%m%d'),
+            'unresponsive_since': now - 400}
+    d = wd.evaluate(prev, _probe(account_ok=False), now_ts=now,
+                    queue_has_orders=True, inflight_age_s=100,
+                    cfg={'order_inflight_stale_s': 90})
+    assert d.action == 'restart_bridge_stale'
+
+
+class _StaleFakeRedis:
+    def __init__(self):
+        self.processing = ['b64s:p1', 'b64s:p2']
+        self.inflight = {'req-1': 'b64s:i1'}
+        self.hashed = {}
+        self.deleted = []
+
+    def lrange(self, key, start, end):
+        return list(self.processing)
+
+    def hgetall(self, key):
+        return dict(self.inflight)
+
+    def hset(self, key, mapping=None, **kw):
+        self.hashed.setdefault(key, {}).update(mapping or {})
+
+    def delete(self, *keys):
+        self.deleted.extend(keys)
+
+
+def test_archive_stale_inflight_moves_to_audit_and_clears(monkeypatch):
+    """归档 = 受控豁免：记录进审计 hash 后清除，不丢审计链。"""
+    fake = _StaleFakeRedis()
+    monkeypatch.setattr(wd, 'decode_rpc_request_payload',
+                        lambda raw: json.dumps(
+                            {'request_id': 'r-' + raw[-2:], 'method': 'order',
+                             'params': {'remark': 'x'}}), raising=False)
+    n = wd.archive_inflight_records(fake, '40327478', now_ts=_ts(10, 10))
+    assert n == 3
+    audit = fake.hashed['qm:qmt:watchdog:stale_inflight:40327478']
+    assert len(audit) == 3
+    assert set(fake.deleted) == {
+        'bigqmt:rpc:processing:40327478',
+        'qm:qmt:pipe:inflight:40327478',
+    }

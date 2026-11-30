@@ -75,6 +75,7 @@ async def lifespan(app: FastAPI):
     advice_backfill_task = None
     advice_generator_task = None
     tdx_hot_set_feed_task = None
+    tdx_full_market_feed_task = None
     quote_freshness_watch_task = None
     tdx_cluster_watch_task = None
     health_recheck_task = None
@@ -425,6 +426,27 @@ async def lifespan(app: FastAPI):
         else:
             tdx_hot_set_feed_task = None
             logger.info("tdx hot-set feed disabled (TDX_HOTSET_FEED_ENABLED=false)")
+
+        # TDX 桥全市场快照循环（2026-11-30）：每 10s 一轮全 A pricevol → 标准键。
+        # 只写价格量层（五档仍由热集轮转维护）；替代 QMT 全推（后者会压死 QMT 主线程）。
+        if str(os.getenv("TDX_FULL_SNAPSHOT_ENABLED", "true")).strip().lower() not in {
+            "0",
+            "false",
+            "no",
+            "off",
+        }:
+            from backend.services.live_trading.services.tdx_full_market_feed import (
+                run_tdx_full_market_feed_task,
+            )
+
+            tdx_full_market_feed_task = asyncio.create_task(
+                run_tdx_full_market_feed_task(), name="tdx-full-market-feed"
+            )
+        else:
+            tdx_full_market_feed_task = None
+            logger.info(
+                "tdx full-market snapshot disabled (TDX_FULL_SNAPSHOT_ENABLED=false)"
+            )
 
         # 行情快照断流监视（审计 M8）：写侧循环心跳证明不了「有数据落库」，
         # 本任务按 freshness 谓词给 market:snapshot 数据本身判活，断流/恢复告警
@@ -1052,6 +1074,7 @@ async def lifespan(app: FastAPI):
         advice_backfill_task,
         advice_generator_task,
         tdx_hot_set_feed_task,
+        tdx_full_market_feed_task,
         quote_freshness_watch_task,
         tdx_cluster_watch_task,
         risk_tier_task,

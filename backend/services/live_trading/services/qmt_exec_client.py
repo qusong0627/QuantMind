@@ -1015,6 +1015,30 @@ class QmtExecClient:
                 return real
         return ""
 
+    async def _resolve_cancel_id_by_remark(self, remark: str) -> str:
+        """remark → 柜台在途委托号（无本地号场景的撤单兜底）。
+
+        异步受理的单在 order_sys_id 回填前没有本地号，调用方只有 remark；
+        撤单前先在途委托列表里按备注反查（status 只认可撤状态）。
+        """
+        key = str(remark or "").strip()
+        if not key:
+            return ""
+        try:
+            orders = await self.query_orders()
+        except QmtExecError:
+            return ""
+        for order in orders:
+            if str(order.get("order_remark")) != key:
+                continue
+            if str(order.get("status")) not in ("SUBMITTED", "PARTIALLY_FILLED"):
+                continue
+            for name in ("order_sysid", "order_id"):
+                value = str(order.get(name) or "").strip()
+                if value and value not in {"-1", "0"}:
+                    return value
+        return ""
+
     async def resolve_client_order_id(self, remark: str) -> str:
         """备注 → client_order_id（映射缺失时返回空串，由调用方走兜底匹配）。"""
         key = str(remark or "").strip()
@@ -1206,6 +1230,19 @@ class QmtExecClient:
         if result.get("order_id"):
             # 本地号可能是 xt* 占位号：记下 本地号→remark，撤单时按 remark 反查柜台真号。
             await self._remember_order_id(str(result["order_id"]), remark)
+        else:
+            # 异步受理（wait_settlement=False）是默认路径：不等柜台号就回包，
+            # 正常由 order_events / poller 按 remark 回填。但回填链一旦断供
+            # （2026-11-30 实测 order_events 停写数小时），这些单会无声悬空。
+            # 进待核对清单兜底：pipe_guard 按 order_events 销账，超时告警。
+            await self._remember_unverified(
+                cid,
+                remark=remark,
+                symbol=qmt_symbol,
+                side=str(side or "").upper(),
+                quantity=volume,
+                price=float(price or 0),
+            )
         if self._flag("record_orders", "QMT_RECORD_ORDERS", default=True):
             await self._record_order_row(
                 symbol=qmt_symbol,
@@ -1318,7 +1355,7 @@ class QmtExecClient:
                             quantity, filled_quantity, price, average_price,
                             order_value, filled_value, commission,
                             submitted_at, created_at, updated_at,
-                            client_order_id, exchange_order_id, remarks, source
+                            client_order_id, exchange_order_id, remarks, source, broker
                         ) VALUES (
                             :order_id, :tenant_id, :user_id, 0, NULL, :symbol,
                             :side, NULL, 'LONG', FALSE,
@@ -1326,7 +1363,8 @@ class QmtExecClient:
                             :quantity, 0, :price, NULL,
                             :order_value, 0, 0,
                             NOW(), NOW(), NOW(),
-                            :client_order_id, :exchange_order_id, :remarks, 'qmt_direct'
+                            :client_order_id, :exchange_order_id, :remarks, 'qmt_direct',
+                            'qmt_exec'
                         )
                         ON CONFLICT DO NOTHING
                         """
@@ -1355,25 +1393,36 @@ class QmtExecClient:
                 redact_secrets(exc, self._secret_hint()),
             )
 
-    async def cancel_order(self, *, order_id: str, symbol: str = "") -> dict[str, Any]:
+    async def cancel_order(
+        self, *, order_id: str, symbol: str = "", remark: str = ""
+    ) -> dict[str, Any]:
         cfg = self._require_enabled()
         backend = self._get_backend(cfg)
         qmt_symbol = _to_qmt_symbol(symbol) if symbol else ""
+        oid = str(order_id or "").strip()
+        if not oid:
+            # 异步受理未回填柜台号时调用方只能给 remark：先反查在途委托再撤。
+            oid = await self._resolve_cancel_id_by_remark(remark)
+            if not oid:
+                raise QmtExecError(
+                    "撤单缺少 order_id，且 remark 未匹配到在途委托",
+                    code="INVALID_ORDER_ID",
+                )
         try:
             return await self._call(
-                backend.cancel_order, order_id=str(order_id), symbol=qmt_symbol
+                backend.cancel_order, order_id=oid, symbol=qmt_symbol
             )
         except QmtExecError as exc:
             # 本地占位号（xt*）撤不动：按 remark 反查柜台真号再撤一次。
             # 撤单是减风险动作，重试只针对**明确失败**（不是超时）——超时不重试。
             if exc.code == "TIMEOUT":
                 raise
-            real = await self._resolve_cancel_id(str(order_id))
+            real = await self._resolve_cancel_id(oid)
             if not real:
                 raise
             logger.info(
                 "[QmtExec] 撤单改用柜台委托号 %s -> %s（原错误 %s）",
-                order_id,
+                oid,
                 real,
                 exc.code,
             )

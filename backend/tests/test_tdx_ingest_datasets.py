@@ -168,6 +168,7 @@ def test_slot_format():
 def test_all_slots_is_exact_final_schedule():
     """工程文档 §3.3 档位终表：改档期必须同时改本断言（有意识的决定）。"""
     assert all_slots() == (
+        "09:26",
         "15:31",
         "15:45",
         "16:45",
@@ -220,3 +221,16 @@ def test_pricevol_is_single_whole_market_call():
     spec = get_dataset_spec("pricevol")
     assert spec.est_calls == 1
     assert spec.batch_size >= 5000
+
+
+def test_auction_spec_is_premarket_single_call():
+    """竞价档（2026-11-30）：09:26 全 A 单次调用、免费 get_pricevol、
+    独立表/独立归档——与 15:31 收盘档**不共用**目标日分区，否则同一天
+    两档会互相覆盖（开盘价 vs 收盘价）。"""
+    spec = get_dataset_spec("auction")
+    assert spec.slots == ("09:26",)
+    assert spec.method == "get_pricevol"
+    assert spec.table == "tdx_auction_snapshot"
+    assert spec.est_calls == 1
+    assert spec.batch_size >= 5000
+    assert spec.pk_cols == ("stock_code", "trade_date")

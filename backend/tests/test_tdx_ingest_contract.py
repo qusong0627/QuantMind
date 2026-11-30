@@ -61,7 +61,7 @@ def _db_init_statements() -> list[str]:
 
 
 def test_tables_count_and_prefix():
-    assert len(TABLES) == 20, "数据 13 + 引用 5 + 运维 2（docstring 口径）"
+    assert len(TABLES) == 21, "数据 14 + 引用 5 + 运维 2（docstring 口径）"
     assert len(set(TABLES)) == len(TABLES), "表名重复"
     assert all(t.startswith("tdx_") for t in TABLES)
 

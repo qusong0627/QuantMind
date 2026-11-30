@@ -143,6 +143,20 @@ def test_due_slots_multiple_overlap():
     assert task.due_slots(datetime(2026, 10, 15, 23, 55, 0)) == ["23:50"]
 
 
+def test_due_slots_auction_window_ends_at_0930():
+    """竞价档窗口硬化到 09:26–09:30（240s，不留 4h 宽限）。
+
+    09:30 之后 get_pricevol 的 Volume 已是盘中累计量，拉到也不再是竞价
+    口径——宁可本档告警也不补拉（口径污染比缺数据更坏）。"""
+    before = task.due_slots(datetime(2026, 10, 15, 9, 25, 59))
+    assert "09:26" not in before
+    assert "09:26" in task.due_slots(datetime(2026, 10, 15, 9, 26, 0))
+    assert "09:26" in task.due_slots(datetime(2026, 10, 15, 9, 29, 59))
+    assert "09:26" in task.due_slots(datetime(2026, 10, 15, 9, 30, 0))
+    assert "09:26" not in task.due_slots(datetime(2026, 10, 15, 9, 30, 1))
+    assert "09:26" not in task.due_slots(datetime(2026, 10, 15, 15, 31, 0))
+
+
 def test_next_slot_at():
     assert task.next_slot_at(datetime(2026, 10, 15, 15, 0)) == datetime(
         2026, 10, 15, 15, 31
@@ -150,8 +164,12 @@ def test_next_slot_at():
     assert task.next_slot_at(datetime(2026, 10, 15, 0, 10)) == datetime(
         2026, 10, 15, 6, 30
     )
-    # 06:30 整点当口：now < due 不成立 → 下一档是 15:31
+    # 06:30 整点当口：now < due 不成立 → 下一档是 09:26（竞价档）
     assert task.next_slot_at(datetime(2026, 10, 15, 6, 30)) == datetime(
+        2026, 10, 15, 9, 26
+    )
+    # 09:26 之后 → 15:31
+    assert task.next_slot_at(datetime(2026, 10, 15, 9, 31)) == datetime(
         2026, 10, 15, 15, 31
     )
     # 全档过完 → 明日首档（06:30）

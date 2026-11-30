@@ -67,6 +67,17 @@ TICK_S = 60.0
 #: 档位宽限（秒）：到点后多久内仍补跑（过期不追，走回填）。
 SLOT_GRACE_S = 4 * 3600
 
+#: 档位级宽限覆写（秒）：个别档的数据只在窄窗口内有意义，必须硬截止。
+#: 09:26 竞价档过了 09:30 再拉，get_pricevol 的 Volume 已是盘中累计量——
+#: 那不是竞价数据，宁可本档告警也不补拉（口径污染比缺数据更坏）。
+SLOT_GRACE_OVERRIDES: dict[str, int] = {"09:26": 240}
+
+
+def grace_s(slot: str) -> int:
+    """该档的宽限秒数（覆写优先，默认 4h）。"""
+    return SLOT_GRACE_OVERRIDES.get(slot, SLOT_GRACE_S)
+
+
 #: 单档最大尝试次数（跨 tick 累计；到数放弃当日并告警）。
 MAX_ATTEMPTS_PER_SLOT = 3
 
@@ -104,7 +115,7 @@ def due_slots(now: datetime) -> list[str]:
         due = slot_due_at(now, slot)
         if now < due:
             continue
-        if (now - due).total_seconds() > SLOT_GRACE_S:
+        if (now - due).total_seconds() > grace_s(slot):
             continue
         out.append(slot)
     return out

@@ -3145,6 +3145,18 @@ CREATE TABLE IF NOT EXISTS tdx_pricevol_daily (
     PRIMARY KEY (stock_code, trade_date)
 );
 CREATE INDEX IF NOT EXISTS idx_tdx_pricevol_daily_date ON tdx_pricevol_daily (trade_date);
+CREATE TABLE IF NOT EXISTS tdx_auction_snapshot (
+    stock_code  VARCHAR(16) NOT NULL,
+    symbol      VARCHAR(16) NOT NULL,
+    trade_date  VARCHAR(8)  NOT NULL,
+    last_close  DOUBLE PRECISION,
+    now_price   DOUBLE PRECISION,
+    zaf         DOUBLE PRECISION,
+    volume_hand DOUBLE PRECISION,
+    fetched_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (stock_code, trade_date)
+);
+CREATE INDEX IF NOT EXISTS idx_tdx_auction_snapshot_date ON tdx_auction_snapshot (trade_date);
 CREATE TABLE IF NOT EXISTS tdx_stock_list_snapshot (
     trade_date  VARCHAR(8)  NOT NULL,
     market_key  VARCHAR(16) NOT NULL,
