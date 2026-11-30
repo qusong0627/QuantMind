@@ -578,6 +578,18 @@ def l3_stale_quote(ctx: RiskContext, params: Mapping[str, Any]) -> Decision | No
     age = ctx.quote_age_s
     if age is not None and float(age) <= max_age:
         return None
+    # 强平/系统退出单（止损/止盈/移动止损/信号退出/平仓/减仓）：风险动作优先于价格
+    # 纪律，行情陈旧或不可得只降级为告警，不得拒单。2026-11-30 实况：模拟盘 09:35
+    # 批量硬止损 46 笔，热集只覆盖 561/916 只，44 笔被本条拒掉——止损一笔没执行。
+    if ctx.forced_exit:
+        return _warn(
+            "l3.stale_quote",
+            "L3",
+            "强平单：行情时效校验降级（放行）",
+            age_s=age,
+            max_age_s=max_age,
+            forced_exit=True,
+        )
     # 陈旧或不可得。盘后入队：快照过期属常态（有可用市场价参与金额类校验即可），
     # 真实行情在派发环节重取——降级为告警并留痕（2026-09-18 影子+现场实测；
     # 注意用 last_price[市场价] 而非 price[委托限价]，市价单 price 恒为 None）

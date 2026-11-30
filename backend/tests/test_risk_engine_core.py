@@ -555,6 +555,25 @@ def test_l3_stale_quote():
 
 
 @pytest.mark.unit
+def test_l3_stale_quote_forced_exit_degrades_to_warn():
+    """强平/退出单不得被行情时效闸拦死：降级 WARN 放行（闸门不得拦止损）。
+
+    2026-11-30 实况：模拟盘 09:35 批量硬止损 46 笔，热集只覆盖 561/916 只，
+    44 笔因 quote 缺失/陈旧被 ``l3.stale_quote`` 拒单——止损一笔没执行。
+    """
+    stale = _verdict(quote_age_s=60.0, forced_exit=True)
+    assert stale.passed
+    assert any(
+        d.rule_id == "l3.stale_quote" and d.action == ACTION_WARN for d in stale.warns
+    )
+    missing = _verdict(quote_age_s=None, forced_exit=True)
+    assert missing.passed
+    assert any(
+        d.rule_id == "l3.stale_quote" and d.action == ACTION_WARN for d in missing.warns
+    )
+
+
+@pytest.mark.unit
 def test_l3_frequency_and_cancel_ratio():
     assert not _verdict(orders_last_minute=20).passed
     assert _verdict(orders_last_minute=19).passed

@@ -353,10 +353,14 @@ def _catchup_needed(market: str, now: datetime, date_str: str) -> bool:
 
 def _mark_run(market: str, date_str: str) -> None:
     r = _redis()
+    # TTL 必须覆盖「节假日 + 周末」：C08 体检以**上一交易日**为基准（当日收盘后的
+    # 同步由次日体检来验），周一查周五的标记。2 天 TTL 周五 20:55 写、周六晚就过期
+    # ⇒ 每周一必报「无同步记录」（2026-11-30 实测，数据其实都在）。长假同理，
+    # 取 10 天覆盖春节/国庆，键极小不占内存。
     r.set(
         _LAST_RUN_KEY.format(market=market, date=date_str),
         "1",
-        ex=2 * 24 * 3600,
+        ex=10 * 24 * 3600,
     )
 
 

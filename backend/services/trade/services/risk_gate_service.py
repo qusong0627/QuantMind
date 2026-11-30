@@ -123,6 +123,14 @@ _FORCED_EXIT_PREFIXES = (
     # 减仓执行器（P2.6）：档位要求的强减同样是「风险动作优先于价格纪律」——
     # 少了这一条，快速下跌里减仓腿会被自己的 l3.price_deviation 拒掉。
     "trim:",
+    # 模拟盘退出单（exit_rules 的 rule_id 打头，如 ``[hard_stop] 止损触发…``）：
+    # 系统自己的退出腿同样是风险动作。2026-11-30 实况：44 笔硬止损因带 ``[hard_stop]``
+    # 备注却不在强平族里，被 l3.stale_quote 当普通卖单拒掉。
+    "[hard_stop]",
+    "[take_profit]",
+    "[trailing_stop]",
+    "[signal_exit]",
+    "[time_stop]",
     "trim-",
 )
 

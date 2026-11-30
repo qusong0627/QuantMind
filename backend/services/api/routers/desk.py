@@ -251,6 +251,28 @@ async def _collect_execution(
                 {"t": tenant_id, "u": raw_user},
             )
         ).all()
+        # 计数必须按**全天**聚合，不能拿上面两个 LIMIT 10 的形状行数当「今日委托」
+        # （2026-11-30 实况：报出「委托 20 笔（成交 6 / 拒单 10）」，实际真实 24 笔、
+        # 模拟 46 笔，其中 44 笔止损被拒——LIMIT 截断把统计变成了最近 20 行的切片）。
+        _stats_sql = (
+            "SELECT count(*) AS total, "
+            "count(*) FILTER (WHERE status::text = 'filled') AS filled, "
+            "count(*) FILTER (WHERE status::text = 'rejected') AS rejected "
+            "FROM {table} WHERE tenant_id = :t AND user_id = :u "
+            "AND created_at >= date_trunc('day', now())"
+        )
+        sim_stats = (
+            await session.execute(
+                sa_text(_stats_sql.format(table="sim_orders")),
+                {"t": tenant_id, "u": sim_uid},
+            )
+        ).mappings().first() or {}
+        real_stats = (
+            await session.execute(
+                sa_text(_stats_sql.format(table="orders")),
+                {"t": tenant_id, "u": raw_user},
+            )
+        ).mappings().first() or {}
 
     def _item(mode: str, r: Any) -> dict[str, Any]:
         return {
@@ -270,15 +292,20 @@ async def _collect_execution(
 
     items = [_item("SIM", r) for r in sim_rows] + [_item("REAL", r) for r in real_rows]
     items.sort(key=lambda x: x.get("created_at") or "", reverse=True)
+    sim_count = int(sim_stats.get("total") or 0)
+    real_count = int(real_stats.get("total") or 0)
     return {
         "available": True,
         "market": market,
-        "sim_count": len(sim_rows),
-        "real_count": len(real_rows),
-        "filled": sum(1 for i in items if i["status"] == "filled"),
-        "rejected": sum(1 for i in items if i["status"] == "rejected"),
+        "sim_count": sim_count,
+        "real_count": real_count,
+        "filled": int(sim_stats.get("filled") or 0)
+        + int(real_stats.get("filled") or 0),
+        "rejected": int(sim_stats.get("rejected") or 0)
+        + int(real_stats.get("rejected") or 0),
+        # 下钻列表只保留最近 20 行（展示用）；**计数以上方全天聚合为准**。
         "items": items[:10],
-        "source": "db:sim_orders+orders",
+        "source": "db:sim_orders+orders（计数=全天聚合；items=最近 10 行）",
     }
 
 
@@ -682,15 +709,16 @@ def build_evidence_rings(sources: dict[str, Any]) -> list[dict[str, Any]]:
             else:
                 rejected = int(execution.get("rejected") or 0)
                 filled = int(execution.get("filled") or 0)
-                total = int(execution.get("sim_count") or 0) + int(
-                    execution.get("real_count") or 0
-                )
+                sim_count = int(execution.get("sim_count") or 0)
+                real_count = int(execution.get("real_count") or 0)
+                total = sim_count + real_count
                 items.append(
                     {
                         "id": "execution_today",
                         "name": "今日执行",
                         "level": "warn" if rejected > 0 else "ok",
-                        "detail": f"委托 {total} 笔（成交 {filled} / 拒单 {rejected}）"
+                        "detail": f"委托 {total} 笔（模拟 {sim_count} / 真实 {real_count}；"
+                        f"成交 {filled} / 拒单 {rejected}）"
                         + ("" if total else "——今日无委托（含盘前，正常空态）"),
                         "suggestion": "核查拒单原因（资金/涨跌停/风控）" if rejected > 0 else "",
                         "source": "db:sim_orders+orders（今日）",

@@ -6,14 +6,23 @@
 ``manual-buy``。于是：真实持仓与盈亏挂在人工单桶，模型看不到自己的仓，同标的后续买单还被
 ``l3.inflight_dup`` 误拦（glm 11:00 的福恩买单）。
 
-本脚本按「唯一镜像单」配对，做四件事（**一个事务**，写前 backup、写后复验）：
+本脚本按「唯一镜像单」配对，按成交的落账形态分三种处置（**一个事务**，写前 backup、
+写后复验）：
 
-1. 人工单桶冲回：按原价/原量记一笔 ``manual-absorb:repair...`` 卖出，持仓归零、现金复原；
-2. 真单成交记回模型：``apply_fill`` 用 ``trades.exchange_trade_id`` 作幂等键（与 C14 同一
-   配对键），数量/价格/成交时刻照抄 ``trades``；
-3. 桥委托行 ``agent`` 置为模型（C14 的 trades⨝orders 归属随之正确），备注打修复标记；
+* ``reverse_and_rebook``（11-27 旧形态：买入已被自动吸收成 ``manual-buy``）：
+  1. 人工单桶冲回：按原价/原量记一笔 ``manual-absorb:repair...`` 卖出，持仓归零、现金复原；
+  2. 真单成交记回模型：``apply_fill`` 用 ``trades.exchange_trade_id`` 作幂等键（与 C14
+     同一配对键），数量/价格/成交时刻照抄 ``trades``；
+  3. 桥委托行 ``agent`` 置为模型（C14 的 trades⨝orders 归属随之正确），备注打修复标记。
+* ``rebook``（2026-11-30 新形态：未归属买单被自动吸收**正确跳过**，账本零行）：
+  只做上面 2、3 两步（无人工桶可冲回）。
+* ``cancel_only``（卖出镜像单：成交已由自动吸收按 ``manual-absorb:`` 键记入模型，C14 归
+  「人工卖单吸收」不参与配对）：**不重记成交、不改桥行 agent**，只做第 4 步——把卡在
+  ``submitted`` 的镜像单置终态，退出在途集合。改桥行 agent 会让这些成交变成 LLM 腿而
+  账本键不是成交号，C14 立刻报「漏记」。
+
 4. 镜像单置 ``cancelled`` + ``[SUPERSEDED_BY_BRIDGE:...]``：退出在途集合，不再误拦同标的
-   后续买单；委托号留在桥行（镜像行不写，避免唯一键冲突）。
+   后续委托；委托号留在桥行（镜像行不写，避免唯一键冲突）。
 
 用法（容器内；``data/`` 是挂载卷）::
 
@@ -46,6 +55,15 @@ PAIR_WINDOW_S = 1800
 #: 冲回流水前缀：C14 把 ``manual-absorb:`` 视为不配对流水；自动吸收也据此跳过该 order
 REPAIR_PREFIX = "manual-absorb:repair"
 
+#: 外部通道托管的委托客户单号前缀（与 ``order_timeout_scanner`` 的
+#: ``_BROKER_MANAGED_CID_PREFIXES`` 同集合）：镜像单/止损/平仓/减仓都可能因桥 ACK
+#: 超时停在 ``submitted``，配对时不能只认 ``mir-``（2026-11-30 的止损卖单是 ``sltp-``）。
+MIRROR_CID_PREFIXES: tuple[str, ...] = ("mir-", "sltp-", "flat-", "flatten-", "trim-")
+
+ACTION_REVERSE_REBOOK = "reverse_and_rebook"
+ACTION_REBOOK = "rebook"
+ACTION_CANCEL_ONLY = "cancel_only"
+
 
 @dataclass(frozen=True)
 class Pair:
@@ -55,16 +73,39 @@ class Pair:
     bridge_order: str
     mirror_order: str
     code: str
+    side: str
     volume: float
     price: float
     trade_key: str
     filled_at: datetime
     trade_date: date
-    manual_fill_key: str
+    manual_fill_key: str | None
     manual_volume: float
+    #: 该桥委托在账本里是否已有流水（不区分键形态）。卖出镜像单的成交由自动吸收
+    #: 按 ``manual-absorb:`` 键记过，再记一次就是双记。
+    already_booked: bool
     bridge_exchange_id: str
     mirror_quantity: float
     bridge_quantity: float
+
+
+def plan_action(*, side: str, manual_fill_key: str | None, already_booked: bool) -> str:
+    """配对后该走哪种处置（纯函数，测试见 ``test_repair_mirror_attribution``）。
+
+    * 卖出单一律 ``cancel_only``：成交若存在必已由自动吸收按 ``manual-absorb:`` 键
+      记过（吸收器只处理卖出），再记就是双记；本函数也不为卖出补记任何流水。
+    * 买入 + 有人工买入流水 → ``reverse_and_rebook``（旧形态，先冲回 manual 桶）；
+    * 买入 + 账本无流水 → ``rebook``（新形态：自动吸收正确地跳过，补记即可）；
+    * 买入 + 账本已有流水（非 manual-buy，例如别的路径已记）→ ``cancel_only``，
+      不猜、不双记。
+    """
+    if str(side).lower() != "buy":
+        return ACTION_CANCEL_ONLY
+    if manual_fill_key:
+        return ACTION_REVERSE_REBOOK
+    if not already_booked:
+        return ACTION_REBOOK
+    return ACTION_CANCEL_ONLY
 
 
 def _jsonable(value: Any) -> Any:
@@ -86,7 +127,7 @@ def _day_bounds(day: date) -> tuple[datetime, datetime]:
 
 
 async def find_pairs(session: Any, day: date) -> tuple[list[Pair], list[str]]:
-    """找出「无 agent 的桥成交 + 唯一镜像单 + manual-buy 流水」配对。"""
+    """找出「无 agent 的桥成交 + 唯一托管镜像单」配对，并带上账本已有流水的形态。"""
     from sqlalchemy import text
 
     start, end = _day_bounds(day)
@@ -137,11 +178,17 @@ async def find_pairs(session: Any, day: date) -> tuple[list[Pair], list[str]]:
             skipped.append(f"{bridge} {r['code']}：成交时刻缺失")
             continue
         trade_at_aware = _aware_cst(trade_at)
+        cid_clause = " OR ".join(
+            f"m.client_order_id LIKE :cid{i}" for i in range(len(MIRROR_CID_PREFIXES))
+        )
+        cid_params = {
+            f"cid{i}": f"{prefix}%" for i, prefix in enumerate(MIRROR_CID_PREFIXES)
+        }
         candidates = (
             (
                 await session.execute(
                     text(
-                        """
+                        f"""
                         SELECT m.order_id::text AS mirror_order, m.agent AS agent,
                                m.quantity AS quantity, m.created_at AS created_at
                         FROM orders m
@@ -150,7 +197,7 @@ async def find_pairs(session: Any, day: date) -> tuple[list[Pair], list[str]]:
                           AND m.side::text = :side
                           AND m.symbol = :code
                           AND ABS(m.quantity - :qty) < 0.5
-                          AND m.client_order_id LIKE 'mir-%'
+                          AND ({cid_clause})
                           AND ABS(EXTRACT(EPOCH FROM (m.created_at - :created_at)))
                               <= :window
                         """
@@ -162,6 +209,7 @@ async def find_pairs(session: Any, day: date) -> tuple[list[Pair], list[str]]:
                         "qty": r["bridge_qty"],
                         "created_at": trade_at,
                         "window": PAIR_WINDOW_S,
+                        **cid_params,
                     },
                 )
             )
@@ -192,27 +240,40 @@ async def find_pairs(session: Any, day: date) -> tuple[list[Pair], list[str]]:
             .mappings()
             .first()
         )
-        if manual is None:
-            skipped.append(f"{bridge} {r['code']}：没有 manual-buy 流水（无需冲回）")
-            continue
         volume = float(r["trade_qty"] or 0)
         price = float(r["trade_price"] or 0)
         if volume <= 0 or price <= 0:
             skipped.append(f"{bridge} {r['code']}：成交数量/价格不完整")
             continue
+        booked = (
+            await session.execute(
+                text(
+                    "SELECT 1 FROM qm_agent_ledger_fill "
+                    "WHERE tenant_id='default' AND user_id=:uid AND order_id=:oid "
+                    "LIMIT 1"
+                ),
+                {"uid": _account_user(), "oid": bridge},
+            )
+        ).first()
         pairs.append(
             Pair(
                 agent=str(mirror["agent"]),
                 bridge_order=bridge,
                 mirror_order=str(mirror["mirror_order"]),
                 code=str(r["code"]),
+                side=str(r["side"]),
                 volume=volume,
                 price=price,
                 trade_key=str(r["trade_key"]),
                 filled_at=trade_at_aware,
                 trade_date=day,
-                manual_fill_key=str(manual["fill_key"]),
-                manual_volume=float(manual["volume"] or 0),
+                manual_fill_key=(
+                    str(manual["fill_key"]) if manual is not None else None
+                ),
+                manual_volume=(
+                    float(manual["volume"] or 0) if manual is not None else 0.0
+                ),
+                already_booked=booked is not None,
                 bridge_exchange_id=str(r["exchange_id"] or ""),
                 mirror_quantity=float(mirror["quantity"] or 0),
                 bridge_quantity=float(r["bridge_qty"] or 0),
@@ -254,9 +315,9 @@ async def _backup(session: Any, pairs: list[Pair]) -> dict[str, Any]:
     trades = (
         (
             await session.execute(
-                text(
-                    "SELECT * FROM trades WHERE order_id::text IN :ids"
-                ).bindparams(bindparam("ids", expanding=True)),
+                text("SELECT * FROM trades WHERE order_id::text IN :ids").bindparams(
+                    bindparam("ids", expanding=True)
+                ),
                 {"ids": [p.bridge_order for p in pairs]},
             )
         )
@@ -278,9 +339,7 @@ async def _backup(session: Any, pairs: list[Pair]) -> dict[str, Any]:
     accounts = (
         (
             await session.execute(
-                text(
-                    "SELECT * FROM qm_agent_ledger_account WHERE tenant_id='default'"
-                )
+                text("SELECT * FROM qm_agent_ledger_account WHERE tenant_id='default'")
             )
         )
         .mappings()
@@ -289,9 +348,7 @@ async def _backup(session: Any, pairs: list[Pair]) -> dict[str, Any]:
     positions = (
         (
             await session.execute(
-                text(
-                    "SELECT * FROM qm_agent_ledger_position WHERE tenant_id='default'"
-                )
+                text("SELECT * FROM qm_agent_ledger_position WHERE tenant_id='default'")
             )
         )
         .mappings()
@@ -307,56 +364,64 @@ async def _backup(session: Any, pairs: list[Pair]) -> dict[str, Any]:
 
 
 async def apply_plan(session: Any, pairs: list[Pair]) -> None:
-    """一个事务：manual 冲回 → 模型入账 → 订单归属/终态。"""
+    """一个事务：按 ``plan_action`` 分派 —— 冲回/补记/只退在途。"""
     from sqlalchemy import text
 
     from backend.shared.agent_ledger_store import apply_fill
 
     user = _account_user()
     for p in pairs:
-        # ① manual 冲回：同价同量卖出；键走 manual-absorb 前缀（C14 不配对/吸收不再重复处理）
-        await apply_fill(
-            session,
-            tenant_id="default",
-            user_id=user,
-            agent="manual",
-            code=p.code,
-            side="sell",
-            volume=p.volume,
-            price=p.price,
-            fill_key=f"{REPAIR_PREFIX}:{p.manual_fill_key}:manual",
-            trade_date=p.trade_date,
-            order_id=p.bridge_order,
-            filled_at=datetime.now(CST),
-            exit_reason="mirror_attr_repair",
+        action = plan_action(
+            side=p.side,
+            manual_fill_key=p.manual_fill_key,
+            already_booked=p.already_booked,
         )
-        # ② 模型入账：幂等键 = 成交表的 exchange_trade_id（C14 同键配对）
-        await apply_fill(
-            session,
-            tenant_id="default",
-            user_id=user,
-            agent=p.agent,
-            code=p.code,
-            side="buy",
-            volume=p.volume,
-            price=p.price,
-            fill_key=p.trade_key,
-            trade_date=p.trade_date,
-            order_id=p.bridge_order,
-            filled_at=p.filled_at,
-        )
-        # ③ 桥委托行归属模型（trades⨝orders 的 agent 由此正确）
-        await session.execute(
-            text(
-                """
-                UPDATE orders SET agent = :agent,
-                    remarks = COALESCE(NULLIF(remarks, ''), '通达信桥委托')
-                              || ' [ATTRIB_REPAIRED: mirror ' || :mirror || ']'
-                WHERE order_id::text = :oid
-                """
-            ),
-            {"agent": p.agent, "mirror": p.mirror_order, "oid": p.bridge_order},
-        )
+        if action == ACTION_REVERSE_REBOOK:
+            # ① manual 冲回：同价同量卖出；键走 manual-absorb 前缀（C14 不配对/吸收不再
+            # 重复处理）
+            await apply_fill(
+                session,
+                tenant_id="default",
+                user_id=user,
+                agent="manual",
+                code=p.code,
+                side="sell",
+                volume=p.volume,
+                price=p.price,
+                fill_key=f"{REPAIR_PREFIX}:{p.manual_fill_key}:manual",
+                trade_date=p.trade_date,
+                order_id=p.bridge_order,
+                filled_at=datetime.now(CST),
+                exit_reason="mirror_attr_repair",
+            )
+        if action in (ACTION_REVERSE_REBOOK, ACTION_REBOOK):
+            # ② 模型入账：幂等键 = 成交表的 exchange_trade_id（C14 同键配对）
+            await apply_fill(
+                session,
+                tenant_id="default",
+                user_id=user,
+                agent=p.agent,
+                code=p.code,
+                side="buy",
+                volume=p.volume,
+                price=p.price,
+                fill_key=p.trade_key,
+                trade_date=p.trade_date,
+                order_id=p.bridge_order,
+                filled_at=p.filled_at,
+            )
+            # ③ 桥委托行归属模型（trades⨝orders 的 agent 由此正确）
+            await session.execute(
+                text(
+                    """
+                    UPDATE orders SET agent = :agent,
+                        remarks = COALESCE(NULLIF(remarks, ''), '通达信桥委托')
+                                  || ' [ATTRIB_REPAIRED: mirror ' || :mirror || ']'
+                    WHERE order_id::text = :oid
+                    """
+                ),
+                {"agent": p.agent, "mirror": p.mirror_order, "oid": p.bridge_order},
+            )
         # ④ 镜像单退出在途：置 cancelled + 指向桥委托号（保留客户单号供审计）
         await session.execute(
             text(
@@ -379,101 +444,103 @@ async def verify(session: Any, pairs: list[Pair]) -> list[str]:
     user = _account_user()
     problems: list[str] = []
     for p in pairs:
-        row = (
-            (
-                await session.execute(
-                    text(
-                        """
-                        SELECT agent, fill_key, volume FROM qm_agent_ledger_fill
-                        WHERE tenant_id='default' AND user_id=:uid
-                          AND order_id=:oid AND fill_key=:key
-                        """
-                    ),
-                    {"uid": user, "oid": p.bridge_order, "key": p.trade_key},
-                )
-            )
-            .mappings()
-            .first()
+        action = plan_action(
+            side=p.side,
+            manual_fill_key=p.manual_fill_key,
+            already_booked=p.already_booked,
         )
-        if row is None or str(row["agent"]) != p.agent:
-            problems.append(f"{p.code}: 模型买入流水缺失/归属不对（{dict(row) if row else None}）")
-        manual_pos = (
-            (
-                await session.execute(
-                    text(
-                        "SELECT volume FROM qm_agent_ledger_position "
-                        "WHERE tenant_id='default' AND user_id=:uid AND agent='manual' "
-                        "AND code=:code"
-                    ),
-                    {"uid": user, "code": p.code},
+        if action != ACTION_CANCEL_ONLY:
+            row = (
+                (
+                    await session.execute(
+                        text(
+                            """
+                            SELECT agent, fill_key, volume FROM qm_agent_ledger_fill
+                            WHERE tenant_id='default' AND user_id=:uid
+                              AND order_id=:oid AND fill_key=:key
+                            """
+                        ),
+                        {"uid": user, "oid": p.bridge_order, "key": p.trade_key},
+                    )
                 )
+                .mappings()
+                .first()
             )
-            .mappings()
-            .first()
-        )
-        if manual_pos is not None and float(manual_pos["volume"] or 0) > 0:
-            problems.append(f"{p.code}: manual 仍有持仓 {manual_pos['volume']}")
-        model_pos = (
-            (
-                await session.execute(
-                    text(
-                        "SELECT volume, cost_price FROM qm_agent_ledger_position "
-                        "WHERE tenant_id='default' AND user_id=:uid AND agent=:agent "
-                        "AND code=:code"
-                    ),
-                    {"uid": user, "agent": p.agent, "code": p.code},
+            if row is None or str(row["agent"]) != p.agent:
+                problems.append(
+                    f"{p.code}: 模型买入流水缺失/归属不对（{dict(row) if row else None}）"
                 )
+            if p.manual_fill_key:
+                manual_pos = (
+                    (
+                        await session.execute(
+                            text(
+                                "SELECT volume FROM qm_agent_ledger_position "
+                                "WHERE tenant_id='default' AND user_id=:uid AND agent='manual' "
+                                "AND code=:code"
+                            ),
+                            {"uid": user, "code": p.code},
+                        )
+                    )
+                    .mappings()
+                    .first()
+                )
+                if manual_pos is not None and float(manual_pos["volume"] or 0) > 0:
+                    problems.append(f"{p.code}: manual 仍有持仓 {manual_pos['volume']}")
+            model_pos = (
+                (
+                    await session.execute(
+                        text(
+                            "SELECT volume, cost_price FROM qm_agent_ledger_position "
+                            "WHERE tenant_id='default' AND user_id=:uid AND agent=:agent "
+                            "AND code=:code"
+                        ),
+                        {"uid": user, "agent": p.agent, "code": p.code},
+                    )
+                )
+                .mappings()
+                .first()
             )
-            .mappings()
-            .first()
-        )
-        if model_pos is None or float(model_pos["volume"] or 0) < p.volume:
-            problems.append(f"{p.code}: {p.agent} 持仓不足（{dict(model_pos) if model_pos else None}）")
-        bridge_agent = (
-            (
+            if model_pos is None or float(model_pos["volume"] or 0) < p.volume:
+                problems.append(
+                    f"{p.code}: {p.agent} 持仓不足（{dict(model_pos) if model_pos else None}）"
+                )
+            bridge_agent = (
                 await session.execute(
                     text("SELECT agent FROM orders WHERE order_id::text=:oid"),
                     {"oid": p.bridge_order},
                 )
-            )
-            .scalar()
-        )
-        if str(bridge_agent or "") != p.agent:
-            problems.append(f"{p.code}: 桥委托行 agent={bridge_agent!r}，应为 {p.agent}")
-        in_flight = (
-            (
-                await session.execute(
-                    text(
-                        "SELECT status::text FROM orders WHERE order_id::text=:oid"
-                    ),
-                    {"oid": p.mirror_order},
+            ).scalar()
+            if str(bridge_agent or "") != p.agent:
+                problems.append(
+                    f"{p.code}: 桥委托行 agent={bridge_agent!r}，应为 {p.agent}"
                 )
-            )
-            .scalar()
-        )
-        if str(in_flight or "").lower() in {"pending", "submitted", "partially_filled"}:
-            problems.append(f"{p.code}: 镜像单仍在途（{in_flight}）")
-        # C14 同键：成交行的 exchange_trade_id ↔ 账本 fill_key，且 order 归属一致
-        pair_ok = (
-            (
+            # C14 同键：成交行的 exchange_trade_id ↔ 账本 fill_key，且 order 归属一致
+            pair_ok = (
                 await session.execute(
                     text(
                         """
-                        SELECT 1 FROM trades t JOIN orders o ON o.order_id=t.order_id
-                        JOIN qm_agent_ledger_fill f
-                          ON f.tenant_id=t.tenant_id AND f.user_id=t.user_id
-                         AND f.order_id=t.order_id::text
-                         AND f.fill_key=t.exchange_trade_id
-                        WHERE t.order_id::text=:oid AND f.agent=o.agent
-                        """
+                            SELECT 1 FROM trades t JOIN orders o ON o.order_id=t.order_id
+                            JOIN qm_agent_ledger_fill f
+                              ON f.tenant_id=t.tenant_id AND f.user_id=t.user_id
+                             AND f.order_id=t.order_id::text
+                             AND f.fill_key=t.exchange_trade_id
+                            WHERE t.order_id::text=:oid AND f.agent=o.agent
+                            """
                     ),
                     {"oid": p.bridge_order},
                 )
+            ).first()
+            if pair_ok is None:
+                problems.append(f"{p.code}: C14 同键配对失败")
+        in_flight = (
+            await session.execute(
+                text("SELECT status::text FROM orders WHERE order_id::text=:oid"),
+                {"oid": p.mirror_order},
             )
-            .first()
-        )
-        if pair_ok is None:
-            problems.append(f"{p.code}: C14 同键配对失败")
+        ).scalar()
+        if str(in_flight or "").lower() in {"pending", "submitted", "partially_filled"}:
+            problems.append(f"{p.code}: 镜像单仍在途（{in_flight}）")
     return problems
 
 
@@ -489,9 +556,15 @@ async def _main(args: argparse.Namespace) -> int:
         for s in skipped:
             print("  - 跳过：", s)
         for p in pairs:
+            action = plan_action(
+                side=p.side,
+                manual_fill_key=p.manual_fill_key,
+                already_booked=p.already_booked,
+            )
             print(
-                f"  * {p.code} {p.volume:g}@{p.price:g} → {p.agent}"
-                f"（桥 {p.bridge_order[:8]} / 镜像 {p.mirror_order[:8]} / 键 {p.trade_key}）"
+                f"  * {p.code} {p.side} {p.volume:g}@{p.price:g} → {p.agent}"
+                f"［{action}］（桥 {p.bridge_order[:8]} / 镜像 {p.mirror_order[:8]}"
+                f" / 键 {p.trade_key}）"
             )
         if not pairs:
             return 0
@@ -529,7 +602,9 @@ async def _main(args: argparse.Namespace) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="镜像单归因修复（manual → 真正下单的模型）")
+    parser = argparse.ArgumentParser(
+        description="镜像单归因修复（manual → 真正下单的模型）"
+    )
     parser.add_argument("--day", required=True, help="交易日 YYYY-MM-DD")
     parser.add_argument("--apply", action="store_true", help="真正写库（默认干跑）")
     parser.add_argument("--record", default="", help="修复记录 JSON 落盘路径")

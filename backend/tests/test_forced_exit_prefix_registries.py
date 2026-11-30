@@ -63,6 +63,19 @@ def test_risk_gate_treats_the_family_as_forced_exit() -> None:
     assert _is_forced_exit("普通策略单") is False
 
 
+def test_risk_gate_recognizes_sim_exit_rule_tags() -> None:
+    """模拟盘退出单备注是 ``[<exit_rules rule_id>] ...``，必须按强平族过闸。
+
+    2026-11-30：44 笔硬止损被 ``l3.stale_quote`` 拒掉，根因之一是 ``[hard_stop]``
+    不在强平前缀表里——系统自己的退出腿被当普通卖单过闸。
+    """
+    from backend.services.trade.services.risk_gate_service import _is_forced_exit
+
+    for tag in ("hard_stop", "take_profit", "trailing_stop"):
+        assert _is_forced_exit(f"[{tag}] 触发 现价10.00 ≤ 11.00") is True
+    assert _is_forced_exit("[rebalance] 调仓卖出") is False
+
+
 def test_dispatcher_mirror_exempts_the_family() -> None:
     from backend.services.live_trading.services.internal_strategy_dispatcher import (
         _FORCED_EXIT_REMARK_PREFIXES,

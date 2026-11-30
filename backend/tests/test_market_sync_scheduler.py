@@ -50,6 +50,34 @@ def test_no_market_is_enabled_without_user_config(stub_redis):
     assert all(cfg["enabled"] is False for cfg in got.values()), got
 
 
+def test_last_run_marker_ttl_survives_weekend_and_holidays(monkeypatch):
+    """C08 以「上一交易日」为基准：派发标记的 TTL 必须跨过周末与长假。
+
+    2 天 TTL 时周五 20:55 写的标记周六晚就过期，周一查周五标记必报「无同步记录」
+    （2026-11-30 实测误报，parquet 分区其实都在）。
+    """
+    recorded: dict[str, object] = {}
+
+    class _RecordingRedis:
+        def set(self, key: str, value: str, ex: int | None = None) -> None:
+            recorded["key"] = key
+            recorded["ex"] = ex
+
+    monkeypatch.setattr(
+        "backend.services.engine.tasks.market_sync_scheduler._redis",
+        lambda: _RecordingRedis(),
+    )
+    from backend.services.engine.tasks import market_sync_scheduler as sched
+
+    # Act
+    sched._mark_run("A", "2026-11-27")
+
+    # Assert
+    assert recorded["key"] == "quantmind:sync_schedule_last_run:A:2026-11-27"
+    assert int(recorded["ex"] or 0) >= 4 * 24 * 3600, "跨不过周末 ⇒ 周一必误报"
+    assert int(recorded["ex"] or 0) >= 8 * 24 * 3600, "春节/国庆长假也要覆盖"
+
+
 def test_market_suggested_time_is_prefilled_without_enabling(stub_redis):
     # Act：Redis 里没有任何 HK 配置时读取
     cfg = get_schedule("HK")
