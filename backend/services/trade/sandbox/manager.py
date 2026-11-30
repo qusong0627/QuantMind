@@ -11,6 +11,10 @@ from backend.shared.logging_config import get_logger
 logger = get_logger(__name__)
 
 
+class SandboxPoolBusyError(RuntimeError):
+    """沙箱进程池没有空闲 worker（已有其它模拟策略在占用）。"""
+
+
 class SandboxPlatformManager:
     """
     轻量级沙箱进程池管理器。
@@ -181,7 +185,9 @@ class SandboxPlatformManager:
 
         assigned_pid = self._select_idle_worker_pid()
         if assigned_pid is None:
-            raise RuntimeError("No idle sandbox worker available.")
+            raise SandboxPoolBusyError(
+                "当前已有其他模拟策略占用沙箱执行槽，请先停止正在运行的模拟盘再启动"
+            )
 
         run_id = str(uuid.uuid4())
         task = {

@@ -3,7 +3,12 @@ from __future__ import annotations
 import queue as queue_module
 from dataclasses import dataclass, field
 
-from backend.services.trade.sandbox.manager import SandboxPlatformManager
+import pytest
+
+from backend.services.trade.sandbox.manager import (
+    SandboxPlatformManager,
+    SandboxPoolBusyError,
+)
 
 
 @dataclass
@@ -147,3 +152,20 @@ def test_stale_done_report_keeps_restarted_strategy() -> None:
     manager._purge_dead_workers()
 
     assert manager._active_runs["default_u1_s1"] == 42
+
+
+def test_submit_raises_typed_busy_error_when_pool_exhausted() -> None:
+    manager = _build_manager()
+    manager._workers = {51: _FakeProcess(pid=51)}  # type: ignore[assignment]
+    manager._task_queues = {51: _FakeQueue()}  # type: ignore[assignment]
+    manager._active_runs = {"default_u1_s1": 51}
+    manager._ensure_pool_capacity = lambda: None  # type: ignore[method-assign]
+
+    with pytest.raises(SandboxPoolBusyError):
+        manager.submit_strategy(
+            tenant_id="default",
+            user_id="u2",
+            strategy_id="s2",
+            code_str="print('ok')",
+            exec_config={},
+        )
