@@ -6,6 +6,9 @@
 兼容 Key 格式: market:snapshot:{prefix}   (e.g. market:snapshot:sh600000 大小写)
                 stock:{code}.{market}      (e.g. stock:600000.SH Legacy)
 字段:          Now, Open, High, Low, PreClose/Close, Volume, Amount, timestamp
+
+单位口径:      上游 price=元、Volume=手、Amount=万元（A 股）；
+               本适配器对外统一为 price=元、volume=手、amount=元。
 """
 
 import json
@@ -21,6 +24,11 @@ from .data_source import DataSourceAdapter
 from backend.shared.stock_utils import StockCodeUtil
 
 logger = logging.getLogger(__name__)
+
+
+def _is_cn_symbol(symbol: str) -> bool:
+    """A 股代码（后缀正典），用于只对 A 股做单位换算。"""
+    return str(symbol or "").upper().strip().endswith((".SH", ".SZ", ".BJ"))
 
 
 class RemoteRedisDataSource(DataSourceAdapter):
@@ -72,7 +80,7 @@ class RemoteRedisDataSource(DataSourceAdapter):
         normalized_symbol 为后缀正典（如 600000.SH）。
         """
         code, market = StockCodeUtil.split_suffix(normalized_symbol)
-        if not market:
+        if not code or market not in {"SH", "SZ", "BJ"}:
             # 非 A 股（港股/美股）：仅原样键，无新老之分
             return [f"market:snapshot:{normalized_symbol}"]
         legacy = f"{code}.{market}"  # 600000.SH
@@ -188,6 +196,13 @@ class RemoteRedisDataSource(DataSourceAdapter):
                 logger.warning(f"[RemoteRedis] 快照字段缺失: {normalized}")
                 continue
 
+            # 上游字段单位：price=元、Volume=手、Amount=万元（与 market:series 一致，
+            # 实测 000001.SZ 1,643,789 手 × 100 × 12.19 ≈ 200,777.83 万元）。
+            # 本服务对外统一「价=元、量=手、额=元」，故 A 股 Amount 需 ×1e4。
+            amount = _f("Amount")
+            if amount is not None and _is_cn_symbol(normalized):
+                amount = round(amount * 10000.0, 2)
+
             final_quotes.append(
                 {
                     "symbol": original_symbol,
@@ -198,7 +213,7 @@ class RemoteRedisDataSource(DataSourceAdapter):
                     "low_price": _f("Low"),
                     "close_price": pre_close,
                     "volume": int(_f("Volume") or 0),
-                    "amount": _f("Amount"),
+                    "amount": amount,
                     "is_stale": is_stale,
                     "data_source": "remote_redis",
                 }
