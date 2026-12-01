@@ -21,8 +21,18 @@ from backend.shared.strategy_lifecycle import (
     STATUS_VERIFIED,
 )
 
-_A_HEALTH = {"verdict": "A", "verdict_label": "可信", "confidence": 88}
-_L_HEALTH = {"verdict": "L", "verdict_label": "运气嫌疑", "confidence": 12}
+_A_HEALTH = {
+    "verdict": "A",
+    "verdict_label": "可信",
+    "confidence": 88,
+    "policy": "strict",
+}
+_L_HEALTH = {
+    "verdict": "L",
+    "verdict_label": "运气嫌疑",
+    "confidence": 12,
+    "policy": "strict",
+}
 
 
 def _items(result: dict) -> dict[str, dict]:

@@ -19,6 +19,8 @@ class BatchFeaturesRequest(BaseModel):
     symbols: list[str]
     fields: list[str] | None = None
     trade_date: str | None = None
+    # T+1 入场价口径：open（默认）/ close；收益按 T+1 入场 → T+N 收盘
+    entry: str | None = None
 
 
 class WatchlistAddRequest(BaseModel):

@@ -267,6 +267,7 @@ def main() -> None:
         help="只保留末 N 个交易日求值（尾窗增量；0=不截断）",
     )
     ap.add_argument("--max-symbols", type=int, default=None, help="试点用：只取前 N 只票")
+    ap.add_argument("--end-dt", default="", help="只保留该日期及以前的交易日（回填用）")
     ap.add_argument("--out-root", default="", help="覆盖产出目录（试点用）")
     ap.add_argument("--dry-run", action="store_true", help="只求值不落盘（试点用）")
     args = ap.parse_args()
@@ -281,6 +282,8 @@ def main() -> None:
     )
     if args.max_days:
         W = {k: v.iloc[-args.max_days:] for k, v in W.items()}
+    if getattr(args, "end_dt", ""):
+        W = {k: v.loc[: args.end_dt] for k, v in W.items()}
     days, syms = W["close"].index, list(W["close"].columns)
     log.info("网格 %d 交易日 × %d 标的（%s ~ %s）",
              len(days), len(syms), days[0].date(), days[-1].date())

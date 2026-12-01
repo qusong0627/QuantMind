@@ -142,19 +142,33 @@ def test_model_card_renormalizes_missing_dims(tmp_path, monkeypatch):
     monkeypatch.setattr(model_card, "PRODUCTION_DIR", tmp_path)
     (tmp_path / "m1").mkdir()
     (tmp_path / "m1" / "metadata.json").write_text(
-        _json.dumps({"metrics": {"test_rank_ic": 0.08, "test_rank_icir": 1.0}}),
+        _json.dumps(
+            {
+                "model_type": "lightgbm",
+                "train_start": "2024-01-01",
+                "train_end": "2025-01-01",
+                "test_start": "2025-01-02",
+                "test_end": "2025-06-30",
+                "features": ["f1", "f2"],
+                "metrics": {"test_rank_ic": 0.08, "test_rank_icir": 1.0},
+            }
+        ),
         encoding="utf-8",
     )
+    (tmp_path / "m1" / "model.pkl").write_bytes(b"x")
     result = model_card.score_model("m1")
-    assert result["score"] == pytest.approx(
-        result["dimensions"]["oos_predictive"]["score"], abs=0.1
-    )
+    # P0-1：核心维缺省 → 不再用剩余权重归一伪装 A
+    assert result["score"] is not None and result["score"] <= 84
+    assert result["grade"] != "A"
+    assert result["low_confidence"] is True
     assert set(result["missing_dims"]) == {
         "stratification",
         "robustness",
         "rolling_health",
         "turnover_cost",
     }
+    assert "stratification" in (result.get("missing_core_dims") or [])
+    assert result["cap_reasons"]
     assert model_card.score_model("missing")["error"]
 
     # .bak 备份目录不纳入清单
@@ -668,6 +682,8 @@ async def test_factor_card_real_dataset():
             "independence",
             "quality_gate",
             "coverage",
+            "capacity_cost",
+            "regime_stability",
         }
     # 相关矩阵可解析时独立性应有分（此前矩阵格式读错导致永远缺省）
     assert any(r["dimensions"]["independence"]["score"] is not None for r in results)

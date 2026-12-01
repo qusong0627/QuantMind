@@ -70,6 +70,7 @@ from backend.services.api.routers.news_intel import router as news_intel_router
 from backend.services.api.routers.research import router as research_router
 from backend.services.api.routers.desk import router as desk_router
 from backend.services.api.routers.eval_scores import router as eval_router
+from backend.services.api.routers.eval_governance import router as eval_governance_router
 from backend.services.api.routers.sentinel import router as sentinel_router
 from backend.services.api.routers.copilot import router as copilot_router
 from backend.services.api.routers.internal_rolling import (
@@ -593,6 +594,7 @@ app.include_router(hub_proxy_router)
 app.include_router(data_dashboard_router)
 app.include_router(desk_router)  # T-P1-05 今日交易台（/api/v1/desk/today）
 app.include_router(eval_router)  # FE-E 评估读 API（/api/v1/eval/*，评分卡/体检档案）
+app.include_router(eval_governance_router)  # P2-3 治理 API（/api/v1/eval/governance/*）
 app.include_router(sentinel_router)  # 哨兵告警 API（/api/v1/sentinel/*，T-P6-15）
 app.include_router(copilot_router)  # 副驾驶 API（/api/v1/copilot/*，T-P6-16）
 app.include_router(

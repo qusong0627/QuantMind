@@ -84,10 +84,10 @@ DELISTED_DAILY_DATASETS = (
 )
 
 # 按需同步的 V2 分区数据集：只在用户显式勾选时下载，**不进每日默认清单**。
-# - factor_dictionary：上游 0.5.0 的 V5 全因子宽表（571 列），单库约 32GB；
 # - etf_kline：ETF 日线（2006 起，单文件很小），默认不同步以保持每日任务精简。
-# 判定 V2 时与 V2_DATASETS 同权（见 _is_v2_spec），但 datasets=None 的默认
-# 全量同步只走 V2_DATASETS，避免升级 SDK 后夜间任务静默多下 32GB。
+# 注：factor_dictionary 已于 2026-11-16 按用户要求转为 v2 默认同步（首次约 27GB，
+# 之后按日增量），不再列在这里。
+# 判定 V2 时与 V2_DATASETS 同权（见 _is_v2_spec）。
 OPTIONAL_V2_DATASETS = sync_specs("optional_v2")
 
 # V1 非分区数据集 (全量 ETag 增量)

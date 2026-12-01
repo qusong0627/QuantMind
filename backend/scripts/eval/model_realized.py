@@ -50,6 +50,12 @@ from backend.scripts.eval.realized_stats import (
     topk_by_date,
     topk_turnover,
 )
+from backend.scripts.eval.target_metrics import (
+    classification_stats,
+    quantile_stats,
+    resolve_target_mode,
+    segment_classification_auc,
+)
 from backend.shared.eval_scoring import DimensionScore, score_from_thresholds
 
 # ── 证据层级（结果里必须写明用了哪一级） ────────────────────────────────
@@ -149,8 +155,8 @@ def insufficient_dims(note: str) -> dict[str, DimensionScore]:
     return {key: _insufficient_dim(key, note) for key in DIM_LABELS}
 
 
-def score_stratification(stats: dict[str, Any]) -> DimensionScore:
-    """分层能力：单调性 + 多空 IR；阶梯非单调（含反向）→ 红线（设计 §2.2）。"""
+def _score_regression_stratification(stats: dict[str, Any]) -> DimensionScore:
+    """分层能力（回归）：单调性 + 多空 IR；阶梯非单调（含反向）→ 红线（§2.2）。"""
     if not stats.get("sufficient") or stats.get("monotonicity") is None:
         return _insufficient_dim("stratification", str(stats.get("reason") or "缺省"))
     mono = float(stats["monotonicity"])
@@ -185,8 +191,116 @@ def score_stratification(stats: dict[str, Any]) -> DimensionScore:
     )
 
 
-def score_robustness(stats: dict[str, Any]) -> DimensionScore:
-    """稳健性：最差子样本 IC + 段间离散；任一子样本崩坏（IC ≤ 0）→ 红线。"""
+def _score_classification_stratification(stats: dict[str, Any]) -> DimensionScore:
+    """分层能力（分类）：AUC + Lift + Top 精度；AUC < 0.55 → 红线。
+
+    分类目标的「分层」不是收益阶梯，而是**概率排序**：AUC 衡量整体排序，
+    Lift 衡量头部相对基准的提升，Top 精度衡量实际选中的正类比例。三者同向
+    才说明概率可用于选股，而不是只会输出基准正类率。
+    """
+    if not stats.get("sufficient"):
+        return _insufficient_dim(
+            "stratification", str(stats.get("reason") or "分类指标缺省")
+        )
+    auc = float(stats["auc"])
+    lift = float(stats.get("lift") or 0.0)
+    precision = float(stats.get("precision_top") or 0.0)
+    auc_score = score_from_thresholds(
+        auc, [(0.5, 0.0), (0.55, 40.0), (0.60, 65.0), (0.65, 85.0), (0.75, 100.0)]
+    )
+    lift_score = score_from_thresholds(
+        lift, [(0.8, 0.0), (1.0, 40.0), (1.2, 65.0), (1.5, 85.0), (2.0, 100.0)]
+    )
+    precision_score = score_from_thresholds(
+        precision,
+        [(0.0, 0.0), (0.4, 40.0), (0.55, 65.0), (0.7, 85.0), (0.9, 100.0)],
+    )
+    detail = {
+        "metric": "classification",
+        "auc": auc,
+        "auc_by_day": stats.get("auc_by_day"),
+        "n_auc_days": stats.get("n_auc_days"),
+        "brier": stats.get("brier"),
+        "brier_skill": stats.get("brier_skill"),
+        "logloss": stats.get("logloss"),
+        "ece": stats.get("ece"),
+        "precision_top": precision,
+        "base_rate": stats.get("base_rate"),
+        "lift": stats.get("lift"),
+        "top_frac": stats.get("top_frac"),
+        "n_rows": stats.get("n_rows"),
+        "n_out_of_range": stats.get("n_out_of_range"),
+        "auc_score": auc_score,
+        "lift_score": lift_score,
+        "precision_score": precision_score,
+    }
+    red = auc < 0.55
+    if red:
+        detail["red_line"] = (
+            f"AUC {auc:.3f} < 0.55：概率排序不优于随机，分类目标的分层能力不成立"
+        )
+    return _dim(
+        "stratification",
+        0.5 * float(auc_score) + 0.3 * float(lift_score) + 0.2 * float(precision_score),
+        detail,
+        red_line_failed=red,
+    )
+
+
+def _score_quantile_stratification(stats: dict[str, Any]) -> DimensionScore:
+    """分层能力（分位数）：Pinball 改善 + 覆盖率偏差；skill ≤0 → 红线。"""
+    if not stats.get("sufficient"):
+        return _insufficient_dim(
+            "stratification", str(stats.get("reason") or "分位数指标缺省")
+        )
+    skill = stats.get("pinball_skill")
+    gap = abs(float(stats.get("coverage_gap") or 0.0))
+    skill_score = score_from_thresholds(
+        skill, [(0.0, 0.0), (0.02, 40.0), (0.05, 65.0), (0.10, 85.0), (0.20, 100.0)]
+    )
+    coverage_score = score_from_thresholds(
+        -gap, [(-0.20, 0.0), (-0.10, 40.0), (-0.05, 70.0), (-0.02, 90.0), (0.0, 100.0)]
+    )
+    detail = {
+        "metric": "quantile",
+        "alpha": stats.get("alpha"),
+        "pinball": stats.get("pinball"),
+        "base_pinball": stats.get("base_pinball"),
+        "pinball_skill": skill,
+        "coverage": stats.get("coverage"),
+        "coverage_gap": stats.get("coverage_gap"),
+        "n_rows": stats.get("n_rows"),
+        "n_days": stats.get("n_days"),
+        "skill_score": skill_score,
+        "coverage_score": coverage_score,
+    }
+    red = bool(skill is None or float(skill) <= 0 or gap > 0.10)
+    if red:
+        detail["red_line"] = (
+            f"Pinball skill {skill} ≤ 0 或覆盖率偏差 {gap:.0%} > 10%："
+            "分位数预测不优于无条件分位，分层能力不成立"
+        )
+    return _dim(
+        "stratification",
+        0.6 * float(skill_score or 0.0) + 0.4 * float(coverage_score or 0.0),
+        detail,
+        red_line_failed=red,
+    )
+
+
+def score_stratification(
+    stats: dict[str, Any], *, mode: str = "regression"
+) -> DimensionScore:
+    """分层能力分派：回归走阶梯，分类走 AUC/Lift，分位数走 Pinball/覆盖。"""
+    if mode == "classification":
+        return _score_classification_stratification(stats)
+    if mode == "quantile":
+        return _score_quantile_stratification(stats)
+    return _score_regression_stratification(stats)
+
+
+def _score_regression_robustness(stats: dict[str, Any]) -> DimensionScore:
+    """稳健性（回归）：最差子样本 IC + 段间离散；任一子样本崩坏 → 红线。"""
     if not stats.get("sufficient"):
         return _insufficient_dim("robustness", str(stats.get("reason") or "缺省"))
     min_seg = float(stats["min_segment"])
@@ -218,6 +332,55 @@ def score_robustness(stats: dict[str, Any]) -> DimensionScore:
         detail,
         red_line_failed=bool(broken),
     )
+
+
+def _score_classification_robustness(stats: dict[str, Any]) -> DimensionScore:
+    """稳健性（分类）：最差分段 AUC + 段间离散；任一段 AUC ≤ 0.5 → 红线。"""
+    if not stats.get("sufficient"):
+        return _insufficient_dim("robustness", str(stats.get("reason") or "缺省"))
+    min_seg = float(stats["min_segment"])
+    spread = float(stats.get("spread") or 0.0)
+    seg_score = score_from_thresholds(
+        min_seg, [(0.5, 0.0), (0.55, 50.0), (0.60, 75.0), (0.65, 100.0)]
+    )
+    spread_score = score_from_thresholds(
+        -spread, [(-0.20, 0.0), (-0.10, 40.0), (-0.05, 70.0), (0.0, 100.0)]
+    )
+    detail = {
+        "metric": "classification",
+        "by_split": stats.get("by_split"),
+        "min_segment": min_seg,
+        "min_segment_name": stats.get("min_segment_name"),
+        "spread": stats.get("spread"),
+        "segments_used": stats.get("segments_used"),
+        "segment_axis": stats.get("segment_axis"),
+        "min_segment_days": stats.get("min_segment_days"),
+    }
+    broken = list(stats.get("broken_segments") or [])
+    if broken:
+        detail["red_line"] = (
+            f"子样本 AUC ≤ 0.5：{'、'.join(broken)} 段没有排序能力"
+        )
+    return _dim(
+        "robustness",
+        0.7 * float(seg_score) + 0.3 * float(spread_score),
+        detail,
+        red_line_failed=bool(broken),
+    )
+
+
+def score_robustness(
+    stats: dict[str, Any], *, mode: str = "regression"
+) -> DimensionScore:
+    """稳健性分派：回归按分段 IC，分类按分段 AUC，分位数如实缺省。"""
+    if mode == "classification":
+        return _score_classification_robustness(stats)
+    if mode == "quantile":
+        return _insufficient_dim(
+            "robustness",
+            "分位数目标暂无分段 Pinball 基准（不拿 RankIC 冒充分位稳健性）",
+        )
+    return _score_regression_robustness(stats)
 
 
 def score_rolling_health(stats: dict[str, Any]) -> DimensionScore:
@@ -323,6 +486,7 @@ def pred_artifacts(
     n_groups: int = 10,
     top_k: int = DEFAULT_TOP_K,
     with_series: bool = False,
+    target_mode: str = "regression",
 ) -> tuple[dict[str, DimensionScore], dict[str, Any] | None]:
     """一级证据的**唯一算处**：pred.parquet test 段 → (四维, 长序列载荷)。
 
@@ -332,6 +496,9 @@ def pred_artifacts(
     先过**秩退化闸门**：pred 全天取常数的日子被剔除并计数（实测 12 个真实
     pred.parquet 里有 1 个模型 120/120 天全常数）。全退化 → 四维如实缺省，
     绝不拿行序伪影当分层证据。
+
+    ``target_mode`` 决定分层/稳健性的统计口径（回归 / 分类 / 分位数）；
+    回归始终另算 RankIC 作为跨模式参考。
     """
     usable, coverage = drop_degenerate_days(frame)
     if usable.empty:
@@ -340,11 +507,15 @@ def pred_artifacts(
             dim.detail["coverage"] = coverage
         return dims, None
 
-    stats = _pred_stats(usable, coverage, cost_model, n_groups, top_k)
+    stats = _pred_stats(
+        usable, coverage, cost_model, n_groups, top_k, target_mode=target_mode
+    )
     dims = _stamp(
         {
-            "stratification": score_stratification(stats["strat"]),
-            "robustness": score_robustness(stats["robust"]),
+            "stratification": score_stratification(
+                stats["strat"], mode=target_mode
+            ),
+            "robustness": score_robustness(stats["robust"], mode=target_mode),
             "rolling_health": score_rolling_health(stats["health"]),
             "turnover_cost": score_turnover_cost(stats["cost"]),
         },
@@ -371,11 +542,16 @@ def dims_from_pred_frame(
     cost_model: CostModel | None = None,
     n_groups: int = 10,
     top_k: int = DEFAULT_TOP_K,
+    target_mode: str = "regression",
 ) -> dict[str, DimensionScore]:
     """一级证据：pred.parquet test 段 → 四维（不算长序列）。"""
-    return pred_artifacts(frame, cost_model=cost_model, n_groups=n_groups, top_k=top_k)[
-        0
-    ]
+    return pred_artifacts(
+        frame,
+        cost_model=cost_model,
+        n_groups=n_groups,
+        top_k=top_k,
+        target_mode=target_mode,
+    )[0]
 
 
 def _pred_stats(
@@ -384,21 +560,43 @@ def _pred_stats(
     cost_model: CostModel | None,
     n_groups: int,
     top_k: int,
+    *,
+    target_mode: str = "regression",
 ) -> dict[str, dict[str, Any]]:
     """四类统计的取数（分层/分段/滚动/换手），与评分口径解耦便于单测。"""
     pred = usable["pred"].to_numpy()
     label = usable["label"].to_numpy()
     dates = usable["date_key"].to_numpy()
 
-    strat = decile_stats(pred, label, dates, n_groups=n_groups)
     axis, segs = _segment_axis_labels(pd.to_datetime(usable["date_key"]))
-    robust = segment_ic(pred, label, dates, segs)
-    robust["segment_axis"] = axis
+    if target_mode == "classification":
+        strat = classification_stats(pred, label, dates)
+        robust = segment_classification_auc(pred, label, dates, segs)
+        robust["segment_axis"] = axis
+    elif target_mode == "quantile":
+        strat = quantile_stats(pred, label, dates)
+        robust = {
+            "sufficient": False,
+            "reason": "分位数目标无分段 Pinball（不拿 RankIC 冒充分位稳健性）",
+        }
+    else:
+        strat = decile_stats(pred, label, dates, n_groups=n_groups)
+        robust = segment_ic(pred, label, dates, segs)
+        robust["segment_axis"] = axis
     ic_by_date = daily_ic(pred, label, dates)
     health = rolling_health(ic_by_date)
     health["coverage"] = coverage
+    if target_mode != "regression":
+        health["metric_note"] = (
+            "滚动健康沿用 RankIC（跨模式可比），但该模型的打分口径是 "
+            f"{target_mode}；不要把 RankIC 当分类校准/分位覆盖的证据"
+        )
 
     median_stocks = int(strat.get("median_stocks_per_day") or 0)
+    if median_stocks <= 0:
+        n_rows = int(strat.get("n_rows") or 0)
+        n_days = int(strat.get("n_auc_days") or strat.get("n_days") or 0)
+        median_stocks = n_rows // max(1, n_days)
     top_k_used = max(1, min(int(top_k), max(1, median_stocks // 2)))
     gross = (
         None if strat.get("ls_mean") is None else float(strat["ls_mean"]) * TRADING_DAYS
@@ -414,7 +612,7 @@ def _pred_stats(
         "robust": robust,
         "health": health,
         "cost": cost,
-        # 逐日 IC 序列本身留给 /eval/series 侧车（长度上千点，不进列表响应）
+        "target_mode": target_mode,
         "daily_ic": ic_by_date,
     }
 
@@ -532,8 +730,76 @@ def _report_robust(segments: dict[str, dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _report_class_stats(report: dict[str, Any]) -> dict[str, Any]:
+    """eval_report 的分类指标归一：``classification`` 块或顶层 auc/brier。"""
+    body = report.get("classification")
+    if isinstance(body, dict) and body.get("auc") is not None:
+        return {**body, "sufficient": True, "metric": "classification"}
+    auc = report.get("auc")
+    if auc is not None:
+        return {
+            "sufficient": True,
+            "metric": "classification",
+            "auc": auc,
+            "brier": report.get("brier"),
+            "brier_skill": report.get("brier_skill"),
+            "ece": report.get("ece"),
+            "precision_top": report.get("precision_top"),
+            "base_rate": report.get("base_rate"),
+            "lift": report.get("lift"),
+            "n_rows": report.get("n_rows"),
+        }
+    return {
+        "sufficient": False,
+        "reason": "eval_report 无分类指标（auc/brier/classification 块均缺）",
+        "metric": "classification",
+    }
+
+
+def _report_class_robust(report: dict[str, Any]) -> dict[str, Any]:
+    """分类分段 AUC：by_split/yearly 里带 ``auc`` 的段。"""
+    segments: dict[str, dict[str, Any]] = {}
+    for name, body in (report.get("by_split") or {}).items():
+        if isinstance(body, dict) and body.get("auc") is not None:
+            segments[str(name)] = {
+                "auc_mean": float(body["auc"]),
+                "n_days": body.get("n_days"),
+            }
+    for row in report.get("yearly") or []:
+        if isinstance(row, dict) and row.get("year") is not None and row.get("auc") is not None:
+            segments.setdefault(
+                str(row["year"]),
+                {"auc_mean": float(row["auc"]), "n_days": row.get("n_days")},
+            )
+    scored = {
+        k: v
+        for k, v in segments.items()
+        if v.get("n_days") is None or int(v["n_days"]) >= EVAL_REPORT_MIN_SEGMENT_DAYS
+    }
+    if not scored:
+        return {"sufficient": False, "reason": "eval_report 无分段 AUC"}
+    values = [float(v["auc_mean"]) for v in scored.values()]
+    min_name = min(scored, key=lambda k: scored[k]["auc_mean"])
+    return {
+        "sufficient": True,
+        "by_split": segments,
+        "min_segment": float(scored[min_name]["auc_mean"]),
+        "min_segment_name": min_name,
+        "segments_used": sorted(scored),
+        "broken_segments": sorted(
+            k for k, v in scored.items() if float(v["auc_mean"]) <= 0.5
+        ),
+        "spread": round(max(values) - min(values), 6),
+        "min_segment_days": EVAL_REPORT_MIN_SEGMENT_DAYS,
+        "segment_axis": "split/year",
+    }
+
+
 def dims_from_eval_report(
-    report: dict[str, Any], *, cost_model: CostModel | None = None
+    report: dict[str, Any],
+    *,
+    cost_model: CostModel | None = None,
+    target_mode: str = "regression",
 ) -> dict[str, DimensionScore]:
     """二级证据：``metadata.eval_report``（训练期留存的评估报告）。
 
@@ -542,9 +808,29 @@ def dims_from_eval_report(
     **抽稀后的累计 IC**（``[date, cum]`` 对，见 metrics.py ``_downsample``），
     还原不出「近 20 日逐日 IC」→ 滚动健康同样如实缺省（此前按平铺浮点读，
     对全部真报告直接 TypeError；见本文件测试的 fixture 形状注记）。
+
+    分类目标优先读报告里的 AUC/Brier/分段 AUC；缺了如实缺省，不拿 RankIC 冒充。
     """
-    strat = _report_strat(report, report.get("groups") or {})
-    robust = _report_robust(_report_segments(report))
+    if target_mode == "classification":
+        strat = score_stratification(_report_class_stats(report), mode="classification")
+        robust = score_robustness(_report_class_robust(report), mode="classification")
+    elif target_mode == "quantile":
+        body = report.get("quantile")
+        qstats = (
+            {**body, "sufficient": True, "metric": "quantile"}
+            if isinstance(body, dict) and body.get("pinball") is not None
+            else {
+                "sufficient": False,
+                "reason": "eval_report 无分位数指标（quantile 块缺 pinball）",
+            }
+        )
+        strat = score_stratification(qstats, mode="quantile")
+        robust = score_robustness(qstats, mode="quantile")
+    else:
+        strat = score_stratification(
+            _report_strat(report, report.get("groups") or {})
+        )
+        robust = score_robustness(_report_robust(_report_segments(report)))
     rolling_note = (
         "metadata.eval_report 的 ic_curve 为抽稀后的累计 IC（[date, cum] 对），"
         "无法还原逐日 IC 序列——滚动健康需 pred 路径或推理质量表"
@@ -552,8 +838,8 @@ def dims_from_eval_report(
     cost_note = "metadata.eval_report 无持仓/成交序列，成本后收益无从计算（如实缺省）"
     return _stamp(
         {
-            "stratification": score_stratification(strat),
-            "robustness": score_robustness(robust),
+            "stratification": strat,
+            "robustness": robust,
             "rolling_health": _insufficient_dim("rolling_health", rolling_note),
             "turnover_cost": _insufficient_dim("turnover_cost", cost_note),
         },
@@ -661,6 +947,7 @@ def _resolve_pred(
     cost_model: CostModel,
     *,
     collect_series: bool,
+    target_mode: str = "regression",
 ) -> tuple[dict[str, DimensionScore], dict[str, Any]] | None:
     """一级证据：pred.parquet 在盘则重算（或吃 sidecar），否则 None 交由下一级。
 
@@ -670,9 +957,13 @@ def _resolve_pred(
     """
     if not pred_path.is_file():
         return None
-    cached = read_cache(directory, pred_path)
+    cached = read_cache(directory, pred_path, target_mode=target_mode)
     if cached is not None:
-        series = read_cache_series(directory, pred_path) if collect_series else None
+        series = (
+            read_cache_series(directory, pred_path, target_mode=target_mode)
+            if collect_series
+            else None
+        )
         extra: dict[str, Any] = {}
         if collect_series:
             extra["series"] = series
@@ -684,19 +975,28 @@ def _resolve_pred(
                     "——删缓存重跑即可重建"
                 )
         return cached, _as_evidence(
-            TIER_PRED, str(pred_path), cache="hit", model_id=model_id, **extra
+            TIER_PRED,
+            str(pred_path),
+            cache="hit",
+            model_id=model_id,
+            target_mode=target_mode,
+            **extra,
         )
     frame = read_test_split(pred_path)
     dims, series = pred_artifacts(
-        frame, cost_model=cost_model, with_series=collect_series
+        frame,
+        cost_model=cost_model,
+        with_series=collect_series,
+        target_mode=target_mode,
     )
-    write_cache(directory, pred_path, dims, series)
+    write_cache(directory, pred_path, dims, series, target_mode=target_mode)
     return dims, _as_evidence(
         TIER_PRED,
         str(pred_path),
         cache="miss",
         n_rows=int(frame.shape[0]),
         model_id=model_id,
+        target_mode=target_mode,
         **({"series": series} if collect_series else {}),
     )
 
@@ -722,6 +1022,7 @@ def resolve_dims(
     directory = Path(model_dir) if model_dir else None
     on_disk = bool(directory and directory.is_dir())
     resolved_cost = cost_model or resolve_cost_model(meta)
+    target_mode = resolve_target_mode(meta)
 
     if directory is not None:
         hit = _resolve_pred(
@@ -730,14 +1031,21 @@ def resolve_dims(
             directory / "pred.parquet",
             resolved_cost,
             collect_series=collect_series,
+            target_mode=target_mode,
         )
         if hit is not None:
             return hit
 
     report = (meta or {}).get("eval_report")
     if isinstance(report, dict) and report:
-        return dims_from_eval_report(report, cost_model=resolved_cost), _as_evidence(
-            TIER_EVAL_REPORT, "metadata.eval_report", on_disk=on_disk, model_id=model_id
+        return dims_from_eval_report(
+            report, cost_model=resolved_cost, target_mode=target_mode
+        ), _as_evidence(
+            TIER_EVAL_REPORT,
+            "metadata.eval_report",
+            on_disk=on_disk,
+            model_id=model_id,
+            target_mode=target_mode,
         )
 
     if quality_rows:
@@ -747,6 +1055,7 @@ def resolve_dims(
             on_disk=on_disk,
             n_rows=len(quality_rows),
             model_id=model_id,
+            target_mode=target_mode,
         )
 
     return _missing_dims(model_id, directory, on_disk)

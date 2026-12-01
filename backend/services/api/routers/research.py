@@ -25,6 +25,7 @@ from backend.services.api.routers.research_service import (
     get_inference_runs as get_inference_runs_service,
     get_research_overview as get_research_overview_service,
     get_research_signal_history as get_research_signal_history_service,
+    get_research_signal_returns as get_research_signal_returns_service,
     get_research_universe as get_research_universe_service,
     get_research_universe_by_date as get_research_universe_by_date_service,
     get_stock_kline as get_stock_kline_service,
@@ -181,6 +182,21 @@ async def get_research_signal_history(
     return await get_research_signal_history_service(
         tid, uid, model_id, days=days, top=top, end_date=date
     )
+
+
+@router.get("/signal-returns")
+async def get_research_signal_returns(
+    model_id: str = Query(..., description="模型 ID"),
+    days: int | None = Query(None, description="回看期数（缺省=模型训练周期 T+N）"),
+    top_n: int = Query(20, ge=5, le=100, description="每期取分数前 N 只"),
+    current_user: dict = Depends(get_current_user),
+):
+    """最近若干期推理的 T+N 兑现收益（T+1 开盘买 → T+N 收盘卖，对标沪深300）。
+
+    与投研平台同一口径；未兑现的期数 matured=false、收益留空。
+    """
+    tid, uid = str(current_user["tenant_id"]), str(current_user["user_id"])
+    return await get_research_signal_returns_service(tid, uid, model_id, days=days, top_n=top_n)
 
 
 @router.get("/watchlist")

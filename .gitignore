@@ -216,6 +216,8 @@ db20260528.tar.gz
 db/db.zip
 
 # Large data / model / experiment directories — too big for git
+# /data 无斜杠形态：同时挡掉根目录 `data` 软链（2026-12-01 起 data→/media/zbox/data/quantmind）
+/data
 /data/
 # 股票搜索索引：可由 build_stock_index.py 从 QuantDB 重建，但保留一份在仓库便于开箱即用
 !/data/
@@ -227,8 +229,11 @@ db/db.zip
 !/db/sql/
 /db/sql/*
 !/db/sql/*.sql
-/models/
+# /models 无斜杠形态：同时挡掉根目录 `models` 软链（2026-12-01 起 models→offload 模型库）
+/models
 /mlruns/
+# CatBoost 训练工件（catboost_info 由训练过程生成，不入仓）
+backend/catboost_info/
 /results/
 /results_v*/
 /log/
@@ -359,6 +364,9 @@ docs/local/
 # 仅 pynecore 运行时目录（pine_lab/，122MB venv）不入仓；首次安装执行
 # `bash scripts/setup_pine_lab.sh` 按 requirements/pine_lab.txt 重建。
 pine_lab/
+# tvscreener 独立安装（pip --target，非 venv；site-packages 与抓取产物不入仓）
+tv_lab/site-packages/
+tv_lab/out/
 # 导出的实盘增量包（推理结果 + 策略的 CSV，属业务数据；CSV 已被 *.csv 覆盖，
 # 这里连 manifest.json/目录本身一起挡掉）
 deploy/portable/live-out/

@@ -37,15 +37,28 @@ VERDICT_LABELS = {
 
 
 def classify_backtest_health(
-    tests: dict[str, Any], *, n_days: int, n_trials: int = 1
+    tests: dict[str, Any],
+    *,
+    n_days: int,
+    n_trials: int = 1,
+    strict: bool = True,
 ) -> dict[str, Any]:
-    """九项检验结果 → 四分类判定 + 可信度分（0-100）+ 理由/建议（纯函数）。"""
+    """九项检验结果 → 四分类判定 + 可信度分（0-100）+ 理由/建议（纯函数）。
+
+    ``strict=True``（生产/晋级门禁口径）：
+    - DSR 样本不足 → E（不能用「没算出来」冒充通过）；
+    - **PBO 缺失 → 最高 B**（单次回测无法排除参数过拟合，不给 A）；
+    - PBO ≥ 0.25 → 最高 B；PBO ≥ 0.5 → L（过拟合嫌疑）；
+    - alpha t 用 HAC（``stat_tools.factor_regression``）。
+    ``strict=False`` 只用于研究探索；报告带 ``policy="exploratory"``，晋级门禁不认。
+    """
     fr = tests.get("factor_regression") or {}
     dsr = tests.get("dsr") or {}
     boot = tests.get("bootstrap") or {}
     conc = tests.get("concentration") or {}
     regime = tests.get("regime") or {}
     mtrl = tests.get("min_trl") or {}
+    pbo = tests.get("pbo") or {}
 
     reasons: list[str] = []
     suggestions: list[str] = []
@@ -62,6 +75,17 @@ def classify_backtest_health(
             f"样本不足：{mtrl.get('observed_years')} 年 < MinTRL {mtrl.get('min_trl_years')} 年"
         )
         suggestions.append(f"延长样本至 ≥{mtrl.get('min_trl_years')} 年再下结论")
+    if strict and not dsr.get("sufficient"):
+        insufficient = True
+        reasons.append(
+            f"DSR 不可评：{dsr.get('reason') or '样本/分布不足'}"
+            "（无多重检验校正证据，不得判 A/B）"
+        )
+        suggestions.append("延长样本或提供试验次数后重跑 DSR")
+
+    pbo_sufficient = bool(pbo.get("sufficient"))
+    pbo_value = pbo.get("pbo") if pbo_sufficient else None
+    pbo_missing = not pbo_sufficient
 
     if insufficient:
         verdict = "E"
@@ -81,6 +105,11 @@ def classify_backtest_health(
                 f"{conc.get('ex_top_total_return')}（收益集中在少数几天）"
             )
             suggestions.append("核对是否有事件依赖/单日暴利，考虑更稳健的样本外验证")
+        if pbo_sufficient and pbo_value is not None and float(pbo_value) >= 0.5:
+            luck_flags.append(
+                f"PBO {pbo_value} ≥ 0.5（CSCV 过拟合概率高，参数选择不可复现）"
+            )
+            suggestions.append("做真正的样本外/滚动验证，或缩小参数搜索空间")
 
         alpha_sig = bool(fr.get("alpha_significant"))
         r2 = float(fr.get("r2") or 0.0)
@@ -90,13 +119,30 @@ def classify_backtest_health(
         if actual_annual and actual_annual > 0 and fr.get("alpha_annual") is not None:
             alpha_share = float(fr["alpha_annual"]) / float(actual_annual)
 
+        overfit_cap = bool(
+            strict
+            and (
+                pbo_missing
+                or (pbo_value is not None and float(pbo_value) >= 0.25)
+            )
+        )
+        if overfit_cap:
+            reasons.append(
+                "PBO 缺失：没有参数扫描矩阵，无法排除数据窥探，最高 B（不给 A）"
+                if pbo_missing
+                else f"PBO {pbo_value} ≥ 0.25：过拟合风险偏高，最高 B"
+            )
+            suggestions.append(
+                "提供参数扫描的性能矩阵（T×N）后重跑 PBO；晋级前至少做一次滚动样本外"
+            )
+
         if not alpha_sig:
             # 语义优先级：alpha 不显著且收益可由市场解释（R² 高）→ B（beta 主导）；
             # 否则才谈"运气"（无暴露解释的弱显著性 = 统计噪声嫌疑）
             if r2 > 0.5:
                 verdict = "B"
                 reasons.append(
-                    f"alpha 不显著（年化 {fr.get('alpha_annual')}，t={fr.get('alpha_t')}）"
+                    f"alpha 不显著（HAC t={fr.get('alpha_t')}，年化 {fr.get('alpha_annual')}）"
                     f"且 R²={r2:.2f}：收益可由基准解释（beta 主导）"
                 )
                 suggestions.append("收益来源以 beta 为主：关注对冲后超额或风格暴露管理")
@@ -106,12 +152,14 @@ def classify_backtest_health(
             else:
                 verdict = "B"
                 reasons.append(
-                    f"alpha 不显著（年化 {fr.get('alpha_annual')}，t={fr.get('alpha_t')}），"
-                    f"无显著超额能力"
+                    f"alpha 不显著（HAC t={fr.get('alpha_t')}，年化 {fr.get('alpha_annual')}），"
+                    "无显著超额能力"
                 )
         elif luck_flags:
             verdict = "L"
             reasons.extend(luck_flags)
+        elif overfit_cap:
+            verdict = "B"
         elif alpha_share is not None and alpha_share < 0.30:
             verdict = "B"
             reasons.append(
@@ -121,44 +169,58 @@ def classify_backtest_health(
         else:
             verdict = "A"
             reasons.append(
-                f"alpha 显著（年化 {fr.get('alpha_annual')}，t={fr.get('alpha_t')}），"
-                f"DSR {dsr.get('dsr')} 通过，跨样本稳健"
+                f"alpha 显著（HAC t={fr.get('alpha_t')}，年化 {fr.get('alpha_annual')}），"
+                f"DSR {dsr.get('dsr')} 通过，PBO {pbo_value} < 0.25，跨样本稳健"
             )
 
-    # ── 可信度分（30/25/15/15/15 分量）──
+    # ── 可信度分（30/20/15/10/10/15 分量）──
     sig_score = (
         30
         if (fr.get("sufficient") and fr.get("alpha_significant"))
         else (12 if fr.get("sufficient") else 0)
     )
     dsr_score = (
-        25
+        20
         if (dsr.get("sufficient") and dsr.get("passes_095"))
-        else (8 if dsr.get("sufficient") else 0)
+        else (7 if dsr.get("sufficient") else 0)
+    )
+    pbo_score = (
+        15
+        if (pbo_sufficient and pbo_value is not None and float(pbo_value) < 0.25)
+        else (6 if pbo_sufficient else 0)
     )
     conc_score = (
-        15
+        10
         if (conc.get("sufficient") and not conc.get("kills_alpha"))
-        else (4 if conc.get("sufficient") else 0)
+        else (3 if conc.get("sufficient") else 0)
     )
     regime_score = (
-        15
+        10
         if (
             regime.get("sufficient")
             and regime.get("all_alive")
             and len(regime.get("regimes_covered") or []) >= 2
         )
-        else (8 if regime.get("sufficient") and regime.get("all_alive") else 3)
+        else (6 if regime.get("sufficient") and regime.get("all_alive") else 2)
     )
     sample_score = 15 if (mtrl.get("sufficient") and mtrl.get("adequate")) else 4
     confidence = int(
-        min(100, sig_score + dsr_score + conc_score + regime_score + sample_score)
+        min(
+            100,
+            sig_score
+            + dsr_score
+            + pbo_score
+            + conc_score
+            + regime_score
+            + sample_score,
+        )
     )
 
     return {
         "verdict": verdict,
         "verdict_label": VERDICT_LABELS[verdict],
         "confidence": confidence,
+        "policy": "strict" if strict else "exploratory",
         "reasons": reasons,
         "suggestions": suggestions,
         "n_days": int(n_days),
@@ -175,8 +237,12 @@ def run_health_check(
     performance_matrix: Any | None = None,
     style_factors: dict[str, Any] | None = None,
     n_trials: int = 1,
+    strict: bool = True,
 ) -> dict[str, Any]:
-    """九项检验全量执行 + 判定（纯编排）。"""
+    """九项检验全量执行 + 判定（纯编排）。
+
+    ``strict=True`` 是生产/晋级门禁口径：DSR 不可评 → E，PBO 缺失 → 最高 B。
+    """
     r = st._clean(returns)
     tests: dict[str, Any] = {
         "psr": st.psr(r),
@@ -184,6 +250,7 @@ def run_health_check(
         "min_trl": st.min_track_record_length(r),
         "bootstrap": st.block_bootstrap(r),
         "concentration": st.return_concentration(r),
+        "daily_hac": st.hac_t_stat(r),
         "_actual_annual": round(float(np.mean(r)) * st.TRADING_DAYS, 6)
         if len(r)
         else None,
@@ -205,9 +272,14 @@ def run_health_check(
     if performance_matrix is not None:
         tests["pbo"] = st.pbo_cscv(performance_matrix)
     else:
-        tests["pbo"] = {"sufficient": False, "reason": "未提供参数扫描矩阵（有则必跑）"}
+        tests["pbo"] = {
+            "sufficient": False,
+            "reason": "未提供参数扫描矩阵（严格口径下最高 B）",
+        }
 
-    verdict = classify_backtest_health(tests, n_days=len(r), n_trials=n_trials)
+    verdict = classify_backtest_health(
+        tests, n_days=len(r), n_trials=n_trials, strict=strict
+    )
     return {"tests": tests, **verdict}
 
 
@@ -215,13 +287,15 @@ def render_report(result: dict[str, Any]) -> str:
     """§6.2 形态文本报告（简单模式：标签 + 关键句 + 建议）。"""
     t = result["tests"]
     lines = [
-        f"结论标签：{result['verdict_label']}          可信度分：{result['confidence']}/100",
+        f"结论标签：{result['verdict_label']}          可信度分：{result['confidence']}/100"
+        f"          口径：{result.get('policy', 'strict')}",
         "─" * 46,
     ]
     fr = t.get("factor_regression") or {}
     if fr.get("sufficient"):
         lines.append(
-            f"alpha 回归: 年化 {fr.get('alpha_annual'):.2%}, t={fr.get('alpha_t')} "
+            f"alpha 回归: 年化 {fr.get('alpha_annual'):.2%}, "
+            f"HAC t={fr.get('alpha_t')}（OLS {fr.get('alpha_t_ols')}, lag={fr.get('hac_lag')}）"
             f"{'✓ 显著' if fr.get('alpha_significant') else '✗ 不显著'}; "
             f"R²={fr.get('r2')}, beta={fr.get('beta')}"
         )
@@ -272,6 +346,10 @@ def render_report(result: dict[str, Any]) -> str:
     if pbo.get("sufficient"):
         lines.append(
             f"PBO: {pbo.get('pbo')}（{pbo.get('overfit_risk')} 过拟合风险，{pbo.get('n_params')} 组）"
+        )
+    else:
+        lines.append(
+            f"PBO: 缺省（{pbo.get('reason') or '无矩阵'}）——严格口径最高 B"
         )
     lines.append("─" * 46)
     for reason in result["reasons"]:
@@ -349,6 +427,11 @@ def main() -> int:
         "--trials", type=int, default=1, help="参数扫描试验次数 N（DSR 去胀）"
     )
     parser.add_argument("--json", action="store_true")
+    parser.add_argument(
+        "--exploratory",
+        action="store_true",
+        help="研究口径：允许缺 PBO/DSR 时仍判 A（报告标记 exploratory，晋级门禁不认）",
+    )
     args = parser.parse_args()
 
     if args.nav_file:
@@ -374,6 +457,7 @@ def main() -> int:
         benchmark_returns=bench_returns if len(bench_returns) else None,
         index_closes=regime_closes if len(regime_closes) else None,
         n_trials=args.trials,
+        strict=not args.exploratory,
     )
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2, default=str))

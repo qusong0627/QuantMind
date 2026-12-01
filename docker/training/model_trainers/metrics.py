@@ -100,6 +100,56 @@ def _downsample(series: pd.Series, max_points: int) -> list:
     return [[str(idx)[:10], round(float(v), 6)] for idx, v in s.items()]
 
 
+# 可交易性：次日开盘涨跌停 = 买不进 / 卖不出。按板块上限判定（ST 已在数据加载阶段剔除）。
+_LIMIT_TOLERANCE = 0.005
+
+
+def _limit_pct_for_symbol(symbol: object) -> float:
+    code = "".join(ch for ch in str(symbol) if ch.isdigit())
+    if code.startswith(("300", "301", "688", "689")):
+        return 0.20
+    if code.startswith(("4", "8")):
+        return 0.30
+    return 0.10
+
+
+def _apply_entry_tradability(df: pd.DataFrame, execution_price: str = "close") -> tuple[pd.DataFrame, dict]:
+    """剔除「实际操作日开盘/收盘涨停买不进 / 跌停卖不出」的样本（真实收益口径）。
+
+    判据：entry_return(T) = entry_price(T+1) / close(T) - 1，超过板块涨跌幅上限
+    （留 0.5pp 价格取整余量）即视为不可成交。entry_price 与标签执行口径一致
+    （execution_price=open → 次日开盘；close → 次日收盘）。
+    数据缺列时原样返回并标记 applied=False——不静默假装做过过滤。
+    """
+    need = {"symbol", "trade_date", "open", "close"}
+    missing = sorted(need - set(df.columns))
+    if missing:
+        return df, {"applied": False, "reason": f"missing columns: {','.join(missing)}"}
+    exec_price = "open" if str(execution_price or "").lower() == "open" else "close"
+    work = df.loc[:, ["symbol", "trade_date", "open", "close"]].sort_values(["symbol", "trade_date"])
+    if exec_price == "open":
+        entry_price = work.groupby("symbol", sort=False)["open"].shift(-1)
+    else:
+        entry_price = work.groupby("symbol", sort=False)["close"].shift(-1)
+    entry_return = entry_price / work["close"].replace(0, np.nan) - 1.0
+    limit_pct = work["symbol"].map(_limit_pct_for_symbol).astype("float64")
+    up = entry_return >= (limit_pct - _LIMIT_TOLERANCE)
+    down = entry_return <= -(limit_pct - _LIMIT_TOLERANCE)
+    blocked = (up.fillna(False) | down.fillna(False)).reindex(df.index, fill_value=False)
+    info = {
+        "applied": True,
+        "method": f"next_{exec_price}_vs_prev_close",
+        "excluded_limit_up": int(up.reindex(df.index, fill_value=False).sum()),
+        "excluded_limit_down": int(down.reindex(df.index, fill_value=False).sum()),
+        "excluded_rows": int(blocked.sum()),
+        "note": (
+            f"次日{ '开盘' if exec_price == 'open' else '收盘' }涨停买不进 / 跌停卖不出"
+            "（主板10%/创业科创20%/北交30%，容差0.5pp）"
+        ),
+    }
+    return df.loc[~blocked].copy(), info
+
+
 def compute_eval_report(
     pred_df: pd.DataFrame,
     *,
@@ -107,6 +157,7 @@ def compute_eval_report(
     curve_points: int = 200,
     ann_days: int = 244,
     horizon_days: int = 1,
+    execution_price: str = "close",
 ) -> dict:
     """模型评估报告：从全窗口预测构造「预测强弱」结构化诊断。
 
@@ -128,7 +179,8 @@ def compute_eval_report(
     )
     if ret_col is None:
         return {**report, "error": "no label column for evaluation"}
-    cols = ["trade_date", "pred", ret_col] + (["split"] if "split" in pred_df.columns else [])
+    extra_cols = [c for c in ("symbol", "open", "close") if c in pred_df.columns]
+    cols = ["trade_date", "pred", ret_col, *extra_cols] + (["split"] if "split" in pred_df.columns else [])
     df = pred_df[cols].dropna(subset=["pred", ret_col]).copy()
     if ret_col == "label_return":
         # 早年前复权损坏（负价/趋零）会产生 ±1000% 级的假收益（实测 4474/768 万行
@@ -139,6 +191,15 @@ def compute_eval_report(
         return {**report, "error": "empty predictions"}
     df["trade_date"] = pd.to_datetime(df["trade_date"])
     report["return_basis"] = "label_return" if ret_col == "label_return" else "label_rank"
+    # 真实收益口径必须剔除「次日开盘涨停买不进 / 跌停卖不出」的样本，否则多空/分层收益失真。
+    # 秩标签口径没有可交易收益语义，不做该过滤（标记 skipped 让报告自证口径）。
+    if ret_col == "label_return":
+        df, tradability = _apply_entry_tradability(df, execution_price)
+        report["tradability"] = tradability
+        if df.empty:
+            return {**report, "error": "empty predictions after tradability filter"}
+    else:
+        report["tradability"] = {"applied": False, "reason": "label_rank basis (no tradable returns)"}
     report["n_rows"] = int(len(df))
     report["n_days"] = int(df["trade_date"].nunique())
 

@@ -30,7 +30,7 @@ from backend.shared.simulation_account_keys import (
     normalize_runtime_user,
 )
 
-WEIGHT = 25.0
+WEIGHT = 20.0  # 账户/实盘卡新权重（performance 25 / exposure 20 / attribution 15 / risk 20 / execution 10 / capital 10）
 # 风控事件窗口默认天数（与 account_card.DEFAULT_WINDOW_DAYS 同值）
 DEFAULT_WINDOW_DAYS = 30
 # 无行情跳过占比红线：风控九成以上的判定看不见价格 = 风控没在工作

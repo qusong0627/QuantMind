@@ -29,6 +29,12 @@ def _digits(symbol: str) -> str:
 
 
 def main() -> None:
+    import argparse
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--tail-fracs", default="0.1,0.2,0.3")
+    targs = ap.parse_args()
+    fracs = [float(x) for x in targs.tail_fracs.split(",") if x.strip()]
     with MODEL.open("rb") as fh:
         model = pickle.load(fh)
     feats, booster, mu = model["features"], model["booster"], model["mu"]
@@ -87,21 +93,23 @@ def main() -> None:
             continue
         i = index[d.strftime("%Y%m%d")]
         c0 = closes[d.strftime("%Y%m%d")]
-        cutoff = g["score"].quantile(0.1)
-        bottom = g[g["score"] <= cutoff]["symbol"].to_list()
-        top = g.nlargest(max(int(len(g) * 0.1), 1), "score")["symbol"].to_list()
         univ = g["symbol"].to_list()
         row = {"date": d}
+        for frac in fracs:
+            cutoff = g["score"].quantile(frac)
+            bottom = g[g["score"] <= cutoff]["symbol"].to_list()
+            for h in HORIZONS:
+                if i + h >= len(calendar):
+                    continue
+                ch = closes[calendar[i + h]]
+                px = ch.reindex(bottom).to_numpy(float) / c0.reindex(bottom).to_numpy(float) - 1
+                row[f"bot{frac}_{h}"] = float(np.nanmean(px))
         for h in HORIZONS:
             if i + h >= len(calendar):
                 continue
             ch = closes[calendar[i + h]]
-            def fwd(syms):
-                px = ch.reindex(syms).to_numpy(float) / c0.reindex(syms).to_numpy(float) - 1
-                return float(np.nanmean(px))
-            row[f"bot_{h}"] = fwd(bottom)
-            row[f"top_{h}"] = fwd(top)
-            row[f"univ_{h}"] = fwd(univ)
+            px = ch.reindex(univ).to_numpy(float) / c0.reindex(univ).to_numpy(float) - 1
+            row[f"univ_{h}"] = float(np.nanmean(px))
         tail_rows.append(row)
     tail = pd.DataFrame(tail_rows)
 
@@ -117,27 +125,28 @@ def main() -> None:
         "forward_returns_bp": {},
         "short_tail": {},
     }
-    for h in HORIZONS:
-        col = f"bot_{h}"
-        if col not in tail:
-            continue
-        bot = tail[col].mean() * 1e4
-        top = tail[f"top_{h}"].mean() * 1e4
-        univ = tail[f"univ_{h}"].mean() * 1e4
-        report["forward_returns_bp"][f"d{h}"] = {
-            "bottom_decile": round(float(bot), 1),
-            "top_decile": round(float(top), 1),
-            "universe": round(float(univ), 1),
-            "bottom_minus_universe": round(float(bot - univ), 1),
-        }
-        # 做空底部十分位：毛收益 = -bot；融资成本按持有 h 天
-        borrow_bp = BORROW_ANNUAL * h / 252 * 1e4
-        report["short_tail"][f"d{h}"] = {
-            "gross_bp": round(float(-bot), 1),
-            "borrow_bp": round(float(borrow_bp), 1),
-            "net_bp": round(float(-bot - borrow_bp), 1),
-            "win_rate": round(float((tail[col] < 0).mean()), 3),
-        }
+    for frac in fracs:
+        report["forward_returns_bp"][f"tail{int(frac * 100)}"] = {}
+        report["short_tail"][f"tail{int(frac * 100)}"] = {}
+        for h in HORIZONS:
+            col = f"bot{frac}_{h}"
+            if col not in tail:
+                continue
+            bot = tail[col].mean() * 1e4
+            univ = tail[f"univ_{h}"].mean() * 1e4
+            report["forward_returns_bp"][f"tail{int(frac * 100)}"][f"d{h}"] = {
+                "tail_return": round(float(bot), 1),
+                "universe": round(float(univ), 1),
+                "tail_minus_universe": round(float(bot - univ), 1),
+            }
+            borrow_bp = BORROW_ANNUAL * h / 252 * 1e4
+            report["short_tail"][f"tail{int(frac * 100)}"][f"d{h}"] = {
+                "gross_bp": round(float(-bot), 1),
+                "borrow_bp": round(float(borrow_bp), 1),
+                "net_bp": round(float(-bot - borrow_bp), 1),
+                "relative_bp": round(float(univ - bot), 1),
+                "win_rate": round(float((tail[col] < 0).mean()), 3),
+            }
 
     (OUT / "tail_analysis.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"

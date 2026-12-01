@@ -39,7 +39,10 @@ from backend.services.engine.data_platform.quantdb_factor_reader import (
     DEFAULT_FACTOR_SOURCE,
 )
 from backend.services.api.training_shap_summary import read_shap_summary_rows, to_int_or
-from backend.services.api.user_app.middleware.auth import get_current_user, require_admin
+from backend.services.api.user_app.middleware.auth import (
+    get_current_user,
+    require_admin,
+)
 from backend.services.engine.inference.batch_aggregator import aggregate_batch
 from backend.services.engine.inference.batch_orchestrator import (
     batch_inference_orchestrator,
@@ -668,7 +671,9 @@ _ENSEMBLE_DEFAULT_SCORE_NORM = "zscore"
 class EnsemblePreviewRequest(BaseModel):
     """融合预览入参（成员 ≥2；权重策略默认机构级 icir_shrunk）。"""
 
-    source_model_ids: list[str] = Field(..., min_length=2, description="成员模型 ID 列表")
+    source_model_ids: list[str] = Field(
+        ..., min_length=2, description="成员模型 ID 列表"
+    )
     weight_strategy: str = Field(
         "icir_shrunk", description="icir_shrunk / equal / manual / recent_ic"
     )
@@ -694,7 +699,9 @@ def _validate_ensemble_request(payload: EnsemblePreviewRequest) -> None:
             detail=f"weight_strategy 应为 {'/'.join(_ENSEMBLE_WEIGHT_STRATEGIES)}",
         )
     if payload.weight_strategy == "manual" and not payload.manual_weights:
-        raise HTTPException(status_code=422, detail="manual 策略必须提供 manual_weights")
+        raise HTTPException(
+            status_code=422, detail="manual 策略必须提供 manual_weights"
+        )
     if payload.score_norm not in _ENSEMBLE_SCORE_NORMS:
         raise HTTPException(
             status_code=422,
@@ -702,7 +709,9 @@ def _validate_ensemble_request(payload: EnsemblePreviewRequest) -> None:
         )
 
 
-@router.post("/ensemble/preview", summary="融合预览：成员证据/权重/OOS 回放（无副作用）")
+@router.post(
+    "/ensemble/preview", summary="融合预览：成员证据/权重/OOS 回放（无副作用）"
+)
 async def preview_ensemble_model(
     payload: EnsemblePreviewRequest,
     current_user: dict[str, Any] = Depends(get_current_user),
@@ -883,7 +892,9 @@ async def run_training(
     return await submit_training_job(payload, background_tasks, current_user)
 
 
-@router.get("/training-runs/active", summary="获取当前用户最近/活跃的训练任务（切页恢复用）")
+@router.get(
+    "/training-runs/active", summary="获取当前用户最近/活跃的训练任务（切页恢复用）"
+)
 async def get_active_training_run(
     current_user: dict[str, Any] = Depends(get_current_user),
 ):
@@ -918,17 +929,17 @@ def _training_run_summary(
     row: dict[str, Any], strict_row: dict[str, Any] | None = None
 ) -> dict[str, Any]:
     """训练记录列表的一行摘要（结果页/日志仍走 detail 端点）。"""
-    req = row.get("request_payload") if isinstance(row.get("request_payload"), dict) else {}
+    req = (
+        row.get("request_payload")
+        if isinstance(row.get("request_payload"), dict)
+        else {}
+    )
     res = row.get("result") if isinstance(row.get("result"), dict) else {}
     meta = res.get("metadata") if isinstance(res.get("metadata"), dict) else {}
     metrics = res.get("metrics") if isinstance(res.get("metrics"), dict) else {}
     test = metrics.get("test") if isinstance(metrics.get("test"), dict) else {}
     val = metrics.get("val") if isinstance(metrics.get("val"), dict) else {}
-    eval_report = (
-        res.get("eval_report")
-        or meta.get("eval_report")
-        or {}
-    )
+    eval_report = res.get("eval_report") or meta.get("eval_report") or {}
     by_split = (
         eval_report.get("by_split")
         if isinstance(eval_report, dict)
@@ -998,7 +1009,9 @@ def _training_run_summary(
 
 @router.get("/training-runs", summary="训练记录列表（用户态，训练历史）")
 async def list_training_runs(
-    status: str | None = Query(None, description="按状态过滤（completed/failed/running…）"),
+    status: str | None = Query(
+        None, description="按状态过滤（completed/failed/running…）"
+    ),
     market: str | None = Query(None, description="按市场过滤（CN/HK/US/…）"),
     q: str | None = Query(None, description="搜索 run_id / 模型名"),
     limit: int = Query(50, ge=1, le=200),
@@ -1090,8 +1103,7 @@ async def list_training_runs(
             )
             strict_map = {str(r["run_id"]): dict(r) for r in strict_rows}
     items = [
-        _training_run_summary(dict(r), strict_map.get(str(r.get("id"))))
-        for r in rows
+        _training_run_summary(dict(r), strict_map.get(str(r.get("id")))) for r in rows
     ]
     return {
         "items": items,
@@ -1157,9 +1169,7 @@ def _normalize_folders(value: Any) -> list[dict[str, str]]:
     return out
 
 
-def _normalize_model_folders(
-    value: Any, valid_folder_ids: set[str]
-) -> dict[str, str]:
+def _normalize_model_folders(value: Any, valid_folder_ids: set[str]) -> dict[str, str]:
     """清洗模型→文件夹分配：只保留指向已存在文件夹的条目。"""
     if not isinstance(value, dict):
         return {}
@@ -1373,7 +1383,11 @@ async def compare_training_runs(
         test_split = by_split.get("test") or {}
         test_metrics = ((result or {}).get("metrics") or {}).get("test") or {}
         lineage = meta.get("lineage") if isinstance(meta.get("lineage"), dict) else {}
-        lgb_params = payload.get("lgb_params") if isinstance(payload.get("lgb_params"), dict) else {}
+        lgb_params = (
+            payload.get("lgb_params")
+            if isinstance(payload.get("lgb_params"), dict)
+            else {}
+        )
         trained_count = meta.get("feature_count")
         rows.append(
             {
@@ -1484,10 +1498,69 @@ async def list_user_models(
         include_archived=include_archived,
         market=market,
     )
+    # 补「最近推理日期」：模型管理页要能一眼看出哪些模型从来没跑过推理/最近跑失败。
+    # 口径：last_inference_date = 最近一次成功推理的基准数据日（data_trade_date）；
+    # last_status 取最近一次运行（含失败），避免「最近一次失败」被成功日期掩盖。
+    inference_map: dict[str, dict[str, Any]] = {}
+    try:
+        async with get_session(read_only=True) as session:
+            rows = (
+                (
+                    await session.execute(
+                        text(
+                            """
+                            WITH latest AS (
+                                SELECT DISTINCT ON (model_id)
+                                       model_id, status AS last_status, created_at AS last_run_at
+                                FROM qm_model_inference_runs
+                                WHERE tenant_id = :tenant_id AND user_id = :user_id
+                                ORDER BY model_id, created_at DESC
+                            ), agg AS (
+                                SELECT model_id,
+                                       MAX(data_trade_date) FILTER (WHERE status = 'completed') AS last_inference_date,
+                                       MAX(prediction_trade_date) FILTER (WHERE status = 'completed') AS last_prediction_date,
+                                       MAX(created_at) FILTER (WHERE status = 'completed') AS last_success_at
+                                FROM qm_model_inference_runs
+                                WHERE tenant_id = :tenant_id AND user_id = :user_id
+                                GROUP BY model_id
+                            )
+                            SELECT a.model_id, a.last_inference_date, a.last_prediction_date,
+                                   a.last_success_at, l.last_status, l.last_run_at
+                            FROM agg a LEFT JOIN latest l USING (model_id)
+                            """
+                        ),
+                        {"tenant_id": tenant_id, "user_id": user_id},
+                    )
+                )
+                .mappings()
+                .all()
+            )
+        for row in rows:
+            inference_map[str(row["model_id"])] = {
+                "last_inference_date": row["last_inference_date"].isoformat()
+                if row["last_inference_date"]
+                else None,
+                "last_prediction_date": row["last_prediction_date"].isoformat()
+                if row["last_prediction_date"]
+                else None,
+                "last_success_at": row["last_success_at"].isoformat()
+                if row["last_success_at"]
+                else None,
+                "last_status": row["last_status"],
+                "last_run_at": row["last_run_at"].isoformat()
+                if row["last_run_at"]
+                else None,
+            }
+    except Exception as exc:  # pragma: no cover - 诊断字段失败不能拖垮模型列表
+        logger.warning("模型列表补充最近推理日期失败: %s", exc)
     # 补资产健全性：注册表里的行可能指向已被清走/从未落盘的目录。治理面板
     # 要能一眼看出「哪些模型点了也跑不起来」，否则只能靠逐个试错发现。
     enriched = [
-        {**m, "asset_gaps": model_asset_gaps(str(m.get("storage_path") or ""))}
+        {
+            **m,
+            "asset_gaps": model_asset_gaps(str(m.get("storage_path") or "")),
+            "last_inference": inference_map.get(str(m.get("model_id") or "")),
+        }
         for m in models
     ]
     return {"items": enriched, "total": len(enriched)}
@@ -1998,7 +2071,11 @@ async def get_model_market_regime(
         trade_date: str, avg_score: float, median_score: float, cnt: int
     ) -> dict[str, Any]:
         regime = (
-            "bull" if avg_score >= bull_thr else "bear" if avg_score < bear_thr else "sideways"
+            "bull"
+            if avg_score >= bull_thr
+            else "bear"
+            if avg_score < bear_thr
+            else "sideways"
         )
         color = (
             "#ef4444"
@@ -2083,7 +2160,9 @@ async def get_model_market_regime(
                                 avg = float(avg_score or 0)
                             except Exception:
                                 continue
-                            series.append(_regime_point(trade_date, avg, median_score, cnt))
+                            series.append(
+                                _regime_point(trade_date, avg, median_score, cnt)
+                            )
                         con.close()
                 except Exception as exc:
                     logger.warning(
@@ -2302,7 +2381,9 @@ async def get_model_retrain_config(
 
         features = [
             str(item).strip()
-            for item in (metadata.get("features") or metadata.get("requested_features") or [])
+            for item in (
+                metadata.get("features") or metadata.get("requested_features") or []
+            )
             if str(item).strip()
         ]
         market = str(payload.get("market") or metadata.get("market") or "CN").upper()
@@ -2347,7 +2428,9 @@ async def get_model_factor_provenance(
     if not model:
         raise HTTPException(status_code=404, detail="Model not found")
     metadata = (
-        model.get("metadata_json") if isinstance(model.get("metadata_json"), dict) else {}
+        model.get("metadata_json")
+        if isinstance(model.get("metadata_json"), dict)
+        else {}
     )
     features: list[str] = []
     for key in ("features", "feature_columns", "requested_features"):
@@ -2356,7 +2439,9 @@ async def get_model_factor_provenance(
             if name and name not in features:
                 features.append(name)
     features = features[:2000]
-    context = metadata.get("context") if isinstance(metadata.get("context"), dict) else {}
+    context = (
+        metadata.get("context") if isinstance(metadata.get("context"), dict) else {}
+    )
     market = str(metadata.get("market") or context.get("market") or "CN").upper()
     dataset_id = str(metadata.get("factor_source") or "").strip()
     mapping: dict[str, dict[str, Any]] = {}
@@ -2582,7 +2667,9 @@ def _parse_scorecard_date(value: str | None) -> date | None:
     try:
         return date.fromisoformat(str(value)[:10])
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=f"as_of 需要 YYYY-MM-DD：{value}") from exc
+        raise HTTPException(
+            status_code=422, detail=f"as_of 需要 YYYY-MM-DD：{value}"
+        ) from exc
 
 
 @router.get("/scorecards", summary="模型推理成绩单（滚动一个月）")
@@ -2636,7 +2723,10 @@ async def list_model_scorecards(
         logger.warning("[Scorecard] 读取失败（可能表未建）：%s", exc)
         rows = []
     data = [
-        {k: (str(v) if k == "as_of" and v is not None else v) for k, v in dict(r).items()}
+        {
+            k: (str(v) if k == "as_of" and v is not None else v)
+            for k, v in dict(r).items()
+        }
         for r in rows
     ]
     return {
@@ -2664,16 +2754,23 @@ async def list_model_scorecard_cohorts(
     try:
         async with get_session(read_only=True) as session:
             rows = (
-                await session.execute(
-                    text(sql), {"m": model_id, "k": int(top_k), "lim": int(limit)}
+                (
+                    await session.execute(
+                        text(sql), {"m": model_id, "k": int(top_k), "lim": int(limit)}
+                    )
                 )
-            ).mappings().all()
+                .mappings()
+                .all()
+            )
     except Exception as exc:  # noqa: BLE001
         logger.warning("[Scorecard] 批次读取失败：%s", exc)
         rows = []
     date_keys = {"signal_date", "entry_date", "exit_date"}
     data = [
-        {k: (str(v) if k in date_keys and v is not None else v) for k, v in dict(r).items()}
+        {
+            k: (str(v) if k in date_keys and v is not None else v)
+            for k, v in dict(r).items()
+        }
         for r in rows
     ]
     return {"success": True, "data": data, "meta": {"count": len(data)}}
@@ -3190,12 +3287,16 @@ async def compare_models(
         "model_a": {
             "model_id": model_a,
             "metrics": compare_metrics_of(meta_a),
-            "oos": resolve_oos_metrics(meta_a.get("metadata_json"), meta_a.get("metrics_json")),
+            "oos": resolve_oos_metrics(
+                meta_a.get("metadata_json"), meta_a.get("metrics_json")
+            ),
         },
         "model_b": {
             "model_id": model_b,
             "metrics": compare_metrics_of(meta_b),
-            "oos": resolve_oos_metrics(meta_b.get("metadata_json"), meta_b.get("metrics_json")),
+            "oos": resolve_oos_metrics(
+                meta_b.get("metadata_json"), meta_b.get("metrics_json")
+            ),
         },
         "artifact_independence": independence,
         "feature_overlap": {
@@ -3819,7 +3920,8 @@ async def _execute_single_day_inference(
             active_model_id=result.active_model_id or resolved.effective_model_id,
             effective_model_id=result_effective_model_id,
             model_source=result_model_source,
-            active_data_source=result.active_data_source or _get_model_data_dir(model_dir),
+            active_data_source=result.active_data_source
+            or _get_model_data_dir(model_dir),
             result_payload=success_payload,
         )
         await model_inference_persistence.record_run_to_settings(
@@ -4347,7 +4449,9 @@ def _load_quanthk_hk_names() -> dict[str, str]:
         and now - _QUANTHK_NAMES_CACHE_AT < _QUANTHK_NAMES_TTL
     ):
         return _QUANTHK_NAMES_CACHE
-    from backend.services.engine.data_platform.quanthk_hub import _resolve_quanthk_data_dir
+    from backend.services.engine.data_platform.quanthk_hub import (
+        _resolve_quanthk_data_dir,
+    )
 
     result: dict[str, str] = {}
     try:
@@ -4389,12 +4493,18 @@ def _load_quantdb_stock_names() -> dict[str, str]:
         df = hub.fetch_stock_list()
         if df is not None and not df.empty:
             symbol_col = (
-                "Symbol" if "Symbol" in df.columns
-                else "symbol" if "symbol" in df.columns else None
+                "Symbol"
+                if "Symbol" in df.columns
+                else "symbol"
+                if "symbol" in df.columns
+                else None
             )
             name_col = (
-                "Name" if "Name" in df.columns
-                else "stock_name" if "stock_name" in df.columns else None
+                "Name"
+                if "Name" in df.columns
+                else "stock_name"
+                if "stock_name" in df.columns
+                else None
             )
             if symbol_col and name_col:
                 for _, row in df[[symbol_col, name_col]].dropna().iterrows():
@@ -4739,7 +4849,9 @@ async def get_model_inference_run_detail(
                 continue
             if hk_model:
                 # engine_signal_scores.symbol 为纯数字（0700），拼 .HK 匹配 master
-                suffix = f"{sym}.HK" if sym.isdigit() and not sym.endswith(".HK") else sym
+                suffix = (
+                    f"{sym}.HK" if sym.isdigit() and not sym.endswith(".HK") else sym
+                )
                 nm = name_map.get(suffix.upper()) or name_map.get(suffix)
             else:
                 prefix = StockCodeUtil.to_prefix(sym)
@@ -5391,7 +5503,9 @@ def _model_dropdown_item(
     pred_mtime: str | None = None
     if pred_path is not None:
         try:
-            pred_mtime = datetime.fromtimestamp(pred_path.stat().st_mtime).date().isoformat()
+            pred_mtime = (
+                datetime.fromtimestamp(pred_path.stat().st_mtime).date().isoformat()
+            )
         except OSError:
             pred_mtime = None
     return {
@@ -5408,9 +5522,10 @@ def _model_dropdown_item(
         "has_pred": pred_path is not None,
         "pred_last_date": pred_last,
         "pred_mtime": pred_mtime,
-        "asset_gaps": model_asset_gaps(storage_path) if storage_path else ["注册表无 storage_path"],
+        "asset_gaps": model_asset_gaps(storage_path)
+        if storage_path
+        else ["注册表无 storage_path"],
     }
-
 
 
 def _read_stock_pred_history(
@@ -5473,9 +5588,7 @@ def _read_stock_pred_history(
                 date_col = next(
                     (c for c in ("trade_date", "date", "datetime") if c in cols), None
                 )
-                sym_col = next(
-                    (c for c in ("symbol", "instrument") if c in cols), None
-                )
+                sym_col = next((c for c in ("symbol", "instrument") if c in cols), None)
                 if score_col and date_col and sym_col:
                     # 先全市场截面算 RANK 再过滤该股（过滤在窗口前做会使排名恒为 1）。
                     # 排名口径与 A 套（engine_signal_scores）对齐：剔除 B 股（SH900/SZ200）、
@@ -5490,7 +5603,9 @@ def _read_stock_pred_history(
                     else:
                         # regexp_extract 抽连续数字段，兼容 SH600000/600000.SH/sh600000
                         # （注：duckdb 的 regexp_replace 默认只替换首个匹配，不能用于去前缀）
-                        key_expr = f"regexp_extract(CAST({sym_col} AS VARCHAR), '[0-9]+', 0)"
+                        key_expr = (
+                            f"regexp_extract(CAST({sym_col} AS VARCHAR), '[0-9]+', 0)"
+                        )
                         excl = f"""
                               AND NOT (
                                   UPPER(CAST({sym_col} AS VARCHAR)) LIKE 'SH000%'
@@ -5536,8 +5651,12 @@ def _read_stock_pred_history(
                             "trade_date": str(r[0])[:10],
                             "fusion_score": float(r[1]),
                             "signal_side": None,
-                            "score_rank": int(r[2]) if include_rank and len(r) > 2 else None,
-                            "total_in_market": int(r[3]) if include_rank and len(r) > 3 else None,
+                            "score_rank": int(r[2])
+                            if include_rank and len(r) > 2
+                            else None,
+                            "total_in_market": int(r[3])
+                            if include_rank and len(r) > 3
+                            else None,
                             "run_id": "",
                             "created_at": None,
                             "data_trade_date": None,
@@ -5552,13 +5671,19 @@ def _read_stock_pred_history(
                 except Exception:  # noqa: BLE001
                     pass
         except Exception as exc:  # noqa: BLE001
-            logger.warning("读取模型 pred.parquet 分数历史失败 %s: %s", parquet_file, exc)
+            logger.warning(
+                "读取模型 pred.parquet 分数历史失败 %s: %s", parquet_file, exc
+            )
             all_items = []
 
         if len(_PRED_HIST_CACHE) >= _PRED_HIST_CACHE_MAX:
             # 简单 LRU：过期项先删，仍满则整体清空（与旧行为一致的兜底）。
             now = _time.time()
-            stale = [k for k, (at, _) in _PRED_HIST_CACHE.items() if now - at >= _PRED_HIST_TTL]
+            stale = [
+                k
+                for k, (at, _) in _PRED_HIST_CACHE.items()
+                if now - at >= _PRED_HIST_TTL
+            ]
             for k in stale:
                 _PRED_HIST_CACHE.pop(k, None)
             if len(_PRED_HIST_CACHE) >= _PRED_HIST_CACHE_MAX:
@@ -5571,8 +5696,7 @@ def _read_stock_pred_history(
     sliced = [
         item
         for item in all_items
-        if item["trade_date"] >= start
-        and (stop is None or item["trade_date"] <= stop)
+        if item["trade_date"] >= start and (stop is None or item["trade_date"] <= stop)
     ]
     # 同一裸码可能以多种写法（600519.SH / SH600519）同时出现在 pred.parquet，
     # 按日去重（保留倒序里的第一条），避免图上同一天两个点。
@@ -5585,7 +5709,6 @@ def _read_stock_pred_history(
         seen.add(d)
         out.append(item)
     return out
-
 
 
 async def _load_stock_pred_history(
@@ -5658,7 +5781,8 @@ async def get_stock_inference_history(
         None, description="按模型过滤，缺省返回所有模型的最新批次"
     ),
     end_date: str | None = Query(
-        None, description="窗口终点YYYY-MM-DD（含当日），缺省今日；个股推理下方30天曲线以基准日为终点，保证与上方K线重叠"
+        None,
+        description="窗口终点YYYY-MM-DD（含当日），缺省今日；个股推理下方30天曲线以基准日为终点，保证与上方K线重叠",
     ),
     market: str | None = Query(
         None, description="模型列表市场过滤（CN/HK/US）；缺省按 symbol 形态推断"
@@ -5688,7 +5812,9 @@ async def get_stock_inference_history(
     sym = str(symbol).strip().upper()
     # 有效市场：显式 market 优先，否则按 symbol 形态推断（推断不出为 None，保持旧行为不过滤）。
     # 同时决定 pred.parquet 的 symbol 匹配口径与默认模型的市场过滤，故在取数前解析一次。
-    eff_market = str(market).upper().strip() if market else StockCodeUtil.detect_market(sym)
+    eff_market = (
+        str(market).upper().strip() if market else StockCodeUtil.detect_market(sym)
+    )
     try:
         anchor = date.fromisoformat(str(end_date)[:10]) if end_date else date.today()
     except (ValueError, TypeError):
@@ -5735,7 +5861,9 @@ async def get_stock_inference_history(
         try:
             async with get_session(read_only=True) as _rs:
                 _mid = await _rs.execute(
-                    text("SELECT model_id FROM qm_model_inference_runs WHERE run_id = :r LIMIT 1"),
+                    text(
+                        "SELECT model_id FROM qm_model_inference_runs WHERE run_id = :r LIMIT 1"
+                    ),
                     {"r": model_id},
                 )
                 _found = str(_mid.scalar() or "").strip()
@@ -5949,9 +6077,7 @@ async def get_stock_inference_history(
         else:
             try:
                 dates = [date.fromisoformat(str(it["trade_date"])[:10]) for it in items]
-                target_map = label_targets_bulk(
-                    eff_market or "CN", dates, horizon, lag
-                )
+                target_map = label_targets_bulk(eff_market or "CN", dates, horizon, lag)
                 lw = label_window(
                     eff_market or "CN",
                     date.fromisoformat(str(last_score_date)),
@@ -6077,7 +6203,9 @@ def _read_latest_run_id_from_redis(latest_key: str) -> str:
         sentinel = get_redis_sentinel_client()
         val = sentinel.get(latest_key)
         if val:
-            decoded = val.decode("utf-8") if isinstance(val, (bytes, bytearray)) else str(val)
+            decoded = (
+                val.decode("utf-8") if isinstance(val, (bytes, bytearray)) else str(val)
+            )
             if decoded.strip():
                 return decoded.strip()
     except Exception as exc:
@@ -6100,7 +6228,11 @@ def _read_latest_run_id_from_redis(latest_key: str) -> str:
             )
             val2 = stream_client.get(latest_key)
             if val2:
-                decoded2 = val2.decode("utf-8") if isinstance(val2, (bytes, bytearray)) else str(val2)
+                decoded2 = (
+                    val2.decode("utf-8")
+                    if isinstance(val2, (bytes, bytearray))
+                    else str(val2)
+                )
                 if decoded2.strip():
                     return decoded2.strip()
         except Exception as exc:
@@ -6108,7 +6240,9 @@ def _read_latest_run_id_from_redis(latest_key: str) -> str:
     return ""
 
 
-async def _fallback_latest_run_from_db(tenant_id: str, user_id: str) -> dict[str, Any] | None:
+async def _fallback_latest_run_from_db(
+    tenant_id: str, user_id: str
+) -> dict[str, Any] | None:
     """Redis 缺失/TTL 过期时，从 DB 回退最新 completed 推理批次。
 
     模拟交易调度台必须始终能回显“最新可用推理”，不能因 Redis 丢失就空白。
@@ -6131,21 +6265,27 @@ async def _fallback_latest_run_from_db(tenant_id: str, user_id: str) -> dict[str
     try:
         async with get_session(read_only=True) as session:
             row = (
-                await session.execute(
-                    text(
-                        """
+                (
+                    await session.execute(
+                        text(
+                            """
                         SELECT * FROM qm_model_inference_runs
                         WHERE tenant_id = :tenant_id AND user_id = :user_id AND status = 'completed'
                         ORDER BY prediction_trade_date DESC, created_at DESC
                         LIMIT 1
                         """
-                    ),
-                    {"tenant_id": tenant_id, "user_id": user_id},
+                        ),
+                        {"tenant_id": tenant_id, "user_id": user_id},
+                    )
                 )
-            ).mappings().first()
+                .mappings()
+                .first()
+            )
             if row:
                 # 复用 persistence 的行转换，避免时区/日期格式漂移
-                from backend.services.engine.services.model_inference_persistence import model_inference_persistence as _p
+                from backend.services.engine.services.model_inference_persistence import (
+                    model_inference_persistence as _p,
+                )
 
                 return _p._row_to_run(dict(row))
     except Exception as exc:
@@ -6184,11 +6324,14 @@ async def get_model_inference_latest(
         items = page.get("items") or []
         if items:
             latest_run_id = str(items[0].get("run_id") or "")
-            run = await model_inference_persistence.get_run(
-                run_id=latest_run_id,
-                tenant_id=tenant_id,
-                user_id=user_id,
-            ) or items[0]
+            run = (
+                await model_inference_persistence.get_run(
+                    run_id=latest_run_id,
+                    tenant_id=tenant_id,
+                    user_id=user_id,
+                )
+                or items[0]
+            )
     elif latest_run_id:
         run = await model_inference_persistence.get_run(
             run_id=latest_run_id,
@@ -6197,7 +6340,11 @@ async def get_model_inference_latest(
         )
         # Redis 指向的 run 可能已被清理/过期，自动回退 DB
         if not run:
-            logger.warning("Redis 指向的 run_id 不存在，已自动回退 DB: key=%s run_id=%s", latest_key, latest_run_id)
+            logger.warning(
+                "Redis 指向的 run_id 不存在，已自动回退 DB: key=%s run_id=%s",
+                latest_key,
+                latest_run_id,
+            )
             run = await _fallback_latest_run_from_db(tenant_id, user_id)
             if run:
                 latest_run_id = str(run.get("run_id") or "")

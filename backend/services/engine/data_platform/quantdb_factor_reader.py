@@ -74,6 +74,7 @@ MARKET_FACTOR_SOURCES: dict[str, tuple[FactorSource, ...]] = {
         "alpha_library",
         "factor_defs",
         "jkp_ashare_daily",
+        "tdx_ind",
     ),
     "HK": ("l1_factors", "ccass_factors", "south_factors"),
     "US": ("l1_factors",),

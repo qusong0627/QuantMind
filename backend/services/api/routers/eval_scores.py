@@ -45,6 +45,13 @@ ALLOWED_OBJECT_TYPES = (
 
 def _row_to_score(row: Any) -> dict[str, Any]:
     """eval_scores 行 → 前端评分卡契约（纯函数）。"""
+
+    def _get(key: str, default: Any = None) -> Any:
+        try:
+            return row[key]
+        except (KeyError, IndexError, TypeError):
+            return default
+
     return {
         "object_type": row["object_type"],
         "object_id": row["object_id"],
@@ -55,6 +62,9 @@ def _row_to_score(row: Any) -> dict[str, Any]:
         "red_line_failed": list(row["red_line_failed"] or []),
         "dimensions": row["dimensions"] or {},
         "inputs_version": row["inputs_version"] or {},
+        "policy_version": _get("policy_version"),
+        "action": _get("action"),
+        "action_reason": _get("action_reason") or {},
         "created_at": row["created_at"].isoformat() if row["created_at"] else None,
     }
 
@@ -538,7 +548,7 @@ def parse_nav_payload(content: str, *, max_points: int = 5000) -> list[dict[str,
         if not isinstance(data, list):
             raise ValueError("JSON 顶层须为数组或含 equity_curve 的对象")
         for item in data:
-            if isinstance(item, (int, float)):
+            if isinstance(item, int | float):
                 rows.append({"date": None, "value": float(item)})
             elif isinstance(item, dict):
                 v = item.get("value", item.get("nav", item.get("close")))
@@ -665,6 +675,7 @@ async def strategy_health(
             "items": dims.get("items") or {},
             "backtest_id": (latest["inputs_version"] or {}).get("backtest_id"),
             "evidence_source": (latest["inputs_version"] or {}).get("evidence_source"),
+            "policy": (latest["inputs_version"] or {}).get("policy"),
             "snapshot_date": latest["snapshot_date"],
         }
     eligibility = await build_start_eligibility_map(
@@ -846,6 +857,107 @@ async def eval_run_status(
             },
         ) from exc
     return {"success": True, "data": status}
+
+
+@router.get("/calibration")
+async def eval_calibration(
+    object_type: str | None = Query(default=None),
+    limit: int = Query(default=200, ge=1, le=1000),
+    current_user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """评分校准（P2-2）：分数桶 → 后续实现结果。"""
+    from sqlalchemy import text as _text
+
+    if object_type and object_type not in ALLOWED_OBJECT_TYPES:
+        raise HTTPException(status_code=400, detail=f"非法 object_type: {object_type}")
+    where = []
+    params: dict[str, Any] = {"n": max(1, int(limit))}
+    if object_type:
+        where.append("object_type = :ot")
+        params["ot"] = object_type
+    sql = (
+        "SELECT * FROM eval_calibration "
+        + ("WHERE " + " AND ".join(where) + " " if where else "")
+        + "ORDER BY as_of DESC, object_type, score_bucket LIMIT :n"
+    )
+    try:
+        async with get_session(read_only=True) as session:
+            rows = (await session.execute(_text(sql), params)).mappings().all()
+    except Exception as exc:  # noqa: BLE001 — 表未建/读失败按空返回并说明
+        return {
+            "success": True,
+            "data": {"items": [], "note": f"eval_calibration 不可读：{exc}"},
+        }
+    items = []
+    for row in rows:
+        item = dict(row)
+        if item.get("as_of") is not None and hasattr(item["as_of"], "isoformat"):
+            item["as_of"] = item["as_of"].isoformat()
+        items.append(item)
+    return {"success": True, "data": {"items": items, "total": len(items)}}
+
+
+@router.get("/actions")
+async def eval_actions(
+    object_type: str | None = Query(default=None),
+    limit: int = Query(default=500, ge=1, le=2000),
+    current_user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """每个对象最新动作（promote/hold/watch/de_risk/block）与风险级。"""
+    from sqlalchemy import text as _text
+
+    if object_type and object_type not in ALLOWED_OBJECT_TYPES:
+        raise HTTPException(status_code=400, detail=f"非法 object_type: {object_type}")
+    tenant_id = str(current_user.get("tenant_id") or "default")
+    user_id = str(current_user.get("user_id") or "")
+    where = [
+        "tenant_id = :t",
+        "(COALESCE(user_id, '') = '' OR COALESCE(user_id, '') = :u)",
+    ]
+    params: dict[str, Any] = {"t": tenant_id, "u": user_id, "n": max(1, int(limit))}
+    if object_type:
+        where.append("object_type = :ot")
+        params["ot"] = object_type
+    sql = (
+        "SELECT DISTINCT ON (object_type, object_id) object_type, object_id, "
+        "snapshot_date, score, grade, low_confidence, action, action_reason, "
+        "policy_version FROM eval_scores WHERE "
+        + " AND ".join(where)
+        + " ORDER BY object_type, object_id, snapshot_date DESC, created_at DESC "
+        "LIMIT :n"
+    )
+    try:
+        async with get_session(read_only=True) as session:
+            rows = (await session.execute(_text(sql), params)).mappings().all()
+    except Exception as exc:  # noqa: BLE001 — 老库未加列时退回空动作（不 500）
+        if "action" not in str(exc) and "policy_version" not in str(exc):
+            raise
+        legacy_sql = (
+            "SELECT DISTINCT ON (object_type, object_id) object_type, object_id, "
+            "snapshot_date, score, grade, low_confidence, "
+            "NULL::text AS action, NULL::jsonb AS action_reason, "
+            "NULL::text AS policy_version FROM eval_scores WHERE "
+            + " AND ".join(where)
+            + " ORDER BY object_type, object_id, snapshot_date DESC, created_at DESC "
+            "LIMIT :n"
+        )
+        async with get_session(read_only=True) as session:
+            rows = (await session.execute(_text(legacy_sql), params)).mappings().all()
+    items = []
+    counts: dict[str, int] = {}
+    for row in rows:
+        item = dict(row)
+        if item.get("snapshot_date") is not None and hasattr(
+            item["snapshot_date"], "isoformat"
+        ):
+            item["snapshot_date"] = item["snapshot_date"].isoformat()
+        action = str(item.get("action") or "watch")
+        counts[action] = counts.get(action, 0) + 1
+        items.append(item)
+    return {
+        "success": True,
+        "data": {"items": items, "total": len(items), "counts": counts},
+    }
 
 
 @router.get("/object-types")

@@ -43,6 +43,19 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from backend.shared.benchmark import BENCHMARK_SYMBOL  # noqa: E402
 from backend.scripts.eval.account_series import account_series_payload  # noqa: E402
+from backend.scripts.eval.execution_quality import (  # noqa: E402
+    execution_quality,
+    score_execution,
+)
+from backend.scripts.eval.performance_stats import (  # noqa: E402
+    daily_returns_from_snapshots,
+    performance_metrics,
+    score_performance,
+)
+from backend.scripts.eval.risk_profile import (  # noqa: E402
+    barra_holdings,
+    risk_profile,
+)
 from backend.scripts.eval.risk_events import (  # noqa: E402
     load_risk_summary,
     score_risk_events,
@@ -56,11 +69,14 @@ from backend.shared.eval_series import is_series_id, save_series  # noqa: E402
 from backend.shared.redis_unwrap import raw_redis_client  # noqa: E402
 
 WEIGHTS = {
-    "exposure": 30.0,
-    "attribution": 20.0,
-    "risk_events": 25.0,
-    "capital_efficiency": 25.0,
+    "performance": 25.0,
+    "exposure": 20.0,
+    "attribution": 15.0,
+    "risk_events": 20.0,
+    "execution": 10.0,
+    "capital_efficiency": 10.0,
 }
+CORE_DIMS = ("performance", "risk_events")
 BENCHMARK = BENCHMARK_SYMBOL
 DEFAULT_WINDOW_DAYS = 30
 
@@ -299,6 +315,50 @@ def score_capital_efficiency(
     )
 
 
+def performance_dim(
+    snapshot_rows: list[dict[str, Any]],
+    bench: list[tuple[str, float]] | None,
+    *,
+    risk: dict[str, Any] | None = None,
+) -> DimensionScore:
+    """收益风险维（P0-5）：快照 TWR → Sharpe/超额/回撤/胜率/VaR。
+
+    ``risk`` 区块的 VaR/压力红线并入本维（P2-1）。
+    """
+    metrics = performance_metrics(snapshot_rows, benchmark=bench)
+    score, red, detail = score_performance(metrics)
+    if risk:
+        detail["risk_profile"] = risk
+        if risk.get("var_breach") or risk.get("stress_breach"):
+            red = True
+            detail["red_line"] = (
+                detail.get("red_line")
+                or "VaR >10% 或压力损失 >20%：尾部风险超机构账户容忍度"
+            )
+    return DimensionScore(
+        "performance",
+        "收益风险",
+        WEIGHTS["performance"],
+        score,
+        red,
+        detail,
+    )
+
+
+def execution_dim(orders: list[dict[str, Any]]) -> DimensionScore:
+    """执行维（P0-5/P1-4）：成交率/撤单/拒单/滑点/时效。"""
+    evidence = execution_quality(orders)
+    score, red, detail = score_execution(evidence)
+    return DimensionScore(
+        "execution",
+        "执行质量",
+        WEIGHTS["execution"],
+        score,
+        red,
+        detail,
+    )
+
+
 # ── IO / 编排 ───────────────────────────────────────────────────────
 
 
@@ -508,6 +568,40 @@ def _pnl_items(positions: dict | None) -> list[tuple[str, float]]:
     return items
 
 
+async def load_sim_orders(
+    tenant: str, user_raw: str, *, days: int = 90
+) -> list[dict[str, Any]]:
+    """模拟盘订单（sim_orders，user_id 为 int）→ 执行质量输入。
+
+    非规范键形（``00000001``）在台账侧身份有歧义，直接返回空并让执行维如实缺省，
+    不冒名读别的账户订单。
+    """
+    from sqlalchemy import text as _text
+
+    from backend.shared.database_manager_v2 import get_session
+
+    uid = str(user_raw or "").strip()
+    if not uid.isdigit() or str(int(uid)) != uid:
+        return []
+    since = date.today() - timedelta(days=max(7, int(days)))
+    try:
+        async with get_session(read_only=True) as session:
+            rows = (
+                await session.execute(
+                    _text(
+                        "SELECT symbol, side, status, quantity, filled_quantity, "
+                        "price, average_price, submitted_at, filled_at "
+                        "FROM sim_orders WHERE tenant_id = :t AND user_id = :u "
+                        "AND created_at >= :since ORDER BY created_at"
+                    ),
+                    {"t": tenant, "u": int(uid), "since": since},
+                )
+            ).mappings().all()
+    except Exception:  # noqa: BLE001 — 执行维缺省，不拖垮账户卡
+        return []
+    return [dict(r) for r in rows]
+
+
 def _read_raw_account(
     client, tenant: str, user: str, market: str
 ) -> dict[str, Any] | None:
@@ -628,6 +722,7 @@ async def score_account(
         industry_map = {}
 
     risk_summary = await load_risk_summary(tenant, user, days=window_days)
+    execution_orders = await load_sim_orders(tenant, user, days=max(90, window_days * 3))
 
     if str(market).upper() == "CN":
         attribution = score_attribution(series, bench, _pnl_items(positions))
@@ -644,15 +739,35 @@ async def score_account(
             },
         )
 
+    try:
+        daily_pairs = daily_returns_from_snapshots(snapshot_rows)["returns"]
+        risk = risk_profile(
+            daily_pairs,
+            beta=None,
+            ff5=str(market).upper() == "CN",
+        )
+    except Exception as exc:  # noqa: BLE001 — 风险画像缺省，不拖垮账户卡
+        risk = {"available": False, "reason": f"{type(exc).__name__}: {exc}"}
+    try:
+        barra = barra_holdings(positions)
+    except Exception as exc:  # noqa: BLE001
+        barra = {"available": False, "reason": f"{type(exc).__name__}: {exc}"}
+    performance = performance_dim(
+        snapshot_rows,
+        bench if str(market).upper() == "CN" else None,
+        risk=risk,
+    )
     dims = [
+        performance,
         score_exposure(positions, total_asset, industry_map or None),
         attribution,
         score_risk_events(risk_summary),
+        execution_dim(execution_orders),
         score_capital_efficiency(
             total_asset, float(cash) if cash is not None else None, market_value
         ),
     ]
-    combined = combine_dimension_scores(dims)
+    combined = combine_dimension_scores(dims, core_dims=CORE_DIMS)
     sidecar = save_account_sidecar(
         snapshot_rows,
         market=market,
@@ -676,6 +791,20 @@ async def score_account(
             "benchmark": BENCHMARK,
             "industry_map": bool(industry_map),
             "position_source": "simulation_account",
+            "performance": {
+                "source": "simulation_fund_snapshots",
+                "points": len(snapshot_rows),
+                "benchmark": BENCHMARK if str(market).upper() == "CN" else None,
+            },
+            "risk_profile": risk,
+            "barra": barra,
+            "execution": {
+                "source": "sim_orders",
+                "orders": len(execution_orders),
+                "note": None
+                if execution_orders
+                else "sim_orders 无行或 user 键形不可判定（执行维如实缺省）",
+            },
             # 长序列走 `data/eval_series/account/<用户>%3A<市场>.json`（§1.6）：
             # 快照只有个位数天，写失败/样本少都由 note 如实带出
             "series_sidecar": sidecar,
@@ -696,6 +825,7 @@ async def score_account(
             dimensions=combined.get("dimensions") or {},
             inputs_version=result["inputs_version"],
             tenant_id=tenant,
+            gate=combined,
         )
         result["saved"] = True
     return result

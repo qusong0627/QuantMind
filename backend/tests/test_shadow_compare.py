@@ -260,6 +260,27 @@ def test_tracking_error_detects_drift():
 
 
 @pytest.mark.unit
+def test_tracking_error_skips_absurd_daily_return_outlier():
+    # 实盘账本脏行：单日 90 倍 → 必须剔除并计数，不能把 TE 放大成天文数字
+    sim = [
+        (date(2026, 9, 1), 100.0),
+        (date(2026, 9, 2), 101.0),
+        (date(2026, 9, 3), 102.0),
+        (date(2026, 9, 4), 103.0),
+    ]
+    real = [
+        (date(2026, 9, 1), 100.0),
+        (date(2026, 9, 2), 9000.0),
+        (date(2026, 9, 3), 9001.0),
+        (date(2026, 9, 4), 9002.0),
+    ]
+    te = compute_tracking_error(sim, real)
+    assert te["n_outliers"] >= 1
+    assert te["n_returns"] >= 1
+    assert abs(te["te_ann_bps"] or 0) < 10000
+
+
+@pytest.mark.unit
 def test_tracking_error_aligns_common_dates_only():
     sim = [
         (date(2026, 9, 1), 100.0),

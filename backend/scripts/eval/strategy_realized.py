@@ -262,11 +262,12 @@ def capacity_dim(
     median_amount_wan: float | None,
     n_positions: float | None,
     amount_note: str | None = None,
+    impact: dict[str, Any] | None = None,
 ) -> DimensionScore:
-    """容量维：``capacity_estimate(日换手, 持仓中位日成交额, 持仓数)``（假设模型）。
+    """容量维：``capacity_estimate`` + 冲击成本上限（P1-3）。
 
-    ``daily_forward.amount`` 单位是**万元**，这里显式换算成元再进公式；
-    假设说明（参与率等）原样带出——容量是估算不是实测，不给裸数字。
+    ``impact`` 是 ``impact.capacity_with_impact`` 的结果；有值时取
+    ``min(est_aum, max_aum_net_positive)`` 作为执行级容量，并把冲击网格带进 detail。
     """
     if stats.get("insufficient"):
         return _insufficient_capacity(str(stats.get("note") or "成交流水不可用"))
@@ -291,11 +292,21 @@ def capacity_dim(
         "median_amount_yuan": median_amount_yuan,
         "daily_turnover": stats.get("daily_turnover"),
         "annual_turnover": stats.get("annual_turnover"),
+        "impact": impact,
     }
     if est.get("est_aum") is None:
         return _insufficient_capacity(
             f"容量估算输入不足（日换手 {stats.get('daily_turnover')}）", detail
         )
+    est_aum = float(est["est_aum"])
+    impact_cap = None
+    if impact and impact.get("sufficient"):
+        impact_cap = impact.get("max_aum_net_positive")
+    effective = min(est_aum, float(impact_cap)) if impact_cap else est_aum
+    detail["effective_capacity_aum"] = round(effective, 0)
+    detail["capacity_binding"] = (
+        "impact" if impact_cap and float(impact_cap) < est_aum else "participation"
+    )
     caveat = ""
     if int(round(n_positions)) < CONCENTRATED_POSITIONS:
         caveat = (
@@ -303,13 +314,17 @@ def capacity_dim(
             "集中持仓的外推容量偏乐观——公式只按参与率×成交额算，没算「自己就是这只票的对手盘」"
         )
     detail["note"] = (
-        f"{est.get('note', '')} 成交额口径：daily_forward.amount 万元 → 元。{caveat}"
+        f"{est.get('note', '')} 成交额口径：daily_forward.amount 万元 → 元。"
+        f"执行级容量取 min(参与率容量, 冲击后净收益转正 AUM)。{caveat}"
     ).strip()
     score = score_from_thresholds(
-        est["est_aum"],
+        effective,
         [(0.0, 0.0), (2e7, 40.0), (1e8, 70.0), (5e8, 90.0), (2e9, 100.0)],
     )
-    return DimensionScore("capacity", "容量", WEIGHTS["capacity"], score, False, detail)
+    red = bool(effective < 2e7)
+    if red:
+        detail["red_line"] = f"执行级容量 {effective:.0f} 元 < 2000 万：装不下机构资金"
+    return DimensionScore("capacity", "容量", WEIGHTS["capacity"], score, red, detail)
 
 
 def _insufficient_capacity(
@@ -402,6 +417,7 @@ def consistency_dim(
         "backtest_points": len(backtest_equity),
         "common_days": cmp.get("common_days"),
         "n_returns": cmp.get("n_returns"),
+        "n_outliers": cmp.get("n_outliers"),
         "window_start": cmp.get("start"),
         "window_end": cmp.get("end"),
     }

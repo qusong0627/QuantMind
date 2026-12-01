@@ -61,10 +61,17 @@ def test_gate_preview_same_source_as_promotion_gate():
     # 无记录 → 拒绝（与执行点一致）
     preview = build_gate_preview(None)
     assert preview["allowed"] is False and "体检" in preview["note"]
-    # A → 放行；L → 拒绝且带理由
-    assert build_gate_preview({"verdict": "A", "confidence": 88})["allowed"] is True
+    # A → 放行（须 strict 口径；旧口径报告不得晋级）；L → 拒绝且带理由
+    assert (
+        build_gate_preview({"verdict": "A", "confidence": 88, "policy": "strict"})[
+            "allowed"
+        ]
+        is True
+    )
+    legacy = build_gate_preview({"verdict": "A", "confidence": 88})
+    assert legacy["allowed"] is False and "strict" in legacy["note"]
     rejected = build_gate_preview(
-        {"verdict": "L", "confidence": 40, "reasons": ["DSR 0.4 < 0.95"]}
+        {"verdict": "L", "confidence": 40, "reasons": ["DSR 0.4 < 0.95"], "policy": "strict"}
     )
     assert rejected["allowed"] is False and "DSR 0.4 < 0.95" in rejected["note"]
 
@@ -599,7 +606,7 @@ async def test_trigger_eval_run_validation_and_gates(monkeypatch):
     monkeypatch.setattr(router.eval_trigger, "eval_worker_enabled", lambda: True)
     with pytest.raises(HTTPException) as exc:
         await router.trigger_eval_run(
-            router.EvalRunRequest(date="20261021"), current_user={"user_id": 1}
+            router.EvalRunRequest(date="2026-13-99"), current_user={"user_id": 1}
         )
     assert exc.value.status_code == 400
 

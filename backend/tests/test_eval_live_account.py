@@ -229,6 +229,10 @@ async def test_score_live_account_full_card(monkeypatch):
     )
     monkeypatch.setattr(live_mod, "load_benchmark_closes", lambda *a, **k: _bench())
     monkeypatch.setattr(live_mod, "load_risk_summary", lambda *a, **k: _async(None))
+    monkeypatch.setattr(live_mod, "load_real_orders", lambda *a, **k: _async([]))
+    monkeypatch.setattr(
+        live_mod, "load_fund_snapshot_rows", lambda *a, **k: _async([])
+    )
     monkeypatch.setattr(live_mod, "save_series", fake_save_series)
 
     result = await live_mod.score_live_account("10000001")
@@ -236,9 +240,11 @@ async def test_score_live_account_full_card(monkeypatch):
     assert result["object_id"] == "10000001:CN"
     assert result["score"] is not None
     assert set(result["dimensions"]) == {
+        "performance",
         "exposure",
         "attribution",
         "risk_events",
+        "execution",
         "capital_efficiency",
     }
     # 归因用台账净值序列 vs 沪深300（excess 原样带出）

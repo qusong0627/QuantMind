@@ -30,9 +30,23 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from backend.scripts.eval.factor_capacity import (  # noqa: E402
+    capacity_cost_dim,
+    capacity_cost_evidence,
+    latest_amount_stats,
+)
+from backend.scripts.eval.factor_multiple_testing import (  # noqa: E402
+    family_testing,
+    fdr_detail,
+)
+from backend.scripts.eval.factor_neutral import compute_neutral_ic  # noqa: E402
 from backend.scripts.eval.factor_pfs import (  # noqa: E402
     compute_pfs_for,
     quality_gate_dim,
+)
+from backend.scripts.eval.factor_regime import (  # noqa: E402
+    regime_ic_block,
+    score_regime_block,
 )
 from backend.scripts.eval.factor_series import (  # noqa: E402
     factor_series_payload,
@@ -46,12 +60,16 @@ from backend.shared.eval_scoring import (  # noqa: E402
 from backend.shared.eval_series import save_series  # noqa: E402
 
 WEIGHTS = {
-    "predictive": 30.0,
-    "stability": 20.0,
-    "independence": 15.0,
-    "quality_gate": 20.0,
-    "coverage": 15.0,
+    "predictive": 25.0,
+    "stability": 15.0,
+    "independence": 12.0,
+    "quality_gate": 18.0,
+    "coverage": 10.0,
+    "capacity_cost": 10.0,
+    "regime_stability": 10.0,
 }
+# 核心维：缺任一项最高 B（预测力与覆盖是因子可用的底线）
+CORE_DIMS = ("predictive", "coverage")
 HORIZONS = (1, 2, 5, 10, 20)
 
 
@@ -92,17 +110,23 @@ def score_factor(
     pfs_record: dict[str, Any] | None = None,
     *,
     pfs_note: str | None = None,
+    fdr_entry: dict[str, Any] | None = None,
+    neutral_entry: dict[str, Any] | None = None,
+    capacity_entry: dict[str, Any] | None = None,
+    regime_block: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """单因子五维评分（series 为逐列 numpy 数组）。
+    """单因子七维评分（series 为逐列 numpy 数组）。
 
     ``pfs_record`` 由 ``factor_pfs.compute_pfs_for`` 取好传入（本函数不读盘）；
     为 None 时质量闸门维如实缺省，``pfs_note`` 写明为什么没有。
+    ``fdr_entry`` / ``neutral_entry`` / ``capacity_entry`` / ``regime_block``
+    同样由调用方取好传入（纯函数，不碰 IO）。
     """
     ic = series.get("ic")
     dims: list[DimensionScore] = []
 
-    # 预测力（RankIC/ICIR）：按强度取绝对值——负 IC 的强因子反转即可用，
-    # 方向单独标注（direction=inverted），红线只看 |ICIR|（信号弱）。
+    # 预测力（RankIC/ICIR + FDR + 中性化）：按强度取绝对值——负 IC 的强因子反转即可用，
+    # 方向单独标注（direction=inverted），红线看 |ICIR| 与 BY q 值。
     if ic is not None and len(ic) >= 20:
         mean_ic = float(np.nanmean(ic))
         std_ic = float(np.nanstd(ic, ddof=1))
@@ -115,21 +139,49 @@ def score_factor(
         icir_score = score_from_thresholds(
             abs_icir, [(0.0, 0.0), (0.2, 40.0), (0.5, 65.0), (1.0, 85.0), (2.0, 100.0)]
         )
+        total = round(0.6 * (ic_score or 0) + 0.4 * (icir_score or 0), 2)
+        fdr = fdr_detail(fdr_entry)
+        neutral = (
+            {**neutral_entry, "used": True}
+            if neutral_entry and neutral_entry.get("sufficient")
+            else {
+                **(neutral_entry or {}),
+                "used": False,
+                "insufficient": True,
+                "note": (neutral_entry or {}).get("reason")
+                or "中性化未计算（调用方未提供/取数失败）",
+            }
+        )
+        style_proxy = False
+        retention = neutral.get("retention")
+        if neutral.get("used") and retention is not None:
+            style_proxy = bool(float(retention) < 0.30)
+            if style_proxy:
+                total = round(total * 0.70, 2)
+                neutral["penalty"] = "残差 IC 保留率 <30%：预测力按 70% 计（大部分可由规模/行业解释）"
+        red = bool(abs_icir < 0.2 or fdr.get("fdr_red"))
+        detail = {
+            "mean_ic": round(mean_ic, 6),
+            "icir": round(icir, 4),
+            "direction": "inverted" if mean_ic < 0 else "normal",
+            "ic_score": ic_score,
+            "icir_score": icir_score,
+            "fdr": fdr,
+            "neutralization": neutral,
+            "style_proxy": style_proxy,
+            "red_line": (
+                "|ICIR|<0.2（信号弱）" if abs_icir < 0.2 else None
+            )
+            or ("BY q>0.2（多重检验未通过）" if fdr.get("fdr_red") else None),
+        }
         dims.append(
             DimensionScore(
                 "predictive",
                 "预测力",
                 WEIGHTS["predictive"],
-                round(0.6 * (ic_score or 0) + 0.4 * (icir_score or 0), 2),
-                bool(abs_icir < 0.2),
-                {
-                    "mean_ic": round(mean_ic, 6),
-                    "icir": round(icir, 4),
-                    "direction": "inverted" if mean_ic < 0 else "normal",
-                    "ic_score": ic_score,
-                    "icir_score": icir_score,
-                    "red_line": "|ICIR|<0.2（信号弱）" if abs_icir < 0.2 else None,
-                },
+                total,
+                red,
+                detail,
             )
         )
     else:
@@ -277,7 +329,37 @@ def score_factor(
             )
         )
 
-    combined = combine_dimension_scores(dims)
+    # 容量/成本（P1-1）
+    cap_rec = capacity_entry or {
+        "sufficient": False,
+        "reason": "容量/成本未计算（调用方未提供或取数失败）",
+    }
+    cap_score, cap_red, cap_detail = capacity_cost_dim(cap_rec)
+    dims.append(
+        DimensionScore(
+            "capacity_cost",
+            "容量/成本",
+            WEIGHTS["capacity_cost"],
+            cap_score,
+            cap_red,
+            cap_detail,
+        )
+    )
+
+    # regime 稳定性（P1-1）
+    reg_score, reg_red, reg_detail = score_regime_block(regime_block or {})
+    dims.append(
+        DimensionScore(
+            "regime_stability",
+            "状态稳定性",
+            WEIGHTS["regime_stability"],
+            reg_score,
+            reg_red,
+            reg_detail,
+        )
+    )
+
+    combined = combine_dimension_scores(dims, core_dims=CORE_DIMS)
     return {"object_type": "factor", "object_id": factor, **combined}
 
 
@@ -380,6 +462,40 @@ def score_factors(
 
     pfs_map, pfs_evidence = _pfs_for(dataset, names, enabled=with_pfs)
 
+    # FDR 家族 = 数据集内全部因子（不是只评的前 N 个——只对 top 做校正会洗掉选择偏差）
+    ic_map: dict[str, np.ndarray] = {}
+    for name, sub in df.groupby("factor", observed=True):
+        series = sub["ic"].to_numpy(dtype=float)
+        if len(series) >= 20:
+            ic_map[str(name)] = series
+    fdr_map = family_testing(ic_map)
+    fdr_evidence = {
+        "method": "benjamini_yekutieli",
+        "family_size": len(ic_map),
+        "alpha": 0.10,
+        "note": "p 值来自日 IC 的 HAC t；家族=数据集内全部有 IC 序列的因子",
+    }
+
+    try:
+        neutral_map, neutral_evidence = compute_neutral_ic(dataset, list(names))
+    except Exception as exc:  # noqa: BLE001 — 中性化取数失败只缺省该子项
+        neutral_map, neutral_evidence = {}, {
+            "note": f"中性化取数失败：{type(exc).__name__}: {exc}"
+        }
+    try:
+        from backend.services.engine.factor_report.datasets import dataset_dir
+
+        quantdb_root = Path(dataset_dir(dataset)).parents[1]
+        amount_stats = latest_amount_stats(quantdb_root)
+    except Exception as exc:  # noqa: BLE001 — 容量取数失败只缺省该维
+        amount_stats = {"note": f"成交额取数失败：{type(exc).__name__}: {exc}"}
+    try:
+        from backend.shared.regime_daily_store import load_states_sync
+
+        regime_states = load_states_sync("CN")
+    except Exception:  # noqa: BLE001 — regime 缺失只缺省该维
+        regime_states = {}
+
     def _score_one(name: str) -> dict[str, Any]:
         sub = df[df["factor"] == name]
         if sub.empty:
@@ -410,6 +526,19 @@ def score_factors(
             ),
         )
         sidecar = save_series("factor", name, payload)
+        regime_block = {}
+        if "date" in sub.columns and "ic" in sub.columns:
+            regime_block = regime_ic_block(
+                list(zip(sub["date"].tolist(), series.get("ic", []), strict=False)),
+                market="CN",
+                states=regime_states or None,
+            )
+        else:
+            regime_block = {
+                "available": False,
+                "market": "CN",
+                "reason": "因子序列缺 date/ic 列，regime 无法分桶",
+            }
         return {
             **score_factor(
                 name,
@@ -418,12 +547,23 @@ def score_factors(
                 max_corr,
                 pfs_map.get(name),
                 pfs_note=pfs_evidence.get("note"),
+                fdr_entry=fdr_map.get(name),
+                neutral_entry=neutral_map.get(name),
+                capacity_entry=capacity_cost_evidence(series, amount_stats),
+                regime_block=regime_block,
             ),
             "inputs_version": {
                 "weights": WEIGHTS,
                 "dataset": dataset,
                 "coverage": coverage,
                 "pfs": {**pfs_evidence, "enabled": bool(with_pfs)},
+                "fdr": fdr_evidence,
+                "neutralization": neutral_evidence,
+                "capacity_inputs": amount_stats,
+                "regime": {
+                    "market": "CN",
+                    "states_loaded": bool(regime_states),
+                },
                 # 长序列走 `data/eval_series/factor/<code>.json`（§1.6）：列表接口
                 # 只带标量，序列按需取——写失败在这里如实留痕，不静默丢图
                 "series_sidecar": {
@@ -470,6 +610,7 @@ async def _save_many(
                 dimensions=r.get("dimensions") or {},
                 inputs_version=r.get("inputs_version")
                 or {"weights": WEIGHTS, "dataset": dataset},
+                gate=r,
             )
     finally:
         await close_database()

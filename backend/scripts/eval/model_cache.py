@@ -19,15 +19,9 @@ from typing import Any
 from backend.shared.eval_scoring import DimensionScore
 
 CACHE_NAME = ".eval_cache.json"
-# v2：缓存里多了长序列载荷（序列侧车的数据源）——v1 缓存没有它，必须重算一次
-CACHE_VERSION = 2
-
-
-# ── sidecar 缓存（夜间批量的前提：产物没变就不重读 GB 级 parquet） ──────
-
-CACHE_NAME = ".eval_cache.json"
-# v2：缓存里多了长序列载荷（序列侧车的数据源）——v1 缓存没有它，必须重算一次
-CACHE_VERSION = 2
+# v3：分层/稳健性口径按目标模式分派（regression/classification/quantile），
+# 缓存必须带 target_mode——否则换目标模式的模型会吃到上一模式的分数。
+CACHE_VERSION = 3
 
 
 def _signature(path: Path) -> list[int]:
@@ -66,32 +60,47 @@ def _dims_from_payload(payload: dict[str, Any]) -> dict[str, DimensionScore]:
     }
 
 
-def _read_cache_entry(model_dir: Path, pred_path: Path) -> dict[str, Any] | None:
-    """sidecar 命中判定：版本 + (mtime_ns, size) 双匹配才算数。"""
+def _read_cache_entry(
+    model_dir: Path, pred_path: Path, *, target_mode: str = "regression"
+) -> dict[str, Any] | None:
+    """sidecar 命中判定：版本 + (mtime_ns, size) + target_mode 三重匹配才算数。"""
     cache_file = model_dir / CACHE_NAME
     if not cache_file.is_file():
         return None
     try:
         payload = json.loads(cache_file.read_text(encoding="utf-8"))
         entry = payload.get("pred") or {}
-        if payload.get("version") != CACHE_VERSION or not entry.get("dims"):
+        version = int(payload.get("version") or 0)
+        mode = str(entry.get("target_mode") or "regression")
+        # v2 只按回归口径算过；回归模型可直接复用（dims 是纯统计，评分闸门在外层）。
+        # 分类/分位数必须 v3（v2 没有按目标模式分派）。
+        version_ok = version == CACHE_VERSION or (
+            version == 2 and mode == "regression"
+        )
+        if not version_ok or not entry.get("dims"):
             return None
         if entry.get("signature") != _signature(pred_path):
+            return None
+        if str(entry.get("target_mode") or "regression") != str(target_mode):
             return None
         return entry
     except (OSError, ValueError, KeyError, TypeError):
         return None  # 缓存损坏只降级为「未命中」，正确性不受影响
 
 
-def read_cache(model_dir: Path, pred_path: Path) -> dict[str, DimensionScore] | None:
+def read_cache(
+    model_dir: Path, pred_path: Path, *, target_mode: str = "regression"
+) -> dict[str, DimensionScore] | None:
     """缓存里的四维（未命中 → None）。"""
-    entry = _read_cache_entry(model_dir, pred_path)
+    entry = _read_cache_entry(model_dir, pred_path, target_mode=target_mode)
     return None if entry is None else _dims_from_payload(entry["dims"])
 
 
-def read_cache_series(model_dir: Path, pred_path: Path) -> dict[str, Any] | None:
+def read_cache_series(
+    model_dir: Path, pred_path: Path, *, target_mode: str = "regression"
+) -> dict[str, Any] | None:
     """缓存里的长序列载荷（v1 缓存无此项 → None，调用方决定重算或如实缺省）。"""
-    entry = _read_cache_entry(model_dir, pred_path)
+    entry = _read_cache_entry(model_dir, pred_path, target_mode=target_mode)
     if entry is None:
         return None
     series = entry.get("series")
@@ -103,6 +112,8 @@ def write_cache(
     pred_path: Path,
     dims: dict[str, DimensionScore],
     series: dict[str, Any] | None = None,
+    *,
+    target_mode: str = "regression",
 ) -> None:
     """原子写 sidecar；写不进去只影响性能，但必须留日志（不静默）。"""
     import logging
@@ -111,6 +122,7 @@ def write_cache(
         "version": CACHE_VERSION,
         "pred": {
             "signature": _signature(pred_path),
+            "target_mode": str(target_mode),
             "source": str(pred_path),
             "dims": _dims_to_payload(dims),
             "series": series or {},

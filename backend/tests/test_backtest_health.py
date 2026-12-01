@@ -50,11 +50,19 @@ def test_promotion_gate_verdict_matrix():
     ok, reason = promotion_gate(None)
     assert ok is False and "体检" in reason  # 未体检不得晋级
 
-    ok, reason = promotion_gate({"verdict": "A", "confidence": 90})
+    ok, reason = promotion_gate({"verdict": "A", "confidence": 90, "policy": "strict"})
     assert ok is True and "A" in reason
 
+    legacy_ok, legacy_reason = promotion_gate({"verdict": "A", "confidence": 90})
+    assert legacy_ok is False and "strict" in legacy_reason
+
     ok, reason = promotion_gate(
-        {"verdict": "B", "confidence": 70, "reasons": ["R²=0.9：收益可由基准解释"]}
+        {
+            "verdict": "B",
+            "confidence": 70,
+            "reasons": ["R²=0.9：收益可由基准解释"],
+            "policy": "strict",
+        }
     )
     assert ok is True
     assert "收益" in reason and "暴露" in reason  # B 放行但须标注收益来源
@@ -66,6 +74,7 @@ def test_promotion_gate_verdict_matrix():
                 "confidence": 40,
                 "reasons": ["DSR 0.4 < 0.95"],
                 "suggestions": ["延长样本"],
+                "policy": "strict",
             }
         )
         assert ok is False, verdict
@@ -76,7 +85,7 @@ def test_promotion_gate_verdict_matrix():
 def test_promotion_gate_real_mode_thresholds():
     from backend.shared.backtest_health import promotion_gate
 
-    health = {"verdict": "A", "confidence": 88}
+    health = {"verdict": "A", "confidence": 88, "policy": "strict"}
     # SIM 天数不足 → 拒绝
     ok, reason = promotion_gate(health, mode="REAL", sim_trading_days=5)
     assert ok is False and "20" in reason
@@ -104,10 +113,26 @@ def test_evaluate_equity_curve_four_verdicts():
 
     # A：alpha 显著（t≈13）、DSR 过、样本充分
     curve_a, bench_a = _alpha_curve_a()
-    rep_a = evaluate_equity_curve(curve_a, benchmark_closes=bench_a)
+    nav = np.asarray([row["value"] for row in curve_a], dtype=float)
+    rets_a = np.diff(nav) / nav[:-1]
+    # 严格口径要求 PBO 矩阵（参数扫描）；构造「一强一弱」两列 → PBO 低
+    rng_pbo = np.random.default_rng(3)
+    matrix_a = np.column_stack(
+        [
+            rets_a + rng_pbo.normal(0, 1e-4, rets_a.size),
+            rets_a * 0.3 + rng_pbo.normal(0, 2e-3, rets_a.size),
+        ]
+    )
+    rep_a = evaluate_equity_curve(
+        curve_a, benchmark_closes=bench_a, performance_matrix=matrix_a
+    )
     assert rep_a is not None and rep_a["verdict"] == "A"
+    assert rep_a["policy"] == "strict"
     assert rep_a["tests"]["factor_regression"]["alpha_significant"] is True
     assert 0 <= rep_a["confidence"] <= 100
+    # 同一曲线无 PBO → 最高 B（严格口径不给 A）
+    rep_a_no_pbo = evaluate_equity_curve(curve_a, benchmark_closes=bench_a)
+    assert rep_a_no_pbo is not None and rep_a_no_pbo["verdict"] == "B"
 
     # B：与基准完全一致 → R²=1、alpha 退化守卫判 0 → beta 主导
     rng = np.random.default_rng(42)

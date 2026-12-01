@@ -41,7 +41,10 @@ START_DEFAULT = "20160101"
 
 
 def _out_root(lib: str) -> Path:
-    d = resolve_quantdb_dir() / "6_ml_datasets" / lib
+    import os
+
+    base = os.environ.get("QM_FACTOR_LIB_OUT")
+    d = (Path(base) if base else resolve_quantdb_dir() / "6_ml_datasets") / lib
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -86,7 +89,7 @@ def _write_day(
 
 
 def _write_frames(
-    factors: dict[str, pd.DataFrame], lib: str, start_dt: str, daily: dict
+    factors: dict[str, pd.DataFrame], lib: str, start_dt: str, daily: dict, end_dt: str = ""
 ) -> int:
     """dict-of-wide-frames → 逐日分区（堆叠后按日切片，同 alpha_library 模式）。"""
     out_root = _out_root(lib)
@@ -102,6 +105,8 @@ def _write_frames(
         for k in range(b, b_end):
             dt_str = pd.Timestamp(dates[k]).strftime("%Y%m%d")
             if dt_str < start_dt:
+                continue
+            if end_dt and dt_str > end_dt:
                 continue
             day = pd.DataFrame(block[k - b], index=syms, columns=names)
             written += _write_day(out_root, pd.Timestamp(dates[k]), day, daily, k)
@@ -181,6 +186,7 @@ def build_libraries(
     libs: list[str],
     start: str,
     max_symbols: int = 0,
+    end: str = "",
     log=print,  # noqa: ANN001
 ) -> dict[str, int]:
     """构建指定库的缺失分区（已有分区跳过），返回 {lib: 新写分区数}。
@@ -230,14 +236,17 @@ def build_libraries(
             for i, (ts, day) in enumerate(
                 alpha360.iter_partitions(daily, vwap, close_nominal=close_nominal)
             ):
-                if ts.strftime("%Y%m%d") < start:
+                dt360 = ts.strftime("%Y%m%d")
+                if dt360 < start:
+                    continue
+                if end and dt360 > end:
                     continue
                 written += _write_day(out_root, ts, day, daily, i)
             n_factors = 360
             dates = daily["close"].index
             n_syms = daily["close"].shape[1]
         else:
-            written = _write_frames(factors, lib, start, daily)
+            written = _write_frames(factors, lib, start, daily, end)
             n_factors = len(factors)
             dates = next(iter(factors.values())).index
             n_syms = next(iter(factors.values())).shape[1]
@@ -261,10 +270,11 @@ def main() -> int:
     )
     ap.add_argument("--start", default=START_DEFAULT)
     ap.add_argument("--max-symbols", type=int, default=0, help="仅前 N 只（冒烟/调试）")
+    ap.add_argument("--end", default="", help="只写该日期及以前的分区（回填用）")
     args = ap.parse_args()
 
     libs = list(ALL_LIBS) if args.lib == "all" else [args.lib]
-    build_libraries(libs, args.start, max_symbols=args.max_symbols)
+    build_libraries(libs, args.start, max_symbols=args.max_symbols, end=args.end)
     return 0
 
 

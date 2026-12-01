@@ -32,6 +32,10 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from backend.shared.benchmark import BENCHMARK_SYMBOL  # noqa: E402
+from backend.scripts.eval.impact import (  # noqa: E402
+    capacity_with_impact,
+    implementation_shortfall,
+)
 from backend.scripts.eval.strategy_realized import (  # noqa: E402
     capacity_dim,
     cost_dim,
@@ -230,6 +234,7 @@ def strategy_dims(
     amount_stats: dict[str, Any] | None,
     round_trip_cost: float | None,
     ledger: dict[str, Any] | None = None,
+    impact: dict[str, Any] | None = None,
 ) -> tuple[list[DimensionScore], dict[str, Any]]:
     """已加载的回测产物 → 六维（不读库；基准年化、成交额、业主台账由调用方取好传入）。"""
     equity = [float(v) for v in loaded["equity_curve"]]
@@ -257,6 +262,7 @@ def strategy_dims(
             median_amount_wan=amount.get("median_amount_wan"),
             n_positions=stats.get("median_holdings"),
             amount_note=amount.get("note"),
+            impact=impact,
         ),
     ]
     return dims, {
@@ -488,6 +494,11 @@ async def load_backtest_curve(
         "drawdown_entries": dd_entries,
         "drawdown_dropped": dd_dropped,
         "trades": data.get("trades") or [],
+        "performance_matrix": (
+            data.get("performance_matrix")
+            or data.get("param_matrix")
+            or data.get("objective_curve")
+        ),
         "start": dates[0] if dates else "",
         "end": dates[-1] if dates else "",
         "dates": dates,
@@ -569,6 +580,7 @@ async def save_result(result: dict[str, Any], *, snapshot_date: Any = None) -> b
         red_line_failed=result.get("red_line_failed") or [],
         dimensions=result.get("dimensions") or {},
         inputs_version=result.get("inputs_version") or {},
+        gate=result,
     )
 
 
@@ -644,6 +656,108 @@ def save_curve_sidecar(
     }
 
 
+def _index_closes_window(symbol: str, start: str, end: str) -> list[float]:
+    """指数收盘窗口（YYYYMMDD 整形）；失败返回空表。"""
+    from backend.services.engine.data_platform.quantdb_hub import QuantDBDataHub
+
+    try:
+        df = QuantDBDataHub.get_instance().fetch_series(
+            "qdb_index_daily",
+            symbol,
+            int(str(start).replace("-", "")[:8]),
+            int(str(end).replace("-", "")[:8]),
+            columns=["close"],
+        )
+    except Exception:  # noqa: BLE001 — 体检缺 regime 只影响该块
+        return []
+    if df is None or len(df) == 0:
+        return []
+    return df.sort_values("dt")["close"].astype(float).tolist()
+
+
+def _load_close_map(
+    trades: list[dict[str, Any]], start: str, end: str, *, max_symbols: int = 300
+) -> dict[tuple[str, str], float]:
+    """成交标的的日收盘映射 ``(symbol, YYYYMMDD) → close``（TCA 基准）。"""
+    symbols = normalize_symbols([str(t.get("symbol") or "") for t in trades or []])
+    if not symbols or not start or not end:
+        return {}
+    if len(symbols) > max_symbols:
+        symbols = _sample_evenly(symbols, max_symbols)
+    in_list = ", ".join(f"'{s}'" for s in symbols)
+    try:
+        from backend.services.engine.data_platform.quantdb_hub import QuantDBDataHub
+
+        df = QuantDBDataHub.get_instance().query(
+            "SELECT symbol, dt, close FROM qdb_daily_forward "
+            f"WHERE symbol IN ({in_list}) "
+            f"AND dt BETWEEN {int(start.replace('-', '')[:8])} "
+            f"AND {int(end.replace('-', '')[:8])}"
+        )
+    except Exception:  # noqa: BLE001 — TCA 缺省，不拖垮策略卡
+        return {}
+    if df is None or len(df) == 0:
+        return {}
+    return {
+        (str(r["symbol"]), str(int(r["dt"]))): float(r["close"])
+        for r in df.to_dict("records")
+        if r.get("close") is not None and float(r["close"]) > 0
+    }
+
+
+def _strategy_health(
+    returns: np.ndarray,
+    *,
+    bench: np.ndarray,
+    regime_closes: list[float],
+    daily_turnover: float | None,
+    performance_matrix: Any | None,
+) -> dict[str, Any]:
+    """策略收益 → 九项体检（严格口径；PBO 缺失最高 B）。"""
+    from backend.scripts.eval.health_check import run_health_check
+
+    n = len(returns)
+    turnover_series = (
+        [float(daily_turnover)] * n if daily_turnover is not None else None
+    )
+    return run_health_check(
+        returns,
+        benchmark_returns=bench if len(bench) else None,
+        index_closes=regime_closes if regime_closes else None,
+        daily_turnover=turnover_series,
+        performance_matrix=performance_matrix,
+        strict=True,
+    )
+
+
+def _impact_estimate(
+    stats: dict[str, Any],
+    amount_stats: dict[str, Any],
+    *,
+    returns: np.ndarray,
+    round_trip_cost: float | None,
+) -> dict[str, Any]:
+    """冲击成本下的容量上限（P1-3）。"""
+    if stats.get("insufficient"):
+        return {"sufficient": False, "reason": stats.get("note") or "成交流水不可用"}
+    median_wan = amount_stats.get("median_amount_wan")
+    if median_wan is None:
+        return {
+            "sufficient": False,
+            "reason": amount_stats.get("note") or "中位日成交额未取到",
+        }
+    daily_vol_bps = float(np.std(returns, ddof=1)) * 1e4 if len(returns) > 1 else None
+    gross_annual = float(np.mean(returns)) * TRADING_DAYS if len(returns) else None
+    return capacity_with_impact(
+        daily_turnover=stats.get("daily_turnover"),
+        median_amount_yuan=float(median_wan) * 1e4,
+        n_positions=stats.get("median_holdings"),
+        daily_vol_bps=daily_vol_bps,
+        gross_annual=gross_annual,
+        round_trip_cost=float(round_trip_cost or FALLBACK_ROUND_TRIP_COST),
+    )
+
+
 async def score_strategy(
     backtest_id: str | None = None, file_path: str | None = None
 ) -> dict[str, Any]:
@@ -667,6 +781,13 @@ async def score_strategy(
     amount_stats = _median_amount_wan(
         symbols, loaded.get("start", ""), loaded.get("end", "")
     )
+    returns = curve_to_returns(loaded["equity_curve"])
+    impact = _impact_estimate(
+        trade_stats(loaded.get("trades") or [], loaded["equity_curve"]),
+        amount_stats,
+        returns=returns,
+        round_trip_cost=round_trip_cost,
+    )
     ledger = await _load_owner_ledger(backtest_id)
     dims, evidence = strategy_dims(
         loaded,
@@ -674,8 +795,65 @@ async def score_strategy(
         amount_stats=amount_stats,
         round_trip_cost=round_trip_cost,
         ledger=ledger,
+        impact=impact,
     )
-    combined = combine_dimension_scores(dims)
+    regime_closes = (
+        _index_closes_window(
+            BENCHMARK, loaded.get("start", ""), loaded.get("end", "")
+        )
+        if loaded.get("start") and loaded.get("end")
+        else []
+    )
+    health = _strategy_health(
+        returns,
+        bench=bench,
+        regime_closes=regime_closes,
+        daily_turnover=evidence.get("trades", {}).get("daily_turnover"),
+        performance_matrix=loaded.get("performance_matrix"),
+    )
+    close_map = _load_close_map(
+        loaded.get("trades") or [], loaded.get("start", ""), loaded.get("end", "")
+    )
+    tca = implementation_shortfall(loaded.get("trades") or [], close_map)
+    grade_cap: float | None = None
+    cap_reasons: list[str] = []
+    verdict = str(health.get("verdict") or "").upper()
+    if verdict in {"L", "E"}:
+        grade_cap = 59.0
+        cap_reasons.append(
+            f"回测体检结论 {verdict}（{health.get('verdict_label')}）：封顶 D"
+            + (
+                "；" + "；".join((health.get("reasons") or [])[:2])
+                if health.get("reasons")
+                else ""
+            )
+        )
+    elif verdict == "B":
+        grade_cap = 84.0
+        cap_reasons.append(
+            "回测体检结论 B（beta 主导/PBO 缺失）：最高 B"
+        )
+    if tca.get("sufficient") and float(tca.get("slippage_bps_median") or 0) > 30:
+        grade_cap = min(grade_cap or 84.0, 84.0)
+        cap_reasons.append(
+            f"TCA 滑点中位 {tca.get('slippage_bps_median')}bp > 30bp：执行成本偏高，最高 B"
+        )
+    combined = combine_dimension_scores(
+        dims,
+        core_dims=("return", "risk"),
+        grade_cap=grade_cap,
+        cap_reasons=cap_reasons,
+    )
+    try:
+        from backend.scripts.eval.risk_profile import risk_profile
+
+        daily_pairs = list(
+            zip((loaded.get("dates") or [])[1:], returns, strict=False)
+        )
+        beta = (health.get("tests", {}).get("factor_regression") or {}).get("beta")
+        risk = risk_profile(daily_pairs, beta=beta, ff5=True)
+    except Exception as exc:  # noqa: BLE001 — 风险画像缺省，不拖垮策略卡
+        risk = {"available": False, "reason": f"{type(exc).__name__}: {exc}"}
     object_id = backtest_id or loaded.get("path") or str(file_path)
     sidecar = save_curve_sidecar(
         loaded, evidence, combined, object_id=object_id, backtest_id=backtest_id
@@ -692,6 +870,10 @@ async def score_strategy(
             "benchmark": BENCHMARK,
             "round_trip_cost": round_trip_cost,
             "cost_source": cost_source,
+            "health": health,
+            "impact": impact,
+            "tca": tca,
+            "risk_profile": risk,
             "evidence": {
                 **evidence,
                 "monthly": [

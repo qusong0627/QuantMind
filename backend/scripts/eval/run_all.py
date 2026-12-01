@@ -64,6 +64,7 @@ async def _save_result(result: dict[str, Any], *, snapshot_date: Any = None) -> 
         red_line_failed=result.get("red_line_failed") or [],
         dimensions=result.get("dimensions") or {},
         inputs_version=result.get("inputs_version") or {},
+        gate=result,
     )
 
 
@@ -249,6 +250,7 @@ async def run_all(
     factor_top: int = 20,
     factor_dataset: str = "alpha_library",
     strategy_limit: int = 20,
+    model_limit: int = 50,
     account_window: int = 30,
 ) -> dict[str, Any]:
     """顺序跑六卡（单卡隔离）→ 汇总。返回结构含各卡计数与 errors。"""
@@ -265,7 +267,7 @@ async def run_all(
     await _guard(
         "factor", _run_factor_card(save, top=factor_top, dataset=factor_dataset)
     )
-    await _guard("model", _run_model_card(save))
+    await _guard("model", _run_model_card(save, limit=model_limit))
     await _guard("strategy", _run_strategy_card(save, limit=strategy_limit))
     await _guard(
         "account", _run_account_card(save, tenant=tenant, window_days=account_window)
@@ -276,6 +278,29 @@ async def run_all(
         _run_daily_selection(save, trade_date=trade_date, horizon=horizon),
     )
 
+    # P2-2/P2-4：校准与 SLO 放在六卡之后（读刚写入的最新评分；失败不拖垮汇总）
+    post: dict[str, Any] = {}
+    try:
+        from backend.scripts.eval.score_calibration import run as _calibrate
+
+        calibration = {}
+        for obj_type in ("daily_selection", "strategy", "account", "live_account"):
+            try:
+                calibration[obj_type] = await _calibrate(
+                    obj_type, days=180, save=save, close=False
+                )
+            except Exception as exc:  # noqa: BLE001 — 单类型隔离
+                calibration[obj_type] = {"error": f"{type(exc).__name__}: {exc}"}
+        post["calibration"] = calibration
+    except Exception as exc:  # noqa: BLE001
+        post["calibration"] = {"error": f"{type(exc).__name__}: {exc}"}
+    try:
+        from backend.scripts.eval.monitor_slos import run as _monitor
+
+        post["slo"] = await _monitor(apply_derisk=False, write=save, close=False)
+    except Exception as exc:  # noqa: BLE001
+        post["slo"] = {"error": f"{type(exc).__name__}: {exc}"}
+
     total_scored = sum(int(c.get("scored") or 0) for c in cards.values())
     total_errors = [e for c in cards.values() for e in (c.get("errors") or [])]
     summary = {
@@ -283,6 +308,7 @@ async def run_all(
         "save": bool(save),
         "tenant": tenant,
         "cards": cards,
+        "post_checks": post,
         "total_scored": total_scored,
         "total_errors": len(total_errors),
         "errors": total_errors,
@@ -309,6 +335,7 @@ async def _main_async(args) -> dict[str, Any]:
             tenant=args.tenant,
             factor_top=args.factor_top,
             strategy_limit=args.strategy_limit,
+            model_limit=args.model_limit,
         )
     finally:
         await close_database()
@@ -336,6 +363,12 @@ def main() -> int:
         type=int,
         default=20,
         help="策略卡每轮最多评多少条已完成回测（默认 20）",
+    )
+    parser.add_argument(
+        "--model-limit",
+        type=int,
+        default=50,
+        help="模型卡每轮最多评多少个系统模型（用户模型另计；默认 50）",
     )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()

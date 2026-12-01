@@ -1217,6 +1217,8 @@ def main() -> None:
     ap.add_argument("--start-dt", default="20160101", help="分区写盘起始日期 YYYYMMDD")
     ap.add_argument("--rebuild", action="store_true", help="覆盖重写已有分区")
     ap.add_argument("--labels", action="store_true", help="仅计算未来收益标签（独立数据集）")
+    ap.add_argument("--end-dt", default="", help="只保留该日期及以前的交易日（回填用）")
+    ap.add_argument("--out-root", default="", help="覆盖产出根目录（回填 staging 用）")
     args = ap.parse_args()
 
     t0 = time.time()
@@ -1241,6 +1243,9 @@ def main() -> None:
         start_date=args.start_date,
     )
     dates, syms = W["close"].index, list(W["close"].columns)
+    if getattr(args, "end_dt", ""):
+        W = {k: v.loc[: args.end_dt] for k, v in W.items()}
+        dates, syms = W["close"].index, list(W["close"].columns)
     ind = load_industry_map()
     log.info("industry map: %d symbols, %d industries", len(ind), ind.nunique())
     mv = load_total_mv(dates, syms)
@@ -1259,13 +1264,15 @@ def main() -> None:
     for name, fn, job_args in jobs:
         F = fn(*job_args)
         log.info("%s done: %d factors (%.0fs)", name, len(F), time.time() - t0)
-        root = OUT_ROOT.parent / f"_partial_{name}"
+        base = Path(args.out_root).parent if getattr(args, "out_root", "") else OUT_ROOT.parent
+        root = base / f"_partial_{name}"
         write_partitions(F, start_dt=args.start_dt, out_root=root)
         del F
         gc.collect()
         partials.append(root)
 
-    total = merge_partials(partials, OUT_ROOT, start_dt=args.start_dt)
+    out_root = Path(args.out_root) if getattr(args, "out_root", "") else OUT_ROOT
+    total = merge_partials(partials, out_root, start_dt=args.start_dt)
     for p in partials:
         shutil.rmtree(p, ignore_errors=True)
     log.info("ALL DONE: %d partitions merged in %.0fs", total, time.time() - t0)

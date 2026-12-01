@@ -40,6 +40,84 @@ def _skew_kurt(r: np.ndarray) -> tuple[float, float]:
 
 
 # ---------------------------------------------------------------------------
+# 0) HAC / Newey-West（所有 t 值的唯一口径）
+# ---------------------------------------------------------------------------
+
+
+def newey_west_lag(n: int, lag: int | None = None) -> int:
+    """Newey-West 滞后阶：默认 ``floor(4*(n/100)^(2/9))``（经验法则）。"""
+    if lag is not None:
+        return max(0, min(int(lag), max(0, int(n) - 1)))
+    if n <= 0:
+        return 0
+    return max(0, min(int(math.floor(4.0 * (n / 100.0) ** (2.0 / 9.0))), n - 1))
+
+
+def _hac_meat(xt: np.ndarray, resid: np.ndarray, lag: int) -> np.ndarray:
+    """HAC 肉矩阵：Σ e_t²x_tx_t' + Σ_l w_l Σ_t (x_t x_{t-l}' e_t e_{t-l} + 转置)。"""
+    n = xt.shape[0]
+    meat = (xt * resid[:, None]).T @ (xt * resid[:, None])
+    for lag_i in range(1, lag + 1):
+        w = 1.0 - lag_i / float(lag + 1.0)
+        if w <= 0:
+            continue
+        a = (xt[lag_i:] * resid[lag_i:, None]).T @ (xt[:-lag_i] * resid[:-lag_i, None])
+        meat += w * (a + a.T)
+    return meat / float(n)
+
+
+def hac_t_stat(series: Any, *, lag: int | None = None) -> dict[str, Any]:
+    """单序列均值的 HAC t（日 IC / 日超额 / 日收益的显著性）。
+
+    与 OLS t 的区别：允许自相关与异方差。因子/模型 IC 序列通常有正自相关，
+    普通 t 会高估显著性——这里给机构口径的稳健 t。
+    """
+    x = _clean(series)
+    n = len(x)
+    if n < 10:
+        return {
+            "sufficient": False,
+            "reason": f"样本不足（{n} < 10）",
+            "t": None,
+            "mean": None,
+        }
+    L = newey_west_lag(n, lag)
+    centered = x - float(np.mean(x))
+    gamma0 = float(np.mean(centered * centered))
+    var = gamma0
+    for lag_i in range(1, L + 1):
+        w = 1.0 - lag_i / float(L + 1.0)
+        gamma = float(np.mean(centered[lag_i:] * centered[:-lag_i]))
+        var += 2.0 * w * gamma
+    var = max(var, 0.0)
+    se = math.sqrt(var / n) if var > 0 else 0.0
+    mean = float(np.mean(x))
+    return {
+        "sufficient": True,
+        "n": n,
+        "lag": L,
+        "mean": round(mean, 8),
+        "se": round(se, 8),
+        "t": round(mean / se, 4) if se > 0 else 0.0,
+        "hac": True,
+    }
+
+
+def newey_west_cov(x: np.ndarray, resid: np.ndarray, lag: int) -> np.ndarray:
+    """OLS 系数的 HAC 协方差：``(X'X)^-1 · meat · (X'X)^-1``。
+
+    ``n`` 归一后的 meat 与 ``(X'X)`` 同尺度，故乘逆矩阵两次即可。
+    """
+    n = x.shape[0]
+    try:
+        xtx_inv = np.linalg.inv(x.T @ x / float(n))
+    except np.linalg.LinAlgError:
+        xtx_inv = np.linalg.pinv(x.T @ x / float(n))
+    meat = _hac_meat(x, resid, lag)
+    return xtx_inv @ meat @ xtx_inv / float(n)
+
+
+# ---------------------------------------------------------------------------
 # 1) 因子回归（CAPM + 可选风格因子）
 # ---------------------------------------------------------------------------
 
@@ -48,10 +126,13 @@ def factor_regression(
     returns: Any,
     benchmark_returns: Any,
     style_factors: dict[str, Any] | None = None,
+    *,
+    hac_lag: int | None = None,
 ) -> dict[str, Any]:
-    """OLS: r_p = α + β·r_m + Σβ_i·f_i + ε → 年化 α、t 值、R²、beta。
+    """OLS/HAC: r_p = α + β·r_m + Σβ_i·f_i + ε → 年化 α、HAC t、R²、beta。
 
     风格因子（市值/价值/动量等）经 ``style_factors`` 注入（等长序列数组）。
+    ``alpha_t`` 是 **HAC t**（机构口径）；``alpha_t_ols`` 保留对照。
     """
     r = _clean(returns)
     m = _clean(benchmark_returns)
@@ -76,12 +157,26 @@ def factor_regression(
         xtx_inv = np.linalg.inv(x.T @ x)
     except np.linalg.LinAlgError:
         xtx_inv = np.linalg.pinv(x.T @ x)
-    se = np.sqrt(np.maximum(0.0, sigma2 * np.diag(xtx_inv)))
+    se_ols = np.sqrt(np.maximum(0.0, sigma2 * np.diag(xtx_inv)))
     # 退化守卫：完美拟合（残差方差≈0）时 se≈0，0/0 会产出伪 t 值——
     # 判为"无证据"（t=0），而不是让浮点噪声决定显著性
-    degenerate = se <= np.maximum(1e-12, 1e-12 * np.maximum(np.abs(coef), 1.0))
-    t_stats = np.divide(
-        coef, se, out=np.zeros_like(coef), where=np.logical_and(se > 0, ~degenerate)
+    degenerate = se_ols <= np.maximum(
+        1e-12, 1e-12 * np.maximum(np.abs(coef), 1.0)
+    )
+    t_ols = np.divide(
+        coef,
+        se_ols,
+        out=np.zeros_like(coef),
+        where=np.logical_and(se_ols > 0, ~degenerate),
+    )
+    L = newey_west_lag(n, hac_lag)
+    cov_hac = newey_west_cov(x, resid, L)
+    se_hac = np.sqrt(np.maximum(0.0, np.diag(cov_hac)))
+    t_hac = np.divide(
+        coef,
+        se_hac,
+        out=np.zeros_like(coef),
+        where=np.logical_and(se_hac > 0, ~degenerate),
     )
     ss_tot = float(((r - np.mean(r)) ** 2).sum())
     r2 = 1.0 - float(resid @ resid) / ss_tot if ss_tot > 0 else 0.0
@@ -90,10 +185,16 @@ def factor_regression(
         "sufficient": True,
         "n": n,
         "alpha_annual": round(alpha_daily * TRADING_DAYS, 6),
-        "alpha_t": round(float(t_stats[0]), 4),
-        "alpha_significant": bool(abs(float(t_stats[0])) > 2.0),
+        "alpha_t": round(float(t_hac[0]), 4),
+        "alpha_t_hac": round(float(t_hac[0]), 4),
+        "alpha_t_ols": round(float(t_ols[0]), 4),
+        "alpha_se_hac": round(float(se_hac[0]), 8),
+        "hac_lag": L,
+        "hac": True,
+        "alpha_significant": bool(abs(float(t_hac[0])) > 2.0),
         "beta": round(float(coef[1]), 4),
-        "beta_t": round(float(t_stats[1]), 4),
+        "beta_t": round(float(t_hac[1]), 4),
+        "beta_t_ols": round(float(t_ols[1]), 4),
         "r2": round(r2, 4),
         "style_coefs": {
             names[i]: round(float(coef[i]), 4) for i in range(2, len(names))

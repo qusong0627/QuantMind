@@ -2541,6 +2541,212 @@ async def get_research_signal_history(
     return payload
 
 
+# ── 推理收益（T+N 兑现）：每期 TopN 的 T+1 开盘 → T+N 收盘 ─────────────────────
+_PRICE_CACHE: dict[str, tuple[float, dict[str, dict[str, float]]]] = {}
+_PRICE_TTL = 600.0
+_TRADING_DATES_CACHE: tuple[float, list[str]] | None = None
+_SIGNAL_RETURNS_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+_SIGNAL_RETURNS_TTL = 120.0
+_BENCH_SYMBOL = "000300.SH"
+
+
+def _trading_dates() -> list[str]:
+    """daily_forward 的 dt= 分区日期（升序，YYYYMMDD）。"""
+    global _TRADING_DATES_CACHE
+    now = time.time()
+    if _TRADING_DATES_CACHE is not None and now - _TRADING_DATES_CACHE[0] < _PRICE_TTL:
+        return _TRADING_DATES_CACHE[1]
+    d = _resolve_data_dir() / "1_kline_data" / "daily_forward"
+    dates: list[str] = []
+    if d.is_dir():
+        try:
+            dates = sorted(p.name[3:] for p in d.iterdir() if p.is_dir() and p.name.startswith("dt="))
+        except OSError:
+            dates = []
+    _TRADING_DATES_CACHE = (now, dates)
+    return dates
+
+
+def _price_map(dt_key: str) -> dict[str, dict[str, float]]:
+    """某交易日的 {suffix_symbol: {open, close}}（EOD 静态，缓存 10 分钟）。"""
+    hit = _PRICE_CACHE.get(dt_key)
+    if hit and time.time() - hit[0] < _PRICE_TTL:
+        return hit[1]
+    f = _resolve_data_dir() / "1_kline_data" / "daily_forward" / f"dt={dt_key}" / "data.parquet"
+    out: dict[str, dict[str, float]] = {}
+    if f.is_file():
+        import pandas as pd
+
+        try:
+            df = pd.read_parquet(f, columns=["symbol", "open", "close"])
+            for sym, op, cl in zip(df["symbol"].astype(str), df["open"], df["close"]):
+                try:
+                    o = float(op)
+                    c = float(cl)
+                except (TypeError, ValueError):
+                    continue
+                if o > 0 and c > 0:
+                    out[sym] = {"open": o, "close": c}
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("price map read failed %s: %s", dt_key, exc)
+    _PRICE_CACHE[dt_key] = (time.time(), out)
+    if len(_PRICE_CACHE) > 200:
+        _PRICE_CACHE.clear()
+    return out
+
+
+def _bench_open_close(dt_key: str) -> dict[str, float]:
+    """基准指数（沪深300）某日的 open/close（index_daily 分区）。"""
+    key = f"idx:{dt_key}"
+    hit = _PRICE_CACHE.get(key)
+    if hit and time.time() - hit[0] < _PRICE_TTL:
+        return hit[1] if isinstance(hit[1], dict) else {}
+    f = _resolve_data_dir() / "1_kline_data" / "index_daily" / f"dt={dt_key}" / "data.parquet"
+    out: dict[str, float] = {}
+    if f.is_file():
+        import pandas as pd
+
+        try:
+            df = pd.read_parquet(f, columns=["symbol", "open", "close"])
+            row = df[df["symbol"].astype(str).str.upper() == _BENCH_SYMBOL]
+            if not row.empty:
+                o = float(row.iloc[0]["open"])
+                c = float(row.iloc[0]["close"])
+                if o > 0 and c > 0:
+                    out = {"open": o, "close": c}
+        except Exception:  # noqa: BLE001
+            out = {}
+    _PRICE_CACHE[key] = (time.time(), out)  # type: ignore[assignment]
+    return out
+
+
+async def get_research_signal_returns(
+    tid: str,
+    uid: str,
+    model_id: str,
+    *,
+    days: int | None = None,
+    top_n: int = 20,
+) -> dict[str, Any]:
+    """最近若干期推理的 T+N 兑现收益（与投研平台同口径：T+1 开盘买 → T+N 收盘卖）。
+
+    ``days`` 缺省 = 模型训练周期（``target_horizon_days``）——即「完整一个持有周期」。
+    每行给出：信号日、入场/出场日、样本数、平均/中位收益、胜率、沪深300 同窗收益、超额。
+    未兑现（出场日还没行情）的行 matured=false，收益留空——绝不提前填 0。
+    """
+    top_n = min(max(int(top_n or 20), 5), 100)
+    storage_path, _market = await _model_market(tid, uid, model_id)
+    parquet_file = _pred_parquet_file(storage_path) if storage_path else None
+    if parquet_file is None:
+        return {"model_id": model_id, "horizon_days": None, "top_n": top_n, "days": 0, "rows": []}
+
+    horizon = 5
+    async with get_session(read_only=True) as session:
+        row = (
+            await session.execute(
+                text(
+                    "SELECT COALESCE((metadata_json ->> 'target_horizon_days')::int, 5) "
+                    "FROM qm_user_models WHERE tenant_id = :tid AND user_id = :uid "
+                    "AND model_id = :mid LIMIT 1"
+                ),
+                {"tid": tid, "uid": uid, "mid": model_id},
+            )
+        ).first()
+        if row and row[0]:
+            try:
+                horizon = max(1, int(row[0]))
+            except (TypeError, ValueError):
+                horizon = 5
+
+    window = min(max(int(days or horizon or 5), 1), 60)
+    cache_key = f"{tid}:{uid}:{model_id}:{window}:{top_n}:{horizon}"
+    hit = _SIGNAL_RETURNS_CACHE.get(cache_key)
+    if hit and time.time() - hit[0] < _SIGNAL_RETURNS_TTL:
+        return hit[1]
+
+    dates = await asyncio.to_thread(_trading_dates)
+    idx_of = {d: i for i, d in enumerate(dates)}
+    # 多取 horizon 期：最近的 N 期要等 T+N 行情，全部凑齐后才够「一个完整周期」的已兑现行
+    fetch_n = min(60, window + horizon)
+    pred_dates = await asyncio.to_thread(_recent_pred_dates, parquet_file, fetch_n)
+
+    matured_rows: list[dict[str, Any]] = []
+    pending: list[dict[str, Any]] = []
+    for trade_date in pred_dates:
+        tk = str(trade_date).replace("-", "")
+        i = idx_of.get(tk)
+        if i is None:
+            continue
+        entry_i, exit_i = i + 1, i + horizon
+        matured = exit_i < len(dates)
+        if not matured:
+            pending.append(
+                {
+                    "date": trade_date,
+                    "entry_date": dates[entry_i] if entry_i < len(dates) else None,
+                    "matured": False,
+                }
+            )
+            continue
+        picks = (await asyncio.to_thread(_read_model_pred_day, storage_path, trade_date))[:top_n]
+        item: dict[str, Any] = {
+            "date": trade_date,
+            "entry_date": dates[entry_i],
+            "exit_date": dates[exit_i],
+            "count": len(picks),
+            "matured": True,
+            "avg_return": None,
+            "median_return": None,
+            "win_rate": None,
+            "benchmark_return": None,
+            "excess": None,
+        }
+        if picks:
+            entry = await asyncio.to_thread(_price_map, dates[entry_i])
+            exits = await asyncio.to_thread(_price_map, dates[exit_i])
+            rets: list[float] = []
+            for p in picks:
+                sym = StockCodeUtil.to_suffix(str(p.get("symbol") or ""))
+                e = (entry.get(sym) or {}).get("open")
+                x = (exits.get(sym) or {}).get("close")
+                if e and x and e > 0:
+                    rets.append((x / e - 1.0) * 100.0)
+            if rets:
+                rets.sort()
+                n = len(rets)
+                avg = sum(rets) / n
+                med = rets[n // 2] if n % 2 == 1 else (rets[n // 2 - 1] + rets[n // 2]) / 2
+                bench_open = await asyncio.to_thread(_bench_open_close, dates[entry_i])
+                bench_exit = await asyncio.to_thread(_bench_open_close, dates[exit_i])
+                b_ret = None
+                if bench_open.get("open") and bench_exit.get("close"):
+                    b_ret = (bench_exit["close"] / bench_open["open"] - 1.0) * 100.0
+                item.update(
+                    avg_return=round(avg, 4),
+                    median_return=round(med, 4),
+                    win_rate=round(sum(1 for r in rets if r > 0) / n, 4),
+                    benchmark_return=None if b_ret is None else round(b_ret, 4),
+                    excess=None if b_ret is None else round(avg - b_ret, 4),
+                    counted=n,
+                )
+        matured_rows.append(item)
+
+    payload = {
+        "model_id": model_id,
+        "horizon_days": horizon,
+        "top_n": top_n,
+        "days": window,
+        "entry": "T+1 开盘",
+        "exit": f"T+{horizon} 收盘",
+        "rows": matured_rows[:window],
+        "pending": pending[: min(horizon, 10)],
+    }
+    _SIGNAL_RETURNS_CACHE[cache_key] = (time.time(), payload)
+    if len(_SIGNAL_RETURNS_CACHE) > 256:
+        _SIGNAL_RETURNS_CACHE.clear()
+    return payload
+
+
 async def get_user_watchlist(tid: str, uid: str, limit: int, offset: int) -> dict[str, Any]:
     async with get_session(read_only=True) as session:
         res = await session.execute(

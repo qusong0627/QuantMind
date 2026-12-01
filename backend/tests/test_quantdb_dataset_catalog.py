@@ -6,8 +6,8 @@
 ``backend/scripts/quantdb_daily_sync.py`` 的清单——三处必须同时登记，否则
 会出现「目录里有、点同步却被标 skipped」或「同步清单里有、设置页看不见」。
 
-``factor_dictionary`` 单库 32GB，**不得**进每日默认同步（datasets=None）；
-只有用户在前端显式勾选时才同步。
+``factor_dictionary`` 单库约 32GB；2026-11-16 按用户要求转为默认同步
+（首次约 27GB，之后按日增量）。``etf_kline`` 仍为按需同步。
 """
 
 from __future__ import annotations
@@ -95,9 +95,10 @@ def test_per_share_is_sync_covered_as_v1():
 
 
 def test_heavy_new_datasets_not_in_default_sync():
-    """32GB 的 V5 宽表不能因为升级 SDK 就变成每日自动下载。"""
+    """ETF 日线仍按需；V5 宽表已按用户要求转为默认同步。"""
     default = {ds["sub_category"] for ds in qds.V2_DATASETS + qds.V1_DATASETS}
-    assert NEW_UPSTREAM_DATASETS.isdisjoint(default)
+    assert "etf_kline" not in default
+    assert "factor_dictionary" in default
 
 
 def test_optional_v2_dataset_uses_v2_downloader(monkeypatch):
@@ -119,13 +120,11 @@ def test_optional_v2_dataset_uses_v2_downloader(monkeypatch):
     monkeypatch.setattr(qds, "_sync_v1_dataset", _fake_v1)
 
     spec = next(
-        ds
-        for ds in qds.OPTIONAL_V2_DATASETS
-        if ds["sub_category"] == "factor_dictionary"
+        ds for ds in qds.OPTIONAL_V2_DATASETS if ds["sub_category"] == "etf_kline"
     )
     qds.sync_parquet([spec])
 
-    assert calls == {"v2": ["factor_dictionary"], "v1": []}
+    assert calls == {"v2": ["etf_kline"], "v1": []}
 
 
 def test_run_daily_sync_treats_optional_dataset_as_covered(monkeypatch):
@@ -166,6 +165,7 @@ GOLDEN_V2 = {
     "l1_factors",
     "l2_factors",
     "l1_l2_factors",
+    "factor_dictionary",
 }
 GOLDEN_V1 = {
     "sector_concept",
@@ -181,7 +181,7 @@ GOLDEN_V1 = {
     "dividend_factors",
     "holder_num",
 }
-GOLDEN_OPTIONAL = {"etf_kline", "factor_dictionary"}
+GOLDEN_OPTIONAL = {"etf_kline"}
 
 
 def test_sync_lists_match_golden_sets():

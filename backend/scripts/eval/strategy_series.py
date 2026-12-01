@@ -41,7 +41,7 @@ def parse_drawdown_entries(raw: Any) -> tuple[list[tuple[str, float]], int]:
     兼容三种形态：``{date, drawdown}``、``{date, drawdown, value}``、纯数字列表。
     日期可能为空串（老形态无日期），由调用方决定如何对齐。
     """
-    if not isinstance(raw, (list, tuple)):
+    if not isinstance(raw, list | tuple):
         return [], 0
     points: list[tuple[str, float]] = []
     dropped = 0

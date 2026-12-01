@@ -189,6 +189,12 @@ def promotion_gate(
     verdict = str(health.get("verdict") or "").strip().upper()
     confidence = health.get("confidence")
     reasons = "；".join(str(r) for r in (health.get("reasons") or [])[:2])
+    policy = str(health.get("policy") or "legacy").strip().lower()
+    if policy != "strict":
+        return False, (
+            f"体检报告口径为 {policy}（非 strict）：旧口径未强制 DSR/PBO/HAC，"
+            "不得用于晋级。请重跑回测体检（九项严格口径）后再申请。"
+        )
     if verdict not in SIM_REQUIRED_VERDICTS:
         label = health.get("verdict_label") or verdict
         return False, (
@@ -538,9 +544,14 @@ async def record_strategy_health(
             "n_trials": report.get("n_trials"),
             "inputs": report.get("inputs") or {},
             "generated_at": report.get("generated_at"),
+            # 晋级门禁只认 strict：口径必须随档案落库，否则 API 读回来又成 legacy
+            "policy": report.get("policy"),
+            "verdict": report.get("verdict"),
+            "confidence": report.get("confidence"),
         },
         tenant_id=tenant_id or "default",
         user_id=str(user_id or ""),
+        gate=report,
     )
 
 

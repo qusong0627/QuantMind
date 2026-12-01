@@ -18,9 +18,13 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any
 
+import pandas as pd
+
 from backend.shared.quantdb_flow_units import normalize_l2_flow_money_to_yuan
+from backend.shared.quantdb_paths import resolve_quantdb_subdir
 from backend.shared.stock_utils import StockCodeUtil
 
 logger = logging.getLogger(__name__)
@@ -31,6 +35,11 @@ _PROJ_DAY_CACHE: dict[str, tuple[float, dict[str, dict[str, Any]]]] = {}
 _PROJ_DAY_CACHE_TTL = 600.0
 _PROJ_DAY_CACHE_MAX_ENTRIES = 32
 _PROJ_DAY_CACHE_LOCK = threading.Lock()
+
+# 未复权日线（涨跌停/停牌判定）按日缓存：一次读整天分区，多个入场/出场日复用。
+_UNadj_DAY_CACHE: dict[int, dict[str, dict[str, float]]] = {}
+_UNadj_DAY_CACHE_LOCK = threading.Lock()
+_UNadj_DAY_CACHE_MAX = 96
 
 # 特征读取线程池：DuckDB 连接按线程持有（threading.local），并发过大会同时
 # 打开多套多 GB parquet 视图扫描，故刻意限制为 2 个常驻线程。
@@ -169,6 +178,9 @@ _RETURN_HORIZONS: dict[str, int] = {
     "return20d": 20,
     "return60d": 60,
 }
+
+# T+N 收盘跌停/停牌卖不出时，向后顺延找可卖日；超过窗口视为 unresolved（不进统计）
+_EXIT_DEFER_MAX_TRADING_DAYS = 20
 
 _DERIVED_FALLBACKS: dict[str, tuple[str, float]] = {
     # UI 的 rsi / atr 字段在 PG 里分别来自 rsi_6 与 vol_atr_14，
@@ -552,19 +564,158 @@ def _trading_dates_from(dt: int, min_days: int) -> list[str]:
     return dates
 
 
-def _closes_on_dt(symbols: list[str], dt: int) -> dict[str, float]:
-    """读取指定交易日 daily_forward 收盘价。lookback=0 保证不误用更早的收盘。"""
+def _prices_on_dt(
+    symbols: list[str], dt: int, column: str = "close", view: str = "qdb_daily_forward"
+) -> dict[str, float]:
+    """读取指定交易日某列价格（lookback=0 保证不误用更早的截面）。"""
     rows = _get_hub().fetch_latest_rows(
-        "qdb_daily_forward", symbols, dt=dt, lookback=0, columns=["close"]
+        view, symbols, dt=dt, lookback=0, columns=[column]
     )
     if rows is None or getattr(rows, "empty", True):
         return {}
     out: dict[str, float] = {}
     for _, row in rows.iterrows():
         symbol = str(row.get("symbol") or "")
-        close = _to_jsonable(row.get("close"))
-        if symbol and isinstance(close, (int, float)) and close:
-            out[symbol] = float(close)
+        value = _to_jsonable(row.get(column))
+        if symbol and isinstance(value, (int, float)) and value:
+            out[symbol] = float(value)
+    return out
+
+
+def _closes_on_dt(symbols: list[str], dt: int) -> dict[str, float]:
+    """读取指定交易日 daily_forward 收盘价。"""
+    return _prices_on_dt(symbols, dt, column="close")
+
+
+def _unadjusted_day(dt: int) -> dict[str, dict[str, float]]:
+    """整天未复权日线（symbol → open/close/volume），进程内按日缓存。"""
+    with _UNadj_DAY_CACHE_LOCK:
+        hit = _UNadj_DAY_CACHE.get(dt)
+        if hit is not None:
+            return hit
+    root = Path(resolve_quantdb_subdir("1_kline_data", "daily_unadjusted"))
+    path = root / f"dt={dt}" / "data.parquet"
+    out: dict[str, dict[str, float]] = {}
+    if path.exists():
+        try:
+            frame = pd.read_parquet(path, columns=["symbol", "open", "close", "volume"])
+        except Exception as exc:  # noqa: BLE001 - 单日坏分区不阻断整页
+            logger.warning("读取未复权日线失败 dt=%s: %s", dt, exc)
+            frame = None
+        if frame is not None:
+            for row in frame.itertuples(index=False):
+                symbol = str(getattr(row, "symbol", "") or "")
+                if not symbol:
+                    continue
+                item: dict[str, float] = {}
+                for key in ("open", "close", "volume"):
+                    value = _to_jsonable(getattr(row, key, None))
+                    if isinstance(value, (int, float)):
+                        item[key] = float(value)
+                out[symbol] = item
+    with _UNadj_DAY_CACHE_LOCK:
+        if len(_UNadj_DAY_CACHE) >= _UNadj_DAY_CACHE_MAX:
+            _UNadj_DAY_CACHE.pop(next(iter(_UNadj_DAY_CACHE)))
+        _UNadj_DAY_CACHE[dt] = out
+    return out
+
+
+def _unadjusted_bars_on_dt(
+    symbols: list[str], dt: int
+) -> dict[str, dict[str, float]]:
+    """读取未复权的 open/close/volume（涨跌停判定必须用未复权价）。"""
+    day = _unadjusted_day(dt)
+    return {symbol: day[symbol] for symbol in symbols if symbol in day}
+
+
+def _entry_status_map(
+    symbols: list[str],
+    *,
+    entry_dt: int,
+    prev_dt: int,
+    entry_mode: str,
+) -> dict[str, str]:
+    """T+1 开盘/收盘买入的涨跌停与停牌状态。
+
+    涨跌停按**未复权**的入场价 vs 昨收、用平台权威 ``limit_threshold``
+    （板别比例 − 取整容差）判定；停牌 = 无行 / volume<=0 / 无入场价。
+    历史 ST 名单不可得，按非 ST 规则判定（ST 5% 涨停可能漏标）。
+    """
+    entry_bars = _unadjusted_bars_on_dt(symbols, entry_dt)
+    prev_bars = _unadjusted_bars_on_dt(symbols, prev_dt)
+    if not entry_bars:
+        return {symbol: "suspended" for symbol in symbols}
+    try:
+        from backend.services.simulation.services.local_market_data import (
+            limit_threshold,
+        )
+
+        trade_date = datetime.strptime(str(entry_dt), "%Y%m%d").date()
+    except Exception:  # noqa: BLE001 - 判定不可用时退化为「未知可买」
+        limit_threshold = None  # type: ignore[assignment]
+        trade_date = None
+    out: dict[str, str] = {}
+    for symbol in symbols:
+        bar = entry_bars.get(symbol)
+        price = (bar or {}).get("open" if entry_mode == "open" else "close")
+        if not bar or not price or (bar.get("volume") or 0) <= 0:
+            out[symbol] = "suspended"
+            continue
+        pre_close = (prev_bars.get(symbol) or {}).get("close")
+        if limit_threshold is None or not pre_close:
+            out[symbol] = "ok"
+            continue
+        try:
+            threshold = limit_threshold(symbol, is_st=False, trade_date=trade_date)
+        except Exception:  # noqa: BLE001
+            out[symbol] = "ok"
+            continue
+        if price >= pre_close * (1.0 + threshold) - 1e-9:
+            out[symbol] = "limit_up"
+        elif price <= pre_close * (1.0 - threshold) + 1e-9:
+            out[symbol] = "limit_down"
+        else:
+            out[symbol] = "ok"
+    return out
+
+
+def _exit_status_map(
+    symbols: list[str], *, exit_dt: int, prev_dt: int
+) -> dict[str, str]:
+    """T+N 收盘卖出的可卖性：跌停/停牌不可卖（涨停仍可卖）。"""
+    cur = _unadjusted_day(exit_dt)
+    prev = _unadjusted_day(prev_dt)
+    try:
+        from backend.services.simulation.services.local_market_data import (
+            limit_threshold,
+        )
+
+        trade_date = datetime.strptime(str(exit_dt), "%Y%m%d").date()
+    except Exception:  # noqa: BLE001
+        limit_threshold = None  # type: ignore[assignment]
+        trade_date = None
+    out: dict[str, str] = {}
+    for symbol in symbols:
+        bar = cur.get(symbol)
+        price = (bar or {}).get("close")
+        if not bar or not price or (bar.get("volume") or 0) <= 0:
+            out[symbol] = "suspended"
+            continue
+        pre_close = (prev.get(symbol) or {}).get("close")
+        if limit_threshold is None or not pre_close:
+            out[symbol] = "ok"
+            continue
+        try:
+            threshold = limit_threshold(symbol, is_st=False, trade_date=trade_date)
+        except Exception:  # noqa: BLE001
+            out[symbol] = "ok"
+            continue
+        if price <= pre_close * (1.0 - threshold) + 1e-9:
+            out[symbol] = "limit_down"
+        elif price >= pre_close * (1.0 + threshold) - 1e-9:
+            out[symbol] = "limit_up"
+        else:
+            out[symbol] = "ok"
     return out
 
 
@@ -573,44 +724,88 @@ def _fill_forward_returns(
     symbols: list[str],
     wanted: frozenset[str],
     dt: int,
+    entry: str = "open",
 ) -> None:
-    """宽表 return_* 缺失时，用 daily_forward 现算推理日后 N 日真实收益。
+    """按「T+1 入场 → T+N 收盘」口径重算 return_*（百分数）。
 
-    QuantDB features_daily 按日增量写入，远期标签不会回写历史分区：
-    2026-09-01 的 return_1/3/5d 已有值，return_10/20/60d 在 T+10 行情已到后
-    仍全为 NaN。这里按交易日 LEAD 补齐，口径与宽表一致（百分数）。
+    entry="open"（默认）或 "close"：T+1 开盘/收盘买入，T+N 收盘卖出；
+    N=1 时 open 口径即当日 open→close 日内收益，close 口径恒为 0。
+    同时写入 entryDate / entryPrice / entryStatus / entryBlocked，供前端
+    标记「涨停/跌停/停牌不可买」。收益始终覆盖宽表里的旧 close(T) 基准值，
+    避免同一列两套口径混用。
     """
     needed = {name: n for name, n in _RETURN_HORIZONS.items() if name in wanted}
     if not needed:
         return
-    missing = [
-        (name, n)
-        for name, n in needed.items()
-        if any(name not in ((result.get(s) or {}).get("values") or {}) for s in symbols)
-    ]
-    if not missing:
-        return
-    dates = _trading_dates_from(dt, max(n for _, n in missing))
+    entry_mode = "close" if str(entry).lower() == "close" else "open"
+    max_n = max(needed.values())
+    dates = _trading_dates_from(dt, max_n + _EXIT_DEFER_MAX_TRADING_DAYS + 1)
     if not dates:
         return
-    needed_dates = {dt}
-    horizon_dt: dict[str, int] = {}
-    for name, n in missing:
-        if n >= len(dates):
-            continue
-        try:
-            future = int(dates[n])
-        except (TypeError, ValueError):
-            continue
-        needed_dates.add(future)
-        horizon_dt[name] = future
-    if not horizon_dt:
+    if len(dates) < 2:
+        # 还没有 T+1 行情：无法按买入价评估
+        for symbol in symbols:
+            values = (result.get(symbol) or {}).get("values")
+            if isinstance(values, dict):
+                for name in needed:
+                    values.pop(name, None)
         return
+    prev_dt = int(dates[0])
+    entry_dt = int(dates[1])
+    status_map = _entry_status_map(
+        symbols, entry_dt=entry_dt, prev_dt=prev_dt, entry_mode=entry_mode
+    )
+    entry_px = _prices_on_dt(
+        symbols,
+        entry_dt,
+        column="open" if entry_mode == "open" else "close",
+    )
+    # 每个周期逐票找「可卖日」：T+N 跌停/停牌 → 顺延到下一交易日，最多 20 个交易日。
+    # 涨停可卖（不延）；超过窗口仍卖不出 → unresolved，不计入收益/统计。
+    exit_plan: dict[str, dict[str, dict[str, Any]]] = {}
+    for name, n in needed.items():
+        if n >= len(dates) or n - 1 < 0:
+            continue
+        plan: dict[str, dict[str, Any]] = {}
+        pending = set(symbols)
+        idx = n
+        while (
+            pending
+            and idx < len(dates)
+            and idx - n <= _EXIT_DEFER_MAX_TRADING_DAYS
+        ):
+            status_day = _exit_status_map(
+                list(pending),
+                exit_dt=int(dates[idx]),
+                prev_dt=int(dates[idx - 1]),
+            )
+            for symbol in list(pending):
+                state = status_day.get(symbol, "suspended")
+                if state in ("ok", "limit_up"):
+                    plan[symbol] = {
+                        "idx": idx,
+                        "status": state,
+                        "delay": idx - n,
+                    }
+                    pending.discard(symbol)
+            idx += 1
+        for symbol in pending:
+            plan[symbol] = {
+                "idx": None,
+                "status": "unresolved",
+                "delay": _EXIT_DEFER_MAX_TRADING_DAYS,
+            }
+        exit_plan[name] = plan
 
-    closes_by_dt = {d: _closes_on_dt(symbols, d) for d in needed_dates}
-    base_close = closes_by_dt.get(dt) or {}
-    if not base_close:
-        return
+    exit_dates = {
+        int(dates[p["idx"]])
+        for plan in exit_plan.values()
+        for p in plan.values()
+        if p.get("idx") is not None
+    }
+    exit_dates.add(entry_dt)
+    closes_by_dt = {d: _closes_on_dt(symbols, d) for d in exit_dates}
+    entry_close = closes_by_dt.get(entry_dt) or {}
 
     filled = 0
     for symbol in symbols:
@@ -618,25 +813,45 @@ def _fill_forward_returns(
         if item is None:
             continue
         values = item.setdefault("values", {})
-        c0 = base_close.get(symbol)
-        if not c0:
-            continue
-        for name, future in horizon_dt.items():
-            if name in values:
+        status = status_map.get(symbol, "ok")
+        values["entryDate"] = str(entry_dt)
+        values["entryStatus"] = status
+        values["entryBlocked"] = status != "ok"
+        base = entry_px.get(symbol)
+        if base:
+            values["entryPrice"] = round(float(base), 4)
+            close_px = entry_close.get(symbol)
+            if close_px:
+                values["t1BuyReturn"] = round((close_px / base - 1.0) * 100.0, 4)
+        for name in needed:
+            values.pop(name, None)
+            plan = (exit_plan.get(name) or {}).get(symbol) or {
+                "idx": None,
+                "status": "unresolved",
+                "delay": 0,
+            }
+            suffix = name.removeprefix("return")
+            values[f"exitStatus{suffix}"] = plan["status"]
+            values[f"exitDelay{suffix}"] = int(plan["delay"])
+            exit_idx = plan.get("idx")
+            if exit_idx is not None:
+                values[f"exitDate{suffix}"] = str(dates[exit_idx])
+            if not base or exit_idx is None:
                 continue
-            c1 = (closes_by_dt.get(future) or {}).get(symbol)
+            c1 = (closes_by_dt.get(int(dates[exit_idx])) or {}).get(symbol)
             if not c1:
                 continue
-            values[name] = (c1 / c0 - 1.0) * 100.0
+            values[name] = round((c1 / base - 1.0) * 100.0, 4)
             filled += 1
-    if filled:
-        logger.info(
-            "投研收益回填: dt=%s symbols=%s filled=%s horizons=%s",
-            dt,
-            len(symbols),
-            filled,
-            ",".join(sorted(horizon_dt)),
-        )
+    logger.info(
+        "投研收益重算: dt=%s entry=%s entry_dt=%s symbols=%s filled=%s horizons=%s",
+        dt,
+        entry_mode,
+        entry_dt,
+        len(symbols),
+        filled,
+        ",".join(sorted(needed)),
+    )
 
 
 def _returns_incomplete(
@@ -653,19 +868,23 @@ def _returns_incomplete(
 
 
 def _load_projected_features(
-    symbols: list[str], wanted: frozenset[str], dt: int | None = None
+    symbols: list[str],
+    wanted: frozenset[str],
+    dt: int | None = None,
+    entry: str = "open",
 ) -> dict[str, dict[str, Any]]:
     """投影模式：不走全量缓存（键随字段集变化），直接查询后按需裁剪。
 
     dt（YYYYMMDD 整数）传入时读「不晚于该日的最新截面」——投研平台按选中
     数据日查看历史状态，return_*（未来 N 日真实收益）也只有按日读取才有值。
-    dt 模式只查 50 维宽表单视图，且结果按 (日期, 字段集) 缓存（宽表按日落盘、
-    当天不变），切回已看过的日期或刷新页面直接命中，不重复扫描。
+    entry="open"/"close"：T+1 入场价口径，进缓存键避免两套口径串用。
     """
+    entry_mode = "close" if str(entry).lower() == "close" else "open"
     cache_key = ""
     if dt is not None:
         cache_key = (
-            f"{dt}|{len(symbols)}|{hash(tuple(symbols))}|{','.join(sorted(wanted))}"
+            f"{dt}|{entry_mode}|{len(symbols)}|{hash(tuple(symbols))}|"
+            f"{','.join(sorted(wanted))}"
         )
         with _PROJ_DAY_CACHE_LOCK:
             hit = _PROJ_DAY_CACHE.get(cache_key)
@@ -678,7 +897,7 @@ def _load_projected_features(
     result = {s: _build_projected_payload(s, sources, wanted) for s in symbols}
     if dt is not None:
         _apply_listed_days(result, symbols, wanted, dt)
-        _fill_forward_returns(result, symbols, wanted, dt)
+        _fill_forward_returns(result, symbols, wanted, dt, entry_mode)
 
     if dt is not None and len(symbols) > 1000:
         # 只缓存全池量级请求（投研宇宙）；小批量（详情面板等）不值得占缓存槽。
@@ -700,7 +919,10 @@ def _normalize_dt(trade_date: str | None) -> int | None:
 
 
 def get_batch_full_features_sync(
-    symbols: list[str], fields: list[str] | None = None, trade_date: str | None = None
+    symbols: list[str],
+    fields: list[str] | None = None,
+    trade_date: str | None = None,
+    entry: str | None = None,
 ) -> dict[str, Any]:
     """批量股票投影特征的同步实现（唯一实现）。
 
@@ -722,7 +944,9 @@ def get_batch_full_features_sync(
 
     cap = MAX_BATCH_SYMBOLS_PROJECTED
     truncated = normalized[:cap]
-    features = _load_projected_features(truncated, wanted, _normalize_dt(trade_date))
+    features = _load_projected_features(
+        truncated, wanted, _normalize_dt(trade_date), entry or "open"
+    )
 
     items = [features[s] for s in truncated if features.get(s, {}).get("sources")]
     missing = [s for s in truncated if not features.get(s, {}).get("sources")]
@@ -739,7 +963,12 @@ def get_batch_full_features_sync(
 
 
 async def get_batch_full_features(
-    symbols: list[str], fields: list[str] | None = None, trade_date: str | None = None
+    symbols: list[str],
+    fields: list[str] | None = None,
+    trade_date: str | None = None,
+    entry: str | None = None,
 ) -> dict[str, Any]:
     """批量股票的 QuantDB 特征投影（线程池卸载版，用于表格增强）。"""
-    return await _offload(get_batch_full_features_sync, symbols, fields, trade_date)
+    return await _offload(
+        get_batch_full_features_sync, symbols, fields, trade_date, entry
+    )

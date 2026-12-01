@@ -168,8 +168,13 @@ def test_verdict_a_true_alpha():
     local = np.random.default_rng(51)
     bench = local.normal(0.0, 0.01, n)
     strat = 0.0015 + 0.1 * bench + local.normal(0, 0.004, n)  # 独立强 alpha
-    res = run_health_check(strat, benchmark_returns=bench)
-    assert res["verdict"] == "A", res["reasons"]
+    # 研究口径（允许缺 PBO）→ A；生产严格口径（无 PBO）→ 最高 B
+    exploratory = run_health_check(strat, benchmark_returns=bench, strict=False)
+    assert exploratory["verdict"] == "A", exploratory["reasons"]
+    strict = run_health_check(strat, benchmark_returns=bench, strict=True)
+    assert strict["verdict"] == "B", strict["reasons"]
+    assert any("PBO" in r for r in strict["reasons"])
+    assert strict["policy"] == "strict"
 
 
 @pytest.mark.unit

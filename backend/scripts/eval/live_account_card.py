@@ -33,7 +33,7 @@ import asyncio
 import json
 import math
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -43,15 +43,26 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from backend.scripts.eval.account_card import (  # noqa: E402
     BENCHMARK,
+    CORE_DIMS,
     DEFAULT_WINDOW_DAYS,
     WEIGHTS,
     _pnl_items,
+    execution_dim,
     load_benchmark_closes,
+    load_fund_snapshot_rows,
+    performance_dim,
     score_attribution,
     score_capital_efficiency,
     score_exposure,
 )
 from backend.scripts.eval.account_series import account_series_payload  # noqa: E402
+from backend.scripts.eval.performance_stats import (  # noqa: E402
+    daily_returns_from_snapshots,
+)
+from backend.scripts.eval.risk_profile import (  # noqa: E402
+    barra_holdings,
+    risk_profile,
+)
 from backend.scripts.eval.risk_events import (  # noqa: E402
     load_risk_summary,
     score_risk_events,
@@ -287,6 +298,95 @@ async def list_live_users(*, tenant: str = "default") -> list[str]:
     return users
 
 
+async def load_real_orders(
+    tenant: str, user: str, *, days: int = 90
+) -> list[dict[str, Any]]:
+    """实盘订单（orders.trading_mode=REAL）→ 执行质量输入。"""
+    from sqlalchemy import text as _text
+
+    from backend.shared.database_manager_v2 import get_session
+
+    forms = ledger_user_id_candidates(normalize_runtime_user(user))
+    if not forms:
+        return []
+    since = date.today() - timedelta(days=max(7, int(days)))
+    try:
+        async with get_session(read_only=True) as session:
+            rows = (
+                await session.execute(
+                    _text(
+                        "SELECT symbol, side, status, quantity, filled_quantity, "
+                        "price, average_price, ref_price, submitted_at, filled_at "
+                        "FROM orders WHERE tenant_id = :t "
+                        "AND user_id = ANY(:users) "
+                        "AND trading_mode::text = 'REAL' "
+                        "AND created_at >= :since ORDER BY created_at"
+                    ),
+                    {"t": tenant, "users": list(forms), "since": since},
+                )
+            ).mappings().all()
+    except Exception:  # noqa: BLE001 — 执行维缺省，不拖垮实盘卡
+        return []
+    return [dict(r) for r in rows]
+
+
+def parity_block(
+    live_rows: list[dict[str, Any]], sim_rows: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """实盘台账 ↔ 同 user 模拟盘快照的跟踪误差（P1-4 三方一致性）。"""
+    live = [
+        (str(r.get("date")), float(r.get("total_asset")))
+        for r in live_rows
+        if r.get("date") and r.get("total_asset") is not None and float(r["total_asset"]) > 0
+    ]
+    sim = [
+        (str(r.get("date")), float(r.get("total_asset")))
+        for r in sim_rows
+        if r.get("date") and r.get("total_asset") is not None and float(r["total_asset"]) > 0
+    ]
+    if len(live) < 3 or len(sim) < 3:
+        return {
+            "available": False,
+            "reason": (
+                f"实盘/模拟序列点不足（实盘 {len(live)}，模拟 {len(sim)}）——"
+                "不拿单边曲线自证"
+            ),
+            "live_points": len(live),
+            "sim_points": len(sim),
+        }
+    from backend.shared.backtest_health import LIVE_MAX_TRACKING_ERROR
+    from backend.shared.shadow_compare import compute_tracking_error
+
+    cmp = compute_tracking_error(live, sim)
+    if not cmp.get("sufficient"):
+        return {
+            "available": False,
+            "reason": cmp.get("reason") or "共同交易日不足",
+            "live_points": len(live),
+            "sim_points": len(sim),
+        }
+    te = float(cmp.get("te_ann_bps") or 0.0) / 10000.0
+    return {
+        "available": True,
+        "common_days": cmp.get("common_days"),
+        "n_returns": cmp.get("n_returns"),
+        "n_outliers": cmp.get("n_outliers"),
+        "mean_diff_bps": cmp.get("mean_diff_bps"),
+        "te_ann_bps": cmp.get("te_ann_bps"),
+        "te_ann": round(te, 6),
+        "threshold": LIVE_MAX_TRACKING_ERROR,
+        "breach": bool(te > LIVE_MAX_TRACKING_ERROR),
+        "note": (
+            "实盘台账 ↔ 模拟盘快照（同 user）；日收益差方向：实盘 − 模拟。"
+            + (
+                f" TE {te:.2%} 超 {LIVE_MAX_TRACKING_ERROR:.0%} 红线"
+                if te > LIVE_MAX_TRACKING_ERROR
+                else " 在晋级门禁同一红线内"
+            )
+        ),
+    }
+
+
 def save_live_sidecar(
     rows: list[dict[str, Any]],
     *,
@@ -416,16 +516,46 @@ async def score_live_account(
         industry_map = {}
 
     risk_summary = await load_risk_summary(tenant, canon, days=window_days)
+    real_orders = await load_real_orders(tenant, canon, days=max(90, window_days * 3))
+    try:
+        sim_rows = await load_fund_snapshot_rows(
+            tenant, canon, market="CN", days=max(90, window_days * 3)
+        )
+    except Exception:  # noqa: BLE001 — 对照缺省只影响 parity，不拖垮实盘卡
+        sim_rows = []
+    parity = parity_block(ctx["rows"], sim_rows)
+
+    try:
+        daily_pairs = daily_returns_from_snapshots(ctx["rows"])["returns"]
+        risk = risk_profile(daily_pairs, beta=None, ff5=True)
+    except Exception as exc:  # noqa: BLE001 — 风险画像缺省，不拖垮实盘卡
+        risk = {"available": False, "reason": f"{type(exc).__name__}: {exc}"}
+    try:
+        barra = barra_holdings(positions)
+    except Exception as exc:  # noqa: BLE001
+        barra = {"available": False, "reason": f"{type(exc).__name__}: {exc}"}
 
     dims = [
+        performance_dim(ctx["rows"], bench, risk=risk),
         _exposure_from_context(ctx, total_asset, industry_map),
         score_attribution(series, bench, _pnl_items(positions)),
         score_risk_events(risk_summary),
+        execution_dim(real_orders),
         score_capital_efficiency(
             total_asset, float(cash) if cash is not None else None, market_value
         ),
     ]
-    combined = combine_dimension_scores(dims)
+    cap_reasons: list[str] = []
+    grade_cap: float | None = None
+    if parity.get("available") and parity.get("breach"):
+        grade_cap = 84.0
+        cap_reasons.append(
+            f"实盘↔模拟跟踪误差 {parity.get('te_ann')} 超 "
+            f"{parity.get('threshold')}：最高 B（执行一致性不过关）"
+        )
+    combined = combine_dimension_scores(
+        dims, core_dims=CORE_DIMS, grade_cap=grade_cap, cap_reasons=cap_reasons
+    )
     sidecar = save_live_sidecar(
         ctx["rows"],
         combined=combined,
@@ -456,6 +586,21 @@ async def score_live_account(
             "snapshot_downgraded": ctx.get("snapshot_downgraded"),
             "ledger_account_id": ctx["account_id"],
             "ledger_points": len(ctx["rows"]),
+            "performance": {
+                "source": "real_account_ledger_daily_snapshots",
+                "points": len(ctx["rows"]),
+                "benchmark": BENCHMARK,
+            },
+            "risk_profile": risk,
+            "barra": barra,
+            "execution": {
+                "source": "orders(trading_mode=REAL)",
+                "orders": len(real_orders),
+                "note": None
+                if real_orders
+                else "orders 无 REAL 行（执行维如实缺省）",
+            },
+            "parity": parity,
             # 长序列走 `data/eval_series/live_account/<用户>%3ACN.json`；
             # 台账点少/写失败都由载荷 note 如实带出（5 个点不是趋势）
             "series_sidecar": sidecar,
@@ -476,6 +621,7 @@ async def score_live_account(
             dimensions=combined.get("dimensions") or {},
             inputs_version=result["inputs_version"],
             tenant_id=tenant,
+            gate=combined,
         )
         result["saved"] = True
     return result

@@ -34,6 +34,9 @@ PARTIAL_STATUSES = frozenset({"partially_filled", "partial_filled", "partial"})
 TRADING_DAYS_PER_YEAR = 244
 # 跟踪误差最小样本：≥3 个共同交易日（≥2 个日收益）
 _MIN_RETURNS = 2
+# 单日 |收益| 超过此值视为账本/快照异常（出入金、除权、脏行），不计入跟踪误差；
+# 实测实盘台账曾出现 9084 倍单日“收益”，把 TE 放大到 1.9e6%。
+_MAX_TRACKING_DAILY_RETURN = 0.5
 
 
 def mirror_base(real_cid: str | None) -> str | None:
@@ -274,6 +277,7 @@ def compute_tracking_error(
     common = sorted(set(sim_map) & set(real_map))
     # 只保留权益 >0 的相邻共同日（防除零/停牌残值）
     diffs_bps: list[float] = []
+    n_outliers = 0
     for prev_day, day in zip(common, common[1:], strict=False):
         s0, s1 = sim_map[prev_day], sim_map[day]
         r0, r1 = real_map[prev_day], real_map[day]
@@ -281,11 +285,19 @@ def compute_tracking_error(
             continue
         sim_ret = s1 / s0 - 1.0
         real_ret = r1 / r0 - 1.0
+        if (
+            abs(sim_ret) > _MAX_TRACKING_DAILY_RETURN
+            or abs(real_ret) > _MAX_TRACKING_DAILY_RETURN
+        ):
+            n_outliers += 1
+            continue
         diffs_bps.append((sim_ret - real_ret) * 10000.0)
 
     result: dict[str, Any] = {
         "common_days": len(common),
         "n_returns": len(diffs_bps),
+        "n_outliers": n_outliers,
+        "max_daily_return": _MAX_TRACKING_DAILY_RETURN,
         "start": common[0].isoformat()
         if common and hasattr(common[0], "isoformat")
         else (str(common[0]) if common else None),

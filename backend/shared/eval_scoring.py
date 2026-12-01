@@ -20,6 +20,12 @@ GRADE_A_MIN = 85
 GRADE_B_MIN = 70
 GRADE_C_MIN = 60
 RED_LINE_CAP = 59
+# 「最高 B」闸：84 仍是 B，85 才是 A——缺失核心证据时不允许摸到 A。
+GRADE_A_CAP = GRADE_A_MIN - 1
+# 缺失维度权重占比超过此值 → 最高 B（不许靠剩余权重归一伪装成 A）
+DEFAULT_MISSING_WEIGHT_CAP = 0.20
+# 任何维度缺省都降低置信度（medium/low），不再静默当高分。
+CONFIDENCE_MEDIUM_RATIO = 0.10
 
 
 def winsorize(
@@ -104,20 +110,98 @@ def grade_for(total: float, low_confidence: bool = False) -> str:
 
 
 def combine_dimension_scores(
-    dims: list[DimensionScore], *, low_confidence: bool = False
+    dims: list[DimensionScore],
+    *,
+    low_confidence: bool = False,
+    core_dims: Sequence[str] = (),
+    missing_weight_cap: float = DEFAULT_MISSING_WEIGHT_CAP,
+    audit_blocked: bool = False,
+    grade_cap: float | None = None,
+    cap_reasons: Sequence[str] = (),
 ) -> dict[str, Any]:
-    """加权合成：缺失维度按剩余权重归一并标注；红线 → 封顶 59；输出评级与明细。"""
+    """加权合成 + 证据闸门：缺失维度不得伪装成 A，审计失败不得出货。
+
+    机构级口径（2026-11-24 起）：
+    - 任一维度缺省 → `low_confidence=True`（缺失权重 > 10% 记 low，≤10% 记 medium）；
+    - **核心维缺省** 或 **缺失权重 > missing_weight_cap** → 总分封顶 84（最高 B）；
+    - ``audit_blocked``（Tier0 产物/数据审计失败）→ 封顶 59（D）；
+    - ``grade_cap`` 由外部闸门（体检/治理）传入，取所有 cap 的最小值；
+    - ``cap_reasons`` 逐条记录封顶理由，前端可下钻。
+    """
     available = [d for d in dims if d.score is not None]
     missing = [d.key for d in dims if d.score is None]
-    weight_sum = sum(float(d.weight) for d in available)
-    if weight_sum <= 0:
+    missing_core = [key for key in core_dims if key in missing]
+    total_weight = sum(float(d.weight) for d in dims)
+    missing_weight = sum(float(d.weight) for d in dims if d.score is None)
+    missing_ratio = (
+        round(missing_weight / total_weight, 4) if total_weight > 0 else 1.0
+    )
+    effective_low = bool(low_confidence)
+    if missing:
+        effective_low = True
+    confidence_level = (
+        "unrated"
+        if not available
+        else (
+            "low"
+            if effective_low and missing_ratio > CONFIDENCE_MEDIUM_RATIO
+            else ("medium" if missing else ("low" if low_confidence else "high"))
+        )
+    )
+
+    reasons = list(cap_reasons)
+    caps: list[float] = []
+    if missing_core:
+        caps.append(float(GRADE_A_CAP))
+        reasons.append(
+            "核心维度缺省（"
+            + "、".join(missing_core)
+            + f"）：证据不完整，最高 B（{GRADE_A_CAP:.0f}）"
+        )
+    if total_weight > 0 and missing_ratio > float(missing_weight_cap):
+        caps.append(float(GRADE_A_CAP))
+        reasons.append(
+            f"缺失维度权重 {missing_ratio:.0%} > {float(missing_weight_cap):.0%}："
+            f"剩余权重归一不得伪装 A，最高 B（{GRADE_A_CAP:.0f}）"
+        )
+    if audit_blocked:
+        caps.append(float(RED_LINE_CAP))
+        reasons.append(
+            f"Tier0 审计失败：产物/数据不可信，总分封顶 {RED_LINE_CAP}（D）"
+        )
+    if grade_cap is not None:
+        caps.append(float(grade_cap))
+        reasons.append(f"外部闸门评级上限 {float(grade_cap):.0f}")
+    effective_cap = min(caps) if caps else None
+
+    if weight_sum := sum(float(d.weight) for d in available):
+        raw_total = sum(float(d.score) * float(d.weight) for d in available) / weight_sum
+        red_failed = [d.key for d in dims if d.red_line_failed]
+        capped_by_red = bool(red_failed)
+        total = min(raw_total, RED_LINE_CAP) if capped_by_red else raw_total
+        if effective_cap is not None:
+            total = min(total, effective_cap)
+        total = round(total, 1)
+        gate_capped = bool(effective_cap is not None and total < raw_total)
         return {
-            "score": None,
-            "grade": None,
-            "low_confidence": True,
+            "score": total,
+            "raw_score": round(raw_total, 1),
+            "grade": grade_for(total, effective_low),
+            "red_line_failed": red_failed,
+            "capped": bool(capped_by_red or gate_capped),
+            "red_line_capped": capped_by_red,
+            "gate_capped": gate_capped,
+            "grade_cap": effective_cap,
+            "cap_reasons": reasons,
+            "audit_blocked": bool(audit_blocked),
+            "low_confidence": effective_low,
+            "confidence_level": confidence_level,
             "missing_dims": missing,
-            "red_line_failed": [d.key for d in dims if d.red_line_failed],
-            "capped": False,
+            "missing_core_dims": missing_core,
+            "missing_weight_ratio": missing_ratio,
+            "weights_used": {
+                d.key: round(float(d.weight) / weight_sum, 4) for d in available
+            },
             "dimensions": {
                 d.key: {
                     "label": d.label,
@@ -128,25 +212,22 @@ def combine_dimension_scores(
                 }
                 for d in dims
             },
-            "detail": {d.key: d.detail for d in dims},
-            "note": "全部维度不可评",
         }
-    raw_total = sum(float(d.score) * float(d.weight) for d in available) / weight_sum
-    red_failed = [d.key for d in dims if d.red_line_failed]
-    capped = bool(red_failed)
-    total = min(raw_total, RED_LINE_CAP) if capped else raw_total
-    total = round(total, 1)
     return {
-        "score": total,
-        "raw_score": round(raw_total, 1),
-        "grade": grade_for(total, low_confidence),
-        "red_line_failed": red_failed,
-        "capped": capped,
-        "low_confidence": bool(low_confidence),
+        "score": None,
+        "grade": None,
+        "low_confidence": True,
+        "confidence_level": "unrated",
         "missing_dims": missing,
-        "weights_used": {
-            d.key: round(float(d.weight) / weight_sum, 4) for d in available
-        },
+        "missing_core_dims": missing_core,
+        "missing_weight_ratio": missing_ratio,
+        "red_line_failed": [d.key for d in dims if d.red_line_failed],
+        "capped": False,
+        "red_line_capped": False,
+        "gate_capped": False,
+        "grade_cap": effective_cap,
+        "cap_reasons": reasons,
+        "audit_blocked": bool(audit_blocked),
         "dimensions": {
             d.key: {
                 "label": d.label,
@@ -157,4 +238,6 @@ def combine_dimension_scores(
             }
             for d in dims
         },
+        "detail": {d.key: d.detail for d in dims},
+        "note": "全部维度不可评",
     }

@@ -36,7 +36,7 @@ PFS_FORMULA_VERSION = 1
 # 设计 §2.1「PFS 不达标」为红线；文档未给数值，按既有换算表的 40 分锚点取 0.5
 PFS_RED_LINE_MIN = 0.5
 PFS_MAX_DAYS = 120  # 与训练侧 MAX_PFS_DAYS 同值（抽样天数上限）
-QUALITY_GATE_WEIGHT = 20.0
+QUALITY_GATE_WEIGHT = 18.0
 
 _PFS_THRESHOLDS = [(0.0, 0.0), (0.5, 40.0), (0.7, 70.0), (0.9, 100.0)]
 _DH_THRESHOLDS = [(0.0, 0.0), (0.01, 40.0), (0.05, 80.0), (0.1, 100.0)]

@@ -61,6 +61,11 @@ libraries:
     kind: alpha_zoo
     description: 通达信公式指标因子集
     markets: [CN]
+  - id: tdx_ind
+    name: 通达信指标（截面因子）
+    kind: alpha_zoo
+    description: 通达信/同花顺技术指标的无量纲截面列（82 列，2016 起）；已剔除 16 个未来函数与 4 个统计量退化的 DMI 列，方向不翻转，无前瞻标签。十年 IC 检验与参数敏感性见 docs/通达信指标因子挖掘_验证协议_20261112.md
+    markets: [CN]
   - id: jkp_ashare_daily
     name: JKP A股因子（日频投影）
     kind: training_features

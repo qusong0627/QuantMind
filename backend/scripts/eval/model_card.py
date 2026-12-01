@@ -39,7 +39,12 @@ from backend.scripts.eval.model_realized import (  # noqa: E402
     insufficient_dims,
     resolve_dims,
 )
+from backend.scripts.eval.model_audit import (  # noqa: E402
+    audit_model_artifact,
+    walkforward_stats,
+)
 from backend.scripts.eval.realized_stats import PredSchemaError  # noqa: E402
+from backend.scripts.eval.target_metrics import resolve_target_mode  # noqa: E402
 from backend.shared.eval_scoring import (  # noqa: E402
     DimensionScore,
     combine_dimension_scores,
@@ -54,6 +59,8 @@ WEIGHTS = {
     "rolling_health": 15.0,
     "turnover_cost": 15.0,
 }
+# 核心维：缺任一项不得评 A（剩余权重归一只会造出假 A）
+CORE_DIMS = ("oos_predictive", "stratification")
 PRODUCTION_DIR = PROJECT_ROOT / "models" / "production"
 
 
@@ -74,8 +81,79 @@ def extract_oos_metrics(meta: dict[str, Any]) -> tuple[dict[str, Any], str]:
     return metrics, "metrics" if metrics else "none"
 
 
-def score_oos(metrics: dict[str, Any]) -> DimensionScore:
-    """OOS 预测力：test RankIC / RankICIR（红线 IC<0.02 或 ICIR<0.3，设计 §2.2）。"""
+def score_oos(
+    metrics: dict[str, Any], *, target_mode: str = "regression"
+) -> DimensionScore:
+    """OOS 预测力：按目标模式分派。
+
+    - 回归：test RankIC / RankICIR（红线 IC<0.02 或 ICIR<0.3）；
+    - 分类：test AUC / Brier skill（红线 AUC<0.55 或 Brier skill<0）；
+    - 分位数：test Pinball skill / 覆盖率偏差（红线 skill≤0 或偏差>10%）。
+    分类元数据缺 AUC 时退回 RankIC，并在 detail 标注只覆盖排序、不含校准。
+    """
+    if target_mode == "classification" and metrics.get("test_auc") is not None:
+        auc = float(metrics["test_auc"])
+        skill = metrics.get("test_brier_skill")
+        auc_score = score_from_thresholds(
+            auc, [(0.5, 0.0), (0.55, 40.0), (0.60, 65.0), (0.65, 85.0), (0.75, 100.0)]
+        )
+        skill_score = score_from_thresholds(
+            skill, [(0.0, 0.0), (0.02, 40.0), (0.05, 65.0), (0.10, 85.0), (0.20, 100.0)]
+        )
+        total = round(
+            0.6 * (auc_score or 0.0)
+            + 0.4 * (skill_score if skill_score is not None else 50.0),
+            2,
+        )
+        red = bool(auc < 0.55 or (skill is not None and float(skill) < 0.0))
+        return DimensionScore(
+            "oos_predictive",
+            "OOS 预测力",
+            WEIGHTS["oos_predictive"],
+            total,
+            red,
+            {
+                "metric": "classification",
+                "test_auc": auc,
+                "test_brier": metrics.get("test_brier"),
+                "test_brier_skill": skill,
+                "test_ece": metrics.get("test_ece"),
+                "auc_score": auc_score,
+                "brier_skill_score": skill_score,
+                "red_line": (
+                    "AUC<0.55 或 Brier skill<0（概率排序/校准不成立）" if red else None
+                ),
+            },
+        )
+    if target_mode == "quantile" and metrics.get("test_pinball_skill") is not None:
+        skill = float(metrics["test_pinball_skill"])
+        gap = abs(float(metrics.get("test_coverage_gap") or 0.0))
+        skill_score = score_from_thresholds(
+            skill, [(0.0, 0.0), (0.02, 40.0), (0.05, 65.0), (0.10, 85.0), (0.20, 100.0)]
+        )
+        gap_score = score_from_thresholds(
+            -gap, [(-0.20, 0.0), (-0.10, 40.0), (-0.05, 70.0), (-0.02, 90.0), (0.0, 100.0)]
+        )
+        total = round(0.6 * float(skill_score or 0.0) + 0.4 * float(gap_score or 0.0), 2)
+        red = bool(skill <= 0 or gap > 0.10)
+        return DimensionScore(
+            "oos_predictive",
+            "OOS 预测力",
+            WEIGHTS["oos_predictive"],
+            total,
+            red,
+            {
+                "metric": "quantile",
+                "test_pinball_skill": skill,
+                "test_coverage_gap": metrics.get("test_coverage_gap"),
+                "skill_score": skill_score,
+                "coverage_score": gap_score,
+                "red_line": (
+                    "Pinball skill≤0 或覆盖率偏差>10%" if red else None
+                ),
+            },
+        )
+
     ic = metrics.get("test_rank_ic")
     icir = metrics.get("test_rank_icir")
     ic_score = score_from_thresholds(
@@ -93,6 +171,7 @@ def score_oos(metrics: dict[str, Any]) -> DimensionScore:
             False,
             {
                 "insufficient": True,
+                "metric": target_mode,
                 "note": "metadata 无 OOS 指标（新代 metrics / 旧代 performance_metrics 均缺）",
             },
         )
@@ -101,6 +180,10 @@ def score_oos(metrics: dict[str, Any]) -> DimensionScore:
         + 0.4 * (icir_score if icir_score is not None else 50.0),
         2,
     )
+    fallback = target_mode != "regression"
+    if fallback:
+        # 分类/分位目标缺对应指标：RankIC 只证明排序，不证明校准/覆盖，分数打 7 折
+        total = round(total * 0.7, 2)
     red = bool(
         (ic is not None and float(ic) < 0.02)
         or (icir is not None and float(icir) < 0.3)
@@ -112,6 +195,14 @@ def score_oos(metrics: dict[str, Any]) -> DimensionScore:
         total,
         red,
         {
+            "metric": "rank_ic" if fallback else "regression",
+            "evidence_fallback": fallback,
+            "fallback_note": (
+                f"{target_mode} 目标缺 test_auc/test_pinball_skill，退回 RankIC"
+                "（只覆盖排序，不含校准/覆盖），分数按 70% 计"
+                if fallback
+                else None
+            ),
             "test_rank_ic": ic,
             "test_rank_icir": icir,
             "ic_score": ic_score,
@@ -228,7 +319,9 @@ def missing_artifact_card(model_id: str, storage_path: str = "") -> dict[str, An
     """
     dims = insufficient_dims(OFF_DISK_NOTE)
     combined = combine_dimension_scores(
-        [score_oos({})] + [dims[key] for key in DIM_ORDER], low_confidence=True
+        [score_oos({})] + [dims[key] for key in DIM_ORDER],
+        low_confidence=True,
+        core_dims=CORE_DIMS,
     )
     return {
         "object_type": "model",
@@ -257,7 +350,9 @@ def unscorable_artifact_card(
     """
     dims = insufficient_dims(reason)
     combined = combine_dimension_scores(
-        [score_oos({})] + [dims[key] for key in DIM_ORDER], low_confidence=True
+        [score_oos({})] + [dims[key] for key in DIM_ORDER],
+        low_confidence=True,
+        core_dims=CORE_DIMS,
     )
     return {
         "object_type": "model",
@@ -353,6 +448,7 @@ def score_model(model_id: str, *, meta_path: Path | None = None) -> dict[str, An
         }
     meta = json.loads(Path(meta_file).read_text(encoding="utf-8"))
     metrics, metrics_source = extract_oos_metrics(meta)
+    target_mode = resolve_target_mode(meta)
     try:
         real_dims, evidence = resolve_dims(
             model_id, meta=meta, model_dir=meta_file.parent, collect_series=True
@@ -369,13 +465,51 @@ def score_model(model_id: str, *, meta_path: Path | None = None) -> dict[str, An
     regime_block = _regime_dependency(model_id, meta, evidence.get("series"))
     if isinstance(evidence.get("series"), dict):
         evidence["series"] = {**evidence["series"], "regime": regime_block}
-    dims = [score_oos(metrics)] + [real_dims[key] for key in DIM_ORDER]
-    combined = combine_dimension_scores(dims)
+    dims = [score_oos(metrics, target_mode=target_mode)] + [
+        real_dims[key] for key in DIM_ORDER
+    ]
+    audit = audit_model_artifact(meta, meta_file.parent)
+    walkforward = walkforward_stats(meta, target_mode=target_mode)
+    grade_cap: float | None = None
+    cap_reasons: list[str] = []
+    if audit.get("blocked"):
+        grade_cap = 59.0
+        cap_reasons.append(
+            "Tier0 审计失败（"
+            + "、".join(audit.get("critical_failed") or [])
+            + "）：产物/训练溯源不可信，封顶 D"
+        )
+    elif audit.get("warnings"):
+        grade_cap = 84.0
+        cap_reasons.append(
+            "Tier0 告警：" + "；".join(audit["warnings"][:3]) + "（最高 B）"
+        )
+    if walkforward.get("sufficient") and not walkforward.get("passes"):
+        grade_cap = min(grade_cap or 59.0, 59.0)
+        cap_reasons.append(
+            f"walk-forward vintage 通过率 {walkforward.get('pass_rate')} "
+            f"< {walkforward.get('min_pass_rate')}（{walkforward.get('n_passed')}/"
+            f"{walkforward.get('n_vintages')}）：跨期不成立，封顶 D"
+        )
+    elif not walkforward.get("sufficient"):
+        grade_cap = min(grade_cap or 84.0, 84.0)
+        cap_reasons.append(
+            f"walk-forward vintage 不足（{walkforward.get('n_vintages')} < "
+            f"{walkforward.get('min_vintages')}）：最高 B"
+        )
+    combined = combine_dimension_scores(
+        dims,
+        core_dims=CORE_DIMS,
+        audit_blocked=bool(audit.get("blocked")),
+        grade_cap=grade_cap,
+        cap_reasons=cap_reasons,
+    )
     return {
         "object_type": "model",
         "object_id": model_id,
         "run_id": meta.get("run_id"),
         "model_type": meta.get("model_type"),
+        "target_mode": target_mode,
         "train_window": [meta.get("train_start"), meta.get("train_end")],
         "test_window": [meta.get("test_start"), meta.get("test_end")],
         "inputs_version": {
@@ -385,6 +519,9 @@ def score_model(model_id: str, *, meta_path: Path | None = None) -> dict[str, An
             "source": "metadata.metrics",
             "meta_path": str(meta_file),
             "metrics_source": metrics_source,
+            "target_mode": target_mode,
+            "audit": audit,
+            "walkforward": walkforward,
             # 四维用了哪一级实证证据（降级必留痕，前端页脚照抄这一行）。
             # 长序列在此**已摘除**：它走 `data/eval_series/model/<id>.json`，
             # 进了这里就等于每次列表刷新都拖着上千点走。
@@ -452,6 +589,7 @@ async def _save(result: dict[str, Any]) -> bool:
         red_line_failed=result.get("red_line_failed") or [],
         dimensions=result.get("dimensions") or {},
         inputs_version=result.get("inputs_version") or {},
+        gate=result,
     )
 
 
