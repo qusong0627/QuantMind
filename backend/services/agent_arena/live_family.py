@@ -1580,12 +1580,15 @@ async def _bridge_account_query() -> dict:
     token = str(getattr(settings, "TDX_BRIDGE_TOKEN", "") or "").strip()
     if not url:
         raise RuntimeError("TDX 桥未配置（TDX_BRIDGE_URL 为空）")
+    # token 为空时不能拼 "Bearer "（空值会让 httpx 直接抛 Illegal header value，
+    # 报错掩盖真正的「桥不可达」）；未配 token 的桥按无鉴权调用。
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             resp = await client.post(
                 f"{url.rstrip('/')}/api/v1/account/query",
                 json={"account_type": "stock"},
-                headers={"Authorization": f"Bearer {token}"},
+                headers=headers,
             )
             resp.raise_for_status()
             data = resp.json() if resp.content else {}
