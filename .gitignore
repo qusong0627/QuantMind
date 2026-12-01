@@ -337,6 +337,14 @@ backend/scripts/factor_factory.py
 # 产物已物化在 quantcustom/quantdb，源码只留在研究工作区 research/jkp_ashare/
 # （research/ 整体忽略），交付备份走 NAS-NSF。
 backend/scripts/build_jkp*.py
+
+# 通达信/同花顺指标因子定义与 V5 公式（代码即公式），2026-12-02 用户指令：
+# 不进 next、不进公开远端。历史上误入的提交已用 filter-repo 从 next 清除。
+backend/scripts/factor_materialize/tdx_ind_defs.py
+backend/scripts/factor_materialize/tdx_ind.py
+backend/scripts/qmt_api/merge_tdx_ind_pre2016.py
+backend/scripts/v5_backfill/formulas.py
+backend/scripts/v5_backfill/extra_formulas.py
 backend/scripts/*_jkp*.py
 
 # 内部发布脚本（含 COS 上传与 CDN 刷新，不进开源仓库）
