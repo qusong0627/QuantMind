@@ -265,7 +265,14 @@ show_completion_tips() {
     echo " 🌐 Web 控制台  : http://<服务器 IP>:3080"
     echo " 📖 API 文档    : http://<服务器 IP>:8000/docs"
     echo " 👤 默认账号    : admin / admin123"
-    echo " 🤖 QuantBot    : http://<服务器 IP>:8088（dsh；用 IP/域名访问前需在 .env 配 DSH_TRUSTED_HOSTS）"
+    echo " 🤖 QuantBot    : http://<服务器 IP>:8088（.env 的 DSH_TRUSTED_HOSTS 已自动填本机 IP；"
+    echo "                  用域名/其他网卡访问时把 '域名:8088' 追加到该行后重建 dsh）"
+    echo " 🧠 FinBERT 情感 : 镜像默认不含 torch（CPU 版足够情感推理）。需要时执行："
+    echo "                  sudo bash deploy/install-model-deps.sh   # 补装后资讯情感升级为 FinBERT"
+    echo " 📥 模型目录     : $PROJECT_DIR/models（放入 users/<tenant>/<user>/，或软链到数据盘）"
+    echo " -------------------------------------------------------------------------"
+    echo " ✅ 验收清单    : curl :8000/health · :8001/:8002/:8003/health ·"
+    echo "                  :1200/healthz(rsshub) · :8088(QuantBot) · :8090(Huntly)"
     echo " -------------------------------------------------------------------------"
     echo " 💡 【重要：数据准备与更新提示】"
     echo " 系统正常运行需基础量化数据，请选择以下任一方式准备数据："
@@ -286,6 +293,12 @@ main() {
     install_runtime
     sync_code
     ensure_env
+    # models/ 预建并归部署用户所有：否则 docker 首次会把它建成 root 空目录，
+    # 之后导入模型/软链迁移都要先 sudo 改属主（2026-12-01 事故）。
+    mkdir -p "$PROJECT_DIR/models"
+    if [[ -n "${SUDO_USER:-}" && "${SUDO_USER}" != "root" ]]; then
+        chown "$SUDO_USER":"$(id -gn "$SUDO_USER" 2>/dev/null || echo "$SUDO_USER")" "$PROJECT_DIR/models" 2>/dev/null || true
+    fi
     start_services
     health_check
     show_completion_tips

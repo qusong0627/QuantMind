@@ -525,6 +525,11 @@ build_and_start() {
         else
             log '发布模式：bind-mount 回退（本次不做不可变断言）'
         fi
+        # 环境护栏（2026-12-01 事故沉淀）：.env 模板覆盖提示 / DSH_TRUSTED_HOSTS
+        # 自动补齐（离线包安装此前缺失，新用户 QuantBot 必被 trusted-host 拦）/
+        # models 目录创建与软链提示。
+        qm_env_guard "$PROJECT_DIR"
+        qm_ensure_models_dir "$PROJECT_DIR"
     else
         QM_COMPOSE=(docker compose -f "$PROJECT_DIR/docker-compose.yml")
         QM_PROD_OVERLAY_OK=false
@@ -681,6 +686,13 @@ main() {
     echo " 🖥️  桌面客户端: https://oss.quantmindai.cn/desktop-download.html"
     echo " 📖 API 文档    : http://<服务器 IP>:8000/docs"
     echo " 👤 默认账号    : admin / admin123"
+    echo " 🤖 QuantBot    : http://<服务器 IP>:8088（DSH_TRUSTED_HOSTS 已自动填本机 IP；"
+    echo "                  域名/其他网卡访问时把 '域名:8088' 追加到 .env 后重建 dsh）"
+    echo " 🧠 FinBERT 情感 : 镜像默认不含 torch。需要时执行 sudo bash deploy/install-model-deps.sh"
+    echo " 📥 模型目录     : $PROJECT_DIR/models（放入 users/<tenant>/<user>/，或软链到数据盘）"
+    echo " -------------------------------------------------------------------------"
+    echo " ✅ 验收清单    : curl :8000/health · :8001/:8002/:8003/health · :1200/healthz · :8088 · :8090"
+    echo " 🔁 升级入口    : sudo bash deploy/update.sh（部署结束时自动做端点体检）"
     echo " -------------------------------------------------------------------------"
     echo " 💡 【数据更新与扩展提示】"
     echo " 1. QuantDB 在线下载及日常增量更新（推荐）："

@@ -61,6 +61,29 @@ services:
     networks:
       - quantmind-net
 
+  # 2b. Redis 局域网转发桥（Windows QMT 伴生桥 → 平台 Redis，源 IP 白名单）。
+  # 默认不启动（profile qmt-bridge；不需要 Windows 量化端的部署不必开）：
+  #   docker compose --profile qmt-bridge up -d redis-lan-bridge
+  # 为什么需要它：Windows 侧写心跳/读配置要连 192.168.31.x:6379|6380，直连会撞
+  # 127.0.0.1 绑定与白名单；原理与事故复盘见 docs/通达信桥_IP漂移断链复盘_20261105.md。
+  # ⚠️ REDIS_LAN_ALLOW 默认为空 = 全部拒绝，必须显式填 Windows 机的 IP（DHCP 漂移后要同步）。
+  redis-lan-bridge:
+    image: python:3.10-slim-bookworm
+    container_name: quantmind-redis-lan-bridge
+    restart: unless-stopped
+    network_mode: host
+    mem_limit: 512m
+    environment:
+      - REDIS_LAN_BIND_IPS=${REDIS_LAN_BIND_IPS:-}
+      - REDIS_LAN_BIND_PORTS=${REDIS_LAN_BIND_PORTS:-6379,6380}
+      - REDIS_LAN_ALLOW=${REDIS_LAN_ALLOW:-}
+      - REDIS_LAN_TARGET_HOST=127.0.0.1
+      - REDIS_LAN_TARGET_PORT=6379
+    volumes:
+      - ./deploy/redis_lan_bridge.py:/bridge.py:ro
+    command: python3 /bridge.py
+    profiles: ["qmt-bridge"]
+
   # 3. QuantMind 核心服务 (单镜像运行所有后端服务)
   quantmind:
     image: quantmind-oss:latest

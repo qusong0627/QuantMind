@@ -392,6 +392,10 @@ load_release_lib() {
     else
         log '发布模式：bind-mount 回退（本次不做不可变断言）'
     fi
+    # 环境护栏（2026-12-01 事故沉淀）：.env 模板覆盖提示 / DSH_TRUSTED_HOSTS 补齐 /
+    # models 目录创建与软链提示。只检测与补默认，不整体改写 .env。
+    qm_env_guard "$PROJECT_DIR"
+    qm_ensure_models_dir "$PROJECT_DIR"
 }
 
 # 发布断言（P2-6）：核心判定在 release_lib.sh 的 qm_release_verify_runtime（与
@@ -576,6 +580,19 @@ main() {
             fi
             # admin 身份遗留收口（幂等分块；后台执行不阻塞升级；遗留为空时秒级完成）
             docker exec -d quantmind bash -c 'cd /app && python backend/scripts/fix_admin_identity_full.py > /tmp/admin_identity_sweep.log 2>&1' 2>/dev/null || true
+            # Huntly 服务账号兜底（升级场景：Huntly 库已有自建账号时后端默认 changeme 登录 500；
+            # 幂等：已存在即跳过；无 Huntly 容器时脚本自判并退出 0）
+            docker exec quantmind python3 /app/scripts/ensure_huntly_service.py >/tmp/huntly_svc.log 2>&1 \
+                || log '提示：Huntly 服务账号兜底未执行成功（详见 docker exec quantmind cat /tmp/huntly_svc.log）'
+            # 端到端体检（api/engine/trade/stream/rsshub/dsh/huntly）：
+            # 核心四服务健康已在上面硬校验；此处逐项打印其余面，失败仅告警不阻断
+            # （精简/便携部署可合法缺 rsshub/dsh/huntly）。
+            local probe_fails=0
+            qm_probe_endpoints || probe_fails=$?
+            if (( probe_fails > 0 )); then
+                log "提示：${probe_fails} 项端点体检未通过（见上表；精简部署可忽略 rsshub/dsh/huntly）"
+                record_system_event "warn" "系统更新完成（端点体检未全绿）" "${probe_fails} 项未通过，详见 data/update.log"
+            fi
             log "升级完成 ✓ (HEAD: $(git -C "$PROJECT_DIR" rev-parse --short HEAD))"
             record_system_event "info" "系统更新成功" "HEAD $(git -C "$PROJECT_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)"
             return

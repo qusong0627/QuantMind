@@ -197,7 +197,22 @@ curl http://127.0.0.1:8000/health
 | Web | 3000 |
 | API / Engine / Trade / Stream | 8000 / 8001 / 8002 / 8003 |
 | Data Gateway | 8004 |
-| Huntly / RSSHub / QwenPaw | 8090 / 1200 / 8088 |
+| Huntly / RSSHub / QuantBot(dsh) | 8090 / 1200 / 8088 |
+
+`update.sh` 在升级结束时会自动做**端点体检**（api/engine/trade/stream/rsshub/dsh/huntly，
+全部在 quantmind 容器内经 compose 网络探测），失败项逐行打印、仅告警不阻断——
+精简/便携部署可合法缺 rsshub/dsh/huntly。
+
+### 安装后检查清单（新装/迁移）
+
+| 项 | 做法 | 失败表现 |
+| --- | --- | --- |
+| **.env 是模板副本？** | 部署脚本检测到 `.env` 与 `.env.example` 逐字节一致会自动备份为 `.env.template-copy.<ts>` 并告警；请核对 `HUNTLY_*`、`TDX_BRIDGE_URL/TOKEN`、`DEEPSEEK_API_KEY` | 资讯中心「Huntly signin failed 500」、桥 `Illegal header value b'Bearer '` |
+| **QuantBot 打不开** | `.env` 的 `DSH_TRUSTED_HOSTS` 应为浏览器访问的 `host[:port]`（部署脚本会按 `hostname -I` 自动填 LAN IP；域名/多网卡需手动追加） | "dsh web authentication required; reopen the URL printed by dsh web" |
+| **模型管理为空** | `models` 必须是真实目录或**软链**（数据盘迁移场景：`rmdir models && ln -s /path/to/models models`），改挂载后 `docker compose up -d --no-deps --force-recreate quantmind celery-worker celery-beat`；模型目录结构 `models/users/<tenant>/<user>/mdl_*` | 文件在盘上但列表 0 条（注册表 `qm_user_models` 与挂载都可能是原因） |
+| **FinBERT 不可用** | `sudo bash deploy/install-model-deps.sh`（CPU 版，默认）；权重 `models/finbert-zh-base` 391M，开关 `data/finbert/enabled` | 资讯设置里「缺少 PyTorch 推理框架」「权重未安装」 |
+| **Huntly 登录 500** | 已有 Huntly 库（自建账号）时：`docker exec quantmind python3 /app/scripts/ensure_huntly_service.py`（幂等建服务账号并验证 signin；密码为空会生成并提示写入 `.env`） | 资讯中心加载失败 |
+| **Windows QMT 管道不通** | `docker compose --profile qmt-bridge up -d redis-lan-bridge`（`REDIS_LAN_ALLOW` 必须显式填 Windows 机 IP；DHCP 漂移后同步改） | QMT 心跳/账户同步超时、`redis-lan-bridge 拒绝非白名单来源` |
 
 ## AutoDL 远程 GPU 训练
 

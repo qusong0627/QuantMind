@@ -192,3 +192,108 @@ qm_build_minibt_runner_if_needed() {
     _qm_minibt_log "警告：minibt runner 镜像构建失败——minibt 策略/AI-IDE 回测暂不可用；可手动 bash docker/build_minibt_runner.sh 重试"
     return 1
 }
+
+# ── 部署环境护栏（2026-12-01 事故沉淀）────────────────────────────────────
+# 事故：.env 被模板逐字节覆盖，HUNTLY_*/TDX_BRIDGE_URL/TOKEN/DEEPSEEK_API_KEY 全丢，
+# 表现为 Huntly 登录 500、桥查询 Illegal header；DSH_TRUSTED_HOSTS 为空导致
+# 局域网 IP 访问 QuantBot 被 trusted-host 围栏拦截。本函数只做「检测 + 备份 + 补默认」，
+# 绝不整体覆盖 .env。
+
+# 1) .env 防覆盖提示 + DSH_TRUSTED_HOSTS 自动补齐。
+qm_env_guard() {
+    local project_dir="$1"
+    local env_file="$project_dir/.env"
+    local example="$project_dir/.env.example"
+    [[ -f "$env_file" ]] || return 0
+
+    if [[ -f "$example" ]] && cmp -s "$env_file" "$example"; then
+        # 每天最多备份一次，避免定时升级反复堆积 .template-copy.*
+        local last_bak
+        last_bak="$(ls -1t "${env_file}".template-copy.* 2>/dev/null | head -1 || true)"
+        if [[ -z "$last_bak" ]] || [[ -n "$(find "$last_bak" -mtime +0 2>/dev/null)" ]]; then
+            local bak
+            bak="${env_file}.template-copy.$(date +%Y%m%d%H%M%S)"
+            cp -p "$env_file" "$bak" 2>/dev/null || true
+            printf '[qm-release] 警告: .env 与 .env.example 逐字节一致（疑似被模板覆盖），已备份: %s\n' "$bak" >&2
+        else
+            printf '[qm-release] 警告: .env 与 .env.example 逐字节一致（疑似被模板覆盖；24h 内已有备份 %s）\n' "$last_bak" >&2
+        fi
+        printf '[qm-release]   请核对 HUNTLY_USERNAME/PASSWORD、TDX_BRIDGE_URL/TOKEN、DEEPSEEK_API_KEY 等自定义键是否丢失\n' >&2
+    fi
+
+    if ! grep -qE '^[[:space:]]*DSH_TRUSTED_HOSTS=[^[:space:]]' "$env_file" 2>/dev/null; then
+        local ip
+        ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+        if [[ -n "$ip" ]]; then
+            sed -i '/^[[:space:]]*DSH_TRUSTED_HOSTS=/d' "$env_file"
+            {
+                printf '\n# dsh（QuantBot）浏览器访问白名单（部署脚本自动补齐 LAN IP；多网卡/域名请手动追加）\n'
+                printf 'DSH_TRUSTED_HOSTS=%s\n' "$ip"
+            } >> "$env_file"
+            printf '[qm-release] DSH_TRUSTED_HOSTS 为空，已自动补 %s（QuantBot 可直接用局域网 IP 访问）\n' "$ip" >&2
+        fi
+    fi
+}
+
+# 2) models 目录治理：docker 首次会把缺失的 bind 源建成 root 空目录；
+#    数据盘迁移场景 models 应为软链（与 data/ 同款）。只创建/提示，不动用户数据。
+qm_ensure_models_dir() {
+    local project_dir="$1"
+    local models="$project_dir/models"
+    if [[ -L "$models" ]]; then
+        local target
+        target="$(readlink -f "$models" 2>/dev/null || true)"
+        if [[ -n "$target" && -d "$target" ]]; then
+            printf '[qm-release] models 软链 → %s\n' "$target" >&2
+        else
+            printf '[qm-release] 警告: models 软链目标不存在: %s（模型管理将为空的）\n' "${target:-?}" >&2
+        fi
+        return 0
+    fi
+    if [[ ! -d "$models" ]]; then
+        mkdir -p "$models"
+        if [[ -n "${SUDO_USER:-}" ]]; then
+            chown "$SUDO_USER":"$(id -gn "$SUDO_USER" 2>/dev/null || echo "$SUDO_USER")" "$models" 2>/dev/null || true
+        fi
+        printf '[qm-release] 已创建 models/（模型放入 models/users/<tenant>/<user>/）\n' >&2
+        return 0
+    fi
+    if [[ -z "$(ls -A "$models" 2>/dev/null)" ]]; then
+        printf '[qm-release] 提示: models/ 为空。模型应放 models/users/<tenant>/<user>/；模型在数据盘时改用软链：\n' >&2
+        printf '  rmdir models && ln -s /path/to/models models && docker compose up -d --no-deps --force-recreate quantmind celery-worker celery-beat\n' >&2
+    fi
+}
+
+# 3) 部署后端到端体检（统一在 quantmind 容器内经 compose 网络探测，
+#    兼容「update.sh 在 updater 容器内运行」的场景）。返回失败项数量。
+qm_probe_endpoints() {
+    local fails=0 name url
+    local -A probes=(
+        [api]="http://127.0.0.1:8000/health"
+        [engine]="http://127.0.0.1:8001/health"
+        [trade]="http://127.0.0.1:8002/health"
+        [stream]="http://127.0.0.1:8003/health"
+        [rsshub]="http://quantmind-rsshub:1200/healthz"
+        [dsh]="http://dsh:8088/"
+        [huntly]="http://quantmind-huntly/api/health"
+    )
+    for name in api engine trade stream rsshub dsh huntly; do
+        url="${probes[$name]}"
+        if [[ "$name" == "dsh" ]]; then
+            # dsh 对非白名单 Host（容器内访问 dsh:8088）返回 401 认证页——
+            # 能返回任何 HTTP 状态码即证明 nginx 存活；不能当失败。
+            if docker exec quantmind curl --silent --max-time 4 "$url" >/dev/null 2>&1; then
+                printf '[qm-release]   体检 %-8s OK  %s（401 认证页=存活）\n' "$name" "$url" >&2
+            else
+                printf '[qm-release]   体检 %-8s FAIL %s\n' "$name" "$url" >&2
+                fails=$((fails + 1))
+            fi
+        elif docker exec quantmind curl --fail --silent --max-time 4 "$url" >/dev/null 2>&1; then
+            printf '[qm-release]   体检 %-8s OK  %s\n' "$name" "$url" >&2
+        else
+            printf '[qm-release]   体检 %-8s FAIL %s\n' "$name" "$url" >&2
+            fails=$((fails + 1))
+        fi
+    done
+    return "$fails"
+}
