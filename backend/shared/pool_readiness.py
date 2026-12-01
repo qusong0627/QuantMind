@@ -253,10 +253,16 @@ def assess(
     custom_dt: str | None,
     inference_dates: Iterable[str],
     pool: PoolSnapshot,
+    custom_configured: bool = True,
 ) -> Readiness:
     """五个事实 → 五段报告（**纯函数**：不读盘、不连库、不看时钟）。
 
     日期一律 ``YYYYMMDD`` 字符串，同口径可直接比大小。
+
+    ``custom_configured=False``：这套部署**不存在**自有因子集（全新安装没有
+    tdx_ind/V5/fused 等自有因子库）→ custom 段判「不适用」（by_design），
+    不算断链。口径（2026-12-02 用户指令）：**只在因子真的不全时拦截**——
+    库都没有就不存在「不全」；有库但滞后/缺列才打断。
     """
     dates = {str(d) for d in (inference_dates or ())}
     need = kline_dt  # 上游基准：日K 落到哪天，今天就该有哪个 data_date 的池
@@ -287,16 +293,29 @@ def assess(
     )
 
     # ③ 自定义因子集（CUSTOM 重建产物，推理的直读源）
-    custom_ok = bool(need) and bool(custom_dt) and str(custom_dt) >= str(need)
-    stages.append(
-        StageReport(
-            key="custom_dataset",
-            label=_STAGE_LABELS["custom_dataset"],
-            ok=custom_ok,
-            detail=_cmp_detail("custom", custom_dt, need),
-            value=custom_dt,
+    #    未配置（新部署没有自有因子库）→ 不适用，放行；有库但滞后 → 照常拦。
+    if not custom_configured:
+        stages.append(
+            StageReport(
+                key="custom_dataset",
+                label=_STAGE_LABELS["custom_dataset"],
+                ok=True,
+                detail="未配置自定义因子集（本部署无自有因子库，属正常）",
+                by_design=True,
+                value=None,
+            )
         )
-    )
+    else:
+        custom_ok = bool(need) and bool(custom_dt) and str(custom_dt) >= str(need)
+        stages.append(
+            StageReport(
+                key="custom_dataset",
+                label=_STAGE_LABELS["custom_dataset"],
+                ok=custom_ok,
+                detail=_cmp_detail("custom", custom_dt, need),
+                value=custom_dt,
+            )
+        )
 
     # ④ 当日推理批次：按 data_trade_date **精确**匹配（pick_candidates 就是这么查的）
     has_batch = bool(need) and str(need) in dates
@@ -439,6 +458,10 @@ def collect(
         except Exception as exc:  # noqa: BLE001 - 探不到 ≠ 就绪
             logger.warning("推理批次探针失败（data=%s）：%s", kline_dt, exc)
 
+    # 「是否配置了自有因子集」的判据：自定义数据集根（6_ml_datasets）存在即算配置；
+    # 全新部署连目录都没有 → 不适用（见 assess 的 custom_configured）。
+    custom_configured = (cst / CUSTOM_L1_REL).parent.is_dir()
+
     return replace(
         assess(
             target=target,
@@ -447,6 +470,7 @@ def collect(
             custom_dt=custom_dt,
             inference_dates=dates,
             pool=pool_snapshot(target, reports_dir=reports_dir),
+            custom_configured=custom_configured,
         ),
         target_source=src,
         target_degraded=degraded,

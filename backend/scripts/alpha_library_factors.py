@@ -41,7 +41,12 @@ import pandas as pd
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:  # 供 backend.shared.* 导入（基准口径）
     sys.path.insert(0, str(PROJECT_ROOT))
-DATA_ROOT = PROJECT_ROOT / "data" / "quantdb"
+
+# 数据根走唯一解析（容器 /data、便携包、源码各自正确）；硬编码 PROJECT_ROOT/data
+# 在容器里会落到 /app/data（未挂载）→ 断言 PLAN.md 缺失直接退出（2026-12-02 实测）。
+from backend.shared.quantdb_paths import resolve_quantdb_dir  # noqa: E402
+
+DATA_ROOT = resolve_quantdb_dir()
 OUT_ROOT = DATA_ROOT / "6_ml_datasets" / "alpha_library"
 PLAN = OUT_ROOT / "PLAN.md"
 

@@ -37,6 +37,7 @@ def _assess(
     pool=PoolSnapshot(
         exists=True, readable=True, rows=30, direction="看多", source="p"
     ),
+    custom_configured=True,
 ):
     return assess(
         target=TARGET,
@@ -45,6 +46,7 @@ def _assess(
         custom_dt=custom,
         inference_dates=frozenset(inference),
         pool=pool,
+        custom_configured=custom_configured,
     )
 
 
@@ -85,6 +87,33 @@ class TestFirstBlocker:
         assert _stage(report, "alpha_library").ok is False
         assert "20261009" in _stage(report, "alpha_library").detail
         assert report.ok is False
+
+
+class TestUnconfiguredCustom:
+    """口径（2026-12-02 用户指令）：只在因子真的不全时拦截。
+
+    全新部署没有自有因子库（tdx_ind/V5/fused 等）——custom 段判「不适用」，
+    不算断链；有库但滞后才照常拦。
+    """
+
+    def test_unconfigured_custom_is_by_design_and_does_not_block(self):
+        report = _assess(custom=None, custom_configured=False)
+        stage = _stage(report, "custom_dataset")
+        assert stage.ok is True
+        assert stage.by_design is True
+        assert "未配置" in stage.detail
+        assert report.blocked_stage is None
+        assert report.by_design is True
+
+    def test_unconfigured_custom_does_not_poison_downstream(self):
+        """下游段不被「上游未就绪」连坐：推理批存在时照常判过。"""
+        report = _assess(custom=None, custom_configured=False)
+        assert _stage(report, "inference").ok is True
+        assert "上游未就绪" not in _stage(report, "pool").detail
+
+    def test_configured_but_stale_custom_still_blocks(self):
+        report = _assess(custom="20261009")
+        assert report.blocked_stage == "custom_dataset"
 
     def test_custom_behind_blocks_at_custom_when_alpha_fresh(self):
         report = _assess(custom="20261009")
