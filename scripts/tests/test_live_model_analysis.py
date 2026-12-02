@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -55,11 +56,19 @@ def _build(
     availability: dict[str, int] | None = None,
     mode: str = "intraday",
 ):
+    # 真实持仓快照是外部依赖（PG）：测试里用账本自身给一份确定映射，
+    # 避免宿主环境无 PG 凭据时多出 real_positions_unavailable 缺口。
+    real_volumes = (
+        {p["code"]: p["volume"] for p in ledger.get("positions") or []}
+        if isinstance(ledger, dict) else None
+    )
     return lma.build_user_content(
         {},
         ledger=ledger,
         availability={"600036.SH": 100} if availability is None else availability,
         price_reader=lambda env, code: price,
+        quote_reader=lambda codes: {},
+        real_volumes=real_volumes,
         mode=mode,
     )
 
@@ -416,3 +425,84 @@ class TestMainRejectsTruncatedRound:
 
         assert lma.main() == 2  # 全部失败
         assert written == []
+
+
+class TestIntradayPromptV2:
+    """2026-12-02 盘中实况提示词升级：新闻 v2 渲染 / 盘中结构 / 热集快照 / 系统约束。"""
+
+    def test_news_block_uses_canonical_renderer_and_age(self, tmp_path, monkeypatch):
+        brief = {
+            "ts": "2026-12-02T11:50:00+08:00",
+            "window": {"start": "2026-12-02T11:35:00+08:00",
+                       "end": "2026-12-02T11:48:00+08:00"},
+            "macro": {"view": "震荡偏强",
+                      "risks": [{"item": "外围波动", "severity": 2}]},
+            "segments": {
+                "news-macro": {"view": "震荡偏强",
+                               "risks": [{"item": "外围波动", "severity": 2}]},
+                "news-micro": {"themes": [{"name": "存储芯片", "logic": "涨价"}]},
+                "news-holdings": {"action_hints": ["观察"],
+                                  "cross_risks": [{"code": "600036.SH", "why": "同板块"}]},
+            },
+            "forecast": {"horizon": "T+1", "direction": 0.2, "p_up": 0.58,
+                         "exp_low": -1.0, "exp_high": 1.5,
+                         "drivers": "政策", "invalidators": "缩量"},
+            "themes": [], "open_risks": [], "watch_list": [],
+            "holdings": [{"code": "600036.SH", "name": "招商银行", "verdict": "利好",
+                          "impact": 1, "event_type": "其他", "source": "测试"}],
+            "confidence": 0.6, "editor_note": "测试",
+        }
+        path = tmp_path / "latest.json"
+        path.write_text(json.dumps(brief, ensure_ascii=False), encoding="utf-8")
+        monkeypatch.setattr(lma, "BRIEF_FILE", path)
+
+        text = lma._news_block()
+
+        assert "预测" in text and "p_up" in text
+        assert "{'item'" not in text and "{'name'" not in text  # 不再直出 dict
+        assert "距今" in text  # 新闻年龄
+        assert "- 持仓：" not in text  # 单 agent 不可见真实持仓行（隐私边界）
+
+    def test_intraday_block_renders_breadth(self, monkeypatch):
+        doc = {
+            "ts": time.time(), "source": "tdx_bridge",
+            "breadth": {"n": 5000, "up": 3000, "down": 1800, "flat": 200,
+                        "limit_up": 50, "limit_down": 2, "sample": "full"},
+            "sectors": [], "metrics": {}, "events": [],
+        }
+        monkeypatch.setattr(
+            lma, "_redis_pipeline",
+            lambda env, *, local, commands: [json.dumps(doc, ensure_ascii=False)],
+        )
+        block = lma._intraday_block({}, ["600036.SH"])
+        assert "盘中结构" in block and "涨停 50" in block
+
+    def test_hot_set_quotes_parses_pipeline(self, monkeypatch):
+        now = int(time.time())
+        replies = ["12.19", str(now), "tdx_bridge", "12.00"]
+        monkeypatch.setattr(
+            lma, "_redis_pipeline", lambda env, *, local, commands: list(replies)
+        )
+        quotes = lma._hot_set_quotes({}, ["600036.SH"])
+        assert quotes["600036.SH"]["now"] == 12.19
+        assert quotes["600036.SH"]["source"] == "tdx_bridge"
+
+    def test_build_injects_intraday_and_quote_source(self, monkeypatch):
+        monkeypatch.setattr(lma, "_intraday_block", lambda env, codes: "【盘中结构】测试广度")
+        content, _gaps = lma.build_user_content(
+            {},
+            ledger=_ledger(_pos("600036.SH", cost=10.0)),
+            availability={"600036.SH": 100},
+            quote_reader=lambda codes: {
+                "600036.SH": {"now": 12.5, "last_close": 12.0,
+                              "ts": time.time(), "source": "market:snapshot"}
+            },
+            real_volumes=None,
+        )
+        assert "【盘中结构】" in content
+        assert "market:snapshot" in content
+        assert "12.50" in content
+
+    def test_system_prompt_has_guardrails(self):
+        text = lma._system_prompt("deepseek-flash")
+        assert "禁止编造" in text and "北京时间" in text and "T+1" in text

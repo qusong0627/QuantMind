@@ -499,6 +499,19 @@ def reconcile_ledger_positions(
     )
 
 
+def _system_prompt(model: str) -> str:
+    """对话轮系统提示词：身份 + 当前北京时间/时段 + 只依据给定数据、缺失写—。"""
+    now = datetime.now(CN_TZ)
+    return (
+        f"你是 {model}，A股实盘盘中持仓分析师。当前北京时间 "
+        f"{now:%Y-%m-%d %H:%M}（{_session_label(now)}）。"
+        "只依据提示词给出的数据分析，缺失的数据写「—」或说明缺失，"
+        "禁止编造行情、持仓、新闻或账户数字；注意 A股 T+1 与涨跌停规则。"
+        "分析冷静客观，给出可执行的操作建议（仅为建议，本系统不会据此自动下单）。"
+        "输出中文 markdown。"
+    )
+
+
 def _bridge_availability(env: dict[str, str]) -> dict[str, int]:
     """每只票的桥实时可卖量（T+1）。**只取代码→可卖量，不读 asset 三数。**"""
     acct = _bridge_account(env)
@@ -564,6 +577,149 @@ def _bridge_price(env: dict[str, str], code: str) -> float:
     return float(_bridge_snapshot(env, code).get("now") or 0.0)
 
 
+# --------------------------------------------------------------------------- #
+# 行情快照 / 盘中结构：宿主脚本没有 redis-py，用最小 RESP 客户端读平台 Redis
+# （compose 把 6379 发布在宿主 127.0.0.1；db3=行情总线，db2=交易库盘中结构文档）
+# --------------------------------------------------------------------------- #
+
+QUOTE_SNAPSHOT_MAX_AGE_S = 300.0   # 热集快照超过 5 分钟 → 回退桥（不拿旧价冒充实时）
+
+
+def _resp_encode(*args) -> bytes:
+    buf = [f"*{len(args)}\r\n".encode()]
+    for arg in args:
+        data = str(arg).encode()
+        buf += [f"${len(data)}\r\n".encode(), data, b"\r\n"]
+    return b"".join(buf)
+
+
+def _read_reply(f):
+    line = f.readline()
+    if not line:
+        raise OSError("redis eof")
+    kind, rest = line[:1], line[1:].strip()
+    if kind == b"+":
+        return rest.decode()
+    if kind == b"-":
+        raise OSError(rest.decode())
+    if kind == b":":
+        return int(rest)
+    if kind == b"$":
+        n = int(rest)
+        if n < 0:
+            return None
+        data = f.read(n)
+        f.read(2)
+        return data.decode("utf-8", "replace")
+    if kind == b"*":
+        n = int(rest)
+        if n < 0:
+            return None
+        return [_read_reply(f) for _ in range(n)]
+    raise OSError(f"bad redis reply: {line!r}")
+
+
+def _redis_pipeline(env: dict[str, str], *, local: bool, commands: list[tuple]):
+    """一次连接执行一批只读命令（SELECT + commands）。失败返回 []。"""
+    import socket
+
+    if local:
+        host = (env.get("REDIS_HOST") or "127.0.0.1").strip()
+        port = int(env.get("REDIS_PORT") or 6379)
+        db = 2
+        password = (env.get("REDIS_PASSWORD") or "").strip()
+    else:
+        host = (env.get("REMOTE_QUOTE_REDIS_HOST") or "127.0.0.1").strip()
+        port = int(env.get("REMOTE_QUOTE_REDIS_PORT") or 6379)
+        db = int(env.get("REMOTE_QUOTE_REDIS_DB") or 3)
+        password = (env.get("REMOTE_QUOTE_REDIS_PASSWORD") or "").strip()
+    if host in ("redis", "quantmind-redis"):
+        host = "127.0.0.1"
+    try:
+        with socket.create_connection((host, port), timeout=1.5) as sock:
+            f = sock.makefile("rb")
+            if password:
+                sock.sendall(_resp_encode("AUTH", password))
+                _read_reply(f)
+            sock.sendall(_resp_encode("SELECT", db))
+            _read_reply(f)
+            for cmd in commands:
+                sock.sendall(_resp_encode(*cmd))
+            return [_read_reply(f) for _ in commands]
+    except Exception:  # noqa: BLE001 - 行情面读失败不挡分析
+        return []
+
+
+def _hot_set_quotes(env: dict[str, str], codes: list[str]) -> dict[str, dict]:
+    """热集标准键 ``market:snapshot:{小写前缀}`` 批量快照（db3）。
+
+    只采用 **新鲜**（≤5 分钟）快照；缺失/过旧返回空 dict，由调用方回退桥。
+    返回 ``{"now": 价, "last_close": 昨收, "ts": epoch, "source": ...}``。
+    """
+    from backend.shared.stock_utils import StockCodeUtil
+
+    normalized: dict[str, str] = {}
+    for code in codes:
+        prefix = StockCodeUtil.to_prefix(code)
+        if prefix:
+            normalized[code] = prefix
+    if not normalized:
+        return {}
+    fields = ("Now", "timestamp", "source", "PreClose")
+    commands = []
+    for prefix in normalized.values():
+        key = f"market:snapshot:{prefix.lower()}"
+        commands.extend([("HGET", key, field) for field in fields])
+    replies = _redis_pipeline(env, local=False, commands=commands)
+    if len(replies) != len(commands):
+        return {}
+    now_ts = time.time()
+    out: dict[str, dict] = {}
+    idx = 0
+    for code, prefix in normalized.items():
+        vals = {}
+        for field in fields:
+            vals[field] = replies[idx]
+            idx += 1
+        try:
+            price = float(vals.get("Now") or 0)
+            ts = float(vals.get("timestamp") or 0)
+            pre = float(vals.get("PreClose") or 0)
+        except (TypeError, ValueError):
+            continue
+        if price <= 0 or ts <= 0 or now_ts - ts > QUOTE_SNAPSHOT_MAX_AGE_S:
+            continue
+        out[code] = {
+            "now": price,
+            "last_close": pre,
+            "ts": ts,
+            "source": str(vals.get("source") or "market:snapshot"),
+        }
+    return out
+
+
+def _intraday_block(env: dict[str, str], codes: list[str]) -> str:
+    """交易服务 ``intraday_market_watch`` 的【盘中结构】文档 → 提示词块（db2）。
+
+    纯渲染复用 ``backend.shared.intraday_live_blocks``；读不到/无数据返回空串，
+    提示词逐字节不变（不占位、不臆造）。
+    """
+    day = datetime.now(CN_TZ).strftime("%Y%m%d")
+    key = f"qm:intraday:market:{day}"
+    replies = _redis_pipeline(
+        env, local=True, commands=[("HGET", key, "doc")]
+    )
+    if not replies or not replies[0]:
+        return ""
+    try:
+        doc = json.loads(replies[0])
+        from backend.shared.intraday_live_blocks import build_intraday_live_block
+
+        return build_intraday_live_block(doc, codes, (), datetime.now(CN_TZ))
+    except Exception:  # noqa: BLE001 - 结构面坏数据不挡分析
+        return ""
+
+
 def _news_block() -> str:
     """当日新闻分子摘要（容错：文件缺失/字段缺失都返回空串，不挡本轮）。"""
     try:
@@ -599,6 +755,41 @@ def _news_block() -> str:
             pass
     else:
         brief = {k: v for k, v in brief.items() if k != "decisions"}
+    age_line = _brief_age_line(brief)
+    # 单一渲染源：news_brief.brief_to_text 已覆盖 forecast/market_context/
+    # watch_list/holdings，并逐项取 dict 字段（不再把 Python dict 拼进提示词）。
+    try:
+        from news_brief import brief_to_text
+
+        # 隐私边界：单 agent 只可看自己名下持仓，不渲染新闻分子里的真实持仓行
+        text = brief_to_text(brief, include_holdings=False)
+    except Exception:  # noqa: BLE001 - 新闻模块不可用走最小兜底
+        text = ""
+    if not text:
+        text = _news_block_fallback(brief)
+    return "\n".join(x for x in (text, age_line) if x)
+
+
+def _brief_age_line(brief: dict) -> str:
+    """新闻分子窗口截止时间 + 距今年龄；>2h 提示旧闻降权（不臆造）。"""
+    end = str((brief.get("window") or {}).get("end") or "")
+    try:
+        end_dt = datetime.fromisoformat(end.replace("Z", "+00:00"))
+        if end_dt.tzinfo is None:
+            end_dt = end_dt.replace(tzinfo=CN_TZ)
+        mins = int((datetime.now(CN_TZ) - end_dt).total_seconds() / 60)
+    except (TypeError, ValueError, AttributeError):
+        return ""
+    if mins < 0:
+        return ""
+    age = f"{mins} 分钟" if mins < 60 else f"{mins // 60} 小时 {mins % 60} 分"
+    note = "；旧闻，盘中结构优先" if mins > 120 else ""
+    return (f"（新闻分子截至 {end_dt.astimezone(CN_TZ):%H:%M}，"
+            f"距今 {age}{note}）")
+
+
+def _news_block_fallback(brief: dict) -> str:
+    """news_brief 不可用时的最小摘要（dict 字段显式取值，绝不 str(dict)）。"""
     seg = brief.get("segments") or {}
     macro = seg.get("news-macro") or brief.get("macro") or {}
     micro = seg.get("news-micro") or brief.get("micro") or {}
@@ -611,32 +802,32 @@ def _news_block() -> str:
         lines.append(f"- 大盘方向：{macro['view']}")
     if isinstance(macro, dict):
         for r in (macro.get("risks") or [])[:3]:
-            lines.append(f"- 风险：{r}")
-    decisions = brief.get("decisions") or []
-    if isinstance(decisions, list):
-        order = {"P0": 0, "P1": 1, "P2": 2, "WATCH": 3}
-        rows = [d for d in decisions if isinstance(d, dict)
-                and str(d.get("decision") or "") in order]
-        rows.sort(key=lambda d: order.get(str(d.get("decision")), 9))
-        for d in rows[:8]:
-            pre5 = d.get("pre5")
-            try:
-                p5 = f"{float(pre5) * 100:+.1f}%"
-            except (TypeError, ValueError):
-                p5 = "—"
-            lines.append(
-                f"- 决策 {d.get('decision')} {d.get('name')}({d.get('code')}) "
-                f"{d.get('event_type')} · pre5 {p5} · {d.get('reason')}"
-            )
+            if isinstance(r, dict):
+                item = r.get("item") or r.get("risk") or ""
+                sev = r.get("severity")
+                lines.append(f"- 风险：{item}"
+                             + (f"（severity {sev}）" if sev is not None else ""))
+            else:
+                lines.append(f"- 风险：{r}")
+    fc = brief.get("forecast")
+    if isinstance(fc, dict) and fc:
+        lines.append(
+            f"- 预测：{fc.get('horizon') or 'T+1'} 方向 {fc.get('direction')} "
+            f"p_up {fc.get('p_up')} 区间 {fc.get('exp_low')}%~{fc.get('exp_high')}%"
+        )
     if isinstance(micro, dict):
-        themes = micro.get("themes") or []
+        themes = [t for t in (micro.get("themes") or []) if isinstance(t, dict)]
         if themes:
-            lines.append(f"- 热点主题：{'、'.join(str(t) for t in themes[:8])}")
+            lines.append("- 热点主题："
+                         + "、".join(str(t.get("name") or "") for t in themes[:8]))
     if isinstance(hold, dict):
         for h in (hold.get("action_hints") or [])[:5]:
             lines.append(f"- 持仓相关：{h}")
         for c in (hold.get("cross_risks") or [])[:3]:
-            lines.append(f"- 交叉风险：{c}")
+            if isinstance(c, dict):
+                lines.append(f"- 交叉风险：{c.get('code') or ''} {c.get('why') or ''}".strip())
+            else:
+                lines.append(f"- 交叉风险：{c}")
     return "\n".join(lines) if len(lines) > 1 else ""
 
 
@@ -664,6 +855,7 @@ def build_user_content(
     availability: dict[str, int] | None = None,
     price_reader=None,
     snapshot_reader=None,
+    quote_reader=None,
     mode: str = "intraday",
     real_volumes: dict[str, float] | None | object = _UNSET,
 ) -> tuple[str, list[str]]:
@@ -722,6 +914,8 @@ def build_user_content(
 
     has_account = ledger is not None
     has_positions = False
+    position_codes: list[str] = []
+    quote_map: dict[str, dict] = {}
     if has_account and isinstance(ledger, dict):
         positions = list(ledger.get("positions") or [])
         if positions:
@@ -750,6 +944,12 @@ def build_user_content(
         )
         if positions:
             has_positions = True
+            position_codes = [str(p.get("code") or "") for p in positions]
+            reader = quote_reader or (lambda cs: _hot_set_quotes(env, cs))
+            try:
+                quote_map = reader([c for c in position_codes if c])
+            except Exception:  # noqa: BLE001 - 快照面失败回退桥
+                quote_map = {}
             if is_review:
                 rows = [
                     "【你名下的持仓】",
@@ -783,7 +983,9 @@ def build_user_content(
                     except (TypeError, ValueError, OverflowError):
                         avail_s = str(avail)
                 if is_review:
-                    snap = read_snapshot(env, code) if code else {}
+                    snap = quote_map.get(code) or (
+                        read_snapshot(env, code) if code else {}
+                    )
                     last = float(snap.get("now") or 0)
                     prev = float(snap.get("last_close") or 0)
                     day_pct = (
@@ -792,7 +994,10 @@ def build_user_content(
                         else "—"
                     )
                 else:
-                    last = read_price(env, code) if code else 0.0
+                    quote = quote_map.get(code) or {}
+                    last = float(quote.get("now") or 0)
+                    if last <= 0:
+                        last = read_price(env, code) if code else 0.0
                     day_pct = ""
                 if last > 0 and cost > 0:
                     pnl = f"{(last / cost - 1) * 100:+.2f}%"
@@ -807,6 +1012,15 @@ def build_user_content(
                     row += f" | {day_pct}"
                 rows.append(row + " |")
             parts.append("\n".join(rows))
+            sources = sorted({
+                str((quote_map.get(str(p.get("code") or "")) or {}).get("source")
+                    or "tdx_bridge")
+                for p in positions
+            })
+            parts.append(
+                f"【行情口径】现价来源：{'/'.join(sources) or '—'}；"
+                f"快照抓取于 {now:%H:%M:%S}；桥不可达的行现价=—。"
+            )
         elif ledger.get("known"):
             parts.append("【你名下的持仓】空仓")
         else:
@@ -816,6 +1030,11 @@ def build_user_content(
         parts.append(
             "【你的分账额度】分账账本不可达，本轮无额度/持仓数据（只按新闻面分析）"
         )
+
+    # P0：盘中结构/量能（全市场广度高/涨跌停/板块/量比/异动；无数据整块消失）
+    intraday = _intraday_block(env, position_codes)
+    if intraday:
+        parts.append(intraday)
 
     news = _news_block()
     if news:
@@ -936,10 +1155,7 @@ def call_model(
         raise RuntimeError(f"{prefix}_API_BASE/KEY 缺失")
     import requests
 
-    system = (
-        f"你是 {model} 模型驱动的 A股 实盘交易助手盘中持仓分析师。"
-        "分析冷静客观，给可执行的操作建议，注意 A股 T+1 规则与风险。输出中文 markdown。"
-    )
+    system = _system_prompt(model)
     max_tokens = MAX_TOKENS
     try:
         override = int(str(env.get("QM_DIALOGUE_MAX_TOKENS") or "").strip() or "0")

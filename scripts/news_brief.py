@@ -1015,8 +1015,13 @@ def _chief_holdings(rows, hold_seg) -> list:
     return out
 
 
-def brief_to_text(b: dict) -> str:
-    """『新闻分子』markdown（嵌入交易/市场研究提示词）。字段缺失/异形逐段容忍。"""
+def brief_to_text(b: dict, *, include_holdings: bool = True) -> str:
+    """『新闻分子』markdown（嵌入交易/市场研究提示词）。字段缺失/异形逐段容忍。
+
+    ``include_holdings=False``：不渲染主编的逐票持仓行——实盘「模型对话」按
+    用户拍板的隐私边界（2026-10-19）只能看**本 agent 名下**持仓，新闻分子里的
+    ``- 持仓：`` 来自真实账户/关注池，混进单 agent 提示词会越界。
+    """
     m = _maybe_dict(b.get("macro"))
     win = b.get("window") or {}
     ts = _iso(b.get("ts"))
@@ -1057,10 +1062,11 @@ def brief_to_text(b: dict) -> str:
     for r in _rows(b.get("open_risks"))[:3]:
         item = r if isinstance(r, str) else r.get("item", "")
         lines.append(f"- 风险：{str(item)[:90]}")
-    for h in _list_of_dicts(b.get("holdings"))[:8]:
-        ev = str(h.get("event_type") or h.get("headline") or "")
-        lines.append(f"- 持仓：{h.get('name')}({h.get('code')}) {h.get('verdict') or '中性'}"
-                     f" impact{int(h.get('impact') or 0):+d} · {ev[:60]}（{h.get('source')}）")
+    if include_holdings:
+        for h in _list_of_dicts(b.get("holdings"))[:8]:
+            ev = str(h.get("event_type") or h.get("headline") or "")
+            lines.append(f"- 持仓：{h.get('name')}({h.get('code')}) {h.get('verdict') or '中性'}"
+                         f" impact{int(h.get('impact') or 0):+d} · {ev[:60]}（{h.get('source')}）")
     for w in _list_of_dicts(b.get("watch_list"))[:5]:
         lines.append(f"- 盯：{w.get('name')}({w.get('code')})"
                      f" {w.get('trigger') or w.get('logic') or ''}")
