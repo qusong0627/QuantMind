@@ -60,6 +60,7 @@ BRIEF_FILE = ROOT / "data" / "news_brief" / "latest.json"
 HISTORY_FILE = ROOT / "data" / "news_brief" / "history.jsonl"
 WATCH_FILE = ROOT / "data" / "news_brief" / "watch_codes.json"
 LESSONS_FILE = ROOT / "data" / "news_brief" / "lessons.json"  # 晚间复盘经验（news_review 维护）
+FORWARD_LESSONS_FILE = ROOT / "data" / "news_brief" / "lessons_forward.json"  # 前瞻经验（news_forecast_audit 维护）
 INTRA_WATCH_FILE = ROOT / "data" / "news_brief" / "intraday_watch.json"  # 盘中异动关注（L2 轮询消费）
 INTRA_WATCH_TTL_MIN = 60   # 异动关注冷却：60 分钟后过期
 INTRA_WATCH_MAX = 20       # 上限（新优先）
@@ -326,59 +327,107 @@ def _user_block(title: str, arts: list) -> str:
     return f"{title}（{len(arts)} 条，新→旧）\n" + _fmt_titles(arts)
 
 
-def _system_for(stage: str) -> str:
-    if stage == GATE:
-        return ("你是 A股实盘『新闻门卫』：从批量标题中挑出对 A股（含港股联动/外围传导）"
-                "可能有影响的条目，剔除无关噪音（社会/体育/娱乐/纯海外与他国市场/广告）。"
-                "方向定义：macro=宏观/政策/货币/监管/外围(美债/汇率/地缘/大宗)/大盘；"
-                "micro=行业板块/概念/公司公告/业绩/盘中异动；holdings=直接命中给定关注代码"
-                "或这些标的所属板块的强相关条目。输入带 序号/来源/时间/标签证据(正文级)。"
-                "宁全勿漏：不确定就保留（保留 = 不写）。"
-                "输出黑名单式：**默认全部条目保留且方向 micro**，你只写例外行，每行一个，"
-                "格式 `序号 方向`——方向不是 micro 的写 `12 macro` 或 `7 holdings`；"
-                "确定无关的噪音写 `33 skip`。不要复述保留项，不要解释。")
-    if stage == MACRO:
-        return ("你是『宏观政策研究』（大方向，只分析不下单）：输入为门卫筛出的宏观/政策/"
-                "监管/外围标题。输出对 A股 大盘/风格/利率的影响判断。只引用输入事实，"
-                "不臆造数据。行式输出（每行一条，字段用 | 分隔，严禁其他文字）：\n"
-                "V | 观点一句话 | bias(-1..1)\n"
-                "D | 主线 | 对A股传导（可多行）\n"
-                "R | 风险 | severity(1..3)（可多行）\n"
-                "C | confidence(0..1)\n"
-                "示例：V | 中性偏多，政策托底 | 0.2\nD | 3000亿特别国债 | 利好金融权重")
-    if stage == MICRO:
-        return ("你是『板块个股情报』（小方向，只分析不下单）：输入为门卫筛出的行业/板块/"
-                "公司/业绩/异动标题。归纳热点主题与公司事件（精选有影响的，禁止逐条复述）。"
-                "股票代码只许来自输入证据，禁止臆造代码。行式输出（每行一条，字段用 | "
-                "分隔，严禁其他文字）：\n"
-                "T | 板块/主题 | 驱动逻辑 | 强度(1..3) | 催化（可多行）\n"
-                "E | 代码(逗号分隔) | 公司 | 事件类型(短词，如 涨停/业绩/减持/解禁/"
-                "政策监管；勿照抄表头、勿拿标题当类型) | sentiment(-1..1) | 备注（可多行）\n"
-                "O | 轮动观察一句话\nC | confidence(0..1)\n"
-                "示例：T | 存储芯片 | 涨价+需求复苏 | 2 | 三星涨价\n"
-                "E | 688123.SH | 聚辰股份 | 涨停异动 | 0.8 | 板块带动")
-    if stage == HOLD:
-        return ("你是『持仓情报』（重点岗，只分析不下单）：输入 = 实盘持仓/关注池代码清单"
-                "+ 本轮板块/宏观结论 + 直接命中这些代码的新闻。你的活是**行业→个股传导**："
-                "从板块主题/宏观主线推出清单里哪些票受影响、方向与力度。"
-                "代码只许来自清单，禁止臆造；没有实质信号就不输出该票。"
-                "行式输出（每行一条，字段用 | 分隔，严禁其他文字）：\n"
-                "H | 代码 | 名称 | verdict(利好/利空/中性) | impact(-2..2) | "
-                "事件类型：一句话传导链 | 来源（最多 12 行）\n"
-                "X | 代码 | 跨持仓联动风险（可多行）\n"
-                "A | 动作提示(观察/挂条件/警示)（可多行）\nC | confidence(0..1)\n"
-                "硬约束：\n"
-                "1) verdict 与 impact 必须一致——利好不得配 impact 0（矛盾行会被丢弃）；\n"
-                "2) 事件类型以枚举词开头：涨停/跌停/大涨异动/大跌异动/业绩/回购增持/"
-                "减持/解禁/并购重组/政策监管/中标订单/涨价/股东变动/问询处罚/其他；"
-                "冒号后写传导链一句话（如 涨价：MDI挂牌价上调→聚氨酯龙头成本传导）；\n"
-                "3) 来源列：板块/宏观传导推断一律写「板块传导」，直接命中新闻写原来源——"
-                "晚间复盘靠这一列区分「推断」与「新闻命中」；\n"
-                "4) 输入既无板块/宏观结论、也无直接命中新闻时，只输出 `C | 0`，不要编。\n"
-                "示例：H | 600309.SH | 万华化学 | 利好 | 1 | 涨价：MDI挂牌价上调→"
-                "聚氨酯龙头成本传导 | 板块传导\n"
-                "宁精勿滥：泛泛而谈标中性+impact0。只输出这些行。")
-    return ("你是『新闻主编』：汇总本轮宏观/板块/持仓分析，产出面向交易的『新闻分子』。"
+MARKET_API = "http://127.0.0.1:8000/api/v1/market"
+
+
+def _market_context(pre5_map: dict | None = None) -> str:
+    """[市场状态] 指数 5/20 日、MA20、成交额比、全市场 pre5 广度、regime；失败返回 ""。
+
+    这是 P0 的「新闻解读先看状态」：同一条降准在增量市和存量市里方向不同。
+    只取窗口截止时刻之前的日线（API 最新收盘），不引入未来数据。
+    """
+    import urllib.request
+
+    try:
+        req = urllib.request.Request(
+            f"{MARKET_API}/index-kline?symbol=000001.SH&days=30",
+            headers=_internal_headers(),
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = json.load(resp)
+        d = data.get("data") or {}
+        rows = d.get("items") or []
+        if not rows and d.get("dates"):
+            rows = [{"date": dt, "close": c}
+                    for dt, c in zip(d.get("dates") or [], d.get("close") or [])]
+        closes = [float(r.get("close")) for r in rows if r.get("close")]
+        if len(closes) < 21:
+            return ""
+        last = closes[-1]
+        r5 = last / closes[-6] - 1
+        r20 = last / closes[-21] - 1
+        ma20 = sum(closes[-20:]) / 20
+        breadth = ""
+        if pre5_map:
+            vals = [float(v) for v in pre5_map.values() if isinstance(v, (int, float))]
+            if vals:
+                pos = sum(1 for v in vals if v > 0) / len(vals)
+                med = sorted(vals)[len(vals) // 2]
+                breadth = (f"；全市场行业调整5日：正收益占比 {pos:.0%}"
+                           f"（中位 {med:+.1%}）")
+        regime = ("上行" if r20 > 0.02 and r5 > 0
+                  else "下行" if r20 < -0.02 and r5 < 0 else "震荡")
+        return (f"[市场状态] 上证 {last:.0f}（5日{r5:+.1%} / 20日{r20:+.1%}，"
+                f"MA20{'上方' if last >= ma20 else '下方'}）"
+                f"{breadth}；regime={regime}")
+    except Exception as exc:  # noqa: BLE001 - 市场状态拿不到不能拖垮新闻管线
+        print(f"⚠️ 市场状态不可用（本轮提示词不带状态块）: {str(exc)[:100]}")
+        return ""
+
+
+#: 提示词版本（P2 A/B）：v2=前瞻字段 + 市场状态；v1=旧版 baseline。
+#: 用 NEWS_PROMPT_VARIANT=v1/v2 切换；brief 会落 prompt_variant 供复盘分 cohort。
+PROMPT_VARIANT = (os.getenv("NEWS_PROMPT_VARIANT", "v2") or "v2").strip().lower()
+
+_SYSTEM_V1 = {
+    GATE: ("你是 A股实盘『新闻门卫』：从批量标题中挑出对 A股（含港股联动/外围传导）"
+           "可能有影响的条目，剔除无关噪音（社会/体育/娱乐/纯海外与他国市场/广告）。"
+           "方向定义：macro=宏观/政策/货币/监管/外围(美债/汇率/地缘/大宗)/大盘；"
+           "micro=行业板块/概念/公司公告/业绩/盘中异动；holdings=直接命中给定关注代码"
+           "或这些标的所属板块的强相关条目。输入带 序号/来源/时间/标签证据(正文级)。"
+           "宁全勿漏：不确定就保留（保留 = 不写）。"
+           "输出黑名单式：**默认全部条目保留且方向 micro**，你只写例外行，每行一个，"
+           "格式 `序号 方向`——方向不是 micro 的写 `12 macro` 或 `7 holdings`；"
+           "确定无关的噪音写 `33 skip`。不要复述保留项，不要解释。"),
+    MACRO: ("你是『宏观政策研究』（大方向，只分析不下单）：输入为门卫筛出的宏观/政策/"
+            "监管/外围标题。输出对 A股 大盘/风格/利率的影响判断。只引用输入事实，"
+            "不臆造数据。行式输出（每行一条，字段用 | 分隔，严禁其他文字）：\n"
+            "V | 观点一句话 | bias(-1..1)\n"
+            "D | 主线 | 对A股传导（可多行）\n"
+            "R | 风险 | severity(1..3)（可多行）\n"
+            "C | confidence(0..1)\n"
+            "示例：V | 中性偏多，政策托底 | 0.2\nD | 3000亿特别国债 | 利好金融权重"),
+    MICRO: ("你是『板块个股情报』（小方向，只分析不下单）：输入为门卫筛出的行业/板块/"
+            "公司/业绩/异动标题。归纳热点主题与公司事件（精选有影响的，禁止逐条复述）。"
+            "股票代码只许来自输入证据，禁止臆造代码。行式输出（每行一条，字段用 | "
+            "分隔，严禁其他文字）：\n"
+            "T | 板块/主题 | 驱动逻辑 | 强度(1..3) | 催化（可多行）\n"
+            "E | 代码(逗号分隔) | 公司 | 事件类型(短词，如 涨停/业绩/减持/解禁/"
+            "政策监管；勿照抄表头、勿拿标题当类型) | sentiment(-1..1) | 备注（可多行）\n"
+            "O | 轮动观察一句话\nC | confidence(0..1)\n"
+            "示例：T | 存储芯片 | 涨价+需求复苏 | 2 | 三星涨价\n"
+            "E | 688123.SH | 聚辰股份 | 涨停异动 | 0.8 | 板块带动"),
+    HOLD: ("你是『持仓情报』（重点岗，只分析不下单）：输入 = 实盘持仓/关注池代码清单"
+           "+ 本轮板块/宏观结论 + 直接命中这些代码的新闻。你的活是**行业→个股传导**："
+           "从板块主题/宏观主线推出清单里哪些票受影响、方向与力度。"
+           "代码只许来自清单，禁止臆造；没有实质信号就不输出该票。"
+           "行式输出（每行一条，字段用 | 分隔，严禁其他文字）：\n"
+           "H | 代码 | 名称 | verdict(利好/利空/中性) | impact(-2..2) | "
+           "事件类型：一句话传导链 | 来源（最多 12 行）\n"
+           "X | 代码 | 跨持仓联动风险（可多行）\n"
+           "A | 动作提示(观察/挂条件/警示)（可多行）\nC | confidence(0..1)\n"
+           "硬约束：\n"
+           "1) verdict 与 impact 必须一致——利好不得配 impact 0（矛盾行会被丢弃）；\n"
+           "2) 事件类型以枚举词开头：涨停/跌停/大涨异动/大跌异动/业绩/回购增持/"
+           "减持/解禁/并购重组/政策监管/中标订单/涨价/股东变动/问询处罚/其他；"
+           "冒号后写传导链一句话（如 涨价：MDI挂牌价上调→聚氨酯龙头成本传导）；\n"
+           "3) 来源列：板块/宏观传导推断一律写「板块传导」，直接命中新闻写原来源——"
+           "晚间复盘靠这一列区分「推断」与「新闻命中」；\n"
+           "4) 输入既无板块/宏观结论、也无直接命中新闻时，只输出 `C | 0`，不要编。\n"
+           "示例：H | 600309.SH | 万华化学 | 利好 | 1 | 涨价：MDI挂牌价上调→"
+           "聚氨酯龙头成本传导 | 板块传导\n"
+           "宁精勿滥：泛泛而谈标中性+impact0。只输出这些行。"),
+    CHIEF: ("你是『新闻主编』：汇总本轮宏观/板块/持仓分析，产出面向交易的『新闻分子』。"
             "宏观已在输入给出不用重述；你负责：主题≤4、watch≤5（给代码+触发条件）、"
             "开放风险≤3、持仓逐票保真转写（≤8，只转写输入出现的，不加新内容）、"
             "给市场研究的参考、一句话编辑备注。行式输出（每行一条，字段用 | 分隔，"
@@ -389,7 +438,89 @@ def _system_for(stage: str) -> str:
             "H | 代码 | 名称 | verdict(利好/利空/中性) | impact(-2..2) | horizon | "
             "event_type(短词，与上游一致) | headline(截40字) | source | note（≤8行）\n"
             "N | 给市场研究的参考\nE | 编辑备注一句话\n"
-            "C | confidence(0..1)（示例：C | 0.75）")
+            "C | confidence(0..1)（示例：C | 0.75）"),
+}
+
+
+def _system_for(stage: str) -> str:
+    """提示词：v1=旧版 baseline；v2=前瞻字段 + 市场状态（P0/P1，2026-12-02）。"""
+    if PROMPT_VARIANT == "v1":
+        return _SYSTEM_V1.get(stage, _SYSTEM_V1[CHIEF])
+    if stage == GATE:
+        # 门卫是过滤器，不塞前瞻字段（省 token，也避免改变分流口径）
+        return _SYSTEM_V1[GATE]
+    if stage == MACRO:
+        return ("你是『宏观政策研究』（大方向，只分析不下单）：输入为门卫筛出的宏观/政策/"
+                "监管/外围标题 + [市场状态]。输出对 A股 大盘/风格/利率的**前瞻**判断。"
+                "只引用输入事实与市场状态，不臆造数据。行式输出（每行一条，字段用 | "
+                "分隔，严禁其他文字）：\n"
+                "V | 观点一句话 | bias(-1..1) | horizon(T+1/T+3/T+5) | p_up(0..1) | "
+                "exp_range(-x..+y%)\n"
+                "D | 主线 | 对A股传导（可多行）\n"
+                "B | 历史同类事件 | 样本n | 同向率(0..1)（可多行）\n"
+                "P | 已计价程度(0..1)\n"
+                "F | 证伪条件（可多行）\n"
+                "R | 风险 | severity(1..3)（可多行）\n"
+                "C | confidence(0..1)\n"
+                "示例：V | 政策托底，指数震荡偏强 | 0.2 | T+3 | 0.58 | -1..+2\n"
+                "D | 3000亿特别国债 | 利好金融权重")
+    if stage == MICRO:
+        return ("你是『板块个股情报』（小方向，只分析不下单）：输入为门卫筛出的行业/板块/"
+                "公司/业绩/异动标题 + [市场状态]。归纳热点主题与公司事件（精选有影响的，"
+                "禁止逐条复述）。股票代码只许来自输入证据，禁止臆造代码。"
+                "行式输出（每行一条，字段用 | 分隔，严禁其他文字）：\n"
+                "T | 板块/主题 | 驱动逻辑 | 强度(1..3) | 催化 | "
+                "阶段(启动/发酵/高潮/退潮) | 预计持续(交易日) | 受益链\n"
+                "E | 代码(逗号分隔) | 公司 | 事件类型(短词，勿照抄表头) | "
+                "sentiment(-1..1) | 备注 | surprise(0..1) | horizon(T+1/T+3/T+5)\n"
+                "O | 轮动观察一句话\nC | confidence(0..1)\n"
+                "示例：T | 存储芯片 | 涨价+需求复苏 | 2 | 三星涨价 | 发酵 | 5 | "
+                "设计/封测→设备\nE | 688123.SH | 聚辰股份 | 涨停异动 | 0.8 | 板块带动 | "
+                "0.7 | T+1")
+    if stage == HOLD:
+        return ("你是『持仓情报』（重点岗，只分析不下单）：输入 = 实盘持仓/关注池代码清单"
+                "+ 本轮板块/宏观结论 + [市场状态] + 直接命中这些代码的新闻。"
+                "你的活是**行业→个股传导**：从板块主题/宏观主线推出清单里哪些票受影响、"
+                "方向、力度与期限。代码只许来自清单，禁止臆造；没有实质信号就不输出该票。"
+                "行式输出（每行一条，字段用 | 分隔，严禁其他文字）：\n"
+                "H | 代码 | 名称 | verdict(利好/利空/中性) | impact(-2..2) | "
+                "事件类型：一句话传导链 | 来源 | horizon(T+1/T+3/T+5) | p(0..1) | "
+                "expected_move(%) | 触发条件 | 失效条件（最多 12 行）\n"
+                "X | 代码 | 跨持仓联动风险（可多行）\n"
+                "A | 动作提示(观察/挂条件/警示) | 触发条件 | 失效条件（可多行）\n"
+                "C | confidence(0..1)\n"
+                "硬约束：\n"
+                "1) verdict 与 impact 必须一致——利好不得配 impact 0（矛盾行会被丢弃）；\n"
+                "2) 事件类型以枚举词开头：涨停/跌停/大涨异动/大跌异动/业绩/回购增持/"
+                "减持/解禁/并购重组/政策监管/中标订单/涨价/股东变动/问询处罚/其他；"
+                "冒号后写传导链一句话；\n"
+                "3) 来源列：板块/宏观传导推断写「板块传导」，直接命中新闻写原来源；\n"
+                "4) 输入既无板块/宏观结论、也无直接命中新闻时，只输出 `C | 0`，不要编。\n"
+                "示例：H | 600309.SH | 万华化学 | 利好 | 1 | 涨价：MDI挂牌价上调→"
+                "聚氨酯龙头成本传导 | 板块传导 | T+3 | 0.62 | 1.5 | 突破20日线 | "
+                "跌破MA10\n"
+                "宁精勿滥：泛泛而谈标中性+impact0。只输出这些行。")
+    return ("你是『新闻主编』：汇总本轮宏观/板块/持仓分析 + [市场状态]，产出面向交易的"
+            "『新闻分子』。宏观已在输入给出不用重述；你负责：主题≤4、watch≤5（给代码+"
+            "触发条件）、开放风险≤3、持仓逐票保真转写（≤8，只转写输入出现的，不加新"
+            "内容）、给市场研究的参考、一句话编辑备注，以及**可评分的前瞻预测**。"
+            "行式输出（每行一条，字段用 | 分隔，严禁其他文字；直接写最终答案，不要写"
+            "思考/推演/自我检查过程）：\n"
+            "T | 主题 | 驱动逻辑（可多行）\n"
+            "W | 代码 | 名称 | 逻辑 | 触发条件（可多行）\n"
+            "R | 开放风险（可多行）\n"
+            "H | 代码 | 名称 | verdict(利好/利空/中性) | impact(-2..2) | horizon | "
+            "event_type(短词，与上游一致) | headline(截40字) | source | note | "
+            "p(0..1) | expected_move(%)（≤8行）\n"
+            "F | horizon(T+1/T+3/T+5) | direction(-1..1) | p_up(0..1) | "
+            "exp_low(%) | exp_high(%) | 核心驱动 | 失效条件\n"
+            "S | base/bull/bear | prob(0..1) | 触发 | 指数区间(%)\n"
+            "K | 日期/时间 | 事件 | 预期 | 影响板块\n"
+            "N | 给市场研究的参考\nE | 编辑备注一句话\n"
+            "C | confidence(0..1)（示例：C | 0.75）\n"
+            "F 是必填：direction 用未来 horizon 内指数方向（-1 空/0 震荡/+1 多），"
+            "exp_low/exp_high 给区间；S 给三种情景概率（和为 1）；K 只列输入/日历中"
+            "未来 1–3 个交易日的事件，没有就写 `K | — | 无 | — | —`。")
 
 
 def _fix_leading_zero_ints(t: str) -> str:
@@ -480,6 +611,24 @@ def parse_pipe_lines(content: str, kind: str) -> dict | None:
         if kind == "macro":
             if tag == "V" and len(f) >= 3:
                 out["view"], out["bias"] = f[1], _fnum(f[2])
+                # P1 前瞻字段（v2；v1 只有前三列，向后兼容）
+                out["horizon"] = f[3] if len(f) > 3 else ""
+                p_up = _strict_fnum(f[4]) if len(f) > 4 else None
+                if p_up is not None:
+                    out["p_up"] = max(0.0, min(1.0, p_up))
+                out["exp_range"] = f[5] if len(f) > 5 else ""
+            elif tag == "B" and len(f) >= 2:
+                out.setdefault("history_analogs", []).append({
+                    "item": f[1],
+                    "sample": int(_fnum(f[2], 0)) if len(f) > 2 else 0,
+                    "hit_rate": _fnum(f[3], 0.0) if len(f) > 3 else 0.0,
+                })
+            elif tag == "P" and len(f) >= 2:
+                v = _strict_fnum(f[1])
+                if v is not None:
+                    out["priced_in"] = max(0.0, min(1.0, v))
+            elif tag == "F" and len(f) >= 2:
+                out.setdefault("falsifiers", []).append(f[1])
             elif tag == "D" and len(f) >= 2:
                 out.setdefault("drivers", []).append(
                     {"item": f[1], "transmission": f[2] if len(f) > 2 else ""})
@@ -493,7 +642,11 @@ def parse_pipe_lines(content: str, kind: str) -> dict | None:
                 out.setdefault("themes", []).append({
                     "name": f[1], "logic": f[2],
                     "strength": int(_fnum(f[3], 1)) if len(f) > 3 else 1,
-                    "catalyst": f[4] if len(f) > 4 else ""})
+                    "catalyst": f[4] if len(f) > 4 else "",
+                    # P1 主题阶段/持续时间/受益链（v2 追加；v1 为空）
+                    "stage": f[5] if len(f) > 5 else "",
+                    "duration": f[6] if len(f) > 6 else "",
+                    "chain": f[7] if len(f) > 7 else ""})
             elif tag == "E" and len(f) >= 4:
                 out.setdefault("events", []).append({
                     "tickers": [t for t in f[1].replace("，", ",").split(",") if t],
@@ -502,7 +655,9 @@ def parse_pipe_lines(content: str, kind: str) -> dict | None:
                     "event_type": normalize_event_type(
                         f[3], f[5] if len(f) > 5 else "", f[2]),
                     "sentiment": _fnum(f[4], 0) if len(f) > 4 else 0,
-                    "note": f[5] if len(f) > 5 else ""})
+                    "note": f[5] if len(f) > 5 else "",
+                    "surprise": max(0.0, min(1.0, _fnum(f[6], 0.0))) if len(f) > 6 else 0.0,
+                    "horizon": f[7] if len(f) > 7 else ""})
             elif tag == "O":
                 out["rotation"] = f[1]
             elif tag == "C":
@@ -521,14 +676,46 @@ def parse_pipe_lines(content: str, kind: str) -> dict | None:
             elif tag == "R":
                 out.setdefault("open_risks", []).append(f[1])
             elif tag == "H" and len(f) >= 6:
-                out.setdefault("holdings", []).append({
+                row = {
                     "code": f[1], "name": f[2], "verdict": f[3] or "中性",
                     "impact": _fnum(f[4], 0), "horizon": f[5] if len(f) > 5 else "",
                     "event_type": normalize_event_type(
                         f[6] if len(f) > 6 else "", f[7] if len(f) > 7 else "", f[2]),
                     "headline": f[7] if len(f) > 7 else "",
                     "source": f[8] if len(f) > 8 else "",
-                    "note": f[9] if len(f) > 9 else ""})
+                    "note": f[9] if len(f) > 9 else "",
+                }
+                p = _strict_fnum(f[10]) if len(f) > 10 else None
+                if p is not None:
+                    row["p"] = max(0.0, min(1.0, p))
+                if len(f) > 11 and f[11]:
+                    row["expected_move"] = _fnum(f[11], 0.0)
+                out.setdefault("holdings", []).append(row)
+            elif tag == "F" and len(f) >= 3:
+                p_up = _strict_fnum(f[3]) if len(f) > 3 else None
+                out["forecast"] = {
+                    "horizon": f[1],
+                    "direction": _fnum(f[2], 0.0),
+                    "p_up": max(0.0, min(1.0, p_up)) if p_up is not None else None,
+                    "exp_low": _fnum(f[4], 0.0) if len(f) > 4 else 0.0,
+                    "exp_high": _fnum(f[5], 0.0) if len(f) > 5 else 0.0,
+                    "drivers": f[6] if len(f) > 6 else "",
+                    "invalidators": f[7] if len(f) > 7 else "",
+                }
+            elif tag == "S" and len(f) >= 3:
+                out.setdefault("scenarios", []).append({
+                    "name": f[1],
+                    "prob": _fnum(f[2], 0.0),
+                    "trigger": f[3] if len(f) > 3 else "",
+                    "index_range": f[4] if len(f) > 4 else "",
+                })
+            elif tag == "K" and len(f) >= 2:
+                out.setdefault("calendar", []).append({
+                    "when": f[1],
+                    "event": f[2] if len(f) > 2 else "",
+                    "expectation": f[3] if len(f) > 3 else "",
+                    "sectors": f[4] if len(f) > 4 else "",
+                })
             elif tag == "N":
                 out["market_notes"] = f[1]
             elif tag == "E":
@@ -540,18 +727,36 @@ def parse_pipe_lines(content: str, kind: str) -> dict | None:
         elif kind == "holdings":
             if tag == "H" and len(f) >= 6:
                 info = f[5] if len(f) > 5 else ""
-                out.setdefault("per_stock", []).append({
+                horizon = f[7] if len(f) > 7 and f[7] else (
+                    "短期" if "短期" in info else ("日内" if "日内" in info else ""))
+                row = {
                     "code": f[1], "name": f[2], "verdict": f[3] or "中性",
                     "impact": _fnum(f[4], 0),
-                    "horizon": "短期" if "短期" in info else ("日内" if "日内" in info else ""),
+                    "horizon": horizon,
                     "event_type": normalize_event_type(
                         info.split("：")[0][:24] if info else "", info, f[2]),
                     "headline": info.split("：", 1)[1] if "：" in info else info,
-                    "source": f[6] if len(f) > 6 else "", "note": ""})
+                    "source": f[6] if len(f) > 6 else "", "note": "",
+                }
+                p = _strict_fnum(f[8]) if len(f) > 8 else None
+                if p is not None:
+                    row["p"] = max(0.0, min(1.0, p))
+                if len(f) > 9 and f[9]:
+                    row["expected_move"] = _fnum(f[9], 0.0)
+                if len(f) > 10 and f[10]:
+                    row["trigger"] = f[10]
+                if len(f) > 11 and f[11]:
+                    row["invalidator"] = f[11]
+                out.setdefault("per_stock", []).append(row)
             elif tag == "X" and len(f) >= 2:
                 out.setdefault("cross_risks", []).append({"code": f[1], "why": f[2] if len(f) > 2 else ""})
             elif tag == "A" and len(f) >= 2:
-                out.setdefault("action_hints", []).append(f[1])
+                action = f[1]
+                if len(f) > 2 and f[2]:
+                    action += f"｜触发：{f[2]}"
+                if len(f) > 3 and f[3]:
+                    action += f"｜失效：{f[3]}"
+                out.setdefault("action_hints", []).append(action)
             elif tag == "C":
                 v = _strict_fnum(f[1])
                 if v is not None:
@@ -836,6 +1041,15 @@ def brief_to_text(b: dict) -> str:
         lines.append(f"- 宏观：{str(m.get('view') or '—')}"
                      f"（偏度 {float(m.get('bias') or 0):+.1f}）"
                      + (f" 主线：{drv}" if drv else ""))
+    fc = _maybe_dict(b.get("forecast"))
+    if fc:
+        p_up = fc.get("p_up")
+        lines.append(
+            f"- 预测：{fc.get('horizon') or 'T+1'} 方向 {_fnum(fc.get('direction')):+.2f}"
+            + (f" · p_up {_fnum(p_up):.2f}" if p_up is not None else "")
+            + f" · 区间 {_fnum(fc.get('exp_low')):+.1f}%~{_fnum(fc.get('exp_high')):+.1f}%"
+            + (f" · 驱动 {str(fc.get('drivers'))[:60]}" if fc.get("drivers") else "")
+        )
     for t in _list_of_dicts(b.get("themes"))[:3]:
         stars = "★" * int(_fnum(t.get("strength"), 0))
         lines.append(f"- 主题：{t.get('name')}"
@@ -864,29 +1078,64 @@ def _seg_compact(stage: str, d: dict | None) -> str:
     if d.get("degraded"):
         out.append("  ⚠ 本段部分批次失败，以下为已成功批次的要点（数据不完整）")
     if stage == MACRO:
-        out.append(f"宏观 {d.get('view')}（bias {_fnum(d.get('bias')):+.1f}）")
+        extra = ""
+        if d.get("horizon"):
+            extra += f" horizon={d.get('horizon')}"
+        if d.get("p_up") is not None:
+            extra += f" p_up={_fnum(d.get('p_up')):.2f}"
+        if d.get("exp_range"):
+            extra += f" 区间={d.get('exp_range')}"
+        out.append(f"宏观 {d.get('view')}（bias {_fnum(d.get('bias')):+.1f}{extra}）")
+        for x in _list_of_dicts(d.get("history_analogs"))[:3]:
+            out.append(f"  · 类比 {x.get('item')} 样本{int(_fnum(x.get('sample'), 0))} "
+                       f"同向率{_fnum(x.get('hit_rate')):.0%}")
         for x in _list_of_dicts(d.get("drivers"))[:4]:
             out.append(f"  · {x.get('item')} → {x.get('transmission')}")
+        if d.get("priced_in") is not None:
+            out.append(f"  · 已计价 {_fnum(d.get('priced_in')):.0%}")
         for x in _list_of_dicts(d.get("risks"))[:4]:
             out.append(f"  ⚠ {x.get('item')}(sev{_fnum(x.get('severity'), 1):.0f})")
+        for x in (d.get("falsifiers") or [])[:3]:
+            out.append(f"  · 证伪 {x}")
     elif stage == MICRO:
         for t in _list_of_dicts(d.get("themes"))[:6]:
+            tail = ""
+            if t.get("stage"):
+                tail += f" 阶段={t.get('stage')}"
+            if t.get("duration"):
+                tail += f" 持续={t.get('duration')}日"
+            if t.get("chain"):
+                tail += f" 受益链={t.get('chain')}"
             out.append(f"主题 {t.get('name')} 强度{int(_fnum(t.get('strength'), 1))} · "
-                       f"{t.get('logic')}（{t.get('catalyst')}）")
+                       f"{t.get('logic')}（{t.get('catalyst')}）{tail}")
         for e in _list_of_dicts(d.get("events"))[:30]:
+            extra = ""
+            if e.get("surprise"):
+                extra += f" surprise={_fnum(e.get('surprise')):.2f}"
+            if e.get("horizon"):
+                extra += f" {e.get('horizon')}"
             out.append(f"事件 {e.get('name')} {','.join(e.get('tickers') or [])} "
-                       f"{e.get('event_type')} {_fnum(e.get('sentiment')):+.1f} {e.get('note')}")
+                       f"{e.get('event_type')} {_fnum(e.get('sentiment')):+.1f} {e.get('note')}{extra}")
         if d.get("rotation"):
             out.append(f"轮动 {d.get('rotation')}")
     elif stage == HOLD:
         for h in _list_of_dicts(d.get("per_stock"))[:10]:
             horizon = (f" {h['horizon']}" if h.get("horizon") else "")
+            extra = ""
+            if h.get("p") is not None:
+                extra += f" p={_fnum(h.get('p')):.2f}"
+            if h.get("expected_move") is not None:
+                extra += f" 预期{_fnum(h.get('expected_move')):+.1f}%"
             out.append(f"持仓 {h.get('name')}({h.get('code')}) {h.get('verdict')} "
-                       f"impact{_fnum(h.get('impact')):+.0f}{horizon} · "
+                       f"impact{_fnum(h.get('impact')):+.0f}{horizon}{extra} · "
                        f"{h.get('event_type')}：{str(h.get('headline'))[:44]}（{h.get('source')}）"
-                       + (f" note={h.get('note')}" if h.get("note") else ""))
+                       + (f" note={h.get('note')}" if h.get("note") else "")
+                       + (f" 触发={h.get('trigger')}" if h.get("trigger") else "")
+                       + (f" 失效={h.get('invalidator')}" if h.get("invalidator") else ""))
         for x in _list_of_dicts(d.get("cross_risks"))[:3]:
             out.append(f"  ⚠ 联动 {x.get('code')} {x.get('why')}")
+        for x in (d.get("action_hints") or [])[:4]:
+            out.append(f"  动作 {x}")
     out.append(f"置信度 {_fnum(d.get('confidence')):.2f}")
     return "\n".join(out)
 
@@ -911,8 +1160,8 @@ def _hold_has_evidence(results: dict, h_art: list, watch_codes: dict) -> bool:
 
 
 def build_hold_user(watch_codes: dict, results: dict, h_art: list,
-                    lessons_block: str = "") -> str:
-    """持仓情报输入块：关注池 + 本轮板块/宏观结论 + 直接命中新闻（纯函数，可测）。
+                    lessons_block: str = "", market_block: str = "") -> str:
+    """持仓情报输入块：关注池 + 本轮板块/宏观结论 + [市场状态] + 直接命中新闻。
 
     方案 A（2026-09-09）：不再等「新闻标题点名持仓」——关注池是 20 只小盘候选
     + 实盘持仓，快讯标题几乎不点名 → h_art 恒空 → 该段自 09-07 起零输出。
@@ -920,6 +1169,8 @@ def build_hold_user(watch_codes: dict, results: dict, h_art: list,
     """
     parts = ["当前实盘持仓/关注池 + 本轮板块/宏观结论（请做行业→个股传导）",
              _watch_line(watch_codes, "当前实盘持仓/关注池代码（含实盘持仓与候选池）")]
+    if market_block:
+        parts.append(market_block)
     if lessons_block:
         parts.append(lessons_block)
     for stage in (MICRO, MACRO):
@@ -999,6 +1250,30 @@ def load_lessons_text(top: int = 4) -> str:
     t = lessons_text(d, top=top)
     return (f"【历史经验（近30日新闻信号复盘，样本≥3 才列出；反向率高的事件类型要降权）】\n{t}"
             if t else "")
+
+
+def _forward_lessons_text(top: int = 4) -> str:
+    """前瞻经验（`news_forecast_audit` 产出：事件类型 × T+N 兑现率）。缺失返回空。"""
+    try:
+        d = json.loads(FORWARD_LESSONS_FILE.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return ""
+    rows = []
+    for ev, hs in (d.get("by_event_horizon") or {}).items():
+        if ev in ("其他", "未分类"):
+            continue
+        for hz, v in (hs or {}).items():
+            n = int((v or {}).get("n") or 0)
+            if n < 3:
+                continue
+            hit = int((v or {}).get("hit") or 0)
+            rev = int((v or {}).get("reverse") or 0)
+            rows.append((n, f"- {ev} {hz}：{n}次，兑现 {hit}/{n}（反向 {rev}）"))
+    if not rows:
+        return ""
+    rows.sort(key=lambda x: -x[0])
+    return ("【前瞻经验（预测后 T+N 超额验证；反向率高的事件类型要降权）】\n"
+            + "\n".join(r[1] for r in rows[:top]))
 
 
 def empty_window_markup(ts: str) -> str:
@@ -1332,6 +1607,11 @@ def run_pipeline(since_iso: str = "", stages: tuple = ALL_STAGES,
     lessons_block = ""
     try:
         lessons_block = load_lessons_text()
+        # P2：v2 才注入前瞻经验（v1 baseline 保持旧口径，A/B 干净）
+        if PROMPT_VARIANT != "v1":
+            fwd = _forward_lessons_text()
+            if fwd:
+                lessons_block = (lessons_block + "\n" + fwd).strip()
     except Exception:  # noqa: BLE001 经验缺失不阻塞
         lessons_block = ""
     watch_codes, warns = load_watch_codes()
@@ -1349,6 +1629,11 @@ def run_pipeline(since_iso: str = "", stages: tuple = ALL_STAGES,
         print(f"ℹ️ pre5 缓存 {len(pre5_map)} 只")
     except Exception as exc:  # noqa: BLE001 pre5 不可达不阻塞新闻管线
         print(f"⚠️ pre5 缓存不可用：{str(exc)[:100]}")
+
+    # P0：市场状态块（仅 v2；v1 baseline 不带，保证 A/B 干净）
+    market_ctx = _market_context(pre5_map) if PROMPT_VARIANT != "v1" else ""
+    if market_ctx:
+        print(f"ℹ️ 市场状态：{market_ctx}")
 
     # 3) 门卫（agent 化金融相关 + macro/micro/holdings 方向；分批防超限/防指令丢失）
     g_macro, g_micro, h_art, g_skip = [], [], [], 0
@@ -1398,6 +1683,8 @@ def run_pipeline(since_iso: str = "", stages: tuple = ALL_STAGES,
 
     def _task(stage: str, arts_sub: list) -> None:
         user = f"新闻输入（{AGENT_CN[stage]}）"
+        if market_ctx:
+            user += f"\n{market_ctx}"
         if lessons_block:
             user += f"\n{lessons_block}"
         d, ok = _run_chunked(stage, arts_sub, user)
@@ -1420,7 +1707,9 @@ def run_pipeline(since_iso: str = "", stages: tuple = ALL_STAGES,
     if HOLD in stages:
         if _hold_has_evidence(results, h_art, watch_codes) or not gate_active:
             try:
-                hold_user = build_hold_user(watch_codes, results, h_art, lessons_block)
+                hold_user = build_hold_user(
+                    watch_codes, results, h_art, lessons_block, market_ctx
+                )
                 d, ok = _run_stage(HOLD, hold_user)
                 results[HOLD] = _stage_result(d, ok)
             except Exception as exc:  # noqa: BLE001 持仓段失败不能掀翻整期主编产出
@@ -1442,6 +1731,8 @@ def run_pipeline(since_iso: str = "", stages: tuple = ALL_STAGES,
         chief_user = (f"本窗口 {_bj_fmt(_iso(since_iso))} → {_bj_fmt(_iso(until_iso))} "
                       f"的三段分析如下；请汇总『新闻分子』。\n"
                       f"{watch_line}\n")
+        if market_ctx:
+            chief_user += f"{market_ctx}\n"
         if prev:
             prev_ref = {k: prev.get(k) for k in ("macro", "themes", "open_risks", "watch_list")}
             chief_user += "\n--- 上一版分子（保持连续口径参考）---\n" \
@@ -1463,6 +1754,9 @@ def run_pipeline(since_iso: str = "", stages: tuple = ALL_STAGES,
                 "window": {"start": since_iso, "end": until_iso},
                 "counts": {"raw": len(raw), "cand": len(arts), "gate_skip": g_skip},
                 "warns": warns, "folder_failures": fails,
+                # P2 A/B：v1/v2 分 cohort，复盘审计按它比较
+                "prompt_variant": PROMPT_VARIANT,
+                "market_context": market_ctx,
                 "segments": results,                       # 各段原始 JSON（审计/前端可选读）
                 "macro": _maybe_dict(results.get(MACRO)),  # 宏观分子 = ② 段（主编不重述）
                 "themes": themes_dedup,
@@ -1472,6 +1766,10 @@ def run_pipeline(since_iso: str = "", stages: tuple = ALL_STAGES,
                 "market_notes": d.get("market_notes") or "",
                 "confidence": conf,
                 "editor_note": d.get("editor_note") or "",
+                # P0 前瞻预测块（可评分；附加字段，旧消费方不受影响）
+                "forecast": _maybe_dict(d.get("forecast")) or None,
+                "scenarios": _list_of_dicts(d.get("scenarios")),
+                "calendar": _list_of_dicts(d.get("calendar")),
             }
             # 2c) 确定性新闻决策（P0/P1/P2/WATCH/INFO）→ latest.json
             try:
