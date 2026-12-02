@@ -403,7 +403,11 @@ async def test_broker_connection(
             # 等 2 秒重试一次（队列桶容量已给到 3，正常一次就能过）。
             for attempt in range(2):
                 try:
-                    await client.ping()
+                    # 不先 ping：ping/bridge_status 的超时被钉在 5s（热路径存活探针），
+                    # 而 QMT 策略在全推高负载下偶发 >5s 才回包（2026-12-02 实测
+                    # 45k tick/10s、单次最长 4.1s），会制造「业务查询其实能通、测试却
+                    # 报 TIMEOUT」的假阴性。get_asset/get_positions 走完整配置超时，
+                    # 它们成功即证明 RPC 与账户都通。
                     asset = await client.get_asset()
                     positions = await client.get_positions()
                     last_exc = None

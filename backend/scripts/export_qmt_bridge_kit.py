@@ -181,17 +181,60 @@ def _copy_server_files(source: Path, out: Path) -> list[str]:
     return copied
 
 
-def _write_kit_config(out: Path, force: bool) -> bool:
+def _render_config(
+    *,
+    account: str,
+    account_type: str,
+    redis_host: str,
+    redis_port: int,
+    redis_db: int,
+    redis_password: str,
+    allow_orders: bool,
+) -> str:
+    """把模板里的占位符替换成实际值（供 setup 脚本生成开箱即用的 kit）。
+
+    只替换**恰好一次**出现的字段，避免误伤文档/其他数字；未提供的字段保留占位符。
+    """
+    text = _CONFIG_TEMPLATE
+    if account:
+        text = text.replace(
+            'BIGQMT_ACCOUNT_ID = "在这里填资金账号"',
+            f'BIGQMT_ACCOUNT_ID = "{account}"',
+        )
+    text = text.replace(
+        'BIGQMT_ACCOUNT_TYPE = "STOCK"',
+        f'BIGQMT_ACCOUNT_TYPE = "{account_type}"',
+    )
+    if redis_host:
+        text = text.replace(
+            '"host": "在这里填 Redis 地址"', f'"host": "{redis_host}"'
+        )
+    text = text.replace('"port": 6380', f'"port": {int(redis_port)}')
+    text = text.replace('"db": 0', f'"db": {int(redis_db)}')
+    if redis_password or redis_host:
+        text = text.replace(
+            '"password": "在这里填 Redis 密码"',
+            f'"password": "{redis_password}"',
+        )
+    if allow_orders:
+        text = text.replace(
+            '"rpc_allow_order_methods": False',
+            '"rpc_allow_order_methods": True',
+        )
+    return text
+
+
+def _write_kit_config(out: Path, force: bool, config_text: str) -> bool:
     """写配置模板；已存在则不覆盖（保留用户填过的账号密码）。"""
     target = out / "bigqmt_signal_trader_local_config.py"
     if target.exists() and not force:
         print(f"保留已有配置：{target}（--force 可覆盖）")
         return False
-    _write_text(target, _CONFIG_TEMPLATE)
+    _write_text(target, config_text)
     return True
 
 
-def _zip_kit(out: Path) -> Path:
+def _zip_kit(out: Path, config_template: str) -> Path:
     archive = out.parent / f"{out.name}.zip"
     if archive.exists():
         archive.unlink()
@@ -203,7 +246,7 @@ def _zip_kit(out: Path) -> Path:
     if config.exists():
         # 落盘是 BOM + CRLF，比较前先归一化
         text = config.read_text(encoding="utf-8-sig").replace("\r\n", "\n")
-        if text != _CONFIG_TEMPLATE:
+        if text != config_template:
             print(
                 "  ⚠ zip 内含已填写的 bigqmt_signal_trader_local_config.py"
                 "（资金账号/Redis 密码），别外传"
@@ -220,6 +263,28 @@ def main() -> int:
     )
     parser.add_argument("--force", action="store_true", help="覆盖已存在的本地配置")
     parser.add_argument("--no-zip", action="store_true", help="只出目录，不打包 zip")
+    parser.add_argument(
+        "--account", default="", help="QMT 资金账号（写入 local config，开箱即用）"
+    )
+    parser.add_argument(
+        "--account-type",
+        default="STOCK",
+        choices=("STOCK", "CREDIT"),
+        help="账号类型（信用账户必须 CREDIT，否则资产全 0）",
+    )
+    parser.add_argument(
+        "--redis-host",
+        default="",
+        help="桥 Redis 主机（平台 LAN IP；默认端口 6379 / db 5 走 redis-lan-bridge）",
+    )
+    parser.add_argument("--redis-port", type=int, default=6379)
+    parser.add_argument("--redis-db", type=int, default=5)
+    parser.add_argument("--redis-password", default="", help="桥 Redis 密码（可空）")
+    parser.add_argument(
+        "--allow-orders",
+        action="store_true",
+        help="rpc_allow_order_methods=True（默认 False：先验只读链路，确认后再开）",
+    )
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parents[2]
@@ -240,7 +305,16 @@ def main() -> int:
         shutil.copy2(probe, out / probe.name)
         copied.append(probe.name)
 
-    wrote_config = _write_kit_config(out, args.force)
+    config_text = _render_config(
+        account=str(args.account or "").strip(),
+        account_type=str(args.account_type or "STOCK").upper(),
+        redis_host=str(args.redis_host or "").strip(),
+        redis_port=int(args.redis_port),
+        redis_db=int(args.redis_db),
+        redis_password=str(args.redis_password or ""),
+        allow_orders=bool(args.allow_orders),
+    )
+    wrote_config = _write_kit_config(out, args.force, config_text)
     _write_text(
         out / "部署步骤.txt", _STEPS.format(generated_at=generated_at, version=version)
     )
@@ -251,6 +325,7 @@ def main() -> int:
         "big_convert_version": version,
         "server_files": copied,
         "config_template_written": wrote_config,
+        "config_prefilled": bool(args.account or args.redis_host),
     }
     manifest_path = out / "kit_manifest.json"
     # 先落盘再统计，让 file_count/total_bytes 把 manifest 自身也算进去
@@ -270,7 +345,7 @@ def main() -> int:
         f"共 {manifest['file_count']} 个文件 / {manifest['total_bytes'] / 1024:.0f} KB"
     )
     if not args.no_zip:
-        archive = _zip_kit(out)
+        archive = _zip_kit(out, config_text)
         print(f"  压缩包：{archive}（{archive.stat().st_size / 1024:.0f} KB）")
     print("下一步：把目录/zip 拷到 Windows 的 QMT python 目录，按「部署步骤.txt」操作")
     return 0
