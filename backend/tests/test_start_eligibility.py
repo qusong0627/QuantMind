@@ -1,8 +1,9 @@
 """启动资格清单（`shared/start_eligibility.py`）单测。
 
 口径：清单是**唯一展示实现**，判据必须全部复用执行点——
-`can_start`（生命周期）与 `promotion_gate`（回测体检晋级），
+`can_start`（生命周期）与 `promotion_gate`（**实盘晋级**的回测体检），
 本模块**不得**新增阈值或另写一套判断，否则展示面与执行面会漂移。
+模拟盘（虚拟资金）只过生命周期；体检项只展示、不拦（2026-12-02 用户口径）。
 """
 
 from __future__ import annotations
@@ -70,28 +71,34 @@ def test_draft_blocked_by_lifecycle_not_by_health() -> None:
 
 
 @pytest.mark.unit
-def test_health_missing_blocks_sim_with_actionable_next_step() -> None:
+def test_health_missing_does_not_block_sim() -> None:
+    """模拟盘是虚拟资金：只要求生命周期 VERIFIED，体检留档只展示不拦（2026-12-02 口径）。"""
     result = build_start_eligibility(
         status=STATUS_VERIFIED, health=None, mode="SIMULATION"
     )
-    assert result["allowed"] is False
+    assert result["allowed"] is True
     items = _items(result)
     assert items["lifecycle"]["passed"] is True
-    assert items["health"]["passed"] is False
-    assert "回测" in items["health"]["next_step"]
-    # 2026-10-23：文案必须指向**真实存在**的入口——策略详情页没有重跑控件，
-    # 真实入口是 回测中心 → 策略管理 → 回测验证。
-    assert "策略管理" in items["health"]["next_step"]
-    assert "策略详情" not in items["health"]["next_step"]
+    assert items["health"]["passed"] is True
+    assert "尚无体检留档" in items["health"]["value"]
+    assert "模拟盘不拦" in items["health"]["value"]
+    assert result["next_step"] == ""
 
 
 @pytest.mark.unit
-def test_health_verdict_l_blocks_sim() -> None:
-    result = build_start_eligibility(
+def test_health_verdict_l_blocks_real_not_sim() -> None:
+    """L（运气嫌疑）拦实盘晋级；模拟盘只展示结论、不拦启动。"""
+    sim = build_start_eligibility(
         status=STATUS_VERIFIED, health=_L_HEALTH, mode="SIMULATION"
     )
-    assert result["allowed"] is False
-    assert _items(result)["health"]["passed"] is False
+    assert sim["allowed"] is True
+    assert _items(sim)["health"]["passed"] is True
+
+    real = build_start_eligibility(
+        status=STATUS_SIM, health=_L_HEALTH, mode="REAL"
+    )
+    assert real["allowed"] is False
+    assert _items(real)["health"]["passed"] is False
 
 
 @pytest.mark.unit

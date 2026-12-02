@@ -419,8 +419,9 @@ async def start_trading(
             # T-P3-01 启动门禁（状态机）：SIM 须 VERIFIED（回测验证）；REAL 须 SIM（模拟证据）。
             # sys_ 模板/文件上传（source 非 user_strategy）不受状态机约束。
             if detail.get("source") == "user_strategy":
-                # T-P4-06 ②：晋级门禁（T-P3-05 门槛总表）——回测体检须 A/B；
+                # T-P4-06 ②：**实盘晋级**门禁（T-P3-05 门槛总表）——回测体检须 A/B；
                 # 无体检记录/L（运气嫌疑）/E（证据不足）不得晋级。
+                # 模拟盘（SIMULATION）只过生命周期 VERIFIED，体检项展示不拦（2026-12-02）。
                 # 应急开关：HEALTH_GATE_ENABLED=false 全局关闭（默认开）。
                 from backend.shared.backtest_health import (
                     gate_enabled,
@@ -482,7 +483,9 @@ async def start_trading(
                         detail=_gate_detail("lifecycle", gate_reason),
                     )
 
-                if gate_on and strategy_id:
+                # 回测体检 A/B 只是**实盘晋级**门槛（2026-12-02 用户口径）：
+                # 模拟盘是虚拟资金，生命周期 VERIFIED 即可启动，体检项只展示不拦。
+                if gate_on and strategy_id and str(mode or "").strip().upper() == "REAL":
                     health_ok, health_note = promotion_gate(
                         health,
                         mode=mode,

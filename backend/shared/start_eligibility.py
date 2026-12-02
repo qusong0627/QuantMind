@@ -76,20 +76,31 @@ def _health_item(
     mode: str,
     gate_on: bool,
 ) -> dict[str, Any]:
-    """体检项：判据直接取 `promotion_gate(..., mode="SIMULATION")`（结论门槛两模式相同）。"""
+    """体检项：**模拟盘只展示不拦，实盘才按 `promotion_gate` 卡 A/B**（2026-12-02 用户口径）。
+
+    背景：回测体检（九项 → A/B）是**晋级实盘**的门槛；模拟盘是虚拟资金，先过
+    生命周期 VERIFIED（完成过一次策略级回测验证）即可启动。此前把体检同套到
+    SIM 与 REAL，导致「已验证的策略没体检留档就开不了模拟盘」，属于过度收紧。
+    """
     if not gate_on:
         return _build_item(
             key="health",
             passed=True,
             value="体检门禁已关闭（HEALTH_GATE_ENABLED=false）",
         )
-    ok, note = promotion_gate(health, mode="SIMULATION")
     if health is None:
         value = "尚无体检留档"
     else:
         verdict = str(health.get("verdict") or "").strip().upper() or "—"
         confidence = health.get("confidence")
         value = f"{verdict} · 可信度 {confidence}/100" if confidence is not None else verdict
+    if str(mode or "").strip().upper() == "SIMULATION":
+        return _build_item(
+            key="health",
+            passed=True,
+            value=f"{value}（模拟盘不拦）",
+        )
+    ok, note = promotion_gate(health, mode="REAL")
     return _build_item(
         key="health",
         passed=ok,
@@ -151,8 +162,8 @@ def build_start_eligibility(
 
     - `source != "user_strategy"`（`sys_` 模板 / 文件上传）→ 直接放行：与 `/start`
       一致，模板不吃状态机与体检门禁；
-    - SIMULATION：生命周期 + 体检；
-    - REAL：生命周期 + 体检 + 模拟交易日 + 跟踪误差；
+    - SIMULATION：生命周期（回测验证）；体检项只展示、不拦（虚拟资金）；
+    - REAL：生命周期 + 体检 A/B + 模拟交易日 + 跟踪误差；
     - 返回 `{allowed, mode, items, next_step}`，`items[i] = {key, label, value,
       passed, reason, next_step}`；`next_step`（顶层）= 首个未过项的下一步。
     """
