@@ -27,6 +27,7 @@
 
 from __future__ import annotations
 
+import os
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -37,12 +38,17 @@ from backend.shared.stock_utils import StockCodeUtil
 
 #: 幂等键前缀（体检/审计按它把这类流水与券商成交号区分开）。
 FILL_KEY_PREFIX = "manual-absorb"
-#: 人工买入归属前缀（窗口内未归属买入 → manual agent 名下）。
+#: 人工买入归属前缀（窗口内未归属买入 → 默认人工归属 agent 名下）。
 MANUAL_BUY_PREFIX = "manual-buy"
 #: 期初差异调整前缀（账本与真实持仓在窗口起点就对不上时的一次性调整）。
 MANUAL_ADJUST_PREFIX = "manual-adjust"
-#: 未归属成交的归属方（不是任何一个模型：真实账户里的人工持仓）。
+#: 历史人工对账桶（固定值）：结算/排名/研究排除用，不随归属默认值变化。
 MANUAL_AGENT = "manual"
+#: 人工买入的**归属默认值**（用户口径 2026-12-02：手工股票默认记到 glm）。
+#: 可用 ``QM_MANUAL_AGENT`` 覆盖；留空/缺省回落历史桶 ``manual``。
+MANUAL_DEFAULT_AGENT = (
+    os.getenv("QM_MANUAL_AGENT") or MANUAL_AGENT
+).strip() or MANUAL_AGENT
 
 
 def model_agent_names(agents: Any) -> list[str]:
@@ -397,7 +403,7 @@ def plan_manual_flows(
     2. 期初账本 ≠ 期初真实 → 先记 ``manual-adjust``（账本多记按 FIFO 扣模型，
        账本少记补 ``manual`` 买入）；
     3. 时间顺序逐笔：未归属卖出按 ``buy_ts`` FIFO 扣账本（先模型、后 manual），
-       未归属买入记 ``manual-buy`` 到 :data:`MANUAL_AGENT`；
+       未归属买入记 ``manual-buy`` 到 :data:`MANUAL_DEFAULT_AGENT`；
     4. 期末校验：账本合计 == 真实持仓，否则整只票只报告不写。
 
     幂等键：``manual-absorb:{order_id}:{agent}`` / ``manual-buy:{order_id}:manual`` /
@@ -541,7 +547,7 @@ def plan_manual_flows(
                 continue
             code_fills.append(
                 AbsorbFill(
-                    agent=MANUAL_AGENT,
+                    agent=MANUAL_DEFAULT_AGENT,
                     code=code,
                     volume=need,
                     price=price,
@@ -557,7 +563,7 @@ def plan_manual_flows(
             )
             holdings.append(
                 {
-                    "agent": MANUAL_AGENT,
+                    "agent": MANUAL_DEFAULT_AGENT,
                     "code": code,
                     "volume": need,
                     "cost_price": price,
@@ -572,12 +578,12 @@ def plan_manual_flows(
             if event["side"] == "buy":
                 code_fills.append(
                     AbsorbFill(
-                        agent=MANUAL_AGENT,
+                        agent=MANUAL_DEFAULT_AGENT,
                         code=code,
                         volume=event["volume"],
                         price=event["price"],
                         order_id=event["order_id"],
-                        fill_key=f"{MANUAL_BUY_PREFIX}:{event['order_id']}:{MANUAL_AGENT}",
+                        fill_key=f"{MANUAL_BUY_PREFIX}:{event['order_id']}:{MANUAL_DEFAULT_AGENT}",
                         trade_date=event["trade_date"],
                         filled_at=event["executed_at"],
                         cost_price=event["price"],
@@ -588,7 +594,7 @@ def plan_manual_flows(
                 )
                 holdings.append(
                     {
-                        "agent": MANUAL_AGENT,
+                        "agent": MANUAL_DEFAULT_AGENT,
                         "code": code,
                         "volume": event["volume"],
                         "cost_price": event["price"],

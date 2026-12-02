@@ -163,6 +163,9 @@ services:
       - SERVICE_MODE=all
       - TZ=Asia/Shanghai
       - PYTHONPATH=/app
+      # 手工单归属默认 agent（2026-12-02 用户口径：手工股票默认记到 glm）。
+      # 历史对账桶仍固定为 manual（结算/排名排除），这里只改「未归属买入」的归属。
+      - QM_MANUAL_AGENT=${QM_MANUAL_AGENT:-glm-5.3-flash}
 
       # 安全配置
       - SECRET_KEY=${SECRET_KEY:-}
