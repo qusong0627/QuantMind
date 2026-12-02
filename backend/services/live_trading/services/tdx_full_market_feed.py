@@ -43,6 +43,7 @@ from backend.services.live_trading.services.tdx_quote_feed import (
     _snapshot_source_key,
 )
 from backend.shared.stock_utils import StockCodeUtil
+from backend.shared.tdx_result import value_of as _value_of
 
 logger = logging.getLogger(__name__)
 
@@ -188,11 +189,9 @@ async def run_tdx_full_market_feed_task() -> None:
                     "get_stock_list",
                     {"market": ALL_A_MARKET_KEY, "list_type": 1},
                 )
-                rows = (
-                    ((res or {}).get("result") or {}).get("Value") or []
-                    if isinstance(res, dict)
-                    else []
-                )
+                rows = _value_of(res)
+                if not isinstance(rows, list):
+                    rows = []
                 codes = [
                     str(r.get("Code"))
                     for r in rows
@@ -201,16 +200,19 @@ async def run_tdx_full_market_feed_task() -> None:
                 universe_ts = time.monotonic()
                 seg["universe"] = len(codes)
                 if not codes:
+                    seg["last_error"] = "empty_universe"
+                    logger.warning(
+                        "[TdxFullSnapshot] 股票列表为空（response keys=%s）",
+                        list(res)[:6] if isinstance(res, dict) else type(res).__name__,
+                    )
                     await asyncio.sleep(INTERVAL_S)
                     continue
 
             t0 = time.monotonic()
             res = await tdx_pusher.tdx_call("get_pricevol", {"stock_list": codes})
-            vals = (
-                ((res or {}).get("result") or {}).get("Value") or {}
-                if isinstance(res, dict)
-                else {}
-            )
+            vals = _value_of(res)
+            if not isinstance(vals, dict):
+                vals = {}
             ts = int(time.time())
             pairs: list[tuple[str, dict]] = []
             for code, raw in vals.items():
