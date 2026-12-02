@@ -111,11 +111,24 @@ qm_code_mounts_of() {
 }
 
 # 容器内 /app/deploy_stamp.json 的 commit（拿不到输出空串）。
+#
+# 2026-12-02 安装实测：旧实现用 sh -c + 双引号包 sed 表达式，字符类里的 `"` 把
+# 双引号提前闭合，任何 shell 下都是 `Unterminated quoted string`（不可变发布模式才跑，
+# 所以长期未暴露）。改用 python3 解析（容器自带），并加**容器就绪重试**：
+# recreate 后 app 启动/写 stamp 有延迟，断言不能一次读不到就判失败。
 qm_runtime_stamp_commit() {
-    local container="$1"
-    docker exec "$container" sh -c \
-        'sed -n "s/.*\"commit\":\"\([^"]*\)\".*/\1/p" /app/deploy_stamp.json 2>/dev/null' \
-        2>/dev/null | head -1
+    local container="$1" i out
+    for i in $(seq 1 30); do
+        out="$(docker exec "$container" python3 -c \
+            'import json; print(json.load(open("/app/deploy_stamp.json")).get("commit") or "")' \
+            2>/dev/null | head -1)"
+        if [[ -n "$out" ]]; then
+            printf '%s\n' "$out"
+            return 0
+        fi
+        sleep 2
+    done
+    return 0
 }
 
 # 应用层容器集合（发布断言的作用域）

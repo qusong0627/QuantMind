@@ -298,9 +298,23 @@ BEGIN
 END $$;
 
 -- 数据迁移：从 trade_time 复制到 executed_at
-UPDATE public.sim_trades
-SET executed_at = trade_time
-WHERE trade_time IS NOT NULL;
+-- 2026-12-02 安装实测：master 离线包的新 schema 只有 executed_at、没有 trade_time；
+-- 无条件 UPDATE 会以 `column "trade_time" does not exist` 中止整个迁移（旧库才有该列）。
+-- 列存在才回填，保证「新 schema + 本脚本」幂等。
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+          FROM information_schema.columns
+         WHERE table_schema = 'public'
+           AND table_name = 'sim_trades'
+           AND column_name = 'trade_time'
+    ) THEN
+        UPDATE public.sim_trades
+           SET executed_at = trade_time
+         WHERE trade_time IS NOT NULL;
+    END IF;
+END $$;
 
 -- 数据迁移：计算 trade_value
 UPDATE public.sim_trades
