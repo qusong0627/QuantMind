@@ -47,7 +47,7 @@
 
 用法：
     python3 scripts/live_model_analysis.py                 # 盘中轮：全部模型（名册）
-    python3 scripts/live_model_analysis.py --agents deepseek-v4-flash
+    python3 scripts/live_model_analysis.py --agents deepseek-flash
     python3 scripts/live_model_analysis.py --mode review   # 盘后复盘轮（北京 15:30 档）
     python3 scripts/live_model_analysis.py --force         # 无视「让位决策轮」强跑一轮
 
@@ -105,7 +105,7 @@ REVIEW_INDEXES: tuple[tuple[str, str], ...] = (
 #: 名册：签名 →（凭据 env 前缀, 实际调用的模型名）。签名即落盘目录名，与前端
 #: 模型列表（扫描 agent_data_astock/ 目录）天然一致。
 ROSTER: dict[str, tuple[str, str]] = {
-    "deepseek-v4-flash": ("OPENAI", "deepseek-v4-flash"),
+    "deepseek-flash": ("OPENAI", "deepseek-flash"),
     "deepseek-v4-pro": ("OPENAI", "deepseek-v4-pro"),
     "glm-5.3-flash": ("GLM", "glm-5.3-flash"),
 }

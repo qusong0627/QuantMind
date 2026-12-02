@@ -23,6 +23,7 @@ import { fmtMoney, fmtNum, fmtPct, pnlClass } from '../utils/format';
 import './ModelDetail.css';
 
 const MODEL_COLOR: Record<string, string> = {
+  'deepseek-flash': '#4d6bfe',
   'deepseek-v4-flash': '#4d6bfe',
   'deepseek-v4-pro': '#8b5cf6',
 };

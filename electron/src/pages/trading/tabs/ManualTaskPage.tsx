@@ -187,8 +187,10 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack, ex
 
     const loadModels = useCallback(async () => {
         try {
+            // 默认模型是**可选项**：未设置时 /models/default 返回 404。
+            // 不能让它带崩 Promise.all——否则模型列表明明有数据，向导第 1 步也显示「获取不到模型」。
             const [defaultRes, userRes] = await Promise.all([
-                modelTrainingService.getDefaultModel(currentMarket),
+                modelTrainingService.getDefaultModel(currentMarket).catch(() => null),
                 modelTrainingService.listUserModels(false, currentMarket),
             ]);
             setDefaultModel(defaultRes || null);

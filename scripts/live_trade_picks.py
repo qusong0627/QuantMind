@@ -70,7 +70,7 @@ def enabled_agents() -> list:
         data = json.loads(cfg.read_text(encoding="utf-8"))
         return [m["name"] for m in data.get("models", []) if m.get("enabled")]
     except Exception:  # noqa: BLE001
-        return ["deepseek-v4-flash", "deepseek-v4-pro", "glm-5.3-flash"]
+        return ["deepseek-flash", "deepseek-v4-pro", "glm-5.3-flash"]
 
 
 # 交易时间固定用市场本地时区（本机时区可能是 JST，不能依赖）

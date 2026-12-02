@@ -24,7 +24,7 @@
     python3 scripts/live_hourly_analysis_hk.py               # 交易时段内一轮（cron 用）
     python3 scripts/live_hourly_analysis_hk.py --force       # 忽略时段（补跑/调试）
     python3 scripts/live_hourly_analysis_hk.py --force --decisions --dry-run
-    python3 scripts/live_hourly_analysis_hk.py --agents deepseek-v4-flash
+    python3 scripts/live_hourly_analysis_hk.py --agents deepseek-flash
 """
 
 from __future__ import annotations
@@ -78,7 +78,7 @@ LOT_SIZE = 100           # 港股最小交易单位（v1 按整手 100 估）
 #: 名册：签名 →（凭据 env 前缀, 实际调用的模型名）。签名即 agent_data_hk 下的目录名，
 #: 与前端模型列表（扫目录）天然一致；与 live_model_analysis.py（A股）同族。
 ROSTER: dict[str, tuple[str, str]] = {
-    "deepseek-v4-flash": ("OPENAI", "deepseek-v4-flash"),
+    "deepseek-flash": ("OPENAI", "deepseek-flash"),
     "deepseek-v4-pro": ("OPENAI", "deepseek-v4-pro"),
     "glm-5.3-flash": ("GLM", "glm-5.3-flash"),
 }

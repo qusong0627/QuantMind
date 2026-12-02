@@ -50,12 +50,12 @@
       【连续性】每次会话全新醒来：/root/.dsh/AGENTS.md 与 /root/workspace 是你的记忆，
       读它们、更新它们。
 
-# ---- 默认模型：对齐原 QuantBot 口径（deepseek-v4-flash，DeepSeek 官方通道）----
+# ---- 默认模型：DeepSeek 官方通道（deepseek-flash = DeepSeek-V4.1-Flash）----
 # 注：dsh-base 内置默认是 deepseek-flash；此处显式钉住保持与旧 qwenpaw 一致。
 - id: agent-default-model
   config:
     provider: deepseek-official
-    model: deepseek-v4-flash
+    model: deepseek-flash
 
 # ---- 连接参数 ----
 - id: connection

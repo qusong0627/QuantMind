@@ -9,6 +9,7 @@ export const fmtTok = (n: number): string =>
 
 /** 模型 emoji 标识（终端风色块映射） */
 export const MODEL_LOGOS: Record<string, string> = {
+  'deepseek-flash': '🟠',
   'deepseek-v4-flash': '🟠',
   'deepseek-v4-pro': '🔵',
   'glm-5.3-flash': '🟢',
@@ -18,6 +19,7 @@ export const logoOf = (name: string): string => MODEL_LOGOS[name] ?? '⚪';
 
 /** 模型 → 标识色：图表线 / 模型对话 / 成交事件 统一配色（对话与图表颜色一致） */
 export const MODEL_COLORS: Record<string, string> = {
+  'deepseek-flash': '#4d6bfe',
   'deepseek-v4-flash': '#4d6bfe',
   'deepseek-v4-pro': '#8b5cf6',
   'glm-5.3-flash': '#2ecc71',

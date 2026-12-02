@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""新闻 Agent 管线（A股实盘，全 deepseek-v4-flash）：RSS 新闻 → 金融相关筛选
+"""新闻 Agent 管线（A股实盘，全 deepseek-flash）：RSS 新闻 → 金融相关筛选
 → 大方向/小方向/持仓情报 → 主编「新闻分子」简报。
 
 数据源：quantmind 后端聚合 API（Huntly RSS + enrichment 标签：tickers/industries/
@@ -48,7 +48,7 @@ from news_digest import (  # noqa: E402
 from trading_cal import is_trading_day  # noqa: E402
 
 CN_TZ = timezone(timedelta(hours=8))
-MODEL = "deepseek-v4-flash"
+MODEL = "deepseek-flash"
 API = "http://127.0.0.1:8000/api/v1/news/articles"
 FETCH_FOLDERS = list(range(1, 10))     # Huntly 订阅桶（源分层在本地做）
 MAX_WINDOW_HOURS = 72                  # 增量兜底上限（覆盖周五晚→周一早盘前）

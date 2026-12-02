@@ -41,6 +41,7 @@ const MARKET_SPEC: Record<Market, { bench: string; rule: string; venue: string; 
 /** 已知交易智能体的角色说明（未知名字兜底到通用描述）。
  *  研究总控（market-research）不建仓、不计入阵容，见下方 roster——故不在此表。 */
 const AGENT_ROLE: Record<string, string> = {
+  'deepseek-flash': '工具型 agent：行情 / QuantDB / 搜索 / 记忆 / 数学 MCP 工具 + 可写代码，配 1–2 分钟时间盒工作法与时段作战手册。',
   'deepseek-v4-flash': '工具型 agent：行情 / QuantDB / 搜索 / 记忆 / 数学 MCP 工具 + 可写代码，配 1–2 分钟时间盒工作法与时段作战手册。',
   'deepseek-v4-pro': '直连 LLM 分析：同数据注入、同决策 schema、同风控闸门，无工具调用。',
   glm: '直连 LLM 分析：同数据注入、同决策 schema、同风控闸门。',

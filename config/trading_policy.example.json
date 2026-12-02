@@ -8,7 +8,7 @@
     "score_leaders_limit": 0
   },
   "agents": {
-    "deepseek-v4-flash": {
+    "deepseek-flash": {
       "quota": 200000,
       "per_stock_pct": 1.0,
       "max_new_buys": 9,

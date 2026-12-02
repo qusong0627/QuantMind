@@ -512,7 +512,7 @@ def chat_queue() -> Path:
 def chat_jobs() -> Path:
     return chat_dir() / "jobs"
 CHAT_MODES = ("ask", "edit")
-CHAT_MODEL = "deepseek-v4-flash"     # 与 Pine 转写同源：改策略产出的代码要被同一条链路读懂
+CHAT_MODEL = "deepseek-flash"     # 与 Pine 转写同源：改策略产出的代码要被同一条链路读懂
 MAX_MESSAGE_CHARS = 4000
 JOB_ID_RE = re.compile(r"^[a-z0-9_]{1,32}-\d{8}T\d{6}-[0-9a-f]{6}$")
 

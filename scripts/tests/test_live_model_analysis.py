@@ -311,7 +311,7 @@ def _resp(finish: str, content: str = "分析正文") -> _FakeResp:
 
 
 ENV = {"OPENAI_API_BASE": "http://fake", "OPENAI_API_KEY": "k"}
-SIG = "deepseek-v4-flash"
+SIG = "deepseek-flash"
 
 
 def _patch_post(monkeypatch, responses: list[_FakeResp]) -> list[str]:
@@ -331,7 +331,7 @@ class TestCallModelTruncation:
         calls = _patch_post(monkeypatch, [_resp("length"), _resp("length")])
 
         with pytest.raises(lma.TruncatedOutputError) as ei:
-            lma.call_model(ENV, SIG, "deepseek-v4-flash", "prompt")
+            lma.call_model(ENV, SIG, "deepseek-flash", "prompt")
 
         assert len(calls) == 2  # 恰好重试一次，不是三次五次
         assert ei.value.content == "分析正文"  # 原文随异常携带，供人工审计
@@ -344,7 +344,7 @@ class TestCallModelTruncation:
     def test_truncated_then_complete_retry_recovers(self, monkeypatch):
         calls = _patch_post(monkeypatch, [_resp("length"), _resp("stop", "完整分析")])
 
-        content, usage = lma.call_model(ENV, SIG, "deepseek-v4-flash", "prompt")
+        content, usage = lma.call_model(ENV, SIG, "deepseek-flash", "prompt")
 
         assert content == "完整分析"
         assert len(calls) == 2
@@ -365,13 +365,13 @@ class TestCallModelTruncation:
         _patch_post(monkeypatch, [truncated, truncated])
 
         with pytest.raises(lma.TruncatedOutputError):
-            lma.call_model(ENV, SIG, "deepseek-v4-flash", "prompt")
+            lma.call_model(ENV, SIG, "deepseek-flash", "prompt")
 
     def test_empty_content_with_stop_finish_is_empty_reply(self, monkeypatch):
         _patch_post(monkeypatch, [_resp("stop", ""), _resp("stop", "")])
 
         with pytest.raises(RuntimeError, match="空回复"):
-            lma.call_model(ENV, SIG, "deepseek-v4-flash", "prompt")
+            lma.call_model(ENV, SIG, "deepseek-flash", "prompt")
 
 
 class TestAppendLogGaps:

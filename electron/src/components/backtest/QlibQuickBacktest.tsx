@@ -168,7 +168,9 @@ export const QlibQuickBacktest: React.FC = () => {
     const pendingId = localStorage.getItem('selected_backtest_strategy_id');
     if (pendingId && !pendingStrategyHandledRef.current) {
       pendingStrategyHandledRef.current = true;
-      localStorage.removeItem('selected_backtest_strategy_id');
+      // 不在加载前删除：页面空白/加载失败时保留 pending，刷新后还能重试。
+      // 删除动作挪到 loadPendingStrategy 成功加载之后（2026-12-02：刷新丢策略，
+      // 回测跑成默认模板 → 体检永远挂不到策略上）。
       loadPendingStrategy(pendingId);
     } else if (!strategyInfo && !pendingStrategyHandledRef.current) {
       // 首次加载且无待处理策略时，加载默认模板
@@ -294,6 +296,8 @@ export const QlibQuickBacktest: React.FC = () => {
       const strategy = await strategyManagementService.getStrategy(id);
       if (!strategy) return;
       handleStrategySelected(strategy.code, strategy);
+      // 成功带入策略后才消费 pending；失败/空白刷新时保留，避免回测跑成默认模板
+      localStorage.removeItem('selected_backtest_strategy_id');
     } catch (err) {
       console.error('Failed to load pending strategy:', err);
     }

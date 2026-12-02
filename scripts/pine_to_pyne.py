@@ -73,7 +73,7 @@ OUT_DIR = Path(__file__).resolve().parents[1] / "data/pine_transpile"
 # 与 market_lab.STRATEGY_DIR 同一落点（agent_arena 包内 lab_strategies/），
 # --install 装进去后模板回测立刻可见。
 LAB_DIR = ROOT / "backend/services/agent_arena/lab_strategies"
-MODEL = "deepseek-v4-flash"
+MODEL = "deepseek-flash"
 # --source / --out：agent 改策略时用来跑候选（读指定 Pine、产物落到别的目录）。
 # 候选绝不能覆盖正式产物，所以这两项一旦给了，路径就整体改道。
 SOURCE_OVERRIDE: Path | None = None
