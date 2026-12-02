@@ -639,7 +639,7 @@ def step_rd_mined(ctx: Context) -> StepResult:
                 ctx.docker,
                 "exec",
                 ctx.container,
-                "python",
+                "python3",
                 "backend/scripts/promote_rd_mined.py",
                 "--register",
             ],
