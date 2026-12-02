@@ -343,6 +343,9 @@ services:
       - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
       - DEEPSEEK_BASE_URL=${DEEPSEEK_BASE_URL:-}
       - DEEPSEEK_MODEL=${DEEPSEEK_MODEL:-}
+      # GLM/智谱（研究总控/新闻等按模型前缀回落的供应商；与 .env 同源）
+      - GLM_API_KEY=${GLM_API_KEY:-}
+      - GLM_API_BASE=${GLM_API_BASE:-}
       # 选股意图解析复用 AI_IDE LLM 配置（OpenAI 兼容）
       - AI_IDE_LLM_API_KEY=${AI_IDE_LLM_API_KEY:-mock-api-key-not-configured}
       - AI_IDE_LLM_BASE_URL=${AI_IDE_LLM_BASE_URL:-}
@@ -689,6 +692,9 @@ services:
       - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
       - DEEPSEEK_BASE_URL=${DEEPSEEK_BASE_URL:-}
       - DEEPSEEK_MODEL=${DEEPSEEK_MODEL:-}
+      # GLM/智谱（研究总控/新闻等按模型前缀回落的供应商；与 .env 同源）
+      - GLM_API_KEY=${GLM_API_KEY:-}
+      - GLM_API_BASE=${GLM_API_BASE:-}
 
       # AI-IDE Chat LLM 配置（OpenAI 兼容；默认 MiMo）
       - AI_IDE_LLM_BASE_URL=${AI_IDE_LLM_BASE_URL:-}

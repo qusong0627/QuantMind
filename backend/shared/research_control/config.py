@@ -35,8 +35,9 @@ from backend.shared.runtime_secrets import (
 #: 五档复盘（顺序即一天里的时间顺序）
 SLOTS: tuple[str, ...] = ("midday", "close", "inference", "news", "night")
 
-#: 未配置模型时的默认值：与 night_pool_agent 现行大脑一致，避免升级后行为跳变。
-DEFAULT_MODEL = "glm-5.3-flash"
+#: 未配置模型时的默认值：与实盘智能体同源（DeepSeek V4.1），
+#: 回落用容器/宿主已有的 DEEPSEEK_*，不再要求单独配一套 key（2026-12-02 用户口径）。
+DEFAULT_MODEL = "deepseek-flash"
 DEFAULT_TIMEOUT_S = 420.0
 DEFAULT_MAX_TOKENS = 16000
 DEFAULT_TEMPERATURE = 0.2
