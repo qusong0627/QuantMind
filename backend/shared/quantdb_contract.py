@@ -17,7 +17,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-EXPECTED_SDK_VERSION = "0.5.0"
+EXPECTED_SDK_VERSION = "0.5.3"
 EXPECTED_SDK_MINOR = "0.5"
 V5_REL_DIR = "6_ml_datasets/factor_dictionary"
 GOLDEN_PATH = (

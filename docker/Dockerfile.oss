@@ -93,7 +93,7 @@ RUN --mount=type=cache,target=/root/.cache/pip,id=quantmind-pip \
   && rm -rf /tmp/requirements*.txt
 
 # 安装 QuantDB SDK（付费高质量数据源：K线/Tick/财报/估值/L1+L2 因子 + V5 因子宽表）
-# 钉版 ==0.5.0（2026-11-05：上游新增 factor_dictionary / etf_kline，并补齐 per_share）
+# 钉版 ==0.5.3（2026-12-02：升到 PyPI 最新；0.5.2 起含 etf_adjust_factors/etf_factors）
 # + 共享 pip 缓存（id=quantmind-pip，与上方 requirements 层同设计）。
 # 2026-10-13 解冲突：本行曾残留 stash-pop 冲突标记，会让任何镜像重建以 dockerfile
 # parse error 失败；保留「钉版 + 缓存挂载」这一侧，`--no-cache-dir + >=0.3.1`
@@ -104,7 +104,7 @@ RUN --mount=type=cache,target=/root/.cache/pip,id=quantmind-pip \
 RUN --mount=type=cache,target=/root/.cache/pip,id=quantmind-pip \
     python -m pip install --root-user-action=ignore \
         --index-url https://pypi.org/simple \
-        "quantdb-sdk==0.5.0"
+        "quantdb-sdk==0.5.3"
 
 # 修复 qlib 0.9.7 bug: position.py 中 price=None 导致 TypeError
 COPY docker/patch_qlib.py /tmp/patch_qlib.py

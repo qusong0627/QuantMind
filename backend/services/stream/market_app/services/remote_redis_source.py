@@ -5,6 +5,9 @@
 优先 Key 格式: market:snapshot:{symbol}  (e.g. market:snapshot:sh600000)
 兼容 Key 格式: stock:{code}.{market}      (e.g. stock:600000.SH)
 字段:          Now, Open, High, Low, PreClose/Close, Volume, Amount, timestamp
+
+单位口径:      上游（桥/席位）price=元、Volume=手、Amount=万元（A 股）；
+               本适配器对外统一为 price=元、volume=手、amount=元。
 """
 
 import json
@@ -21,6 +24,12 @@ from backend.shared.freshness import FRESH, STALE, UNAVAILABLE, quote_policy
 from backend.shared.stock_utils import StockCodeUtil
 
 logger = logging.getLogger(__name__)
+
+
+def _is_cn_prefix(symbol: str) -> bool:
+    """A 股前缀码（SH/SZ/BJ + 6 位），用于单位换算与快照键构造。"""
+    s = str(symbol or "").upper().strip()
+    return len(s) == 8 and s[:2] in ("SH", "SZ", "BJ") and s[2:].isdigit()
 
 
 class RemoteRedisDataSource(DataSourceAdapter):
@@ -97,22 +106,29 @@ class RemoteRedisDataSource(DataSourceAdapter):
         normalized_map = {self._normalize_symbol(s): s for s in symbols}
 
         # 批量构建查询 Key 列表 (全路径组合，增加容错性)
-        # 每个 normalized symbol 会产生 3 个 candidate snapshot keys:
+        # A 股 normalized symbol 产生 3 个 candidate snapshot keys:
         # 1. market:snapshot:sh600000 (规范小写前缀)
         # 2. market:snapshot:SH600000 (规范大写前缀)
         # 3. stock:600000.SH (Legacy 后缀格式)
+        # 港股/美股只有原样键（前缀归一不适用；避免拆出 aaPL 这类脏键，
+        # 也防止把未归一代码拆成 stock:PL.AA 之类无效候选）。
 
-        pipeline_keys = []
-        symbol_key_count = 3
+        pipeline_keys: list[str] = []
+        keys_by_symbol: list[list[str]] = []
         for n in normalized_map.keys():
-            # n 已经是 SH600000 格式
-            prefix = n[:2].lower() # sh
-            code = n[2:] # 600000
-            legacy = f"{code}.{n[:2].upper()}" # 600000.SH
-
-            pipeline_keys.append(f"market:snapshot:{prefix}{code}")
-            pipeline_keys.append(f"market:snapshot:{n}")
-            pipeline_keys.append(f"stock:{legacy}")
+            if _is_cn_prefix(n):
+                prefix = n[:2].lower()  # sh
+                code = n[2:]  # 600000
+                legacy = f"{code}.{n[:2].upper()}"  # 600000.SH
+                ks = [
+                    f"market:snapshot:{prefix}{code}",
+                    f"market:snapshot:{n}",
+                    f"stock:{legacy}",
+                ]
+            else:
+                ks = [f"market:snapshot:{n}"]
+            keys_by_symbol.append(ks)
+            pipeline_keys.extend(ks)
 
         try:
             async with client.pipeline(transaction=False) as pipe:
@@ -126,15 +142,17 @@ class RemoteRedisDataSource(DataSourceAdapter):
         final_quotes = []
         now_ts = time.time()
 
-        for idx, (normalized, original_symbol) in enumerate(normalized_map.items()):
-            # 每个 symbol 对应 3 个结果，取第一个非空的
-            start_idx = idx * symbol_key_count
+        start_idx = 0
+        for (normalized, original_symbol), keys in zip(normalized_map.items(),
+                                                       keys_by_symbol):
+            # 每个 symbol 对应 len(keys) 个结果，取第一个非空的
             data = None
-            for offset in range(symbol_key_count):
+            for offset in range(len(keys)):
                 candidate = results[start_idx + offset]
                 if candidate:
                     data = candidate
                     break
+            start_idx += len(keys)
 
             if not data:
                 continue
@@ -176,6 +194,11 @@ class RemoteRedisDataSource(DataSourceAdapter):
                 logger.warning(f"[RemoteRedis] 快照字段缺失: {normalized}")
                 continue
 
+            # 上游快照 Amount=万元（A 股，与 market:series 一致）；协议对外 amount=元。
+            amount = _f("Amount")
+            if amount is not None and _is_cn_prefix(normalized):
+                amount = round(amount * 10000.0, 2)
+
             final_quotes.append(
                 {
                     "symbol": original_symbol,
@@ -186,7 +209,7 @@ class RemoteRedisDataSource(DataSourceAdapter):
                     "low_price": _f("Low"),
                     "close_price": pre_close,
                     "volume": int(_f("Volume") or 0),
-                    "amount": _f("Amount"),
+                    "amount": amount,
                     "is_stale": is_stale,
                     # T4-4：透传快照自带的 source（席位写侧写入：tdx_bridge/qmt_big/...），
                     # 缺省 remote_redis——WS 推送载荷与 quotes 表落库都吃这个标注

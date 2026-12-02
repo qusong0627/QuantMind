@@ -117,7 +117,7 @@ if ! "$PY" -c "import fastapi" 2>/dev/null; then
         "$PY" -m pip install -r "$REPO_ROOT/requirements.txt" &&
         "$PY" -m pip install -r "$REPO_ROOT/requirements/production.txt" &&
         "$PY" -m pip install -r "$REPO_ROOT/requirements/ai.txt" &&
-        "$PY" -m pip install "quantdb-sdk==0.5.0"
+        "$PY" -m pip install "quantdb-sdk==0.5.3"
     }
     PIP_OK=0
     for _idx in "${PIP_FALLBACKS[@]}"; do
@@ -129,10 +129,10 @@ if ! "$PY" -c "import fastapi" 2>/dev/null; then
 fi
 
 # quantdb-sdk 契约版本必须锁定：staging 复用旧 runtime 时（fastapi 已存在，跳过上面
-# 整段安装）会残留旧版（2026-11-16 实测 0.3.3 vs 契约 0.5.0，V5 宽表会按旧列集解析）。
-if ! "$PY" -c "import quantdb_sdk, sys; sys.exit(0 if getattr(quantdb_sdk, '__version__', '') == '0.5.0' else 1)" 2>/dev/null; then
-    log "对齐 quantdb-sdk==0.5.0 ..."
-    "$PY" -m pip install "quantdb-sdk==0.5.0"
+# 整段安装）会残留旧版（2026-11-16 实测 0.3.3 vs 契约 0.5.x，V5 宽表会按旧列集解析）。
+if ! "$PY" -c "import quantdb_sdk, sys; sys.exit(0 if getattr(quantdb_sdk, '__version__', '') == '0.5.3' else 1)" 2>/dev/null; then
+    log "对齐 quantdb-sdk==0.5.3 ..."
+    "$PY" -m pip install "quantdb-sdk==0.5.3"
 fi
 
 # ── 2b. rd-agent（因子演化，与镜像安装方式一致）──────────────

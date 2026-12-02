@@ -8,6 +8,9 @@ QuantDB 数据源 — A 股行情统一从本地 QuantDB parquet 读取。
   timestamp 使用日线真实交易日期，而非当前墙钟时间。
 - 未来接入分钟/tick/l2 数据后，在此适配器内优先读实时、日线兜底，
   market:series:* 时序机制保持不变。
+
+单位口径: local_market_data 归一后 A 股 volume=股、amount=元；本适配器
+          对外统一为 volume=手（÷100）、amount=元，与行情协议一致。
 """
 
 import logging
@@ -19,6 +22,14 @@ from typing import Any
 from .data_source import DataSourceAdapter
 
 logger = logging.getLogger(__name__)
+
+
+def _is_cn_symbol(symbol: str) -> bool:
+    """A 股代码（后缀正典或前缀码），用于只对 A 股做单位换算。"""
+    s = str(symbol or "").upper().strip()
+    if s.endswith((".SH", ".SZ", ".BJ")):
+        return True
+    return len(s) == 8 and s[:2] in ("SH", "SZ", "BJ") and s[2:].isdigit()
 
 # 行情不可用告警的最小间隔（秒）。取行情是 2 秒一次的常驻轮询，数据缺失时
 # 每个周期都报会淹没日志；具体缺失原因由 LocalMarketData 侧给出（含数据目录）。
@@ -90,6 +101,11 @@ class QuantDBDataSource(DataSourceAdapter):
                 trade_ts = datetime(
                     trade_date.year, trade_date.month, trade_date.day, tzinfo=timezone.utc
                 )
+                # local_market_data 归一后：A 股 volume=股、amount=元；
+                # 行情协议统一「量=手、额=元」，故 A 股 volume 需 ÷100。
+                volume = float(bar.volume or 0.0)
+                if _is_cn_symbol(symbol):
+                    volume = round(volume / 100.0)
                 results.append(
                     {
                         "symbol": symbol,
@@ -99,7 +115,7 @@ class QuantDBDataSource(DataSourceAdapter):
                         "high_price": bar.high,
                         "low_price": bar.low,
                         "pre_close": bar.pre_close if bar.pre_close > 0 else None,
-                        "volume": int(bar.volume),
+                        "volume": int(volume),
                         "amount": bar.amount,
                         "vwap": bar.vwap,
                         "limit_up": bar.limit_up,

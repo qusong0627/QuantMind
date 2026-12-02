@@ -50,7 +50,7 @@ def test_sdk_version_check(monkeypatch, installed: str, ok: bool):
     monkeypatch.setattr(c, "sdk_version", lambda: installed)
     result = c.check_sdk_version()
     assert result["ok"] is ok
-    assert result["expected"] == "0.5.0"
+    assert result["expected"] == "0.5.3"
 
 
 def _write_v5(path: Path, columns: list[str]) -> None:
@@ -117,7 +117,7 @@ def test_latest_partition_discovery(tmp_path: Path):
 
 
 def test_contract_summary_shape(monkeypatch, tmp_path: Path):
-    monkeypatch.setattr(c, "sdk_version", lambda: "0.5.0")
+    monkeypatch.setattr(c, "sdk_version", lambda: "0.5.3")
 
     summary = c.contract_summary(tmp_path)
 
@@ -144,7 +144,7 @@ def test_dockerfile_installs_pinned_sdk_from_official_index():
     2026-11-06 实测：默认 ``PIP_INDEX_URL``（清华）对 ``quantdb-sdk``
     返回 403，构建在该层以 "No matching distribution found" 失败；
     后果是镜像重建不可用 → 容器 recreate 后 SDK 退回镜像内旧版本
-    （运行态 0.3.3 vs 契约 0.5.0，管理页一直亮红条）。
+    （运行态 0.3.3 vs 契约 0.5.x，管理页一直亮红条）。
     """
     dockerfile = (
         Path(__file__).resolve().parents[2] / "docker" / "Dockerfile.oss"
