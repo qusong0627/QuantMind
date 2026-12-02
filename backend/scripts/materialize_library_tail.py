@@ -603,11 +603,13 @@ def step_rd_mined(ctx: Context) -> StepResult:
     dates = ctx.dates.get(library)
     if not dates:
         return result
+    # 容器内只有 python3（镜像未提供 `python` 别名）：用 python 会立刻 exec 失败、
+    # 被记成 0.0s 的 rd_mined failed（2026-12-02 实测）。
     cmd = [
         ctx.docker,
         "exec",
         ctx.container,
-        "python",
+        "python3",
         "-m",
         "backend.scripts.rd_mined_materialize",
         "--refresh-since",
