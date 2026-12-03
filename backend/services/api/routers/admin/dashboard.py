@@ -40,6 +40,9 @@ CORE_SERVICE_HEALTH_URLS = {
     "stream": os.getenv("ADMIN_DASHBOARD_STREAM_HEALTH_URL", "http://127.0.0.1:8003/health"),
 }
 
+# MCP 与 API 同容器运行，默认探测本机端口；独立部署时用环境变量覆盖。
+_MCP_PORT = int(os.getenv("ADMIN_DASHBOARD_MCP_PORT", os.getenv("MCP_PORT", "8010")))
+
 # 基础设施服务（TCP 端口探测；容器内通过 docker 主机名访问独立容器）
 INFRA_SERVICES = [
     {
@@ -55,10 +58,10 @@ INFRA_SERVICES = [
         "desc": "Redis 缓存/队列",
     },
     {
-        "service": "gateway",
-        "host": os.getenv("ADMIN_DASHBOARD_DATA_GATEWAY_HOST", "quantmind-data-gateway"),
-        "port": int(os.getenv("ADMIN_DASHBOARD_DATA_GATEWAY_PORT", "8004")),
-        "desc": "数据网关 (8004)",
+        "service": "mcp",
+        "host": os.getenv("ADMIN_DASHBOARD_MCP_HOST", "127.0.0.1"),
+        "port": _MCP_PORT,
+        "desc": f"MCP 工具服务 ({_MCP_PORT})",
     },
     {
         "service": "qwenpaw",

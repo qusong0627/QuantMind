@@ -188,6 +188,7 @@ export const AdminDashboard: React.FC = () => {
         postgres: <DatabaseOutlined />,
         redis: <DatabaseOutlined />,
         gateway: <DeploymentUnitOutlined />,
+        mcp: <DeploymentUnitOutlined />,
         web: <HomeOutlined />,
         qwenpaw: <MessageOutlined />,
         rsshub: <GlobalOutlined />,
@@ -202,6 +203,7 @@ export const AdminDashboard: React.FC = () => {
         engine: 'Qlib回测 · AI策略 · 模型推理',
         trade: '订单管理 · 持仓 · 风控',
         stream: '实时行情 · WebSocket推送',
+        mcp: 'MCP 工具服务 · 训练/推理/因子/回测',
     };
 
     const servicePortMap: Record<string, string> = {
@@ -209,6 +211,7 @@ export const AdminDashboard: React.FC = () => {
         engine: '8001',
         trade: '8002',
         stream: '8003',
+        mcp: '8010',
     };
 
     const perfOption = {

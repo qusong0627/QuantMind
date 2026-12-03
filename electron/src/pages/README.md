@@ -91,6 +91,7 @@
 - `trading/tabs/SettingsCenter.tsx` 的 QMT Agent 下载已改为先调用后端 `/api/v1/internal/strategy/bridge/download/agent/release` 获取 COS 预签名地址，再跳转下载 Windows 安装器，前端不再硬编码 COS 链接。
 - `trading/tabs/SettingsCenter.tsx` 的下载动作现在通过 Electron 主进程 `shell.openExternal` 打开系统默认浏览器，避免在渲染进程里用 `a.click()` 被 Electron 拦截为应用内导航/下载。
 - `trading/tabs/SettingsCenter.tsx` 已补充首屏加载骨架动画：凭证和在线状态在首次拉取期间展示占位卡片，减少空白闪烁。
+- `trading/tabs/SettingsCenter.tsx` 的“接入凭证”页新增简洁的「外部系统接入指南」卡片：提示使用 AK/SK 通过 REST API 或 `pip install quantmindoss` 接入，并附官网文档 `https://oss.quantmindai.cn/sdk.html`。
 - `trading/RealTradingPage.tsx` 自检详情弹窗新增 `checks[].details` 展示区，用于查看 Stream 闭环探针明细（series 新鲜度、quote 落库速率、kline 可用性）。
 - `trading/RealTradingPage.tsx` 账户查询改为优先按 `status.mode` 选路：`SIMULATION` 状态走模拟账户接口，避免误请求实盘 `/account` 触发 404 刷屏。
 - `trading/RealTradingPage.tsx` 账户读取策略已更新为“实盘优先，模拟兜底”：同时探测实盘与模拟账户，若实盘可用则优先展示实盘资产，否则自动回退展示模拟盘。

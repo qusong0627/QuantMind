@@ -6,8 +6,10 @@ import { selectCurrentMarket } from '../../../store/slices/uiSlice';
 import React, { useEffect, useState } from 'react';
 import { BankOutlined } from '@ant-design/icons';
 import {
+  BookOpen,
   Check,
   Copy,
+  ExternalLink,
   Eye,
   EyeOff,
   Key,
@@ -265,6 +267,84 @@ const SettingsCenter: React.FC<SettingsCenterProps> = ({ userId, isActive }) => 
                     </div>
                 </div>
               </div>
+            </div>
+
+            <div className="rounded-2xl border border-indigo-100 bg-indigo-50/40 px-5 py-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-sm font-bold text-gray-900">
+                  <BookOpen size={16} className="text-indigo-600" />
+                  外部系统接入指南
+                </div>
+                <a
+                  href="https://oss.quantmindai.cn/sdk.html"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
+                >
+                  查看完整文档
+                  <ExternalLink size={12} />
+                </a>
+              </div>
+
+              <p className="mt-2 text-xs leading-5 text-gray-500">
+                使用上方 Access Key / Secret Key，通过 REST API 或 Python SDK 读取新闻情绪、推理结果与模拟盘持仓。
+              </p>
+
+              <ol className="mt-3 space-y-3 text-xs text-gray-600">
+                <li className="flex items-start gap-2.5">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[10px] font-bold text-indigo-700">
+                    1
+                  </span>
+                  <span className="leading-5">复制上方 Access Key / Secret Key。</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[10px] font-bold text-indigo-700">
+                    2
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="leading-5">安装 Python SDK</div>
+                    <div className="mt-1.5 flex items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-white px-3 py-2">
+                      <code className="min-w-0 truncate font-mono text-xs text-indigo-700">
+                        pip install quantmindoss
+                      </code>
+                      <button
+                        onClick={() => handleCopy('pip install quantmindoss', 'install_cmd')}
+                        className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
+                      >
+                        {copied === 'install_cmd' ? (
+                          <Check size={13} className="text-green-500" />
+                        ) : (
+                          <Copy size={13} />
+                        )}
+                        {copied === 'install_cmd' ? '已复制' : '复制'}
+                      </button>
+                    </div>
+                  </div>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[10px] font-bold text-indigo-700">
+                    3
+                  </span>
+                  <span className="leading-5">
+                    初始化 <code className="font-mono text-indigo-700">QuantMindClient</code>，调用
+                    <code className="ml-1 font-mono text-indigo-700">news</code> /
+                    <code className="ml-1 font-mono text-indigo-700">inference</code> /
+                    <code className="ml-1 font-mono text-indigo-700">paper</code>。
+                  </span>
+                </li>
+              </ol>
+
+              <p className="mt-3 text-[11px] text-gray-400">
+                详细说明：
+                <a
+                  href="https://oss.quantmindai.cn/sdk.html"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-indigo-600 hover:underline"
+                >
+                  https://oss.quantmindai.cn/sdk.html
+                </a>
+              </p>
             </div>
           </div>
         </div>
