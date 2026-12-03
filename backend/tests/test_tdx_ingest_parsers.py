@@ -87,6 +87,15 @@ def test_pricevol_last_close_zero_no_division():
     assert rows[0]["zaf"] is None  # 除零 → NULL，不是 0
 
 
+def test_pricevol_now_zero_marks_no_match_zaf_null():
+    """``Now=0`` = 无撮合/停牌：zaf 必须 NULL，不能造出 -100% 的假跌幅。"""
+    rows = parse_pricevol(
+        {"000698.SZ": {"LastClose": "4.37", "Now": "0", "Volume": "0"}}, TARGET
+    )
+    assert rows[0]["now_price"] == 0.0
+    assert rows[0]["zaf"] is None
+
+
 def test_pricevol_garbage_keys_dropped():
     rows = parse_pricevol(
         {"600036.SH": {"LastClose": "1", "Now": "2", "Volume": "3"}, "note": "x"},

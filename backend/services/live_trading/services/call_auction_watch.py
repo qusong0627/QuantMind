@@ -342,17 +342,75 @@ async def collect_targets(day: str) -> tuple[dict[str, dict[str, Any]], list[str
     return targets, errors
 
 
+def _bridge_endpoint() -> tuple[str, str]:
+    """通达信桥地址/token（trade settings 运行时覆盖 > env）。"""
+    url = token = ""
+    try:
+        from backend.services.trade_shared.trade_config import settings
+
+        url = str(getattr(settings, "TDX_BRIDGE_URL", "") or "").strip()
+        token = str(getattr(settings, "TDX_BRIDGE_TOKEN", "") or "").strip()
+    except Exception:  # noqa: BLE001 - 独立运行/脚本下无 settings 也照常
+        pass
+    url = url or os.getenv("TDX_BRIDGE_URL", "").strip()
+    token = token or os.getenv("TDX_BRIDGE_TOKEN", "").strip()
+    return url.rstrip("/"), token
+
+
+async def _bridge_aidata_call(
+    method: str, params: dict[str, Any], *, timeout: float = 60.0
+) -> dict:
+    """调 Windows 桥的付费 SDK 通道（``/api/v1/aidata/call``）。
+
+    2026-12-02 起本机 TdxAiData SDK 到上游持续 ``ErrorId=11 Connection
+    failed``，而 Windows 桥的同版本 SDK 取数正常——用它做回落，避免竞价链路
+    整段丢失。桥侧参数是 SDK 原生 kwarg（批量接口是 ``stock_list``，不是
+    ``symbols``）。
+    """
+    import httpx
+
+    url, token = _bridge_endpoint()
+    if not url or not token:
+        raise RuntimeError("TDX_BRIDGE_URL/TOKEN 未配置，无法回落桥 aidata")
+    payload = {"method": method, "params": params}
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        resp = await client.post(
+            f"{url}/api/v1/aidata/call",
+            json=payload,
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        resp.raise_for_status()
+        body = resp.json()
+    if not body.get("success"):
+        raise RuntimeError(f"桥 aidata {method} 失败: {body.get('error')}")
+    result = (body.get("data") or {}).get("result")
+    return result if isinstance(result, dict) else {}
+
+
 async def fetch_records(symbols: list[str], auction_type: int) -> dict[str, Any]:
-    """经 worker 请求通道批量取竞价记录；超 :data:`BATCH_MAX` 拆批合并。"""
+    """经 worker 请求通道批量取竞价记录；超 :data:`BATCH_MAX` 拆批合并。
+
+    本机 SDK 失败时回落 Windows 桥 aidata（同一 SDK、同一数据源）——单批失败
+    只影响该批，桥也失败才上抛，由档期重试/告警接管。
+    """
     from backend.shared.tdx_aidata.client import default_cluster
 
     client = default_cluster().primary
     out: dict[str, Any] = {}
     for i in range(0, len(symbols), BATCH_MAX):
         chunk = symbols[i : i + BATCH_MAX]
-        data = await client.get_call_auction_batch(
-            chunk, type=auction_type, timeout=60.0
-        )
+        try:
+            data = await client.get_call_auction_batch(
+                chunk, type=auction_type, timeout=60.0
+            )
+        except Exception as exc:  # noqa: BLE001 - 本机通道故障 → 桥回落
+            logger.warning(
+                "[CallAuction] 本机 TdxAiData 失败（%s），回落通达信桥", exc
+            )
+            data = await _bridge_aidata_call(
+                "get_call_auction_batch",
+                {"stock_list": chunk, "field_list": [], "type": auction_type},
+            )
         if isinstance(data, dict):
             for key, value in data.items():
                 out[str(key)] = value

@@ -320,6 +320,10 @@ def parse_go_value(value: Any, target_date: str) -> list[dict]:
 def parse_pricevol(value: Any, target_date: str) -> list[dict]:
     """``get_pricevol`` → 全市场收盘快照行（probe 实证：``{code: {LastClose,
     Now, Volume}}``，值为字符串；Volume 单位「手」）。``zaf`` 派生 = 涨跌幅 %。
+
+    ``Now=0`` 是「无撮合/停牌」的占位（09:26 竞价档常见），不是真实价格：
+    zaf 必须留 NULL——按 ``(0-LastClose)/LastClose`` 会造出 -100% 的假跌幅，
+    污染广度/中位数统计（2026-12-03 竞价档 120 只实证）。
     """
     if not isinstance(value, dict):
         return []
@@ -333,7 +337,7 @@ def parse_pricevol(value: Any, target_date: str) -> list[dict]:
         last_close = num(_pick(entry, "LastClose"))
         now_price = num(_pick(entry, "Now"))
         zaf = None
-        if last_close not in (None, 0.0) and now_price is not None:
+        if last_close not in (None, 0.0) and now_price is not None and now_price > 0:
             zaf = (now_price - last_close) / last_close * 100.0
         rows.append(
             {

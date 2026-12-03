@@ -325,6 +325,43 @@ async def test_fetch_records_splits_batches(monkeypatch):
     assert [len(c) for c in calls] == [2, 1]  # 拆批顺序稳定
 
 
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_fetch_records_falls_back_to_bridge(monkeypatch):
+    """本机 SDK Connection failed 时回落桥 aidata（原生 kwarg 是 stock_list）。"""
+    import backend.shared.tdx_aidata.client as tdx_client
+
+    async def boom(chunk, *, type, timeout):
+        raise RuntimeError("[call_failed] Connection failed")
+
+    monkeypatch.setattr(
+        tdx_client,
+        "default_cluster",
+        lambda: SimpleNamespace(
+            primary=SimpleNamespace(get_call_auction_batch=boom)
+        ),
+    )
+
+    import backend.services.live_trading.services.call_auction_watch as caw
+
+    seen: dict = {}
+
+    async def fake_bridge(method, params):
+        seen["method"] = method
+        seen["params"] = params
+        return {
+            code: {"Time": [], "Price": [], "Volume": [], "LeaveQty": []}
+            for code in params["stock_list"]
+        }
+
+    monkeypatch.setattr(caw, "_bridge_aidata_call", fake_bridge)
+    out = await caw.fetch_records(["600000.SH", "600001.SH"], 1)
+    assert sorted(out) == ["600000.SH", "600001.SH"]
+    assert seen["method"] == "get_call_auction_batch"
+    assert seen["params"]["stock_list"] == ["600000.SH", "600001.SH"]
+    assert seen["params"]["type"] == 1
+
+
 # ── 6. 落点 ─────────────────────────────────────────────────────────
 
 
