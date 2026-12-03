@@ -43,7 +43,11 @@ def _patch_reader(
     missing = missing or []
 
     class FakeReader:
-        def __init__(self, market=None):
+        init_kwargs: dict = {}
+
+        def __init__(self, data_dir=None, market=None):
+            FakeReader.init_kwargs = {"data_dir": data_dir, "market": market}
+            self.data_dir = data_dir
             self.market = market
 
         def describe(self, source):
@@ -148,6 +152,25 @@ def test_features_empty_blocks(monkeypatch):
     report = c.validate_model_contract("m1", metadata=_meta(features=[]))
     assert report["blocked"] is True
     assert "features_empty" in report["blockers"]
+
+
+def test_pinned_quantdb_dir_is_used(monkeypatch, tmp_path):
+    """交易时 pin 的数据根优先（跨市场迁移/自定义数据集模型），与推理门禁同口径。"""
+    _patch_reader(monkeypatch)
+    report = c.validate_model_contract("m1", metadata=_meta(quantdb_dir=str(tmp_path)))
+    assert report["ok"] is True
+    assert report["data_dir"] == str(tmp_path)
+    assert c.QuantDBFactorReader.init_kwargs["data_dir"] == tmp_path
+    assert c.QuantDBFactorReader.init_kwargs["market"] == "CN"
+
+
+def test_unusable_pin_falls_back_to_market_with_warning(monkeypatch, tmp_path):
+    _patch_reader(monkeypatch)
+    dead = str(tmp_path / "missing")
+    report = c.validate_model_contract("m1", metadata=_meta(quantdb_dir=dead))
+    assert report["ok"] is True
+    assert c.QuantDBFactorReader.init_kwargs["data_dir"] is None
+    assert any("quantdb_dir_pin_unusable" in w for w in report["warnings"])
 
 
 def test_contract_block_message_is_actionable():

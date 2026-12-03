@@ -8,6 +8,12 @@
 非 QuantDB 因子模型（没有 ``factor_source``，如旧 parquet 模型）直接跳过，
 不改变既有行为。阻断默认 fail-closed；只有显式 ``allow_schema_drift`` 才把
 schema 漂移降级为 warning（调用方必须把理由写进审计）。
+
+数据根口径与推理门禁一致：``metadata.quantdb_dir``（训练时 pin）优先，pin 不可
+采纳才回落市场默认目录（见 ``script_runner._resolve_market_factor_data_dir``）。
+漏掉 pin 的后果不是「换个目录查」——自定义数据集训练的模型被迁移进 CN 后，
+市场目录里根本没有那些特征列，契约会把一个完好的模型判成缺 61 列 + schema 漂移
+（2026-12-03 线上实锤），而推理侧一直在按 pin 正常取数。
 """
 
 from __future__ import annotations
@@ -22,6 +28,7 @@ from backend.services.engine.data_platform.quantdb_factor_reader import (
     QuantDBFactorReader,
     split_features_by_availability,
 )
+from backend.shared.quantdb_paths import resolve_pinned_data_dir
 
 #: describe 结果进程内缓存（同一模型/市场的重复晋升检查不反复扫 parquet）
 _DESCRIBE_TTL_SECONDS = 60.0
@@ -108,14 +115,28 @@ def validate_model_contract(
         report["blocked"] = True
         return report
 
+    # 数据根优先用训练时的 pin（与推理门禁同一口径）；pin 不可采纳才回落市场目录。
+    pin_raw = str(meta.get("quantdb_dir") or "").strip()
+    pinned_dir = resolve_pinned_data_dir(pin_raw)
+    if pin_raw and pinned_dir is None:
+        report["warnings"].append(f"quantdb_dir_pin_unusable: {pin_raw}")
     try:
-        reader = QuantDBFactorReader(market=report["market"])
+        reader = (
+            QuantDBFactorReader(
+                data_dir=pinned_dir,
+                market=report["market"],
+            )
+            if pinned_dir is not None
+            else QuantDBFactorReader(market=report["market"])
+        )
         status = _describe(reader, factor_source)
     except Exception as exc:  # noqa: BLE001
         report["blockers"].append(f"factor_source_unavailable: {exc}")
         report["ok"] = False
         report["blocked"] = True
         return report
+
+    report["data_dir"] = str(getattr(reader, "data_dir", "") or "") or None
 
     report["schema_hash"] = str(getattr(status, "schema_hash", "") or "") or None
     report["source_ready"] = bool(getattr(status, "ready", False))
