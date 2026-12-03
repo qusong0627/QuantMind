@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -11,11 +11,11 @@ import {
 import dayjs, { Dayjs } from 'dayjs';
 import { clsx } from 'clsx';
 import { PAGE_LAYOUT } from '../config/pageLayout';
-import { modelTrainingService, type DataWindowResult } from '../services/modelTrainingService';
+import { modelTrainingService, type DataWindowResult, type TrainingRunSummary } from '../services/modelTrainingService';
 import { useAppDispatch, useAppSelector } from '../store';
 import { selectCurrentMarket, AppMarket, setMarket } from '../store/slices/uiSlice';
 import { getMarketConfig } from '../config/marketConfig';
-import { TrainingTarget, TrainingParams, TrainingContext, TrainingStatus, TrainingDraft, SplitKey, TimePeriodMap, FeatureCategory, STORAGE_KEY, DEFAULT_FEATURE_CATEGORIES, getDefaultFeaturesForMarket, resolveDefaultSelectedFeatures, DEFAULT_TIME_PERIODS, DEFAULT_TARGET, DEFAULT_PARAMS, DEFAULT_CONTEXT, buildAutoDisplayName, buildLabelFormula, buildEffectiveTradeDate, daysBetween, toISOStringRange, restoreRange, shouldMigrateLegacyDraftPeriods, buildTrainingRequest, formatRange, toDynamicCategories, TrainingResult, buildBackendTrainingPayload, parseTrainingResult, parseSuggestedTimePeriods, MODEL_DL_DEFAULTS, WfaConfig, ImportedTrainingConfig, buildTrainingConfigFile, parseTrainingConfig, serializeTrainingConfig, TrainingFactorFilterConfig, DEFAULT_FACTOR_FILTER } from './training/trainingUtils';
+import { TrainingTarget, TrainingParams, TrainingContext, TrainingStatus, TrainingDraft, SplitKey, TimePeriodMap, FeatureCategory, STORAGE_KEY, DEFAULT_FEATURE_CATEGORIES, getDefaultFeaturesForMarket, resolveDefaultSelectedFeatures, DEFAULT_TIME_PERIODS, DEFAULT_TARGET, DEFAULT_PARAMS, DEFAULT_CONTEXT, buildAutoDisplayName, buildLabelFormula, buildEffectiveTradeDate, daysBetween, toISOStringRange, restoreRange, shouldMigrateLegacyDraftPeriods, buildTrainingRequest, formatRange, toDynamicCategories, TrainingResult, buildBackendTrainingPayload, parseTrainingResult, parseSuggestedTimePeriods, MODEL_DL_DEFAULTS, WfaConfig, ImportedTrainingConfig, buildTrainingConfigFile, parseTrainingConfig, serializeTrainingConfig, TrainingFactorFilterConfig, DEFAULT_FACTOR_FILTER, buildRequestPreviewFromRun } from './training/trainingUtils';
 import { AdminModelFeatureDataCoverage, QuantDBTrainingSource } from '../features/admin/types';
 import { adminService } from '../features/admin/services/adminService';
 import { FeatureSelector } from './training/FeatureSelector';
@@ -211,6 +211,13 @@ export const ModelTrainingPage: React.FC = () => {
   const [result, setResult] = useState<TrainingResult | null>(null);
   const [resultError, setResultError] = useState<string>('');
   const [activeRunId, setActiveRunId] = useState<string>('');
+  // 统一任务入口：网页提交 + MCP 客户端提交的训练任务同列。
+  const [runs, setRuns] = useState<TrainingRunSummary[]>([]);
+  const [runsLoading, setRunsLoading] = useState(false);
+  // 当前查看的任务（MCP 任务被接管后，日志面板展示它的实时输出）
+  const [viewingRunId, setViewingRunId] = useState<string>('');
+  const [viewingSource, setViewingSource] = useState<string>('');
+  const [viewingRun, setViewingRun] = useState<TrainingRunSummary | null>(null);
   const [settingDefaultModel, setSettingDefaultModel] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState<string>('');
   const [trainingNodes, setTrainingNodes] = useState<any[]>([]);
@@ -288,6 +295,36 @@ export const ModelTrainingPage: React.FC = () => {
     () => buildTrainingRequest(selectedFeatures, featureCategories, timePeriods, target, params, context, displayName, currentMarket, wfaConfig, formState.poolRef),
     [selectedFeatures, featureCategories, timePeriods, target, params, context, displayName, currentMarket, wfaConfig, formState.poolRef]
   );
+  // 接管外部（MCP / 其它入口）任务时，请求预览展示该任务真实提交的参数
+  const viewingRequestPreview = useMemo(
+    () => (viewingRun?.request ? buildRequestPreviewFromRun(viewingRun.request) : requestPreview),
+    [viewingRun, requestPreview]
+  );
+  // 接管态下的口径同步：周期/预测周期跟随被接管任务，避免核对面板显示错位
+  const viewingSplit = useMemo(() => {
+    if (!viewingRun?.request) return null;
+    const raw = viewingRun.request as any;
+    const span = (startKey: string, endKey: string): number => {
+      const a = raw?.[startKey];
+      const b = raw?.[endKey];
+      if (!a || !b) return 0;
+      const diff = dayjs(b).diff(dayjs(a), 'day');
+      return Number.isFinite(diff) && diff > 0 ? diff : 0;
+    };
+    const train = span('train_start', 'train_end');
+    const val = span('valid_start', 'valid_end');
+    const test = span('test_start', 'test_end');
+    return {
+      target: {
+        horizonDays: Number(raw?.target_horizon_days || target.horizonDays || 1),
+        mode: String(raw?.target_mode || target.mode),
+      },
+      trainDays: train,
+      valDays: val,
+      testDays: test,
+      totalDays: train + val + test,
+    };
+  }, [viewingRun, target.horizonDays, target.mode]);
   // 训练节点
   const selectedNodeObj = useMemo(
     () => trainingNodes.find((n) => n.id === selectedNode) || trainingNodes[0],
@@ -547,6 +584,74 @@ export const ModelTrainingPage: React.FC = () => {
     });
   };
 
+  // ── 统一任务入口（网页 + MCP）─────────────────────────────────────────
+  // 后端把网页提交与 MCP 客户端提交的训练任务放在同一张表，
+  // 这里拉取同一份列表；MCP 任务运行时自动接管其日志，实时同步到右侧「运行日志」。
+  const runsRef = useRef<TrainingRunSummary[]>([]);
+  const loadRuns = useCallback(async (silent = false) => {
+    if (!silent) setRunsLoading(true);
+    try {
+      const resp = await modelTrainingService.listTrainingRuns(20);
+      const items = resp.items || [];
+      runsRef.current = items;
+      setRuns(items);
+    } catch {
+      /* 静默：任务列表拉取失败不影响本页主流程 */
+    } finally {
+      if (!silent) setRunsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadRuns(true);
+    const timer = window.setInterval(() => void loadRuns(true), 5000);
+    return () => window.clearInterval(timer);
+  }, [loadRuns]);
+
+  // 接管外部（MCP / 其它入口）提交的训练任务：把它的日志流接到当前日志面板
+  const attachRun = useCallback(async (run: TrainingRunSummary) => {
+    setViewingRunId(run.runId);
+    setViewingSource(run.triggerSource);
+    setViewingRun(run);
+    logsRef.current = [];
+    serverLogSeenRef.current = new Set();
+    setLogs([]);
+    setResult(null);
+    setResultError('');
+    setProgress(run.progress || 0);
+    setBackendRunStatus(run.status || '');
+    setTrainingStatus('running');
+    setExecutionStage(
+      run.triggerSource === 'mcp' ? 'MCP 训练进行中（已接入日志）' : '外部任务进行中（已接入日志）',
+    );
+    pushLog(
+      run.triggerSource === 'mcp'
+        ? `已接入 MCP 提交的训练任务：${run.displayName || run.runId}`
+        : `已接入训练任务：${run.displayName || run.runId}`,
+    );
+    try {
+      const detail = await modelTrainingService.getTrainingRun(run.runId);
+      ingestServerLogs(detail.logs);
+      setBackendRunStatus(detail.status || '');
+      setProgress(detail.progress || run.progress || 0);
+    } catch {
+      pushLog('无法获取该任务的日志（可能不属于当前用户或已清理）');
+    }
+  }, []);
+
+  // 自动接管：列表里出现「正在跑、且不是本页提交」的任务时（例如 MCP 触发），直接跟随它的日志
+  const autoAttachRef = useRef<string>('');
+  useEffect(() => {
+    const candidate = runs.find(
+      (item) => !item.isCompleted && ['pending', 'provisioning', 'running', 'waiting_callback'].includes(item.status),
+    );
+    if (!candidate) return;
+    if (activeRunId) return; // 本页已有任务在跑，不抢占日志面板
+    if (autoAttachRef.current === candidate.runId) return;
+    autoAttachRef.current = candidate.runId;
+    void attachRun(candidate);
+  }, [runs, activeRunId, attachRun]);
+
   const startTraining = async () => {
     if (isTrainingInProgress) {
       message.warning('训练任务进行中，请稍候');
@@ -565,6 +670,10 @@ export const ModelTrainingPage: React.FC = () => {
     logsRef.current = [];
     serverLogSeenRef.current = new Set();
     setLogs([]);
+    // 本页自己提交任务：退出对外部任务的接管，日志面板只跟随本页任务
+    setViewingRunId('');
+    setViewingSource('');
+    setViewingRun(null);
     pushLog(`正在提交训练请求：${displayName}`);
 
     try {
@@ -650,6 +759,49 @@ export const ModelTrainingPage: React.FC = () => {
     void tick();
     pollTimerRef.current = window.setInterval(tick, 3000);
   };
+
+  // 接管外部任务（MCP / 其它入口提交）后的实时日志轮询。
+  // 独立于本页自己提交任务的轮询，两者可以并存：本页任务走 startPolling，
+  // 被接管的任务走这里，日志都汇总到同一个「运行日志」面板。
+  useEffect(() => {
+    if (!viewingRunId) return;
+    if (activeRunId && viewingRunId === activeRunId) return; // 本页自己的任务已由 startPolling 轮询
+    let cancelled = false;
+    const tick = async () => {
+      try {
+        const run = await modelTrainingService.getTrainingRun(viewingRunId);
+        if (cancelled) return;
+        ingestServerLogs(run.logs);
+        setBackendRunStatus(run.status || '');
+        setProgress(run.progress || 0);
+        setTrainingStatus('running');
+        setExecutionStage(
+          viewingSource === 'mcp' ? 'MCP 训练进行中（已接入日志）' : '外部任务进行中（已接入日志）',
+        );
+        if (run.isCompleted || run.status === 'failed' || run.status === 'cancelled') {
+          if (run.status === 'failed') {
+            pushLog(`任务失败：${(run.result as any)?.error || '未知错误'}`);
+          } else if (run.status === 'cancelled') {
+            pushLog('任务已取消');
+          } else {
+            pushLog('任务已完成');
+          }
+          setTrainingStatus('draft');
+          setExecutionStage('已接入任务结束');
+          void loadRuns(true);
+        }
+      } catch {
+        /* 静默重试 */
+      }
+    };
+    void tick();
+    const timer = window.setInterval(tick, 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewingRunId, activeRunId, viewingSource]);
 
   // 页面挂载时仅恢复「进行中」的训练任务：切页前的 running/provisioning 继续轮询，
   // 进度不丢。已完成/失败不恢复，页面停在第一步（避免进页即跳到第五步结果页）。
@@ -1091,7 +1243,7 @@ export const ModelTrainingPage: React.FC = () => {
                     )}
                     {currentStep === 1 && <TrainingTargetConfig target={target} timePeriods={timePeriods} onTargetChange={(t) => dispatch({ type: 'SET_TARGET', payload: t })} onTimeChange={(k, v) => dispatch({ type: 'SET_TIME', key: k, value: v })} dataCoverage={dataCoverage} factorFilter={factorFilter} onFactorFilterChange={setFactorFilter} />}
                     {currentStep === 2 && <ParameterConfig params={params} context={context} onParamsChange={(p) => dispatch({ type: 'SET_PARAMS', payload: p })} onContextChange={(c) => dispatch({ type: 'SET_CONTEXT', payload: c })} displayName={displayName} onDisplayNameChange={(n, m) => dispatch({ type: 'SET_DISPLAY_NAME', payload: { name: n, mode: m } })} autoDisplayName={autoDisplayName} market={currentMarket} target={target} onTargetChange={(t) => dispatch({ type: 'SET_TARGET', payload: t })} wfa={wfaConfig} onWfaChange={(w) => dispatch({ type: 'SET_WFA', payload: w })} />}
-                    {currentStep === 3 && <TrainingConsole trainingStatus={trainingStatus} executionStage={executionStage} progress={progress} logs={logs} backendRunStatus={backendRunStatus} result={result} requestPreview={requestPreview} totalDays={totalDays} trainDays={trainDays} valDays={valDays} testDays={testDays} target={target} factorFilter={factorFilter} onGoToResult={() => setCurrentStep(4)} />}
+                    {currentStep === 3 && <TrainingConsole trainingStatus={trainingStatus} executionStage={executionStage} progress={progress} logs={logs} backendRunStatus={backendRunStatus} result={result} requestPreview={viewingRequestPreview} totalDays={viewingSplit?.totalDays || totalDays} trainDays={viewingSplit?.trainDays || trainDays} valDays={viewingSplit?.valDays || valDays} testDays={viewingSplit?.testDays || testDays} target={viewingSplit?.target || target} factorFilter={factorFilter} onGoToResult={() => setCurrentStep(4)} runs={runs} runsLoading={runsLoading} attachedRunId={viewingRunId} attachedSource={viewingSource} onSelectRun={(run) => void attachRun(run)} onRefreshRuns={() => void loadRuns()} />}
                     {currentStep === 4 && <TrainingResultView result={result} resultError={resultError} settingDefaultModel={settingDefaultModel} onSetDefaultModel={handleSetDefaultModel} onExportConfig={handleExportConfig} trainingStatus={trainingStatus} />}
                   </motion.div>
                 </AnimatePresence>

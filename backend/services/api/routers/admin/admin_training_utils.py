@@ -242,6 +242,15 @@ async def _load_allowed_features(market: str | None = None) -> list[str]:
 # backend.shared.training.request（单源），此处 import 复用；context 清洗走 req.context。
 
 
+_TRIGGER_SOURCES = {"web", "mcp", "api"}
+
+
+def _normalize_trigger_source(raw: Any) -> str:
+    """任务来源归一：web（前端页面）/ mcp（MCP 客户端）/ api（其他内部调用）。"""
+    value = str(raw or "").strip().lower()
+    return value if value in _TRIGGER_SOURCES else "web"
+
+
 def _normalize_payload(payload: dict[str, Any], allowed_features: list[str]) -> dict[str, Any]:
     from backend.shared.training.request import TrainingRequest
 
@@ -349,6 +358,9 @@ def _normalize_payload(payload: dict[str, Any], allowed_features: list[str]) -> 
         # 为空表示全市场训练（保持旧行为）。
         "pool_id": str(payload.get("pool_id") or "").strip() or None,
         "node_id": str(payload.get("node_id") or "local").strip() or "local",
+        # 任务来源（web / mcp / api）：前端据此在「执行训练」页区分并统一展示
+        # 由 MCP 客户端触发的训练任务与其实时日志。
+        "trigger_source": _normalize_trigger_source(payload.get("trigger_source")),
     }
     # Stacking 集成参数 + Optuna 超参搜索 + 截面预处理（显式透传）
     if "n_folds" in payload:
@@ -962,13 +974,16 @@ async def cancel_training_run(run_id: str, current_user: dict[str, Any]) -> dict
 async def get_training_run_for_owner(run_id: str, current_user: dict[str, Any]) -> dict[str, Any]:
     tenant_id = str(current_user.get("tenant_id") or "default")
     user_id = str(current_user.get("user_id") or current_user.get("sub") or "unknown")
+    # 管理员可接管同租户任意任务（含 MCP 客户端提交的任务），普通用户仅限本人。
+    is_admin = bool(current_user.get("is_admin"))
 
     async with get_session(read_only=True) as session:
         stmt = select(TrainingJobRecord).where(
             TrainingJobRecord.id == run_id,
             TrainingJobRecord.tenant_id == tenant_id,
-            TrainingJobRecord.user_id == user_id,
         )
+        if not is_admin:
+            stmt = stmt.where(TrainingJobRecord.user_id == user_id)
         record = (await session.execute(stmt)).scalar_one_or_none()
 
     if not record:
@@ -1026,6 +1041,83 @@ async def get_training_run_for_owner(run_id: str, current_user: dict[str, Any]) 
         "result": normalized_result,
         "isCompleted": effective_status in ["completed", "failed", "cancelled"],
     }
+
+
+async def list_training_runs_for_owner(
+    current_user: dict[str, Any],
+    limit: int = 20,
+) -> dict[str, Any]:
+    """列出当前用户的训练任务（网页与 MCP 触发统一入口）。
+
+    MCP 客户端提交的训练与前端页面提交的训练落在同一张 admin_training_jobs 表，
+    这里按归属（tenant + user）倒序返回，前端「执行训练」页据此统一展示并
+    可接管任意一条任务的实时日志。
+    """
+    tenant_id = str(current_user.get("tenant_id") or "default")
+    user_id = str(current_user.get("user_id") or current_user.get("sub") or "unknown")
+    limit = max(1, min(int(limit or 20), 100))
+    # 管理员看同租户全部任务（MCP 任务可能挂在另一个 API Key 主体下），
+    # 普通用户只看自己名下。
+    is_admin = bool(current_user.get("is_admin"))
+
+    async with get_session(read_only=True) as session:
+        stmt = select(TrainingJobRecord).where(TrainingJobRecord.tenant_id == tenant_id)
+        if not is_admin:
+            stmt = stmt.where(TrainingJobRecord.user_id == user_id)
+        stmt = stmt.order_by(TrainingJobRecord.created_at.desc()).limit(limit)
+        rows = (await session.execute(stmt)).scalars().all()
+
+    items: list[dict[str, Any]] = []
+    for record in rows:
+        request_payload = record.request_payload if isinstance(record.request_payload, dict) else {}
+        status = str(record.status or "")
+        # 只回传请求预览需要的字段，避免把 factor_field_sources 等大字典
+        # 随列表全量下发（列表一次最多 100 条）。
+        preview_request = {
+            key: request_payload.get(key)
+            for key in (
+                "display_name",
+                "job_name",
+                "model_type",
+                "features",
+                "feature_categories",
+                "train_start",
+                "train_end",
+                "valid_start",
+                "valid_end",
+                "test_start",
+                "test_end",
+                "target_horizon_days",
+                "target_mode",
+                "label_formula",
+                "effective_trade_date",
+                "training_window",
+                "num_boost_round",
+                "early_stopping_rounds",
+                "ensemble",
+                "lgb_params",
+                "context",
+                "pool_id",
+                "generated_at",
+            )
+            if key in request_payload
+        }
+        items.append({
+            "runId": record.id,
+            "status": status,
+            "progress": int(record.progress or 0),
+            "isCompleted": status in {"completed", "failed", "cancelled"},
+            "triggerSource": _normalize_trigger_source(request_payload.get("trigger_source")),
+            "displayName": str(request_payload.get("display_name") or request_payload.get("job_name") or record.id),
+            "modelType": str(request_payload.get("model_type") or ""),
+            "featureCount": len(request_payload.get("features") or []),
+            "factorSource": str(request_payload.get("factor_source") or ""),
+            "createdAt": record.created_at.isoformat() if record.created_at else None,
+            "updatedAt": record.updated_at.isoformat() if record.updated_at else None,
+            "request": preview_request,
+        })
+
+    return {"items": items, "total": len(items)}
 
 
 async def get_latest_training_run_for_owner(

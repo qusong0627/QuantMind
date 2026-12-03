@@ -96,6 +96,9 @@ class UpstreamClient:
             "X-Internal-Call": config.internal_call_secret,
             "X-User-Id": identity.user_id,
             "X-Tenant-Id": identity.tenant_id,
+            # 调用来源标记：后端据此把训练任务标记为 mcp 提交，
+            # 前端「执行训练」页据此识别并同步展示 MCP 训练进度与日志。
+            "X-Client-Source": "mcp",
         }
         _apply_trace(headers, trace_id)
         try:
