@@ -15,7 +15,8 @@
 from __future__ import annotations
 
 import time
-from typing import Any, Callable, Iterable
+from typing import Any
+from collections.abc import Callable, Iterable
 
 from backend.shared.freshness import UNAVAILABLE, FreshnessPolicy, quote_policy
 
@@ -53,7 +54,24 @@ def snapshot_key_candidates(symbol: str) -> list[str]:
     prefix = str(StockCodeUtil.to_prefix(str(symbol or "").strip()) or "").strip().upper()
     if len(prefix) != 8 or not prefix[2:].isdigit() or prefix[:2] not in {"SH", "SZ", "BJ"}:
         return []
-    return [f"market:snapshot:{prefix.lower()}", f"market:snapshot:{prefix}"]
+    candidates = [
+        f"market:snapshot:{prefix.lower()}",
+        f"market:snapshot:{prefix}",
+    ]
+    # 远端行情服的快照键是后缀式（decision_context_source 实测 5563/5563
+    # 为 market:snapshot:600036.SH），只拼前缀会让审计误报「无供数」。
+    try:
+        suffix = str(StockCodeUtil.to_suffix(str(symbol or "").strip()) or "").strip()
+    except Exception:
+        suffix = ""
+    if suffix:
+        candidates.extend(
+            [
+                f"market:snapshot:{suffix.upper()}",
+                f"market:snapshot:{suffix.lower()}",
+            ]
+        )
+    return list(dict.fromkeys(candidates))
 
 
 def _to_float(value: Any) -> float | None:

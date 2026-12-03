@@ -1998,6 +1998,7 @@ CREATE TABLE IF NOT EXISTS simulation_accounts (
     account_type            VARCHAR(32) NOT NULL DEFAULT 'cash',
     status                  VARCHAR(32) NOT NULL DEFAULT 'active',
     initial_equity          FLOAT NOT NULL DEFAULT 0,
+    day_open_equity         FLOAT NOT NULL DEFAULT 0,
     cash                    FLOAT NOT NULL DEFAULT 0,
     available_cash          FLOAT NOT NULL DEFAULT 0,
     frozen_cash             FLOAT NOT NULL DEFAULT 0,

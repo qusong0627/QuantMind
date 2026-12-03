@@ -29,6 +29,9 @@ class SimulationAccount(Base, TimestampMixin):
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="active")
 
     initial_equity: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    # 日初权益基线：EOD 每日推进为「上一交易日收盘权益」，供账户缓存/日报
+    # 计算 today_pnl；0 表示尚未推进（读侧回退 initial_equity）。
+    day_open_equity: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     cash: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     available_cash: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     frozen_cash: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)

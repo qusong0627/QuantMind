@@ -45,7 +45,7 @@ from zoneinfo import ZoneInfo
 
 from backend.services.simulation.services.redis_series_quote import (
     recent_traded_shares,
-    series_key_for,
+    series_key_candidates,
 )
 from backend.services.trade.services.decision_round_core import TENANT_ID
 from backend.services.trade.services.decision_round_wake import WAKE_CTX_KEY
@@ -230,8 +230,11 @@ def series_summaries(
     序列是增益面，装配层对空表有降级渲染与留痕。``client=None`` 时现造
     （``make_sync_client``，未配置远端行情 → 空表）。
     """
-    keys = {str(code): key for code in codes if (key := series_key_for(str(code)))}
-    if not keys:
+    key_map = {
+        str(code): series_key_candidates(str(code)) for code in codes
+    }
+    key_map = {code: keys for code, keys in key_map.items() if keys}
+    if not key_map:
         return {}
     own = client is None
     if own:
@@ -243,9 +246,10 @@ def series_summaries(
     if client is None:
         return {}
     now_s = float(now_ts) if now_ts is not None else time.time()
+    pairs = [(code, key) for code, keys in key_map.items() for key in keys]
     try:
         pipe = client.pipeline()
-        for key in keys.values():
+        for _code, key in pairs:
             pipe.zrangebyscore(key, now_s - _SERIES_WINDOW_S, "+inf", withscores=True)
         raw_results = pipe.execute()
     except Exception as exc:  # noqa: BLE001 读失败按不可得降级（不拦轮）
@@ -258,8 +262,28 @@ def series_summaries(
             except Exception:  # noqa: BLE001
                 pass
     out: dict[str, SeriesSummary] = {}
-    for code, rows in zip(keys, raw_results, strict=False):
-        summary = _summarize(list(rows or []))
+    cursor = 0
+    for code, keys in key_map.items():
+        # 同形并存时取成员最新（score 最大）的那一形
+        best_rows: list = []
+        best_score: float | None = None
+        for _key in keys:
+            rows = (
+                list(raw_results[cursor] or [])
+                if cursor < len(raw_results)
+                else []
+            )
+            cursor += 1
+            if not rows:
+                continue
+            try:
+                last_score = float(rows[-1][1])
+            except (TypeError, ValueError, IndexError):
+                last_score = 0.0
+            if best_score is None or last_score > best_score:
+                best_score = last_score
+                best_rows = rows
+        summary = _summarize(best_rows)
         if summary is not None:
             out[code] = summary
     return out

@@ -119,6 +119,9 @@ class TestSnapshotKeyCandidates:
         assert snapshot_key_candidates(symbol) == [
             "market:snapshot:sh600036",
             "market:snapshot:SH600036",
+            # 远端行情服的后缀式快照键（2026-12-03 补齐）
+            "market:snapshot:600036.SH",
+            "market:snapshot:600036.sh",
         ]
 
     @pytest.mark.parametrize("symbol", ["00700.HK", "BABA", "600036.US", "", "   ", "sh600036.SH"])
@@ -135,13 +138,13 @@ class _FakePipeline:
         self._store = store
         self.issued_keys: list[str] = []
 
-    def __enter__(self) -> "_FakePipeline":
+    def __enter__(self) -> _FakePipeline:
         return self
 
     def __exit__(self, *exc) -> bool:
         return False
 
-    def hgetall(self, key: str) -> "_FakePipeline":
+    def hgetall(self, key: str) -> _FakePipeline:
         self.issued_keys.append(key)
         return self
 
@@ -209,8 +212,8 @@ class TestCollectQuoteSources:
 
         assert result["requested"] == 2
         assert len(client.pipes) == 1
-        # 2 只 × 2 个候选键 = 4 次 hgetall（同一 pipeline 一次往返）
-        assert len(client.pipes[0].issued_keys) == 4
+        # 2 只 × 4 个候选键（前缀/后缀 × 大小写）= 8 次 hgetall（同一 pipeline）
+        assert len(client.pipes[0].issued_keys) == 8
 
     def test_redis_failure_is_reported_not_silently_empty(self):
         def _boom():

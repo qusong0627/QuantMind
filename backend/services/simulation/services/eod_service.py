@@ -224,6 +224,10 @@ async def _execute_eod(trade_date: date) -> bool:
                     projection_account.short_market_value = round(short_mv, 4)
                     projection_account.total_asset = total_asset
                     projection_account.equity = total_asset
+                    # 日初基线推进：EOD 在收盘后按 trade_date 结算，写入的
+                    # total_asset 就是**下一交易日**的日初权益（同 trade_date
+                    # 重跑幂等）。账户缓存/日报的 today_pnl 以此为基准。
+                    projection_account.day_open_equity = total_asset
                     if liabilities > 0:
                         projection_account.maintenance_margin_ratio = round(
                             total_asset / liabilities, 6

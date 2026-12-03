@@ -73,23 +73,48 @@ def _env() -> tuple[str, int, str | None, int] | None:
     return resolve_remote_quote_redis()
 
 
-def series_key_for(symbol: str) -> str | None:
-    """Convert a validated CN/HK/US symbol to its exact series key."""
+def series_key_candidates(symbol: str) -> list[str]:
+    """同一标的的 series 候选键（写席键形不统一：前缀/后缀 × 大小写）。
+
+    远端行情服按**后缀式**写（``decision_context_source`` 实测 snapshot
+    5563/5563 为 ``600036.SH``），本机 TDX/QMT 写席按**前缀式**写；读侧只试
+    一种形 = 「只接远端行情服」的部署 L0 取价全 miss（2026-12-03 复核）。
+    与 ``minibt_sim_data.series_keys`` 同思路，收敛到本函数作为唯一候选实现。
+    """
     import re as _re
 
     from backend.shared.stock_utils import StockCodeUtil
 
     raw = str(symbol or "").strip().upper()
     normalized = StockCodeUtil.to_prefix(raw)
+    base: list[str] = []
     if _re.fullmatch(r"^(SH|SZ|BJ)\d{6}$", normalized):
-        pass
+        base.append(normalized)
     elif _re.fullmatch(r"(?:\d{4,5}\.HK|HK\d{5})", raw):
-        normalized = raw
+        base.append(raw)
     elif _re.fullmatch(r"[A-Z][A-Z0-9.-]{0,14}", raw):
-        normalized = raw
+        base.append(raw)
     else:
-        return None
-    return f"{SERIES_KEY_PREFIX}{normalized}"
+        return []
+    try:
+        suffix = StockCodeUtil.to_suffix(raw)
+    except Exception:
+        suffix = ""
+    if suffix and suffix.upper() not in {item.upper() for item in base}:
+        base.append(suffix)
+    out: list[str] = []
+    for form in base:
+        for variant in (form, form.lower()):
+            key = f"{SERIES_KEY_PREFIX}{variant}"
+            if key not in out:
+                out.append(key)
+    return out
+
+
+def series_key_for(symbol: str) -> str | None:
+    """首选 series 键（兼容旧调用）；完整候选见 :func:`series_key_candidates`。"""
+    candidates = series_key_candidates(symbol)
+    return candidates[0] if candidates else None
 
 
 def parse_series_member(
@@ -181,23 +206,32 @@ async def fetch_series_tick(
     新鲜度口径唯一走 ``backend.shared.freshness.quote_policy()``（T-P6-05；
     旧 simulation 阈值环境变量作为兼容别名仅在该共享模块内读取）。
     """
-    key = series_key_for(symbol)
-    if not key:
+    keys = series_key_candidates(symbol)
+    if not keys:
         return None
     client = _get_client()
     if client is None:
         return None
     try:
-        rows = await client.zrevrange(key, 0, 0, withscores=True)
+        pipe = client.pipeline(transaction=False)
+        for key in keys:
+            pipe.zrevrange(key, 0, 0, withscores=True)
+        results = await pipe.execute()
     except Exception as exc:  # noqa: BLE001
-        logger.warning("[RedisSeriesQuote] 读取 %s 失败: %s", key, exc)
+        logger.warning("[RedisSeriesQuote] 读取 %s 失败: %s", keys, exc)
         return None
-    if not rows:
+    best: tuple[float, str] | None = None
+    for rows in results:
+        if not rows:
+            continue
+        score = float(rows[0][1])
+        if best is None or score > best[0]:
+            best = (score, rows[0][0])
+    if best is None:
         return None
-    member, score = rows[0]
-    tick = parse_series_member(member, float(score), time.time(), policy)
+    tick = parse_series_member(best[1], best[0], time.time(), policy)
     if tick is None:
-        logger.debug("[RedisSeriesQuote] %s 无可用 tick", key)
+        logger.debug("[RedisSeriesQuote] %s 无可用 tick", keys)
     return tick
 
 
@@ -231,37 +265,50 @@ async def fetch_series_ticks(
         )
     except (TypeError, ValueError):
         pass
-    keyed = [(symbol, series_key_for(symbol)) for symbol in dict.fromkeys(symbols)]
-    keyed = [(symbol, key) for symbol, key in keyed if key]
+    keyed: list[tuple[str, list[str]]] = []
+    for symbol in dict.fromkeys(symbols):
+        candidates = series_key_candidates(symbol)
+        if candidates:
+            keyed.append((symbol, candidates))
     client = _get_client()
     if client is None or not keyed:
         return {}
     now_ts = time.time()
     try:
         pipe = client.pipeline(transaction=False)
-        for _, key in keyed:
-            pipe.zrevrange(key, 0, 0, withscores=True)
-            pipe.zrangebyscore(
-                key,
-                now_ts - max(1, volume_window_sec),
-                now_ts,
-                withscores=True,
-            )
+        for _, keys in keyed:
+            for key in keys:
+                pipe.zrevrange(key, 0, 0, withscores=True)
+                pipe.zrangebyscore(
+                    key,
+                    now_ts - max(1, volume_window_sec),
+                    now_ts,
+                    withscores=True,
+                )
         flat = await pipe.execute()
     except Exception as exc:  # noqa: BLE001
         logger.warning("[RedisSeriesQuote] 批量读取失败: %s", exc)
         return {}
 
     result: dict[str, dict[str, Any]] = {}
-    for idx, (symbol, _) in enumerate(keyed):
-        latest_rows = flat[idx * 2]
-        window_rows = flat[idx * 2 + 1]
-        if not latest_rows:
+    cursor = 0
+    for symbol, keys in keyed:
+        # 同一标的多形并存时取**最新 score** 的那一形（写席可混部）
+        best: tuple[float, str, list] | None = None
+        for _key in keys:
+            latest_rows = flat[cursor]
+            window_rows = flat[cursor + 1]
+            cursor += 2
+            if not latest_rows:
+                continue
+            score = float(latest_rows[0][1])
+            if best is None or score > best[0]:
+                best = (score, latest_rows[0][0], window_rows)
+        if best is None:
             continue
-        member, score = latest_rows[0]
-        tick = parse_series_member(member, float(score), now_ts, policy)
+        tick = parse_series_member(best[1], best[0], now_ts, policy)
         if tick is None:
             continue
-        tick["recent_volume"] = recent_traded_shares(window_rows)
+        tick["recent_volume"] = recent_traded_shares(best[2])
         result[symbol] = tick
     return result

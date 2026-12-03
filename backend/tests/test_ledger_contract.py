@@ -48,6 +48,8 @@ def test_migration_is_lock_safe():
     assert set(LEDGER_TABLE_COLUMNS) == {
         "simulation_position_lots",
         "simulation_cash_ledger",
+        # 日初权益基线（2026-12-03）：EOD 每日推进，存量库自愈
+        "simulation_accounts",
     }
 
 

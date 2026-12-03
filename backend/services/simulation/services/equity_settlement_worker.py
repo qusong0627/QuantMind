@@ -407,6 +407,7 @@ class SimulationEquitySettlementWorker:
 
         def _read() -> float:
             try:
+                from backend.shared.market_sessions import market_timezone
                 from backend.services.simulation.services.local_market_data import (
                     get_local_market_data,
                 )
@@ -414,6 +415,11 @@ class SimulationEquitySettlementWorker:
                 lmd = get_local_market_data(market)
                 trade_date = lmd.latest_trade_date()
                 if trade_date is None:
+                    return 0.0
+                # 旧日线不得覆盖账户里已知的最新价格：只有「本地日线就是今天」
+                # 才允许兜底（收盘后有效；盘前/停更日保持原价不动）。
+                today = datetime.now(market_timezone(market)).date()
+                if trade_date != today:
                     return 0.0
                 bar = lmd.get_bar(code, trade_date)
                 if bar is None:

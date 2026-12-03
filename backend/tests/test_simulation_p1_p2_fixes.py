@@ -202,3 +202,127 @@ def test_projection_payload_keeps_short_proceeds():
     # 5000 cash + 10000 冻结款 − 10000 空头市值 = 5000
     assert payload["total_asset"] == pytest.approx(5000.0)
     assert payload["equity"] == pytest.approx(5000.0)
+
+
+# ── 6. 日初基线由 EOD 推进（2026-12-03）────────────────────────────
+
+
+def test_projection_payload_uses_advanced_day_open():
+    account = SimpleNamespace(
+        initial_equity=100000.0,
+        day_open_equity=120000.0,
+        cash=100000.0,
+        available_cash=100000.0,
+        frozen_cash=0.0,
+        liabilities=0.0,
+        long_market_value=0.0,
+        short_market_value=0.0,
+        total_asset=100000.0,
+        equity=100000.0,
+        maintenance_margin_ratio=0.0,
+        last_projected_at=None,
+        updated_at=None,
+        created_at=None,
+    )
+
+    payload = SimulationProjectionService.build_cache_payload(
+        account=account, positions={}, source="test"
+    )
+
+    assert payload["day_open_equity"] == pytest.approx(120000.0)
+    assert payload["baseline"]["day_open_equity"] == pytest.approx(120000.0)
+
+
+def test_projection_payload_falls_back_to_initial_when_not_advanced():
+    account = SimpleNamespace(
+        initial_equity=100000.0,
+        day_open_equity=0.0,
+        cash=100000.0,
+        available_cash=100000.0,
+        frozen_cash=0.0,
+        liabilities=0.0,
+        long_market_value=0.0,
+        short_market_value=0.0,
+        total_asset=100000.0,
+        equity=100000.0,
+        maintenance_margin_ratio=0.0,
+        last_projected_at=None,
+        updated_at=None,
+        created_at=None,
+    )
+
+    payload = SimulationProjectionService.build_cache_payload(
+        account=account, positions={}, source="test"
+    )
+
+    assert payload["day_open_equity"] == pytest.approx(100000.0)
+
+
+# ── 7. 结算兜底不得用旧日线覆盖已知价（2026-12-03）─────────────────
+
+
+@pytest.mark.asyncio
+async def test_equity_fallback_rejects_stale_daily_bar(monkeypatch):
+    from datetime import timedelta
+
+    from backend.services.simulation.services.equity_settlement_worker import (
+        SimulationEquitySettlementWorker,
+    )
+
+    class _Bar:
+        close = 10.0
+
+    class _LMD:
+        def __init__(self, day):
+            self._day = day
+
+        def latest_trade_date(self):
+            return self._day
+
+        def get_bar(self, code, day):
+            return _Bar()
+
+    stale = date.today() - timedelta(days=3)
+    monkeypatch.setattr(
+        "backend.services.simulation.services.local_market_data.get_local_market_data",
+        lambda market: _LMD(stale),
+    )
+
+    px = await SimulationEquitySettlementWorker._fallback_close(
+        object(), "SH600036", "CN"
+    )
+
+    assert px == 0.0
+
+
+@pytest.mark.asyncio
+async def test_equity_fallback_accepts_today_bar(monkeypatch):
+    from backend.shared.market_sessions import market_timezone
+    from backend.services.simulation.services.equity_settlement_worker import (
+        SimulationEquitySettlementWorker,
+    )
+
+    class _Bar:
+        close = 10.0
+
+    class _LMD:
+        def __init__(self, day):
+            self._day = day
+
+        def latest_trade_date(self):
+            return self._day
+
+        def get_bar(self, code, day):
+            return _Bar()
+
+    today = datetime.now(market_timezone("CN")).date()
+    monkeypatch.setattr(
+        "backend.services.simulation.services.local_market_data.get_local_market_data",
+        lambda market: _LMD(today),
+    )
+
+    px = await SimulationEquitySettlementWorker._fallback_close(
+        object(), "SH600036", "CN"
+    )
+
+    assert px == pytest.approx(10.0)

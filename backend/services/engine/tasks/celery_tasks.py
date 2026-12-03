@@ -759,10 +759,14 @@ def sync_stock_daily_latest_task(
 ) -> dict[str, Any]:
     """
     [已废弃] 数据现由官方服务器统一推送，不再需要本地 Baostock 同步。
+
+    返回 ``status="deprecated"`` 而**不带 ``success``**：此前恒返回
+    ``success: True``，任何按 success 判绿的调度/健康检查都会看到「同步成功」，
+    实际一行数据都没同步（2026-12-03 复核）。
     """
-    logger.info("[SyncTask] 该任务已废弃，数据由官方服务器统一推送")
+    logger.warning("[SyncTask] 该任务已废弃，数据由官方服务器统一推送，未执行任何同步")
     return {
-        "success": True,
+        "status": "deprecated",
         "message": "数据同步任务已废弃，数据由官方服务器统一推送",
         "deprecated": True,
     }

@@ -92,6 +92,12 @@ class SimulationProjectionService:
             short_proceeds = float(getattr(account, "liabilities", 0.0) or 0.0)
         short_proceeds = float(short_proceeds or 0.0)
         total_asset = round(cash + short_proceeds + market_value, 2)
+        # 日初基线由 EOD 逐日推进（simulation_accounts.day_open_equity）；
+        # 新账户/未推进时回退建仓本金（2026-12-03）。此前这里恒写
+        # initial_equity，任何直读缓存的消费者都会把「建仓以来总收益」当日收益。
+        day_open_equity = float(
+            getattr(account, "day_open_equity", 0.0) or initial_equity
+        )
         payload = {
             "account_version": account_version,
             "snapshot_at": snapshot_at,
@@ -107,12 +113,12 @@ class SimulationProjectionService:
             "liabilities": float(getattr(account, "liabilities", 0.0) or 0.0),
             "maintenance_margin_ratio": float(getattr(account, "maintenance_margin_ratio", 0.0) or 0.0),
             "initial_equity": initial_equity,
-            "day_open_equity": initial_equity,
+            "day_open_equity": day_open_equity,
             "month_open_equity": initial_equity,
             "positions": positions or {},
             "baseline": {
                 "initial_equity": initial_equity,
-                "day_open_equity": initial_equity,
+                "day_open_equity": day_open_equity,
                 "month_open_equity": initial_equity,
             },
             "rebuild_source": source,

@@ -767,6 +767,35 @@ _FEATURE_COLS = {
 # （源表是后复权口径，与 OHLCV 混用导致风险评分/报告误判）
 _PRICE_DERIVED_COLS = ("ma5", "ma10", "ma20", "ma60", "ma_gap_5", "ma_gap_10",
                        "ma_gap_20", "vol_atr_14")
+
+
+def _build_feature_select(
+    has_feat: bool, available: set[str] | None
+) -> tuple[str, list[str]]:
+    """构造特征 SELECT 片段：视图缺列写 NULL，而不是让整批查询失败。
+
+    此前 ``has_feat`` 只判视图是否存在，``feat_sel`` 无条件拼全列；上游
+    ``qdb_features_daily`` 少任一 ``return_*`` 列时，每批 DuckDB 查询都报
+    「列不存在」，所有批次 continue → ``stock_daily_latest`` 长期 0 行
+    （2026-12-03 复核）。
+
+    返回 ``(select_sql, missing_sources)``；``missing_sources`` 供调用方告警。
+    """
+    if not has_feat:
+        return (
+            "".join(f", NULL AS {dst}" for dst in _FEATURE_COLS.values()),
+            list(_FEATURE_COLS),
+        )
+    avail = available or set()
+    parts: list[str] = []
+    missing: list[str] = []
+    for src, dst in _FEATURE_COLS.items():
+        if src in avail:
+            parts.append(f", f.{src} AS {dst}")
+        else:
+            parts.append(f", NULL AS {dst}")
+            missing.append(src)
+    return "".join(parts), missing
 # PG volume_trend_3d **不是** boolean 了：v1.1.0（data/upgrade_v1.1.0.sql）起已统一为
 # double precision 的数值趋势，与 QuantDB 同名列语义一致。本映射仍不含该列，于是
 # stock_daily_latest / stock_daily_new_* 里该列实测 100% NULL（2026-09-20 核：
@@ -898,8 +927,30 @@ def fill_pg_from_parquet(
     conn_duck = hub._get_duck_conn()
     engine = _get_engine()
     has_feat = hub._view_exists("qdb_features_daily")
+    feat_available: set[str] = set()
+    if has_feat:
+        try:
+            feat_available = {
+                str(row[0])
+                for row in conn_duck.execute(
+                    "DESCRIBE qdb_features_daily"
+                ).fetchall()
+            }
+        except Exception as exc:  # noqa: BLE001 - 视图不可描述按无特征处理
+            log.warning("DESCRIBE qdb_features_daily 失败，按无特征列处理: %s", exc)
+            has_feat = False
+    feat_sel, missing_feat = _build_feature_select(has_feat, feat_available)
+    if missing_feat:
+        log.warning(
+            "qdb_features_daily 缺列（按 NULL 写入，不再整批失败）: %s",
+            missing_feat,
+        )
     if not has_feat:
-        log.warning("qdb_features_daily 视图缺失，仅写入 OHLCV")
+        log.warning("qdb_features_daily 视图缺失/不可读，仅写入 OHLCV")
+    feat_join = (
+        " LEFT JOIN qdb_features_daily f ON f.symbol = k.symbol AND f.dt = k.dt"
+        if has_feat else ""
+    )
 
     sym_filter = ""
     if symbols:
@@ -915,15 +966,6 @@ def fill_pg_from_parquet(
     for i in range(0, len(days), batch_days):
         chunk = days[i:i + batch_days]
         lo, hi = chunk[0], chunk[-1]
-        feat_sel = "".join(
-            f", f.{src} AS {dst}" for src, dst in _FEATURE_COLS.items()
-        ) if has_feat else "".join(
-            f", NULL AS {dst}" for dst in _FEATURE_COLS.values()
-        )
-        feat_join = (
-            " LEFT JOIN qdb_features_daily f ON f.symbol = k.symbol AND f.dt = k.dt"
-            if has_feat else ""
-        )
         # 回看 160 自然日（≈110 交易日），覆盖 ma60 窗口与 ATR Wilder 预热，
         # 产出时再裁到本批 [lo, hi]
         lookback = (lo - timedelta(days=160)).strftime("%Y%m%d")

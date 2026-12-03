@@ -23,6 +23,10 @@ logger = logging.getLogger(__name__)
 LEDGER_TABLE_COLUMNS = {
     "simulation_position_lots": (("market", "VARCHAR(16)"),),
     "simulation_cash_ledger": (("market", "VARCHAR(16)"),),
+    # 日初权益基线（2026-12-03）：EOD 每日推进为上一交易日收盘权益。
+    "simulation_accounts": (
+        ("day_open_equity", "DOUBLE PRECISION NOT NULL DEFAULT 0"),
+    ),
 }
 
 _PRECHECK_SQL = (
