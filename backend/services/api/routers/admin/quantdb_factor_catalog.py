@@ -24,6 +24,7 @@ from backend.services.engine.data_platform.quantdb_factor_reader import (
     FACTOR_SOURCE_DIRS,
     KEY_COLUMNS,
     REQUIRED_COLUMNS,
+    QuantDBFactorError,
     QuantDBFactorReader,
     default_source_for,
     market_data_dir,
@@ -299,11 +300,30 @@ async def _active_version(
     return dict(row) if row else None
 
 
-def _unrefreshed_source_status(source: str, market: str = "CN") -> dict[str, Any]:
+def _missing_source_status(source: str, path: Path) -> dict[str, Any]:
+    """已注册但目录不存在：明确未就绪，绝不拿陈旧状态行冒充 ready。"""
+    return {
+        "dataset_id": source,
+        "path": str(path),
+        "files": 0,
+        "column_count": 0,
+        "columns": [],
+        "column_types": {},
+        "schema_hash": "",
+        "min_date": None,
+        "max_date": None,
+        "ready": False,
+        "missing_required": list(REQUIRED_COLUMNS),
+        "reason": f"数据集目录不存在：{path}",
+        "refreshed_at": None,
+    }
+
+
+def _unrefreshed_source_status(source: str, path: Path) -> dict[str, Any]:
     """Fast explicit state for a source that has not been scanned yet."""
     return {
         "dataset_id": source,
-        "path": str(QuantDBFactorReader(market=market).source_path(source)),
+        "path": str(path),
         "files": 0,
         "column_count": 0,
         "columns": [],
@@ -343,9 +363,20 @@ async def _cached_factor_sources(
         and (reader.data_dir / "6_ml_datasets" / dataset).is_dir()
     ]
     for source in known + extras:
+        try:
+            path = reader.dataset_path(source)
+        except QuantDBFactorError:
+            # 状态表里残留的非法/排除名单 → 静默跳过，不能带进响应
+            log.warning("跳过非法因子源 %s（market=%s）", source, market)
+            continue
+        if not path.is_dir():
+            # 注册了但盘上没有（同步未覆盖 / 目录已移除）：只降级该源，
+            # 不能因为一个缺失目录把整个源列表打成 500（2026-12-03 线上）。
+            sources[source] = _missing_source_status(source, path)
+            continue
         row = cached.get(source)
         if not row:
-            sources[source] = _unrefreshed_source_status(source, market)
+            sources[source] = _unrefreshed_source_status(source, path)
             continue
         try:
             missing_required = json.loads(str(row["missing_required"] or "[]"))
@@ -353,7 +384,7 @@ async def _cached_factor_sources(
             missing_required = list(REQUIRED_COLUMNS)
         sources[source] = {
             "dataset_id": source,
-            "path": str(reader.source_path(source)),
+            "path": str(path),
             "files": int(row["files"] or 0),
             "column_count": int(row["column_count"] or 0),
             "columns": [],

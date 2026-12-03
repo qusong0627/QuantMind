@@ -296,6 +296,25 @@ class QuantDBFactorReader:
         # 显式传 data_dir 且未传 market 时保持 CN 口径（历史行为不变）。
         self.market = normalize_market(market) if market is not None else "CN"
 
+    def dataset_path(self, source: str) -> Path:
+        """解析因子源目录，**不要求目录存在**。
+
+        静态注册目录直接映射；动态源仍校验命名与训练排除清单，但不检查目录
+        是否存在——后台源列表必须把「注册了但盘上没有」如实显示成未就绪，
+        不能因为一个缺失目录把整个响应打挂（2026-12-03 线上 500 的根因）。
+        """
+        mapped = FACTOR_SOURCE_DIRS.get(source)
+        if mapped is not None:
+            return self.data_dir / mapped
+        if source in EXCLUDED_FROM_TRAINING:
+            raise QuantDBFactorError(
+                f"Factor dataset {source!r} is excluded from direct training "
+                "(label/leakage dataset; see EXCLUDED_FROM_TRAINING in quantdb_factor_reader)"
+            )
+        if not _IDENTIFIER.fullmatch(source):
+            raise QuantDBFactorError(f"Invalid factor dataset name: {source!r}")
+        return self.data_dir / "6_ml_datasets" / source
+
     def validate_source(self, source: str) -> str:
         """校验并放行因子数据集名。
 
@@ -305,14 +324,7 @@ class QuantDBFactorReader:
         - 硬拦清单（EXCLUDED_FROM_TRAINING，标签/泄漏库）与非法命名给出明确拒绝原因。
         """
         if source not in FACTOR_SOURCE_DIRS:
-            if source in EXCLUDED_FROM_TRAINING:
-                raise QuantDBFactorError(
-                    f"Factor dataset {source!r} is excluded from direct training "
-                    "(label/leakage dataset; see EXCLUDED_FROM_TRAINING in quantdb_factor_reader)"
-                )
-            if not _IDENTIFIER.fullmatch(source):
-                raise QuantDBFactorError(f"Invalid factor dataset name: {source!r}")
-            root = self.data_dir / "6_ml_datasets" / source
+            root = self.dataset_path(source)
             if not root.is_dir():
                 raise QuantDBFactorError(
                     f"Unsupported factor source {source!r}; expected one of "
@@ -459,7 +471,41 @@ class QuantDBFactorReader:
         finally:
             con.close()
 
+    def _missing_dynamic_dir_status(
+        self, source: str
+    ) -> FactorSourceStatus | None:
+        """动态源目录缺失时的未就绪状态；其余情形返回 None 走原校验。
+
+        静态注册源目录缺失由 ``_files`` 自然返回空（No parquet files found），
+        不在此短路；训练排除库与非法命名仍由 ``validate_source`` 硬拦。
+        """
+        if source in FACTOR_SOURCE_DIRS:
+            return None
+        if source in EXCLUDED_FROM_TRAINING:
+            return None
+        if not _IDENTIFIER.fullmatch(source):
+            return None
+        root = self.data_dir / "6_ml_datasets" / source
+        if root.is_dir():
+            return None
+        return FactorSourceStatus(
+            dataset_id=source,
+            path=str(root),
+            files=0,
+            columns=[],
+            column_types={},
+            schema_hash="",
+            min_date=None,
+            max_date=None,
+            ready=False,
+            missing_required=list(REQUIRED_COLUMNS),
+            reason=f"数据集目录不存在：{root}",
+        )
+
     def describe(self, source: str) -> FactorSourceStatus:
+        missing_dir = self._missing_dynamic_dir_status(source)
+        if missing_dir is not None:
+            return missing_dir
         source = self.validate_source(source)
         files = self._files(source)
         root = self.source_path(source)
