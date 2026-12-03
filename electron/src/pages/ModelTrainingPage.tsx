@@ -646,7 +646,11 @@ export const ModelTrainingPage: React.FC = () => {
       (item) => !item.isCompleted && ['pending', 'provisioning', 'running', 'waiting_callback'].includes(item.status),
     );
     if (!candidate) return;
-    if (activeRunId) return; // 本页已有任务在跑，不抢占日志面板
+    // 本页自己提交的任务仍在跑 → 不抢占日志面板（它结束后仍可接管 MCP 任务）
+    if (activeRunId) {
+      const local = runs.find((item) => item.runId === activeRunId);
+      if (!local || ['pending', 'provisioning', 'running', 'waiting_callback'].includes(local.status)) return;
+    }
     if (autoAttachRef.current === candidate.runId) return;
     autoAttachRef.current = candidate.runId;
     void attachRun(candidate);
