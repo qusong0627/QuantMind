@@ -12,10 +12,11 @@ import dayjs, { Dayjs } from 'dayjs';
 import { clsx } from 'clsx';
 import { PAGE_LAYOUT } from '../config/pageLayout';
 import { modelTrainingService, type DataWindowResult } from '../services/modelTrainingService';
+import { getSessionScopedStorageKey } from '../store/sessionScopedStorage';
 import { useAppDispatch, useAppSelector } from '../store';
 import { selectCurrentMarket, AppMarket, setMarket } from '../store/slices/uiSlice';
 import { getMarketConfig } from '../config/marketConfig';
-import { TrainingTarget, TrainingParams, TrainingContext, TrainingStatus, TrainingDraft, SplitKey, TimePeriodMap, FeatureCategory, STORAGE_KEY, DEFAULT_FEATURE_CATEGORIES, getDefaultFeaturesForMarket, resolveDefaultSelectedFeatures, DEFAULT_TIME_PERIODS, DEFAULT_TARGET, DEFAULT_PARAMS, DEFAULT_CONTEXT, buildAutoDisplayName, buildLabelFormula, buildEffectiveTradeDate, daysBetween, toISOStringRange, restoreRange, shouldMigrateLegacyDraftPeriods, buildTrainingRequest, formatRange, toDynamicCategories, TrainingResult, buildBackendTrainingPayload, parseTrainingResult, parseSuggestedTimePeriods, MODEL_DL_DEFAULTS, WfaConfig, ImportedTrainingConfig, buildTrainingConfigFile, parseTrainingConfig, serializeTrainingConfig, TrainingFactorFilterConfig, DEFAULT_FACTOR_FILTER } from './training/trainingUtils';
+import { TrainingTarget, TrainingParams, TrainingContext, TrainingStatus, TrainingDraft, SplitKey, TimePeriodMap, FeatureCategory, STORAGE_KEY, LOCAL_RUN_STORAGE_KEY, DEFAULT_FEATURE_CATEGORIES, getDefaultFeaturesForMarket, resolveDefaultSelectedFeatures, DEFAULT_TIME_PERIODS, DEFAULT_TARGET, DEFAULT_PARAMS, DEFAULT_CONTEXT, buildAutoDisplayName, buildLabelFormula, buildEffectiveTradeDate, daysBetween, toISOStringRange, restoreRange, shouldMigrateLegacyDraftPeriods, buildTrainingRequest, formatRange, toDynamicCategories, TrainingResult, TrainingRequestPayload, buildBackendTrainingPayload, parseTrainingResult, parseSuggestedTimePeriods, runRequestToPreview, MODEL_DL_DEFAULTS, WfaConfig, ImportedTrainingConfig, buildTrainingConfigFile, parseTrainingConfig, serializeTrainingConfig, TrainingFactorFilterConfig, DEFAULT_FACTOR_FILTER } from './training/trainingUtils';
 import { AdminModelFeatureDataCoverage, QuantDBTrainingSource } from '../features/admin/types';
 import { adminService } from '../features/admin/services/adminService';
 import { FeatureSelector } from './training/FeatureSelector';
@@ -211,6 +212,11 @@ export const ModelTrainingPage: React.FC = () => {
   const [result, setResult] = useState<TrainingResult | null>(null);
   const [resultError, setResultError] = useState<string>('');
   const [activeRunId, setActiveRunId] = useState<string>('');
+  // 运行中/已完成任务的真实参数预览。本地提交后来自刚发送的 payload；
+  // 其它端（如 MCP 客户端）发起时来自服务端 run.request。
+  const [runPreview, setRunPreview] = useState<TrainingRequestPayload | null>(null);
+  const [runParameterError, setRunParameterError] = useState('');
+  const [runOrigin, setRunOrigin] = useState<'local' | 'remote' | null>(null);
   const [settingDefaultModel, setSettingDefaultModel] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState<string>('');
   const [trainingNodes, setTrainingNodes] = useState<any[]>([]);
@@ -231,6 +237,10 @@ export const ModelTrainingPage: React.FC = () => {
   const pollFailuresRef = useRef(0);
   const logsRef = useRef<string[]>([]);
   const serverLogSeenRef = useRef<Set<string>>(new Set());
+  // 本页自己提交的 runId（远端任务探测器据此让位）
+  const localRunIdRef = useRef<string>('');
+  // 已接管的其它端任务 runId（避免重复接管）
+  const remoteWatchRef = useRef<string>('');
   const catalogSuggestionAppliedRef = useRef(false);
   const importInputRef = useRef<HTMLInputElement>(null);
   const importedFeaturesRef = useRef<string[] | null>(null);
@@ -288,6 +298,10 @@ export const ModelTrainingPage: React.FC = () => {
     () => buildTrainingRequest(selectedFeatures, featureCategories, timePeriods, target, params, context, displayName, currentMarket, wfaConfig, formState.poolRef),
     [selectedFeatures, featureCategories, timePeriods, target, params, context, displayName, currentMarket, wfaConfig, formState.poolRef]
   );
+  // 执行页展示的参数：优先用服务端记录的真实提交参数（runPreview），
+  // 没有运行中的任务时才回落到本地草稿预览。
+  const effectivePreview = runPreview ?? requestPreview;
+  const effectiveTarget = runPreview?.target ?? target;
   // 训练节点
   const selectedNodeObj = useMemo(
     () => trainingNodes.find((n) => n.id === selectedNode) || trainingNodes[0],
@@ -575,6 +589,14 @@ export const ModelTrainingPage: React.FC = () => {
       }
       const { runId } = await modelTrainingService.runTraining(payload);
       setActiveRunId(runId);
+      // 记录本页发起的 runId：恢复任务时据此区分「本页发起」与「其它端发起」
+      const localRunStorageKey = getSessionScopedStorageKey(LOCAL_RUN_STORAGE_KEY);
+      if (localRunStorageKey) localStorage.setItem(localRunStorageKey, runId);
+      localRunIdRef.current = runId;
+      // 执行页展示刚提交的真实 payload，而非本地草稿预览
+      setRunParameterError('');
+      setRunPreview(runRequestToPreview(payload as unknown as Record<string, unknown>));
+      setRunOrigin('local');
       pushLog(`提交成功，Run ID: ${runId}`);
       startPolling(runId);
     } catch (err: any) {
@@ -606,6 +628,10 @@ export const ModelTrainingPage: React.FC = () => {
       }
       setBackendRunStatus(run.status || '');
       ingestServerLogs(run.logs);
+      // 执行页展示服务端记录的真实参数（MCP / 其它端发起的任务同样适用）
+      const serverPreview = runRequestToPreview(run.request, run.result);
+      setRunPreview(serverPreview);
+      setRunParameterError(serverPreview ? '' : '当前任务参数缺失或不完整，暂时无法显示配置；正在重试加载。');
       const liveStatuses = ['running', 'provisioning', 'waiting_callback', 'pending'];
       const failedByLog = /\[ERROR\].*(编排失败|训练异常退出|原生进程轮询异常)/.test(run.logs || '');
       if (liveStatuses.includes(run.status || '') && !failedByLog) {
@@ -632,7 +658,7 @@ export const ModelTrainingPage: React.FC = () => {
           setExecutionStage('待配置');
           setBackendRunStatus('');
         } else {
-          const parsed = parseTrainingResult(requestPreview, runId, run.result);
+          const parsed = serverPreview ? parseTrainingResult(serverPreview, runId, run.result) : null;
           if (parsed) {
             setResult(parsed);
             setResultError('');
@@ -641,7 +667,7 @@ export const ModelTrainingPage: React.FC = () => {
             setCurrentStep(4);
             message.success('训练完成');
           } else {
-            setResultError('结果解析失败');
+            setResultError(serverPreview ? '结果解析失败' : '任务已完成，但实际请求参数不可用，无法解析结果。');
             setTrainingStatus('draft');
           }
         }
@@ -662,6 +688,12 @@ export const ModelTrainingPage: React.FC = () => {
         !run.isCompleted &&
         ['running', 'provisioning', 'waiting_callback', 'pending'].includes(run.status || '');
       if (!inProgress) return;
+      // 执行页改用服务端记录的实际参数（其它端发起的任务也由此获得真实配置）
+      const serverPreview = runRequestToPreview(run.request, run.result);
+      setRunPreview(serverPreview);
+      setRunParameterError(serverPreview ? '' : '当前任务参数缺失或不完整，暂时无法显示配置；正在重试加载。');
+      const localRunStorageKey = getSessionScopedStorageKey(LOCAL_RUN_STORAGE_KEY);
+      setRunOrigin(localRunStorageKey && localStorage.getItem(localRunStorageKey) === run.runId ? 'local' : 'remote');
       ingestServerLogs(run.logs);
       setBackendRunStatus(run.status || '');
       setProgress(Math.max(run.progress || 5, 5));
@@ -677,6 +709,58 @@ export const ModelTrainingPage: React.FC = () => {
     // 仅在挂载时执行一次，避免因依赖项变化反复触发
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // 其他端（如 MCP 客户端）在本页停留期间发起的训练：定时查活跃任务，
+  // 发现新的进行中任务就接管它的日志与真实参数（复用同一套轮询与展示，
+  // 不引入独立的任务列表模块）。
+  useEffect(() => {
+    let cancelled = false;
+    const watch = async () => {
+      // 本页自己提交的任务正在跑 → 不抢占日志面板
+      if (localRunIdRef.current) {
+        try {
+          const local = await modelTrainingService.getTrainingRun(localRunIdRef.current);
+          if (!local.isCompleted && local.status !== 'failed' && local.status !== 'cancelled') return;
+        } catch {
+          /* 本地任务已不可查时继续探测远端任务 */
+        }
+        localRunIdRef.current = '';
+      }
+      try {
+        const run = await modelTrainingService.getActiveTrainingRun();
+        if (cancelled || !run) return;
+        const inProgress =
+          !run.isCompleted &&
+          ['running', 'provisioning', 'waiting_callback', 'pending'].includes(run.status || '');
+        if (!inProgress) return;
+        if (run.runId === activeRunId || run.runId === remoteWatchRef.current) return;
+        remoteWatchRef.current = run.runId;
+        const serverPreview = runRequestToPreview(run.request, run.result);
+        setRunPreview(serverPreview);
+        setRunParameterError(serverPreview ? '' : '当前任务参数缺失或不完整，暂时无法显示配置；正在重试加载。');
+        setRunOrigin('remote');
+        logsRef.current = [];
+        serverLogSeenRef.current = new Set();
+        setLogs([]);
+        ingestServerLogs(run.logs);
+        setBackendRunStatus(run.status || '');
+        setProgress(Math.max(run.progress || 5, 5));
+        setTrainingStatus('running');
+        setExecutionStage('训练进行中（由其他端发起）');
+        setCurrentStep(3);
+        setActiveRunId(run.runId);
+        startPolling(run.runId);
+      } catch {
+        /* 静默：探测失败不影响本页 */
+      }
+    };
+    const timer = window.setInterval(() => void watch(), 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeRunId]);
 
   const stepAction = () => {
     if (currentStep < 3) {
@@ -1091,7 +1175,7 @@ export const ModelTrainingPage: React.FC = () => {
                     )}
                     {currentStep === 1 && <TrainingTargetConfig target={target} timePeriods={timePeriods} onTargetChange={(t) => dispatch({ type: 'SET_TARGET', payload: t })} onTimeChange={(k, v) => dispatch({ type: 'SET_TIME', key: k, value: v })} dataCoverage={dataCoverage} factorFilter={factorFilter} onFactorFilterChange={setFactorFilter} />}
                     {currentStep === 2 && <ParameterConfig params={params} context={context} onParamsChange={(p) => dispatch({ type: 'SET_PARAMS', payload: p })} onContextChange={(c) => dispatch({ type: 'SET_CONTEXT', payload: c })} displayName={displayName} onDisplayNameChange={(n, m) => dispatch({ type: 'SET_DISPLAY_NAME', payload: { name: n, mode: m } })} autoDisplayName={autoDisplayName} market={currentMarket} target={target} onTargetChange={(t) => dispatch({ type: 'SET_TARGET', payload: t })} wfa={wfaConfig} onWfaChange={(w) => dispatch({ type: 'SET_WFA', payload: w })} />}
-                    {currentStep === 3 && <TrainingConsole trainingStatus={trainingStatus} executionStage={executionStage} progress={progress} logs={logs} backendRunStatus={backendRunStatus} result={result} requestPreview={requestPreview} totalDays={totalDays} trainDays={trainDays} valDays={valDays} testDays={testDays} target={target} factorFilter={factorFilter} onGoToResult={() => setCurrentStep(4)} />}
+                    {currentStep === 3 && <TrainingConsole trainingStatus={trainingStatus} executionStage={executionStage} progress={progress} logs={logs} backendRunStatus={backendRunStatus} result={result} requestPreview={effectivePreview} parameterError={runParameterError} originNote={runOrigin === 'remote' ? '该任务由其他端发起（如 MCP 客户端），以下参数与日志均来自服务端任务记录' : undefined} totalDays={totalDays} trainDays={trainDays} valDays={valDays} testDays={testDays} target={effectiveTarget} factorFilter={factorFilter} onGoToResult={() => setCurrentStep(4)} />}
                     {currentStep === 4 && <TrainingResultView result={result} resultError={resultError} settingDefaultModel={settingDefaultModel} onSetDefaultModel={handleSetDefaultModel} onExportConfig={handleExportConfig} trainingStatus={trainingStatus} />}
                   </motion.div>
                 </AnimatePresence>

@@ -216,6 +216,12 @@ export interface TrainingRequestPayload {
   wfa?: WfaConfig;
   /** 全局股票池引用（如 pool:csi300），为空表示全市场训练 */
   pool_id?: string | null;
+  /** 服务端记录的实际提交参数：存在时「请求预览」直接展示该原始 payload */
+  raw?: Record<string, unknown> | null;
+  /** 自动切分（服务端未显式给出验证/测试日期） */
+  automaticSplit?: boolean;
+  /** 实际入模特征数（因子筛选后），与 submittedFeatures 区分 */
+  actualFeatureCount?: number;
 }
 
 export interface TrainingResult {
@@ -354,6 +360,8 @@ export interface FeatureCategory {
 // ─── CONSTANTS ────────────────────────────────────────────────────────────────
 
 export const STORAGE_KEY = 'qm:model-training:draft';
+/** 本页最近一次成功提交的训练 runId（跨会话）：用于区分恢复的任务是本页发起还是其他端发起 */
+export const LOCAL_RUN_STORAGE_KEY = 'qm:model-training:local-run-id';
 export const TRAINING_CONFIG_KIND = 'quantmind-model-training-config';
 export const TRAINING_CONFIG_SCHEMA_VERSION = 1 as const;
 export const DEFAULT_MODEL_VERSION = 'Base';
@@ -1307,6 +1315,92 @@ const normalizeFeatureKeys = (features?: Array<string | null | undefined> | null
         .filter(Boolean),
     ),
   );
+};
+
+/**
+ * 把服务端训练任务记录的实际提交参数（request_payload，snake_case）还原为
+ * 前端展示形状。MCP / 其它端发起的训练，其参数展示全靠它。
+ * 自动切分允许缺少验证/测试日期；结果元数据提供实际样本日期。
+ * 无法恢复时返回 null，执行页必须提示参数不可用（不能拿本地草稿冒充）。
+ */
+export const runRequestToPreview = (
+  payload: Record<string, unknown> | null | undefined,
+  result?: Record<string, unknown> | null,
+): TrainingRequestPayload | null => {
+  if (!payload || typeof payload !== 'object') return null;
+  const asString = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+  const asStringArray = (value: unknown): string[] =>
+    Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+  const asObject = (value: unknown): Record<string, unknown> =>
+    value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+
+  const features = asStringArray(payload.features);
+  const trainStart = asString(payload.train_start);
+  const testEnd = asString(payload.test_end);
+  const automaticSplit = !['valid_start', 'valid_end', 'test_start', 'test_end'].some((key) => asString(payload[key]));
+  if (features.length === 0 || !trainStart || !asString(payload.train_end)) return null;
+  if (!automaticSplit && !['valid_start', 'valid_end', 'test_start', 'test_end'].every((key) => asString(payload[key]))) return null;
+  const metadata = asObject(result?.metadata);
+  const date = (key: string, fallback: unknown): string => asString(metadata[key]) || asString(fallback);
+
+  const trainEnd = asString(payload.train_end) || asString(payload.valid_start);
+  const modelType = asString(payload.model_type) || asStringArray(payload.model_types)[0] || 'lightgbm';
+  const lgbParams = asObject(payload.lgb_params);
+  const context = asObject(payload.context);
+  const horizonDays = Number(payload.target_horizon_days) || 1;
+  const mode: TargetMode = asString(payload.target_mode) === 'classification' ? 'classification' : 'return';
+  const params: TrainingParams = {
+    ...DEFAULT_PARAMS,
+    model_type: modelType as ModelType,
+    model_types: (asStringArray(payload.model_types).length ? asStringArray(payload.model_types) : [modelType]) as ModelType[],
+    ensemble_method: (asString(payload.ensemble) || 'none') as EnsembleMethod,
+    objective: (asString(lgbParams.objective) || DEFAULT_PARAMS.objective) as TrainingParams['objective'],
+    metric: (asString(lgbParams.metric) || DEFAULT_PARAMS.metric) as TrainingParams['metric'],
+  };
+  // 恢复实际提交的超参数；0/-1 等有效值不能被默认值覆盖。
+  const restoreNumbers = (source: Record<string, unknown>, fields: Record<string, keyof TrainingParams>) => {
+    for (const [sourceKey, targetKey] of Object.entries(fields)) {
+      const value = source[sourceKey];
+      if (value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value))) {
+        Object.assign(params, { [targetKey]: Number(value) });
+      }
+    }
+  };
+  restoreNumbers(payload, { num_boost_round: 'num_boost_round', early_stopping_rounds: 'early_stopping_rounds' });
+  restoreNumbers(lgbParams, Object.fromEntries(['learning_rate', 'num_leaves', 'max_depth', 'min_data_in_leaf', 'lambda_l1', 'lambda_l2', 'feature_fraction', 'bagging_fraction', 'path_smooth', 'bagging_freq'].map((key) => [key, key as keyof TrainingParams])));
+  restoreNumbers(lgbParams, { learning_rate: 'lgb_learning_rate', max_depth: 'lgb_max_depth' });
+  const market = (asString(context.market) || 'CN') as TrainingContext['market'];
+  const preview: TrainingRequestPayload = {
+    displayName: asString(payload.display_name) || asString(payload.job_name) || `T+${horizonDays} 训练任务`,
+    selectedFeatures: features,
+    featureCategories: asStringArray(payload.feature_categories),
+    target: { mode, horizonDays },
+    timePeriods: {
+      train: [date('train_start', trainStart), date('train_end', trainEnd)],
+      val: [date('val_start', payload.valid_start), date('val_end', payload.valid_end)],
+      test: [date('test_start', payload.test_start), date('test_end', testEnd)],
+    },
+    params,
+    context: {
+      ...DEFAULT_CONTEXT,
+      benchmark: asString(context.benchmark) || DEFAULT_CONTEXT.benchmark,
+      market,
+      initialCapital: Number(context.initial_capital ?? DEFAULT_CONTEXT.initialCapital),
+      commissionRate: Number(context.commission_rate ?? DEFAULT_CONTEXT.commissionRate),
+      slippage: Number(context.slippage ?? DEFAULT_CONTEXT.slippage),
+      dealPrice: (asString(context.deal_price) || DEFAULT_CONTEXT.dealPrice) as DealPrice,
+      industry_as_feature: context.industry_as_feature === true,
+    },
+    generatedAt: asString(payload.generated_at),
+    labelFormula: asString(payload.label_formula),
+    effectiveTradeDate: asString(payload.effective_trade_date),
+    trainingWindow: asString(payload.training_window) || `${trainStart} → ${testEnd || trainEnd}`,
+    pool_id: asString(payload.pool_id) || null,
+    raw: payload,
+    automaticSplit,
+    actualFeatureCount: metadata.feature_count != null && Number.isInteger(Number(metadata.feature_count)) && Number(metadata.feature_count) >= 0 ? Number(metadata.feature_count) : undefined,
+  };
+  return preview;
 };
 
 const TRAINING_BASE_FEATURES_NAMES = [

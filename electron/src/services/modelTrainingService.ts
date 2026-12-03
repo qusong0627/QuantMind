@@ -18,6 +18,8 @@ export interface ModelTrainingRunStatus {
   progress: number;
   logs: string;
   result?: Record<string, unknown>;
+  /** 服务端记录的实际提交参数（MCP / 其它端发起的任务据此还原真实配置） */
+  request?: Record<string, unknown> | null;
   isCompleted: boolean;
 }
 

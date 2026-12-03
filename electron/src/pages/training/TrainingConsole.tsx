@@ -31,6 +31,10 @@ interface TrainingConsoleProps {
   runtimeOptions?: React.ReactNode;
   /** 查看第五步入库结果 */
   onGoToResult?: () => void;
+  /** 服务端任务参数不可用（其它端发起的任务尚未拿到 request） */
+  parameterError?: string;
+  /** 任务来源提示：其它端（如 MCP 客户端）发起的训练 */
+  originNote?: string;
 }
 
 const SectionHeader: React.FC<{ title: string; desc: string; icon?: React.ReactNode }> = ({ title, desc, icon }) => (
@@ -85,6 +89,8 @@ export const TrainingConsole: React.FC<TrainingConsoleProps> = ({
   factorFilter,
   runtimeOptions,
   onGoToResult,
+  parameterError,
+  originNote,
 }) => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<string>('request');
@@ -216,8 +222,8 @@ export const TrainingConsole: React.FC<TrainingConsoleProps> = ({
               />
               <MetricCard
                 label="总样本周期"
-                value={`${totalDays} 天`}
-                hint={`训练/验证/测试：${trainDays}/${valDays}/${testDays}`}
+                value={parameterError ? '—' : `${totalDays} 天`}
+                hint={parameterError ? undefined : `训练/验证/测试：${trainDays}/${valDays}/${testDays}`}
                 centered
               />
             </div>
@@ -238,7 +244,9 @@ export const TrainingConsole: React.FC<TrainingConsoleProps> = ({
               <Progress percent={progress} showInfo={false} className="mt-2" strokeColor="#2563eb" />
             </div>
 
+            {parameterError && <Alert type="warning" showIcon message={parameterError} />}
             {/* 配置就绪核对清单 */}
+            {!parameterError && (
             <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
               <div className="flex items-center justify-between text-xs font-bold text-slate-700">
                 <div className="flex items-center gap-1.5">
@@ -270,14 +278,17 @@ export const TrainingConsole: React.FC<TrainingConsoleProps> = ({
                 <div className="rounded-xl bg-slate-50 p-2.5 border border-slate-100 text-center">
                   <div className="text-[10px] text-slate-400 font-semibold mb-1">特征与基准</div>
                   <div className="text-slate-700 font-medium truncate">
-                    {requestPreview.selectedFeatures?.length || 0} 个因子 · {requestPreview.context?.benchmark || '000300.SH'}
+                    提交 {requestPreview.selectedFeatures?.length || 0} 个因子 · {requestPreview.context?.benchmark || '000300.SH'}
                   </div>
+                  {requestPreview.actualFeatureCount !== undefined && (
+                    <div className="mt-1 text-[11px] text-emerald-600">实际入模 {requestPreview.actualFeatureCount} 个因子</div>
+                  )}
                   <div className="mt-1 text-[11px] text-slate-600 truncate" title={requestPreview.pool_id || '全市场'}>
                     股票池：{requestPreview.pool_id || '全市场'}
                   </div>
                   {(factorFilter?.enabled ?? DEFAULT_FACTOR_FILTER.enabled) ? (
                     <div className="mt-1 text-[10px] text-amber-600">
-                      将按 IC/ICIR 筛选（|IC|≥{factorFilter?.icThreshold ?? DEFAULT_FACTOR_FILTER.icThreshold} · top-{factorFilter?.nTop ?? DEFAULT_FACTOR_FILTER.nTop}）
+                      {requestPreview.actualFeatureCount === undefined ? '将按' : '已按'} IC/ICIR 筛选（|IC|≥{factorFilter?.icThreshold ?? DEFAULT_FACTOR_FILTER.icThreshold} · top-{factorFilter?.nTop ?? DEFAULT_FACTOR_FILTER.nTop}）
                     </div>
                   ) : (
                     <div className="mt-1 text-[10px] text-emerald-600">未启用筛选，全部特征将直接入模</div>
@@ -286,11 +297,20 @@ export const TrainingConsole: React.FC<TrainingConsoleProps> = ({
                 <div className="rounded-xl bg-slate-50 p-2.5 border border-slate-100 col-span-2 text-center">
                   <div className="text-[10px] text-slate-400 font-semibold mb-1">样本切分区间</div>
                   <div className="text-slate-600 font-mono text-[11px] truncate">
-                    {formatDateOnly(requestPreview.timePeriods?.train?.[0])} ~ {formatDateOnly(requestPreview.timePeriods?.test?.[1])}
+                    {formatDateOnly(requestPreview.timePeriods?.train?.[0])} ~ {formatDateOnly(requestPreview.timePeriods?.test?.[1] || requestPreview.timePeriods?.train?.[1])}
+                    {requestPreview.automaticSplit && !requestPreview.timePeriods.test[1] && '（自动切分，等待实际区间）'}
                   </div>
+                  {requestPreview.timePeriods.test[1] && (
+                    <div className="mt-1 space-y-1 text-[10px] text-slate-500">
+                      <div>训练：{formatDateOnly(requestPreview.timePeriods.train[0])} ~ {formatDateOnly(requestPreview.timePeriods.train[1])}</div>
+                      <div>验证：{formatDateOnly(requestPreview.timePeriods.val[0])} ~ {formatDateOnly(requestPreview.timePeriods.val[1])}</div>
+                      <div>测试：{formatDateOnly(requestPreview.timePeriods.test[0])} ~ {formatDateOnly(requestPreview.timePeriods.test[1])}</div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
+            )}
           </div>
         </Card>
 
@@ -362,14 +382,19 @@ export const TrainingConsole: React.FC<TrainingConsoleProps> = ({
                     <FileText size={14} />
                     请求预览
                     <Tag className="!mr-0 !ml-1 rounded-full text-[10px] bg-slate-100 text-slate-600 border-none">
-                      {requestPreview.selectedFeatures?.length || 0} 特征
+                      {parameterError ? '参数不可用' : `${requestPreview.selectedFeatures?.length || 0} 个提交特征`}
                     </Tag>
                   </span>
                 ),
                 children: (
-                  <pre className="h-[440px] overflow-auto rounded-2xl border border-slate-200 bg-slate-50/80 p-4 font-mono text-[11px] leading-5 text-slate-700 custom-scrollbar select-text">
-                    {JSON.stringify(requestPreview, null, 2)}
-                  </pre>
+                  parameterError ? <Alert type="warning" showIcon message={parameterError} /> : <div className="space-y-2">
+                    {originNote && (
+                      <Alert type="info" showIcon className="!rounded-xl !text-xs" message={originNote} />
+                    )}
+                    <pre className="h-[440px] overflow-auto rounded-2xl border border-slate-200 bg-slate-50/80 p-4 font-mono text-[11px] leading-5 text-slate-700 custom-scrollbar select-text">
+                      {JSON.stringify(requestPreview.raw ?? requestPreview, null, 2)}
+                    </pre>
+                  </div>
                 ),
               },
               {

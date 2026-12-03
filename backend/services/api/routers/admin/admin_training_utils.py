@@ -962,13 +962,17 @@ async def cancel_training_run(run_id: str, current_user: dict[str, Any]) -> dict
 async def get_training_run_for_owner(run_id: str, current_user: dict[str, Any]) -> dict[str, Any]:
     tenant_id = str(current_user.get("tenant_id") or "default")
     user_id = str(current_user.get("user_id") or current_user.get("sub") or "unknown")
+    # 管理员可读取同租户任意任务（MCP 客户端以 API Key 主体提交，归属用户可能不同）；
+    # 普通用户仅限本人。
+    is_admin = bool(current_user.get("is_admin"))
 
     async with get_session(read_only=True) as session:
         stmt = select(TrainingJobRecord).where(
             TrainingJobRecord.id == run_id,
             TrainingJobRecord.tenant_id == tenant_id,
-            TrainingJobRecord.user_id == user_id,
         )
+        if not is_admin:
+            stmt = stmt.where(TrainingJobRecord.user_id == user_id)
         record = (await session.execute(stmt)).scalar_one_or_none()
 
     if not record:
@@ -1024,6 +1028,9 @@ async def get_training_run_for_owner(run_id: str, current_user: dict[str, Any]) 
         "progress": progress,
         "logs": merged_logs,
         "result": normalized_result,
+        # 实际提交参数：MCP / 其它端发起的训练，页面据此渲染真实配置
+        # （不再依赖本地草稿或 localStorage）。
+        "request": record.request_payload if isinstance(record.request_payload, dict) else None,
         "isCompleted": effective_status in ["completed", "failed", "cancelled"],
     }
 
@@ -1039,6 +1046,9 @@ async def get_latest_training_run_for_owner(
     """
     tenant_id = str(current_user.get("tenant_id") or "default")
     user_id = str(current_user.get("user_id") or current_user.get("sub") or "unknown")
+    # 管理员看同租户：MCP 客户端以 API Key 主体提交，归属用户可能不是管理员本人，
+    # 但管理员仍需在「执行训练」页看到其进度与日志。
+    is_admin = bool(current_user.get("is_admin"))
 
     # 1) 优先 redis 活跃索引 -> run_id -> 复用单任务查询（含实时快照合并）
     idx = _training_log_stream.fetch_active_run_id(tenant_id, user_id)
@@ -1053,14 +1063,14 @@ async def get_latest_training_run_for_owner(
 
     async with get_session(read_only=True) as session:
         # 先找进行中的任务（倒序最新一条）
-        stmt = (
-            select(TrainingJobRecord)
-            .where(
-                TrainingJobRecord.tenant_id == tenant_id,
-                TrainingJobRecord.user_id == user_id,
-                TrainingJobRecord.status.in_(active_statuses),
-            )
-            .order_by(TrainingJobRecord.updated_at.desc(), TrainingJobRecord.created_at.desc())
+        stmt = select(TrainingJobRecord).where(
+            TrainingJobRecord.tenant_id == tenant_id,
+            TrainingJobRecord.status.in_(active_statuses),
+        )
+        if not is_admin:
+            stmt = stmt.where(TrainingJobRecord.user_id == user_id)
+        stmt = stmt.order_by(
+            TrainingJobRecord.updated_at.desc(), TrainingJobRecord.created_at.desc()
         )
         rows = (await session.execute(stmt)).scalars().all()
 
@@ -1068,14 +1078,12 @@ async def get_latest_training_run_for_owner(
 
         # 无进行中任务时，回退最近创建的任务
         if candidate is None:
-            stmt_all = (
-                select(TrainingJobRecord)
-                .where(
-                    TrainingJobRecord.tenant_id == tenant_id,
-                    TrainingJobRecord.user_id == user_id,
-                )
-                .order_by(TrainingJobRecord.created_at.desc())
+            stmt_all = select(TrainingJobRecord).where(
+                TrainingJobRecord.tenant_id == tenant_id,
             )
+            if not is_admin:
+                stmt_all = stmt_all.where(TrainingJobRecord.user_id == user_id)
+            stmt_all = stmt_all.order_by(TrainingJobRecord.created_at.desc())
             all_rows = (await session.execute(stmt_all)).scalars().all()
             candidate = all_rows[0] if all_rows else None
 
