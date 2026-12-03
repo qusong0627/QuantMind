@@ -14,8 +14,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
 import pytest
 
+from backend.services.engine.data_platform import (
+    quantdb_factor_reader as qfr,
+)
 from backend.services.engine.inference import script_runner
 
 
@@ -123,3 +127,59 @@ def test_out_of_range_trade_date_still_blocks(runner: Any, monkeypatch: pytest.M
 
     assert result["ready"] is False
     assert result["latest_available_date"] == "2026-09-18"
+
+
+# ── 已知空列：物化契约登记过的空列放行，未知空列仍硬失败 ──────────────
+# 2026-12-03 实测：融合模型的 catboost 成员用了 f13_1128（f13_1128 是
+# DATA_BLOCKED_COLUMNS 登记的上游断供列，2026-11-06 收入表刷新丢字段后整列空），
+# 推理预检把它当「整列为空」硬失败 → 模型永久点不动。物化闸门早就对登记列放行，
+# 推理闸门必须用同一份登记，否则两条闸门对同一列给出相反答案。
+
+
+class _FakeDayReader:
+    """read_day 返回全 NaN 的所需列（模拟整列为空）。"""
+
+    def __init__(self, _path, market=None):
+        self.path = _path
+
+    def read_day(self, source, *, features, trade_date, feature_sources=None):
+        return pd.DataFrame({name: [None, None] for name in features})
+
+
+def _empty_col_runner(runner: Any, monkeypatch: pytest.MonkeyPatch, *, mapping: dict) -> Any:
+    meta = {
+        "factor_source": "l1_factors",
+        "factor_field_sources": mapping,
+        "feature_columns": list(mapping),
+    }
+    status = _Status(columns=["close", *mapping])
+    status.max_date = "2026-12-31"  # 别让时效闸门先拦下，本测试盯空列闸门
+    _arm(runner, monkeypatch, meta=meta, status=status)
+    monkeypatch.setattr(qfr, "QuantDBFactorReader", _FakeDayReader)
+    return runner._query_quantdb_readiness(trade_date="2026-12-01")
+
+
+def test_registered_known_empty_column_passes_with_marker(
+    runner: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result = _empty_col_runner(
+        runner, monkeypatch, mapping={"f13_1128": "factor1300:f13_1128"}
+    )
+
+    assert result["ready"] is True, "登记过的空列不许把模型锁死"
+    assert result["known_empty_columns"] == ["f13_1128"], (
+        "放行不等于无事发生：事实必须带到结果面"
+    )
+
+
+def test_unregistered_empty_column_still_fails_hard(
+    runner: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """守卫 2026-11-28 事故形态：未登记的空列照旧硬失败。"""
+    result = _empty_col_runner(
+        runner, monkeypatch, mapping={"rd_volume_stability_10d": "rd_mined:rd_volume_stability_10d"}
+    )
+
+    assert result["ready"] is False
+    assert "整列为空" in result["detail"]
+    assert "rd_volume_stability_10d" in result["detail"]

@@ -229,6 +229,43 @@ def load_day_data(trade_date: str, data_dir: Path, market: str = "CN",
     return day_df
 
 
+def resolve_member_data_dir(member_meta: dict, fallback: Path) -> Path:
+    """成员自身的数据根：``quantdb_dir`` pin 可采纳时优先，否则回落 ``fallback``。
+
+    融合成员的训练数据面**可以不同**（实测：fused189 在 /data/quantcustom，
+    factor_dictionary / l1_factors 在 /data/quantdb）。融合 metadata 只有一个
+    quantdb_dir/factor_source（成员多数票合并），跨数据面时会拼出实际不存在的
+    组合（如 /data/quantcustom + factor_dictionary），预检因此永远不过。
+    取数下沉到成员后，按各自 metadata 解析目录；pin 是远程训练机路径（如
+    /tmp/quantdb_data）时由 resolve_pinned_data_dir 判掉再回落。
+    """
+    try:
+        from backend.shared.quantdb_paths import resolve_pinned_data_dir
+
+        pinned = resolve_pinned_data_dir(member_meta.get("quantdb_dir"))
+        return Path(pinned) if pinned else fallback
+    except Exception:  # noqa: BLE001 - 解析失败按 fallback，不阻断成员推理
+        return fallback
+
+
+def _member_frame_key(member_meta: dict, member_data_dir: Path) -> tuple:
+    """同一数据面 + 同一特征集的成员共用一次取数（缓存键）。
+
+    特征集必须进键：quantdb 分支 read_day 按特征列读取，两个成员用同一库但
+    特征不同时不能复用同一个 DataFrame。
+    """
+    features = tuple(member_meta.get("feature_columns") or member_meta.get("features") or ())
+    data_source = str(member_meta.get("data_source") or "").lower()
+    if data_source == "quantdb_factors":
+        return (
+            "quantdb",
+            str(member_data_dir),
+            str(member_meta.get("factor_source") or ""),
+            features,
+        )
+    return ("parquet", str(member_data_dir), features)
+
+
 # ═══════════════════════════════════════════════════════════════════════════
 # 3. 源模型加载（支持单模型 + stacking 融合）
 # ═══════════════════════════════════════════════════════════════════════════
@@ -973,14 +1010,6 @@ def main():
             logger.warning("metadata.json 读取失败，按 parquet 数据面处理: %s", exc)
     logger.info("  data_source: %s", model_meta.get("data_source") or "(未声明→parquet)")
 
-    # 2. 加载当日数据
-    day_df = load_day_data(trade_date, data_dir, market=market, meta=model_meta)
-    if day_df is None:
-        msg = f"日期 {trade_date} 无数据"
-        logger.warning(msg)
-        print(msg, file=sys.stderr)
-        sys.exit(2)
-
     # 融合算法与参数（ensemble_config.json）
     fusion_strategy = str(config.get("fusion_strategy") or "linear")
     strategy_config = config.get("strategy_config") or {}
@@ -990,11 +1019,18 @@ def main():
     ).lower()
     logger.info("  score_norm: %s", score_norm)
 
-    # 3. 逐源模型推理（缺失模型优雅降级）
+    # 3. 逐源模型取数 + 推理（缺失模型优雅降级）
+    #
+    # 取数**下沉到成员**：融合成员的训练数据面可以不同（fused189 在
+    # /data/quantcustom；factor_dictionary / l1_factors 在 /data/quantdb）。
+    # 融合 metadata 只有一个 quantdb_dir/factor_source（成员多数票合并），跨面
+    # 成员会拼出实际不存在的组合，旧实现因此在共享取数处就 exit 2 / 预检
+    # 「不可用」——模型建得出来却永远点不动。逐成员取数后融合只依赖各自成员。
     all_scores: dict[str, dict[str, float]] = {}
     weights: dict[str, float] = {}
     model_horizons: dict[str, int] = {}
     member_out_root = out_path.parent / "member_runs"
+    frame_cache: dict[tuple, pd.DataFrame | None] = {}
 
     for mc in model_configs:
         mid = str(mc.get("model_id") or mc.get("name") or "?")
@@ -1010,13 +1046,32 @@ def main():
 
         try:
             model, meta = load_source_model(m_dir)
+            member_data_dir = resolve_member_data_dir(meta, data_dir)
             if isinstance(model, dict) and model.get("__dl_member__"):
-                # DL 源模型：委派成员推理脚本（窗口截断 + 全流程兼容）
+                # DL 源模型：委派成员推理脚本（窗口截断 + 全流程兼容）。
+                # 数据根传成员自己的：成员脚本还会按自身 pin 解析，双保险。
                 scores = _predict_dl_source_model(
-                    m_dir, trade_date, data_dir, member_out_root, market)
+                    m_dir, trade_date, member_data_dir, member_out_root, market
+                )
                 logger.info("源模型 %s (DL): %d 条信号, weight=%.3f", mid, len(scores), w)
                 all_scores[mid] = scores
                 weights[mid] = w
+                continue
+            cache_key = _member_frame_key(meta, member_data_dir)
+            if cache_key not in frame_cache:
+                logger.info(
+                    "  取数 %s: dir=%s source=%s features=%d",
+                    mid,
+                    member_data_dir,
+                    meta.get("factor_source") or meta.get("data_source") or "parquet",
+                    len(cache_key[-1]),
+                )
+                frame_cache[cache_key] = load_day_data(
+                    trade_date, member_data_dir, market=market, meta=meta
+                )
+            day_df = frame_cache[cache_key]
+            if day_df is None:
+                logger.warning("源模型 %s 在 %s 无可用数据，跳过", mid, trade_date)
                 continue
             scores = predict_with_model(model, meta, day_df.copy())
             if scores:
@@ -1029,8 +1084,15 @@ def main():
             logger.warning("源模型 %s 推理失败: %s", mid, e)
 
     if not all_scores:
-        logger.error("所有源模型推理均失败")
-        sys.exit(1)
+        # 没有任何成员取到数据 → exit 2（数据面语义，供 runner 兜底）；
+        # 有数据但预测全失败 → exit 1（模型/脚本问题）。
+        if any(frame is not None for frame in frame_cache.values()):
+            logger.error("所有源模型推理均失败")
+            sys.exit(1)
+        msg = f"日期 {trade_date} 无数据"
+        logger.warning(msg)
+        print(msg, file=sys.stderr)
+        sys.exit(2)
 
     # 4. 融合（生产级五层：rank化 + 时间平滑 + 动态权重 + 共识 + 置信度）
     signals = fuse_scores(

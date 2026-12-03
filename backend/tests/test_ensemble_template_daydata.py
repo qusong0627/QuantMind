@@ -61,14 +61,16 @@ class _FakeReader:
     def read_day(self, source, *, features, trade_date, feature_sources=None):
         if _FakeReader.fail_on_read:
             raise RuntimeError("parquet 损坏")
-        self.calls.append(("read_day", source, tuple(features), trade_date, feature_sources))
+        self.calls.append(
+            ("read_day", source, tuple(features), trade_date, feature_sources)
+        )
         return pd.DataFrame(
             {
                 "symbol": ["SH600036", "SZ000001", "SH600000"],
                 "trade_date": [trade_date] * 3,
-                "close": [10.0, 0.0, 5.0],   # 第 2 行价格异常
-                "volume": [100, 200, 0],     # 第 3 行零成交
-                "is_st": [0, 0, 1],          # 第 3 行 ST
+                "close": [10.0, 0.0, 5.0],  # 第 2 行价格异常
+                "volume": [100, 200, 0],  # 第 3 行零成交
+                "is_st": [0, 0, 1],  # 第 3 行 ST
                 "f1": [1.0, 2.0, 3.0],
             }
         )
@@ -126,6 +128,44 @@ class TestQuantdbPlane:
         assert (
             tpl.load_day_data(_TRADE_DATE, Path("/nonexistent-dir"), meta=_META) is None
         )
+
+
+class TestMemberDataDir:
+    """融合成员取数：pin 可用优先，否则回落；缓存键必须区分数据面与特征集。
+
+    背景（2026-12-03）：跨数据面融合的合并 metadata（quantdb_dir/factor_source
+    多数票）会拼出实际不存在的组合，取数必须下沉到成员各自 metadata。
+    """
+
+    def test_pin_wins_when_dir_exists(self, tpl, tmp_path):
+        pin = tmp_path / "pin"
+        pin.mkdir()
+        assert (
+            tpl.resolve_member_data_dir({"quantdb_dir": str(pin)}, tmp_path / "fb")
+            == pin
+        )
+
+    def test_missing_pin_falls_back(self, tpl, tmp_path):
+        fb = tmp_path / "fb"
+        assert (
+            tpl.resolve_member_data_dir({"quantdb_dir": "/nonexistent-pin-xyz"}, fb)
+            == fb
+        )
+
+    def test_frame_key_separates_sources_dirs_and_features(self, tpl, tmp_path):
+        base = {"data_source": "quantdb_factors", "feature_columns": ["f1"]}
+        k_fused = tpl._member_frame_key(
+            {**base, "factor_source": "fused189"}, tmp_path / "custom"
+        )
+        k_dict = tpl._member_frame_key(
+            {**base, "factor_source": "factor_dictionary"}, tmp_path / "quantdb"
+        )
+        k_feat = tpl._member_frame_key(
+            {**base, "factor_source": "fused189", "feature_columns": ["f2"]},
+            tmp_path / "custom",
+        )
+        assert k_fused != k_dict
+        assert k_fused != k_feat
 
 
 class TestParquetFallback:

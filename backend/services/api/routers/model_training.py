@@ -3432,6 +3432,23 @@ def _build_precheck_items(
             }
         )
 
+    # 已知空列（物化契约登记的断供/结构性空列）：放行但必须可见——
+    # 「按 0 填充」意味着这些特征本次推理不贡献信息，不是「数据没变」。
+    known_empty = readiness.get("known_empty_columns")
+    if isinstance(known_empty, list) and known_empty:
+        items.append(
+            {
+                "key": "known_empty_columns",
+                "label": "已知空列（按 0 填充）",
+                "passed": False,
+                "severity": "soft",
+                "detail": (
+                    "、".join(known_empty[:8])
+                    + "：物化契约登记的上游断供/结构性空列，推理按 0 填充，不阻断。"
+                ),
+            }
+        )
+
     items.append(
         {
             "key": "prediction_trade_date",

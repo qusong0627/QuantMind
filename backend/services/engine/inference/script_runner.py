@@ -178,6 +178,34 @@ def _resolve_persist_market(model_market: str, meta: dict) -> str:
     return "CN"
 
 
+def _known_empty_columns(library: str) -> frozenset[str]:
+    """该库在物化契约里登记的「已知空列」：整列空属已知，推理按 0 填充放行。
+
+    与 ``backend/scripts/factor_materialize/contract.py`` **共用同一份登记**：
+
+    - ``KNOWN_EMPTY_COLUMNS``：结构性空列；
+    - ``DATA_BLOCKED_COLUMNS``：上游断供导致的临时空列（如 factor1300 的
+      f13_1128——2026-11-06 收入表刷新丢了 total_operating_cost，分子的
+      rev_ttm−cogs_ttm 整列为空）。
+
+    物化闸门早已对这些列放行（否则整库停更）；推理闸门若不看登记，会把用了
+    这些列的模型永久锁死（预检「整列为空」，2026-12-03 实测融合模型被
+    f13_1128 卡住）。**未知**空列仍按硬失败处理——那正是 2026-11-28
+    fused189 27 列全空事故要抓的形态。登记一旦恢复（数据回补）必须同步删除，
+    否则这里会继续放行。
+    """
+    try:
+        from backend.scripts.factor_materialize.contract import (
+            DATA_BLOCKED_COLUMNS,
+            KNOWN_EMPTY_COLUMNS,
+        )
+    except Exception:  # noqa: BLE001 - 契约不可用时不放行（fail-closed）
+        return frozenset()
+    return frozenset(KNOWN_EMPTY_COLUMNS) | frozenset(
+        DATA_BLOCKED_COLUMNS.get(library, ())
+    )
+
+
 def _resolve_market_factor_data_dir(meta: dict) -> str:
     """解析模型直读因子的数据根目录：metadata.quantdb_dir（训练时 pin）优先，否则按市场。
 
@@ -544,6 +572,17 @@ class InferenceScriptRunner:
         共用同一份，避免两边各写一条 if/elif 链、然后慢慢分叉成两种门禁。
         """
         meta = self._read_primary_metadata()
+        # 融合模型：按**成员**各自的数据面检查。成员的合并数据面
+        # （quantdb_dir/factor_source 多数票）可能指向一个实际不存在的组合，
+        # 用合并值判就绪会让模型「建得出来但永远点不动」。
+        if (
+            meta.get("is_ensemble")
+            or str(meta.get("model_type") or "").lower() == "ensemble"
+            or str(meta.get("framework") or "").lower() == "ensemble"
+        ):
+            return "融合成员数据就绪", self._query_ensemble_readiness(
+                trade_date=trade_date
+            )
         data_source = str(meta.get("data_source") or "").lower()
         if data_source == "quantdb_factors":
             return "QuantDB 因子数据就绪", self._query_quantdb_readiness(trade_date=trade_date)
@@ -554,6 +593,95 @@ class InferenceScriptRunner:
         return "当日数据覆盖就绪", self._query_dimension_readiness(
             trade_date=trade_date, expected_dim=self._resolve_expected_feature_dim()
         )
+
+    def _query_ensemble_readiness(self, trade_date: str | None = None) -> dict:
+        """融合模型就绪检查：逐成员按其自身数据面检查（不再用合并数据面）。
+
+        为什么不能沿用合并 metadata：``_inherit_data_plane_from_members`` 对
+        ``quantdb_dir`` / ``factor_source`` **分别**取多数票，跨数据面成员会拼出
+        不存在的组合。2026-12-03 实锤：成员分别在 /data/quantcustom(fused189)、
+        /data/quantdb(factor_dictionary)、/data/quantdb(l1_factors)，合并结果
+        ``/data/quantcustom + factor_dictionary`` → 预检「No parquet files found」，
+        融合模型永远点不动（而每个成员各自都是就绪的）。
+
+        日期回退口径：成员数据日不一致时，``latest_available_date`` 取成员最新
+        可用日的**最小值**——融合要求所有成员在同一交易日都有数据。
+        """
+        import json as _json
+
+        model_dir = Path(self.primary_model_dir)
+        config_path = model_dir / "ensemble_config.json"
+        if not config_path.is_file():
+            return {
+                "ready": False,
+                "detail": f"ensemble_config.json 不存在: {config_path}",
+            }
+        try:
+            config = _json.loads(config_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            return {"ready": False, "detail": f"ensemble_config.json 读取失败: {exc}"}
+
+        members = config.get("models") or []
+        if not members:
+            return {"ready": False, "detail": "ensemble_config.json 没有成员模型"}
+
+        stale: list[tuple[str, str]] = []  # (最新可用日, 成员 id)
+        for member in members:
+            mid = str(member.get("model_id") or "?")
+            member_dir = Path(str(member.get("model_dir") or ""))
+            if not member_dir.is_dir():
+                return {
+                    "ready": False,
+                    "detail": f"成员 {mid} 模型目录不存在: {member_dir}",
+                }
+            try:
+                member_meta = _json.loads(
+                    (member_dir / "metadata.json").read_text(encoding="utf-8")
+                )
+            except (OSError, ValueError) as exc:
+                return {
+                    "ready": False,
+                    "detail": f"成员 {mid} metadata 读取失败: {exc}",
+                }
+            # 嵌套融合模板不支持（load_source_model 不认 ensemble_config.json），
+            # 检查层直接点名，不让它到运行期才炸。
+            if (
+                member_meta.get("is_ensemble")
+                or str(member_meta.get("model_type") or "").lower() == "ensemble"
+            ):
+                return {
+                    "ready": False,
+                    "detail": f"成员 {mid} 本身是融合模型（暂不支持嵌套融合）",
+                }
+            sub_runner = InferenceScriptRunner(
+                primary_model_dir=str(member_dir),
+                primary_data_dir=_resolve_market_factor_data_dir(member_meta),
+                primary_model_id=mid,
+            )
+            _, member_ready = sub_runner.query_readiness(trade_date=trade_date)
+            if not member_ready.get("ready"):
+                latest = member_ready.get("latest_available_date")
+                if latest:
+                    # 数据滞后：先收集各成员的最新可用日，取最小者供日期回退
+                    stale.append((str(latest), mid))
+                    continue
+                return {
+                    "ready": False,
+                    "detail": f"成员 {mid}: {member_ready.get('detail') or '未就绪'}",
+                }
+        if stale:
+            common = min(d for d, _ in stale)
+            detail = "、".join(f"{mid}={d}" for d, mid in stale)
+            return {
+                "ready": False,
+                "reason": "member_factor_stale",
+                "detail": (
+                    f"融合成员数据未覆盖请求日 {trade_date}：{detail}"
+                    f"（取最早 {common}；融合需要全部成员同日有数据）"
+                ),
+                "latest_available_date": common,
+            }
+        return {"ready": True, "detail": "ok"}
 
     def _query_quantdb_readiness(self, trade_date: str) -> dict:
         meta = self._read_primary_metadata()
@@ -613,6 +741,7 @@ class InferenceScriptRunner:
             # 为缺失。复用推理侧同一 describe 缓存，锚库不重复全量扫描。
             from backend.services.engine.data_platform.quantdb_factor_reader import (
                 split_features_by_availability,
+                split_qualified_source,
             )
 
             field_sources = {
@@ -644,6 +773,10 @@ class InferenceScriptRunner:
             # 推理端会拿 NaN→0 填充，产出的分数看着正常却没有依据（2026-11-28
             # fused189 11-27 有 27 列全空，正是这种形态）。只拦**整列全空**，
             # 不按个股缺失率拦——正常因子的稀疏覆盖不该被误杀。
+            # 物化契约里登记过的空列（KNOWN_EMPTY / DATA_BLOCKED）放行：那是
+            # 已知的上游断供，挡在这里只会让模型永久无法推理；事实带进结果面，
+            # 由 precheck 渲染成 soft 项。
+            known_empty: list[str] = []
             if features and trade_date:
                 try:
                     day_frame = reader.read_day(
@@ -667,17 +800,53 @@ class InferenceScriptRunner:
                     if name in day_frame.columns and not day_frame[name].notna().any()
                 ]
                 if empty_cols:
-                    return {
-                        "ready": False,
-                        "reason": "factor_empty_columns",
-                        "detail": (
-                            f"因子源 {source} 在 {trade_date} 有 {len(empty_cols)} 个"
-                            f"所需列整列为空（{', '.join(empty_cols[:5])}…）；"
-                            "没有原始因子数据推理出来的结果不可用，请先物化该因子库"
-                            "（这不是模型坏了）"
-                        ),
-                    }
+                    unexpected: list[str] = []
+                    for name in empty_cols:
+                        lib, _column = split_qualified_source(
+                            field_sources.get(name, name)
+                        )
+                        if name in _known_empty_columns(lib or source):
+                            known_empty.append(name)
+                        else:
+                            unexpected.append(name)
+                    if unexpected:
+                        # 空列多来自**副库停更**（如 fused189 / tianfeng_daily
+                        # 还停在 T-1）。给出这些库的最早最新日，precheck 的日期
+                        # 回退才有落点——否则只显示「整列为空」，用户不知道该
+                        # 退到哪一天（2026-12-03 实测：请求 12-02 时融合模型
+                        # 因此无日期回退，只能报死）。
+                        libs: set[str] = {source}
+                        for name in unexpected:
+                            lib, _column = split_qualified_source(
+                                field_sources.get(name, name)
+                            )
+                            libs.add(lib or source)
+                        lib_dates: list[str] = []
+                        for lib in sorted(libs):
+                            try:
+                                latest = _cached_describe(reader, lib).max_date
+                            except Exception:  # noqa: BLE001 - 探不到就不回退
+                                continue
+                            if latest:
+                                lib_dates.append(str(latest))
+                        payload: dict = {
+                            "ready": False,
+                            "reason": "factor_empty_columns",
+                            "detail": (
+                                f"因子源 {source} 在 {trade_date} 有 "
+                                f"{len(unexpected)} 个所需列整列为空"
+                                f"（{', '.join(unexpected[:5])}…）；"
+                                "没有原始因子数据推理出来的结果不可用，请先物化"
+                                "该因子库（这不是模型坏了）"
+                            ),
+                        }
+                        fallback = min(lib_dates) if lib_dates else None
+                        if fallback and trade_date and fallback < trade_date:
+                            payload["latest_available_date"] = fallback
+                        return payload
             result: dict = {"ready": True, "detail": "ok"}
+            if known_empty:
+                result["known_empty_columns"] = known_empty
             if hash_drift:
                 result["schema_drift"] = {
                     "recorded": schema_hash[:16],
@@ -1442,20 +1611,10 @@ class InferenceScriptRunner:
             f"[InferenceScriptRunner] 启动推理脚本, run_id={run_id}, date={date}"
         )
 
-        expected_dim = self._resolve_expected_feature_dim()
-
-        # 判断数据源：针对不同存储引擎执行对应的就绪检查
-        if data_source == "parquet":
-            readiness = self._query_parquet_readiness(trade_date=date)
-        elif data_source == "quantdb_factors":
-            readiness = self._query_quantdb_readiness(trade_date=date)
-        elif data_source in ("qlib", "qlib_bin", "bin"):
-            readiness = self._query_qlib_readiness(trade_date=date)
-        else:
-            # 默认回退到数据库维度检查（兼容旧模型）
-            readiness = self._query_dimension_readiness(
-                trade_date=date, expected_dim=expected_dim
-            )
+        # 判断数据源：针对不同存储引擎执行对应的就绪检查。
+        # 走统一分派表（query_readiness）：融合模型按成员各自数据面检查，
+        # 与 precheck 同一口径——两处各写一条 if/elif 链必然漂移。
+        _, readiness = self.query_readiness(trade_date=date)
 
         logger.info(
             "[InferenceScriptRunner] 数据源就绪检查: source=%s, ready=%s, detail=%s",
