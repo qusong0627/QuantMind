@@ -1,0 +1,160 @@
+{
+ "day": "2026-12-02",
+ "ts": "2026-12-02T22:30:01.362311+08:00",
+ "signals": [
+  {
+   "code": "600522.SH",
+   "name": "中天科技",
+   "verdict": "利好",
+   "event": "其他",
+   "move": 3.39,
+   "result": "hit"
+  },
+  {
+   "code": "688246.SH",
+   "name": "嘉和美康",
+   "verdict": "利空",
+   "event": "问询处罚",
+   "move": -8.23,
+   "result": "hit"
+  },
+  {
+   "code": "605007.SH",
+   "name": "五洲特纸",
+   "verdict": "利空",
+   "event": "问询处罚",
+   "move": -0.61,
+   "result": "flat"
+  },
+  {
+   "code": "300663.SZ",
+   "name": "300663",
+   "verdict": "利空",
+   "event": "跌停",
+   "move": -19.95,
+   "result": "hit"
+  },
+  {
+   "code": "300663.SZ",
+   "name": "科蓝软件",
+   "verdict": "利空",
+   "event": "其他",
+   "move": -19.95,
+   "result": "hit"
+  },
+  {
+   "code": "688233.SH",
+   "name": "神工股份",
+   "verdict": "利好",
+   "event": "其他",
+   "move": 4.43,
+   "result": "hit"
+  },
+  {
+   "code": "603155.SH",
+   "name": "新亚强",
+   "verdict": "利空",
+   "event": "问询处罚",
+   "move": 2.84,
+   "result": "reverse"
+  },
+  {
+   "code": "603155.SH",
+   "name": "新亚强",
+   "verdict": "利空",
+   "event": "政策监管",
+   "move": 2.84,
+   "result": "reverse"
+  },
+  {
+   "code": "01611.HK",
+   "name": "新火集团",
+   "verdict": "利好",
+   "event": "其他",
+   "move": -12.58,
+   "result": "reverse"
+  },
+  {
+   "code": "600180.SH",
+   "name": "*ST瑞茂",
+   "verdict": "利空",
+   "event": "问询处罚",
+   "move": 0.0,
+   "result": "flat"
+  }
+ ],
+ "mentions": [
+  {
+   "code": "002527.SZ",
+   "name": "新时达",
+   "event": "其他",
+   "move": 9.99
+  },
+  {
+   "code": "688233.SH",
+   "name": "神工股份",
+   "event": "其他",
+   "move": 4.43
+  },
+  {
+   "code": "603773.SH",
+   "name": "沃格光电",
+   "event": "政策监管",
+   "move": 4.38
+  },
+  {
+   "code": "600522.SH",
+   "name": "中天科技",
+   "event": "其他",
+   "move": 3.39
+  },
+  {
+   "code": "603155.SH",
+   "name": "新亚强",
+   "event": "问询处罚",
+   "move": 2.84
+  },
+  {
+   "code": "600180.SH",
+   "name": "*ST瑞茂",
+   "event": "问询处罚",
+   "move": 0.0
+  },
+  {
+   "code": "605007.SH",
+   "name": "五洲特纸",
+   "event": "问询处罚",
+   "move": -0.61
+  },
+  {
+   "code": "688246.SH",
+   "name": "嘉和美康",
+   "event": "问询处罚",
+   "move": -8.23
+  },
+  {
+   "code": "01611.HK",
+   "name": "新火集团",
+   "event": "其他",
+   "move": -12.58
+  },
+  {
+   "code": "300663.SZ",
+   "name": "300663",
+   "event": "跌停",
+   "move": -19.95
+  },
+  {
+   "code": "NVDA.O",
+   "name": "英伟达",
+   "event": "政策监管",
+   "move": null
+  }
+ ],
+ "summary": {
+  "hit": 5,
+  "reverse": 3,
+  "flat": 2,
+  "nodata": 0
+ }
+}

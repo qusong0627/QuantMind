@@ -1,0 +1,757 @@
+{
+ "ts": "2026-12-03T12:55:02.052585+08:00",
+ "window": {
+  "start": "2026-12-03T10:55:01.965931+08:00",
+  "end": "2026-12-03T12:55:02.052585+08:00"
+ },
+ "counts": {
+  "raw": 457,
+  "cand": 115,
+  "gate_skip": 30
+ },
+ "warns": [
+  "候选池为空（data/reports/stock_picks 无最新池文件）",
+  "1 只关注码无名称（名称表未覆盖）: 600522.SH"
+ ],
+ "folder_failures": [],
+ "prompt_variant": "v2",
+ "market_context": "[市场状态] 上证 3668（5日+5.5% / 20日-0.5%，MA20上方）；regime=震荡",
+ "segments": {
+  "news-macro": {
+   "view": "内外流动性分化，指数高位震荡偏中性",
+   "bias": 0.0,
+   "horizon": "T+3",
+   "p_up": 0.5,
+   "exp_range": "-1.5..+1.5",
+   "drivers": [
+    {
+     "item": "美元指数破105创2025年新高、10年美债重回5%上方",
+     "transmission": "压制外资风险偏好与港股，间接拖累A股权重"
+    },
+    {
+     "item": "30年国债收益率跌破2%、SHIBOR全线下跌",
+     "transmission": "国内利率下行，利好高股息与成长股估值分母"
+    },
+    {
+     "item": "央行行长称保持政策支持力度、为AI提供稳健融资",
+     "transmission": "利好科技成长主线情绪"
+    },
+    {
+     "item": "日本拟投3000亿日元、印尼发现2000亿美元稀土储量",
+     "transmission": "稀土供给端预期扩张，相关板块承压"
+    },
+    {
+     "item": "港股恒指跌1%、香港11月PMI降至49.2",
+     "transmission": "外围中国资产情绪偏弱，A股相对独立但资金面承压"
+    },
+    {
+     "item": "财政部重申改革开放与稳定发展决心不变",
+     "transmission": "政策托底预期延续，下行空间受限"
+    }
+   ],
+   "history_analogs": [
+    {
+     "item": "历史复盘-问询处罚类信号（近30日）",
+     "sample": 4,
+     "hit_rate": 0.25
+    }
+   ],
+   "priced_in": 0.55,
+   "falsifiers": [
+    "美元指数回落至105下方且美债收益率同步回落",
+    "北向资金转净流入、两市成交额持续放大",
+    "国内财政或货币增量政策落地超预期",
+    "港股止跌回稳、恒生科技收复当日跌幅"
+   ],
+   "risks": [
+    {
+     "item": "美债利率上行压制成长股估值",
+     "severity": 2.0
+    },
+    {
+     "item": "5日累计涨5.5%后获利回吐",
+     "severity": 2.0
+    },
+    {
+     "item": "港股走弱经情绪与资金渠道传导至A股",
+     "severity": 2.0
+    },
+    {
+     "item": "稀土供给扩张消息冲击相关板块",
+     "severity": 1.0
+    }
+   ],
+   "confidence": 0.5
+  },
+  "news-micro": {
+   "themes": [
+    {
+     "name": "算力/昇腾产业链",
+     "logic": "DeepSeek开源昇腾推理代码，“国模+国芯”产业趋势延续，算力ETF获净申购",
+     "strength": 2,
+     "catalyst": "国产大模型适配国产芯片",
+     "stage": "发酵",
+     "duration": "5",
+     "chain": "昇腾整机/算力租赁→AI芯片→服务器电源"
+    },
+    {
+     "name": "存储芯片",
+     "logic": "存储多空博弈加剧，日东电工加码芯片贴装薄型基板，AI芯片内存带宽瓶颈暴露",
+     "strength": 2,
+     "catalyst": "日东电工420亿日元投薄型基板",
+     "stage": "发酵",
+     "duration": "5",
+     "chain": "存储原厂→封测→基板/载板"
+    },
+    {
+     "name": "稀土",
+     "logic": "日本五年投资3000亿日元开发稀土，印尼发现超2000亿美元新储量，供给格局重塑",
+     "strength": 1,
+     "catalyst": "日本稀土投资计划",
+     "stage": "启动",
+     "duration": "3",
+     "chain": "稀土矿→磁材→永磁电机"
+    },
+    {
+     "name": "民爆",
+     "logic": "民爆概念走强，保利联合4天2板，多股涨停",
+     "strength": 2,
+     "catalyst": "板块涨停潮",
+     "stage": "发酵",
+     "duration": "3",
+     "chain": "民爆器材→工程爆破→矿山服务"
+    },
+    {
+     "name": "人形机器人/3D视觉",
+     "logic": "英飞凌与欧菲光iToF 3D视觉方案落地启元人形机器人",
+     "strength": 1,
+     "catalyst": "iToF方案落地",
+     "stage": "启动",
+     "duration": "3",
+     "chain": "3D视觉传感→光学模组→机器人整机"
+    },
+    {
+     "name": "无人物流车",
+     "logic": "新玩家扎堆入局，无图技术成行业演进新趋势",
+     "strength": 1,
+     "catalyst": "无图技术趋势",
+     "stage": "启动",
+     "duration": "3",
+     "chain": "智驾方案→域控→物流运营"
+    },
+    {
+     "name": "后量子密码",
+     "logic": "亚马逊、苹果、微软等巨头联署敦促加速后量子密码升级",
+     "strength": 2,
+     "catalyst": "科技巨头联署",
+     "stage": "启动",
+     "duration": "3",
+     "chain": "密码算法→安全芯片→网络安全"
+    },
+    {
+     "name": "汽车零部件",
+     "logic": "中微半导多款芯片获车规认证批量发货，会通股份长碳链尼龙量产导入",
+     "strength": 1,
+     "catalyst": "车规芯片批量出货",
+     "stage": "发酵",
+     "duration": "3",
+     "chain": "车规芯片→Tier1→整车"
+    }
+   ],
+   "events": [
+    {
+     "tickers": [
+      "300735.SZ"
+     ],
+     "name": "奥尼电子",
+     "event_type": "其他",
+     "sentiment": 0.6,
+     "note": "获华为昇腾APN资质，双轨算力供应链",
+     "surprise": 0.6,
+     "horizon": "T+3"
+    },
+    {
+     "tickers": [
+      "002456.SZ"
+     ],
+     "name": "欧菲光",
+     "event_type": "其他",
+     "sentiment": 0.5,
+     "note": "iToF方案落地人形机器人",
+     "surprise": 0.5,
+     "horizon": "T+1"
+    },
+    {
+     "tickers": [
+      "688233.SH"
+     ],
+     "name": "中微半导",
+     "event_type": "其他",
+     "sentiment": 0.4,
+     "note": "多款芯片获车规认证并批量发货",
+     "surprise": 0.4,
+     "horizon": "T+3"
+    },
+    {
+     "tickers": [
+      "601518.SH"
+     ],
+     "name": "华菱线缆",
+     "event_type": "并购重组",
+     "sentiment": 0.5,
+     "note": "购买资产并募资获深交所审核通过",
+     "surprise": 0.6,
+     "horizon": "T+1"
+    },
+    {
+     "tickers": [
+      "002037.SZ"
+     ],
+     "name": "保利联合",
+     "event_type": "涨停",
+     "sentiment": 0.7,
+     "note": "民爆概念4天2板，板块领涨",
+     "surprise": 0.5,
+     "horizon": "T+1"
+    },
+    {
+     "tickers": [
+      "300185.SZ"
+     ],
+     "name": "通裕重工",
+     "event_type": "其他",
+     "sentiment": 0.2,
+     "note": "民爆/工程概念走强带动",
+     "surprise": 0.3,
+     "horizon": "T+1"
+    },
+    {
+     "tickers": [
+      "300750.SZ"
+     ],
+     "name": "宁德时代",
+     "event_type": "其他",
+     "sentiment": 0.4,
+     "note": "独家投资华天航空动力A轮",
+     "surprise": 0.4,
+     "horizon": "T+3"
+    },
+    {
+     "tickers": [
+      "001872.SZ"
+     ],
+     "name": "中储股份",
+     "event_type": "股东变动",
+     "sentiment": 0.2,
+     "note": "子公司拟联合竞买诚通保险经纪100%股权",
+     "surprise": 0.3,
+     "horizon": "T+3"
+    },
+    {
+     "tickers": [
+      "603166.SH"
+     ],
+     "name": "福达股份",
+     "event_type": "其他",
+     "sentiment": -0.2,
+     "note": "减速器收入占比小，不改业绩预期",
+     "surprise": 0.2,
+     "horizon": "T+1"
+    }
+   ],
+   "rotation": "民爆与算力昇腾主线接力，存储板块因多空博弈分歧波动加大，汽车链消息偏点状",
+   "confidence": 0.58
+  },
+  "news-holdings": {
+   "per_stock": [
+    {
+     "code": "600522.SH",
+     "name": "中天科技",
+     "verdict": "利好",
+     "impact": 1.0,
+     "horizon": "T+3",
+     "event_type": "其他",
+     "headline": "DeepSeek开源昇腾推理代码，使国产算力扩张预期升温，进而带动数据中心光互联、光纤光缆需求预期",
+     "source": "板块传导",
+     "note": "",
+     "p": 0.55,
+     "expected_move": 1.5,
+     "trigger": "算力、昇腾板块继续放量，个股站稳MA20",
+     "invalidator": "算力主线退潮，或个股跌破MA10"
+    }
+   ],
+   "cross_risks": [
+    {
+     "code": "600522.SH",
+     "why": "单一持仓没有跨持仓联动；共性是：指数5日累涨5.5%后获利回吐，美债利率突破5%压制成长股估值（β风险，sev2）"
+    }
+   ],
+   "action_hints": [
+    "观察｜触发：算力、昇腾主题连续2日走强，且个股量能放大｜失效：主题降温，或光纤光缆招标价格下行",
+    "警示｜触发：美元指数站稳105上方，且10年美债收益率维持在5%上方｜失效：美元指数回落至105下方，美债收益率同步回落"
+   ],
+   "confidence": 0.55
+  }
+ },
+ "macro": {
+  "view": "内外流动性分化，指数高位震荡偏中性",
+  "bias": 0.0,
+  "horizon": "T+3",
+  "p_up": 0.5,
+  "exp_range": "-1.5..+1.5",
+  "drivers": [
+   {
+    "item": "美元指数破105创2025年新高、10年美债重回5%上方",
+    "transmission": "压制外资风险偏好与港股，间接拖累A股权重"
+   },
+   {
+    "item": "30年国债收益率跌破2%、SHIBOR全线下跌",
+    "transmission": "国内利率下行，利好高股息与成长股估值分母"
+   },
+   {
+    "item": "央行行长称保持政策支持力度、为AI提供稳健融资",
+    "transmission": "利好科技成长主线情绪"
+   },
+   {
+    "item": "日本拟投3000亿日元、印尼发现2000亿美元稀土储量",
+    "transmission": "稀土供给端预期扩张，相关板块承压"
+   },
+   {
+    "item": "港股恒指跌1%、香港11月PMI降至49.2",
+    "transmission": "外围中国资产情绪偏弱，A股相对独立但资金面承压"
+   },
+   {
+    "item": "财政部重申改革开放与稳定发展决心不变",
+    "transmission": "政策托底预期延续，下行空间受限"
+   }
+  ],
+  "history_analogs": [
+   {
+    "item": "历史复盘-问询处罚类信号（近30日）",
+    "sample": 4,
+    "hit_rate": 0.25
+   }
+  ],
+  "priced_in": 0.55,
+  "falsifiers": [
+   "美元指数回落至105下方且美债收益率同步回落",
+   "北向资金转净流入、两市成交额持续放大",
+   "国内财政或货币增量政策落地超预期",
+   "港股止跌回稳、恒生科技收复当日跌幅"
+  ],
+  "risks": [
+   {
+    "item": "美债利率上行压制成长股估值",
+    "severity": 2.0
+   },
+   {
+    "item": "5日累计涨5.5%后获利回吐",
+    "severity": 2.0
+   },
+   {
+    "item": "港股走弱经情绪与资金渠道传导至A股",
+    "severity": 2.0
+   },
+   {
+    "item": "稀土供给扩张消息冲击相关板块",
+    "severity": 1.0
+   }
+  ],
+  "confidence": 0.5
+ },
+ "themes": [
+  {
+   "name": "算力/昇腾产业链",
+   "logic": "DeepSeek开源昇腾推理代码，“国模+国芯”趋势延续，算力ETF获净申购；央行表态为AI提供稳健融资，中期估值锚强化；受益链昇腾整机/算力租赁→AI芯片→服务器电源"
+  },
+  {
+   "name": "存储芯片",
+   "logic": "日东电工420亿日元投薄型芯片贴装基板，AI内存带宽瓶颈暴露；多空博弈加剧、分歧波动放大；受益链存储原厂→封测→基板/载板"
+  },
+  {
+   "name": "稀土",
+   "logic": "日本五年3000亿日元开发稀土、印尼发现超2000亿美元新储量，供给格局重塑预期；阶段启动但方向偏压制，稀土矿→磁材→永磁电机承压"
+  },
+  {
+   "name": "民爆",
+   "logic": "保利联合4天2板带动板块涨停潮，题材发酵第3日；受益链民爆器材→工程爆破→矿山服务，属短周期情绪驱动"
+  }
+ ],
+ "watch_list": [
+  {
+   "code": "300735.SZ",
+   "name": "奥尼电子",
+   "logic": "获华为昇腾APN资质，双轨算力供应链，surprise偏高",
+   "trigger": "算力/昇腾主题连续2日放量且个股不破5日线；若昇腾主线退潮或放量滞涨则放弃"
+  },
+  {
+   "code": "002037.SZ",
+   "name": "保利联合",
+   "logic": "民爆概念4天2板领涨，板块涨停潮",
+   "trigger": "板块涨停家数维持≥3家且个股封板不打开；开板放量或板块涨停数骤减则退出"
+  },
+  {
+   "code": "002456.SZ",
+   "name": "欧菲光",
+   "logic": "英飞凌iToF 3D视觉方案落地启元人形机器人",
+   "trigger": "机器人/3D视觉主题成交额放大且个股站上MA20；主题降温或方案无量产订单则失效"
+  },
+  {
+   "code": "688233.SH",
+   "name": "中微半导",
+   "logic": "多款芯片获车规认证并批量发货",
+   "trigger": "车规芯片方向放量、个股突破近期高点；认证后无订单跟进或半导体走弱则失效"
+  },
+  {
+   "code": "601518.SH",
+   "name": "华菱线缆",
+   "logic": "购买资产并募资获深交所审核通过，并购重组落地",
+   "trigger": "重组题材情绪延续且复牌/公告后量能放大；审核后流程受阻或题材退潮则失效"
+  }
+ ],
+ "open_risks": [],
+ "holdings": [
+  {
+   "code": "600522.SH",
+   "name": "中天科技",
+   "verdict": "利好",
+   "impact": 1.0,
+   "horizon": "T+3",
+   "event_type": "其他",
+   "headline": "DeepSeek开源昇腾推理代码，国产算力扩张预期升温带动光互联",
+   "source": "板块传导",
+   "note": "触发算力、昇腾板块继续放量且个股站稳MA20；失效为主线退潮或跌破MA10；β风险：指数获利回吐+美债破5%压制成长估值(sev2)",
+   "p": 0.55,
+   "expected_move": 1.5
+  }
+ ],
+ "market_notes": "建议市场研究把“美债5%+美元105”作为成长股估值的核心压制变量逐日跟踪，同时将算力/昇腾与民爆的量能做为主线持续性判据；指数层面以MA20为多空分水岭，5日+5.5%的超买需以时间或回撤消化，不宜线性外推趋势。",
+ "confidence": 0.55,
+ "editor_note": "本期主线集中于算力昇腾与民爆题材，指数高位震荡、方向中性，重点防美债与超买回吐的β冲击。",
+ "forecast": {
+  "horizon": "T+1",
+  "direction": 0.0,
+  "p_up": 0.5,
+  "exp_low": -1.2,
+  "exp_high": 0.8,
+  "drivers": "内外流动性分化：美债破5%压制估值 vs 国内利率下行+AI政策支持；5日+5.5%后超买待消化",
+  "invalidators": "美元指数回落至105下方且美债同步回落，或北向转净流入、成交额持续放大则转多；放量跌破MA20则转空"
+ },
+ "scenarios": [
+  {
+   "name": "base",
+   "prob": 0.55,
+   "trigger": "美债高位+国内利率下行对冲，指数MA20上方窄幅整理",
+   "index_range": "-1.2..+0.8"
+  },
+  {
+   "name": "bull",
+   "prob": 0.2,
+   "trigger": "算力/昇腾与民爆主线放量接力，成交额放大、北向转净流入",
+   "index_range": "+0.8..+2.0"
+  },
+  {
+   "name": "bear",
+   "prob": 0.25,
+   "trigger": "美债续升破5.2%、人民币走贬、外资流出，超买回吐失守MA20",
+   "index_range": "-2.5..-1.2"
+  }
+ ],
+ "calendar": [],
+ "schema_version": "news_brief.v2",
+ "as_of": "2026-12-03T12:55:02+08:00",
+ "decisions": [
+  {
+   "decision_id": "20261203-600522.SH-brief-其他",
+   "code": "600522.SH",
+   "name": "中天科技",
+   "as_of": "2026-12-03T12:55:02+08:00",
+   "first_seen": "2026-12-03T12:55:02+08:00",
+   "expire_at": "2026-12-04T09:30:00",
+   "tier": "L2",
+   "event_type": "其他",
+   "category": "泛利好",
+   "direction": "利好",
+   "pre5": null,
+   "pre5_bucket": "NA",
+   "session": "盘中",
+   "cluster_size": 1,
+   "layer": 0,
+   "echo_count": 0,
+   "source": "板块传导",
+   "source_tier": "",
+   "source_quality": 0.0,
+   "n_speculative": 0,
+   "n_articles": 1,
+   "n_sources": 1,
+   "source_hhi": 1.0,
+   "decision": "INFO",
+   "action": "none",
+   "confidence": 0.3,
+   "reason": "无动作",
+   "reason_code": "no_action",
+   "no_add": false,
+   "data_quality": {
+    "stale": false,
+    "missing": [
+     "pre5"
+    ]
+   }
+  },
+  {
+   "decision_id": "20261203-300735.SZ-brief-获华为昇腾APN资质，双轨算力供应链，surprise偏高",
+   "code": "300735.SZ",
+   "name": "奥尼电子",
+   "as_of": "2026-12-03T12:55:02+08:00",
+   "first_seen": "2026-12-03T12:55:02+08:00",
+   "expire_at": "2026-12-04T09:30:00",
+   "tier": "L2",
+   "event_type": "获华为昇腾APN资质，双轨算力供应链，surprise偏高",
+   "category": "中性",
+   "direction": "中性",
+   "pre5": null,
+   "pre5_bucket": "NA",
+   "session": "盘中",
+   "cluster_size": 1,
+   "layer": 0,
+   "echo_count": 0,
+   "source": "",
+   "source_tier": "",
+   "source_quality": 0.0,
+   "n_speculative": 0,
+   "n_articles": 1,
+   "n_sources": 1,
+   "source_hhi": 1.0,
+   "decision": "INFO",
+   "action": "none",
+   "confidence": 0.3,
+   "reason": "无动作",
+   "reason_code": "no_action",
+   "no_add": false,
+   "data_quality": {
+    "stale": false,
+    "missing": [
+     "pre5"
+    ]
+   }
+  },
+  {
+   "decision_id": "20261203-002037.SZ-brief-民爆概念4天2板领涨，板块涨停潮",
+   "code": "002037.SZ",
+   "name": "保利联合",
+   "as_of": "2026-12-03T12:55:02+08:00",
+   "first_seen": "2026-12-03T12:55:02+08:00",
+   "expire_at": "2026-12-04T09:30:00",
+   "tier": "L2",
+   "event_type": "民爆概念4天2板领涨，板块涨停潮",
+   "category": "中性",
+   "direction": "中性",
+   "pre5": null,
+   "pre5_bucket": "NA",
+   "session": "盘中",
+   "cluster_size": 1,
+   "layer": 0,
+   "echo_count": 0,
+   "source": "",
+   "source_tier": "",
+   "source_quality": 0.0,
+   "n_speculative": 1,
+   "n_articles": 2,
+   "n_sources": 1,
+   "source_hhi": 1.0,
+   "decision": "INFO",
+   "action": "none",
+   "confidence": 0.3,
+   "reason": "无动作",
+   "reason_code": "no_action",
+   "no_add": false,
+   "data_quality": {
+    "stale": false,
+    "missing": [
+     "pre5"
+    ]
+   }
+  },
+  {
+   "decision_id": "20261203-002456.SZ-brief-英飞凌iToF 3D视觉方案落地启元人形机器人",
+   "code": "002456.SZ",
+   "name": "欧菲光",
+   "as_of": "2026-12-03T12:55:02+08:00",
+   "first_seen": "2026-12-03T12:55:02+08:00",
+   "expire_at": "2026-12-04T09:30:00",
+   "tier": "L2",
+   "event_type": "英飞凌iToF 3D视觉方案落地启元人形机器人",
+   "category": "中性",
+   "direction": "中性",
+   "pre5": null,
+   "pre5_bucket": "NA",
+   "session": "盘中",
+   "cluster_size": 1,
+   "layer": 0,
+   "echo_count": 0,
+   "source": "",
+   "source_tier": "",
+   "source_quality": 0.0,
+   "n_speculative": 0,
+   "n_articles": 1,
+   "n_sources": 1,
+   "source_hhi": 1.0,
+   "decision": "INFO",
+   "action": "none",
+   "confidence": 0.3,
+   "reason": "无动作",
+   "reason_code": "no_action",
+   "no_add": false,
+   "data_quality": {
+    "stale": false,
+    "missing": [
+     "pre5"
+    ]
+   }
+  },
+  {
+   "decision_id": "20261203-688233.SH-brief-多款芯片获车规认证并批量发货",
+   "code": "688233.SH",
+   "name": "中微半导",
+   "as_of": "2026-12-03T12:55:02+08:00",
+   "first_seen": "2026-12-03T12:55:02+08:00",
+   "expire_at": "2026-12-04T09:30:00",
+   "tier": "L2",
+   "event_type": "多款芯片获车规认证并批量发货",
+   "category": "中性",
+   "direction": "中性",
+   "pre5": null,
+   "pre5_bucket": "NA",
+   "session": "盘中",
+   "cluster_size": 1,
+   "layer": 0,
+   "echo_count": 0,
+   "source": "",
+   "source_tier": "",
+   "source_quality": 0.0,
+   "n_speculative": 0,
+   "n_articles": 1,
+   "n_sources": 1,
+   "source_hhi": 1.0,
+   "decision": "INFO",
+   "action": "none",
+   "confidence": 0.3,
+   "reason": "无动作",
+   "reason_code": "no_action",
+   "no_add": false,
+   "data_quality": {
+    "stale": false,
+    "missing": [
+     "pre5"
+    ]
+   }
+  },
+  {
+   "decision_id": "20261203-601518.SH-brief-购买资产并募资获深交所审核通过，并购重组落地",
+   "code": "601518.SH",
+   "name": "华菱线缆",
+   "as_of": "2026-12-03T12:55:02+08:00",
+   "first_seen": "2026-12-03T12:55:02+08:00",
+   "expire_at": "2026-12-04T09:30:00",
+   "tier": "L2",
+   "event_type": "购买资产并募资获深交所审核通过，并购重组落地",
+   "category": "中性",
+   "direction": "中性",
+   "pre5": null,
+   "pre5_bucket": "NA",
+   "session": "盘中",
+   "cluster_size": 1,
+   "layer": 0,
+   "echo_count": 0,
+   "source": "",
+   "source_tier": "",
+   "source_quality": 0.0,
+   "n_speculative": 0,
+   "n_articles": 1,
+   "n_sources": 1,
+   "source_hhi": 1.0,
+   "decision": "INFO",
+   "action": "none",
+   "confidence": 0.3,
+   "reason": "无动作",
+   "reason_code": "no_action",
+   "no_add": false,
+   "data_quality": {
+    "stale": false,
+    "missing": [
+     "pre5"
+    ]
+   }
+  }
+ ],
+ "risk_overlay": {
+  "600522.SH": {
+   "n_speculative": 0,
+   "n_articles": 1,
+   "n_sources": 1,
+   "source_hhi": 1.0,
+   "echo_share": null,
+   "n_spec_pct": 0.0,
+   "position_hint": "normal",
+   "stop_hint": "normal"
+  },
+  "300735.SZ": {
+   "n_speculative": 0,
+   "n_articles": 1,
+   "n_sources": 1,
+   "source_hhi": 1.0,
+   "echo_share": null,
+   "n_spec_pct": 0.2,
+   "position_hint": "normal",
+   "stop_hint": "normal"
+  },
+  "002037.SZ": {
+   "n_speculative": 1,
+   "n_articles": 2,
+   "n_sources": 1,
+   "source_hhi": 1.0,
+   "echo_share": null,
+   "n_spec_pct": 1.0,
+   "position_hint": "de_risk",
+   "stop_hint": "wider"
+  },
+  "002456.SZ": {
+   "n_speculative": 0,
+   "n_articles": 1,
+   "n_sources": 1,
+   "source_hhi": 1.0,
+   "echo_share": null,
+   "n_spec_pct": 0.4,
+   "position_hint": "normal",
+   "stop_hint": "normal"
+  },
+  "688233.SH": {
+   "n_speculative": 0,
+   "n_articles": 1,
+   "n_sources": 1,
+   "source_hhi": 1.0,
+   "echo_share": null,
+   "n_spec_pct": 0.6,
+   "position_hint": "normal",
+   "stop_hint": "normal"
+  },
+  "601518.SH": {
+   "n_speculative": 0,
+   "n_articles": 1,
+   "n_sources": 1,
+   "source_hhi": 1.0,
+   "echo_share": null,
+   "n_spec_pct": 0.8,
+   "position_hint": "de_risk",
+   "stop_hint": "wider"
+  }
+ },
+ "data_quality": {
+  "stale": false,
+  "missing": [
+   "pre5"
+  ],
+  "n_decisions": 6
+ },
+ "text": "【新闻分子（主编 12:55 · 窗口 2026-12-03T10:55→2026-12-03T12:55）】\n- 宏观：内外流动性分化，指数高位震荡偏中性（偏度 +0.0） 主线：美元指数破105创2025年新高、10年美债重回5%上方；30年国债收益率跌破2%、SHIBOR全线下跌；央行行长称保持政策支持力度、为AI提供稳健融资\n- 预测：T+1 方向 +0.00 · p_up 0.50 · 区间 -1.2%~+0.8% · 驱动 内外流动性分化：美债破5%压制估值 vs 国内利率下行+AI政策支持；5日+5.5%后超买待消化\n- 主题：算力/昇腾产业链· DeepSeek开源昇腾推理代码，“国模+国芯”趋势延续，算力ETF获净申购；央行表态为AI提供稳健融资，中期估值锚强化；受益链昇腾整机/算力租赁→AI芯片→服\n- 主题：存储芯片· 日东电工420亿日元投薄型芯片贴装基板，AI内存带宽瓶颈暴露；多空博弈加剧、分歧波动放大；受益链存储原厂→封测→基板/载板\n- 主题：稀土· 日本五年3000亿日元开发稀土、印尼发现超2000亿美元新储量，供给格局重塑预期；阶段启动但方向偏压制，稀土矿→磁材→永磁电机承压\n- 持仓：中天科技(600522.SH) 利好 impact+1 · 其他（板块传导）\n- 盯：奥尼电子(300735.SZ) 算力/昇腾主题连续2日放量且个股不破5日线；若昇腾主线退潮或放量滞涨则放弃\n- 盯：保利联合(002037.SZ) 板块涨停家数维持≥3家且个股封板不打开；开板放量或板块涨停数骤减则退出\n- 盯：欧菲光(002456.SZ) 机器人/3D视觉主题成交额放大且个股站上MA20；主题降温或方案无量产订单则失效\n- 盯：中微半导(688233.SH) 车规芯片方向放量、个股突破近期高点；认证后无订单跟进或半导体走弱则失效\n- 盯：华菱线缆(601518.SH) 重组题材情绪延续且复牌/公告后量能放大；审核后流程受阻或题材退潮则失效\n- 置信度 0.55 · 生成 12:55 · 主编备注：本期主线集中于算力昇腾与民爆题材，指数高位震荡、方向中性，重点防美债与超买回吐的β冲击。"
+}

@@ -1,0 +1,37 @@
+{
+ "updated": "2026-12-02T22:30:06.842489+08:00",
+ "by_event_type": {
+  "其他": {
+   "hit": 3,
+   "reverse": 1,
+   "flat": 0
+  },
+  "问询处罚": {
+   "hit": 1,
+   "reverse": 1,
+   "flat": 2
+  },
+  "跌停": {
+   "hit": 1,
+   "reverse": 0,
+   "flat": 0
+  },
+  "政策监管": {
+   "hit": 0,
+   "reverse": 1,
+   "flat": 0
+  }
+ },
+ "by_source": {
+  "板块传导": {
+   "hit": 1,
+   "reverse": 0,
+   "flat": 0
+  },
+  "micro": {
+   "hit": 4,
+   "reverse": 3,
+   "flat": 2
+  }
+ }
+}

@@ -1,0 +1,19 @@
+{
+ "last_stages": [
+  "news-gate",
+  "news-macro",
+  "news-micro",
+  "news-holdings",
+  "news-chief"
+ ],
+ "last_ok": "2026-12-03T12:55:02.052585+08:00",
+ "last_run": {
+  "truncations": 1,
+  "trunc_retries_ok": 1,
+  "gate_fallback_batches": 0,
+  "ts": "2026-12-03T12:55:02.052585+08:00",
+  "folder_failures": []
+ },
+ "last_end": "2026-12-03T12:55:02.052585+08:00",
+ "last_chief_ok": "2026-12-03T12:55:02.052585+08:00"
+}
