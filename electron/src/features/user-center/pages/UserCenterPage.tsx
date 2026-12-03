@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { User, UserCircle, Mail, MapPin, Calendar, LogOut, Shield, Laptop, Settings2, Server, Database } from 'lucide-react';
+import { User, UserCircle, Mail, MapPin, Calendar, LogOut, Shield, Laptop, Settings2, Server, Database, Plug } from 'lucide-react';
 import { Tabs } from 'antd';
 import { useAuth } from '../../auth/hooks';
 import { useProfile } from '../hooks';
@@ -13,6 +13,7 @@ import { SecuritySettings } from '../components/SecuritySettings';
 import CloudStrategyManagement from '../components/CloudStrategyManagement';
 import CloudNodeSettings from '../components/CloudNodeSettings';
 import QuantDBSettings from '../components/QuantDBSettings';
+import McpSettings from '../components/McpSettings';
 import OtherSettings from '../components/OtherSettings';
 import defaultLogo from '../../../assets/logo.png';
 
@@ -222,6 +223,16 @@ const UserCenterPage: React.FC = () => {
           },
         ]
       : []),
+    {
+      key: 'mcp',
+      label: (
+        <span className="flex items-center gap-2">
+          <Plug className="w-4 h-4" />
+          MCP 配置
+        </span>
+      ),
+      children: wrapTabContent(<McpSettings />),
+    },
     {
       key: 'other-settings',
       label: (

@@ -41,6 +41,7 @@ from backend.services.api.user_app.middleware.openapi_auth import (
     SCOPE_NEWS_READ,
     SCOPE_PAPER_READ,
     exchange_token,
+    introspect_credentials,
     require_openapi_scope,
 )
 
@@ -63,6 +64,11 @@ class TokenRequest(BaseModel):
 @router.post("/auth/token", summary="AK/SK 兑换访问令牌")
 async def open_auth_token(body: TokenRequest):
     return _ok(await exchange_token(body.access_key, body.secret_key))
+
+
+@router.post("/auth/introspect", summary="AK/SK 身份与 scope 校验（MCP 内部使用）")
+async def open_auth_introspect(body: TokenRequest):
+    return _ok(await introspect_credentials(body.access_key, body.secret_key))
 
 
 @router.get("/news/sentiment", summary="系统新闻情绪查询（SDK）")

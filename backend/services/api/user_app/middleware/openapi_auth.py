@@ -42,7 +42,12 @@ OPENAPI_TOKEN_TTL_SECONDS = 12 * 3600
 SCOPE_NEWS_READ = "news.read"
 SCOPE_INFERENCE_READ = "inference.read"
 SCOPE_PAPER_READ = "paper.read"
-ALL_SCOPES = frozenset({SCOPE_NEWS_READ, SCOPE_INFERENCE_READ, SCOPE_PAPER_READ})
+# MCP 第一阶段的算力任务 scope。空 permissions 的旧 Key 不会自动获得这两个权限。
+SCOPE_QUANT_READ = "quant.read"
+SCOPE_TASK_RUN = "task.run"
+OPENAPI_SCOPES = frozenset({SCOPE_NEWS_READ, SCOPE_INFERENCE_READ, SCOPE_PAPER_READ})
+MCP_SCOPES = frozenset({SCOPE_QUANT_READ, SCOPE_TASK_RUN})
+ALL_SCOPES = OPENAPI_SCOPES | MCP_SCOPES
 
 
 def _utcnow() -> datetime:
@@ -58,10 +63,14 @@ def _is_expired(expires_at: datetime | None) -> bool:
 
 
 def resolve_effective_scopes(permissions) -> frozenset:
-    """permissions 为空（老 Key 未填）视为全开，保证存量 Key 可用；
-    显式填写则按交集强制执行。"""
+    """permissions 为空（老 Key 未填）只给原有 OpenAPI 读权限；
+    显式填写则按交集强制执行。
+
+    MCP 的 quant.read / task.run 必须显式写入 permissions，避免存量 Key
+    在升级后自动获得算力任务权限。
+    """
     if not permissions:
-        return ALL_SCOPES
+        return OPENAPI_SCOPES
     return frozenset(str(p) for p in permissions) & ALL_SCOPES
 
 
@@ -172,3 +181,27 @@ async def exchange_token(access_key: str, secret_key: str) -> dict:
         "expires_in": ttl,
         "scopes": scopes,
     }
+
+
+async def introspect_credentials(access_key: str, secret_key: str) -> dict:
+    """校验 AK/SK 并返回身份与 scope，供 MCP 服务按请求鉴权。
+
+    不签发 JWT、不更新 last_used_at；MCP 侧会按 AK+SK 指纹短时缓存。
+    """
+    async with get_session(read_only=True) as session:
+        service = ApiKeyService(session)
+        result = await session.execute(
+            select(ApiKey).where(ApiKey.access_key == (access_key or "").strip())
+        )
+        key = result.scalar_one_or_none()
+        if key is None or not key.is_active or _is_expired(key.expires_at):
+            raise HTTPException(status_code=401, detail="AccessKey 不存在、已禁用或已过期")
+        if not secret_key or not service.verify_secret(secret_key, key.secret_hash):
+            raise HTTPException(status_code=401, detail="SecretKey 无效")
+        return {
+            "user_id": str(key.user_id),
+            "tenant_id": str(key.tenant_id or "default"),
+            "access_key": str(key.access_key),
+            "scopes": sorted(resolve_effective_scopes(key.permissions)),
+            "expires_at": key.expires_at.isoformat() if key.expires_at else None,
+        }

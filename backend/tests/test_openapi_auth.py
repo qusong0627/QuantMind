@@ -46,3 +46,10 @@ def test_effective_scopes():
     assert resolve_effective_scopes([]) == {"news.read", "inference.read", "paper.read"}
     assert resolve_effective_scopes(["news.read"]) == {"news.read"}
     assert resolve_effective_scopes(["news.read", "bogus"]) == {"news.read"}
+    # MCP scopes 必须显式写入；空 permissions 不会自动获得算力任务权限。
+    assert resolve_effective_scopes(["quant.read", "task.run"]) == {
+        "quant.read",
+        "task.run",
+    }
+    assert "task.run" not in resolve_effective_scopes(None)
+    assert "quant.read" not in resolve_effective_scopes([])

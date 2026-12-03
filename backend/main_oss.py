@@ -81,6 +81,7 @@ def get_workers_config() -> dict:
         "engine": 1,
         "trade": 1,
         "stream": 1,
+        "mcp": 1,
     }
     # 支持环境变量覆盖
     return {
@@ -88,6 +89,7 @@ def get_workers_config() -> dict:
         "engine": int(os.getenv("ENGINE_WORKERS", default_workers["engine"])),
         "trade": int(os.getenv("TRADE_WORKERS", default_workers["trade"])),
         "stream": int(os.getenv("STREAM_WORKERS", default_workers["stream"])),
+        "mcp": int(os.getenv("MCP_WORKERS", default_workers["mcp"])),
     }
 
 
@@ -98,6 +100,7 @@ def get_service_ports() -> dict:
         "engine": int(os.getenv("ENGINE_PORT", "8001")),
         "trade": int(os.getenv("TRADE_PORT", "8002")),
         "stream": int(os.getenv("STREAM_PORT", "8003")),
+        "mcp": int(os.getenv("MCP_PORT", "8010")),
     }
 
 
@@ -157,6 +160,20 @@ def run_stream_service(port: int, workers: int = 1):
     )
 
 
+def run_mcp_service(port: int, workers: int = 1):
+    """运行 MCP 服务（Streamable HTTP，单 worker）"""
+    import uvicorn
+
+    logger.info(f"Starting MCP service on port {port} with {workers} workers")
+    uvicorn.run(
+        "backend.services.mcp.main:app",
+        host="0.0.0.0",
+        port=port,
+        workers=workers,
+        access_log=False,
+    )
+
+
 def run_single_service(service_name: str, port: int, workers: int = 1):
     """运行单个服务（用于调试或按需启动）"""
     service_runners = {
@@ -164,6 +181,7 @@ def run_single_service(service_name: str, port: int, workers: int = 1):
         "engine": run_engine_service,
         "trade": run_trade_service,
         "stream": run_stream_service,
+        "mcp": run_mcp_service,
     }
 
     if service_name not in service_runners:
@@ -204,6 +222,10 @@ def run_all_services():
         ("trade", run_trade_service, (ports["trade"], workers_config["trade"])),
         ("stream", run_stream_service, (ports["stream"], workers_config["stream"])),
     ]
+    if os.getenv("MCP_ENABLED", "true").lower() != "false":
+        services.append(
+            ("mcp", run_mcp_service, (ports["mcp"], workers_config["mcp"]))
+        )
     # OSS 部署有独立的 celery-worker 容器消费同一个 broker/队列。若这里再起一个内嵌
     # worker，两者会瓜分队列消息，导致定时任务随机落在主容器内（日志与结果都不在
     # celery 容器里），且 solo 单进程被长任务阻塞会拖垮 API 进程树。
@@ -241,6 +263,8 @@ def run_all_services():
     logger.info(f"  Engine:       http://localhost:{ports['engine']}")
     logger.info(f"  Trade:        http://localhost:{ports['trade']}")
     logger.info(f"  Stream:       http://localhost:{ports['stream']}")
+    if os.getenv("MCP_ENABLED", "true").lower() != "false":
+        logger.info(f"  MCP:          http://localhost:{ports['mcp']}/mcp")
     logger.info("=" * 60)
 
     # Supervision loop: detect dead/zombie children and respawn with exponential-backoff cap
@@ -709,11 +733,11 @@ def main():
 
     if service_mode == "all":
         run_all_services()
-    elif service_mode in ("api", "engine", "trade", "stream"):
+    elif service_mode in ("api", "engine", "trade", "stream", "mcp"):
         run_single_service(service_mode, ports[service_mode], workers_config[service_mode])
     else:
         logger.error(f"Unknown SERVICE_MODE: {service_mode}")
-        logger.info("Valid modes: all, api, engine, trade, stream")
+        logger.info("Valid modes: all, api, engine, trade, stream, mcp")
         sys.exit(1)
 
 

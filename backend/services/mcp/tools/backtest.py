@@ -1,0 +1,185 @@
+"""Strategy backtest tools."""
+
+from ..config import config
+from ..errors import McpError
+from ..registry import arg, build_input_schema, register_tool
+from ._helpers import ensure_capacity, first_str, submitted, to_int
+
+_BACKTEST_FIELDS = (
+    "strategy_type",
+    "strategy_params",
+    "strategy_content",
+    "template_mode",
+    "template_params",
+    "model_id",
+    "strategy_id",
+    "is_third_party",
+    "start_date",
+    "end_date",
+    "initial_capital",
+    "benchmark",
+    "universe",
+    "pool_id",
+    "signal_lag_days",
+    "deal_price",
+    "dynamic_position",
+    "style",
+    "market_state_symbol",
+)
+
+
+@register_tool(
+    name="qm_run_backtest",
+    description=(
+        "提交策略回测，异步执行并立即返回 task_id。"
+        "必须至少给出 strategy_type / strategy_params / model_id / strategy_id / strategy_content 之一，"
+        "不要用空参数触发默认回测。MCP 会固定 async_mode=true 并回填当前用户身份。"
+    ),
+    input_schema=build_input_schema(
+        {
+            "payload": arg(
+                "完整回测请求体",
+                type="object",
+                description="与前端回测页一致；也可用顶层字段覆盖。",
+            ),
+            "strategy_type": arg("策略类型", description="如 TopkDropout / standard_topk"),
+            "strategy_params": arg("策略参数", type="object"),
+            "strategy_content": arg("策略源码", description="自定义策略源码"),
+            "model_id": arg("模型 ID", description="使用该模型的 pred 信号"),
+            "strategy_id": arg("已保存策略 ID"),
+            "start_date": arg("开始日期", description="YYYY-MM-DD"),
+            "end_date": arg("结束日期", description="YYYY-MM-DD"),
+            "initial_capital": arg("初始资金", type="number", default=100000000),
+            "benchmark": arg("基准", default="SH000300"),
+            "universe": arg("股票池", default="all"),
+            "pool_id": arg("全局股票池", description="如 pool:csi300 / csi300"),
+            "signal_lag_days": arg("信号滞后天数", type="integer", minimum=0, maximum=10),
+            "deal_price": arg("成交价", enum=["open", "close", "vwap"]),
+        }
+    ),
+    scopes=["quant.read", "task.run"],
+    annotations={"readOnlyHint": False, "openWorldHint": False},
+    task_type=True,
+)
+async def qm_run_backtest(ctx, args):
+    body = dict(args.get("payload") or {}) if isinstance(args.get("payload"), dict) else {}
+    for key in _BACKTEST_FIELDS:
+        value = args.get(key)
+        if value not in (None, "", []):
+            body[key] = value
+
+    has_strategy = any(
+        body.get(key) not in (None, "", [], {})
+        for key in (
+            "strategy_type",
+            "strategy_params",
+            "strategy_content",
+            "model_id",
+            "strategy_id",
+        )
+    )
+    if not has_strategy:
+        raise McpError(
+            "INVALID_ARGUMENT",
+            "回测必须至少提供 strategy_type / strategy_params / model_id / strategy_id / strategy_content 之一",
+        )
+    if body.get("strategy_params") in ("", {}):
+        body.pop("strategy_params", None)
+
+    # QlibBacktestRequest rejects the placeholder "default" user id, so always
+    # stamp the authenticated identity.
+    body["user_id"] = ctx.identity.user_id
+    body["tenant_id"] = ctx.identity.tenant_id
+
+    ensure_capacity(ctx)
+    data = await ctx.fetch(
+        "backtest.submit",
+        "engine",
+        "/api/v1/qlib/backtest",
+        method="POST",
+        params={"async_mode": "true"},
+        json_body=body,
+        timeout_ms=config.submit_timeout_ms,
+        raw=True,
+    )
+    backtest_id = first_str(data, "backtest_id", "task_id")
+    if not backtest_id:
+        raise McpError("UPSTREAM_ERROR", "回测提交成功但未返回 backtest_id")
+    return submitted(
+        ctx,
+        kind="qlib_backtest",
+        upstream_id=backtest_id,
+        tool="qm_run_backtest",
+        data=data if isinstance(data, dict) else {},
+    )
+
+
+@register_tool(
+    name="qm_backtest_report",
+    description=(
+        "读取回测报告：业绩指标、成交统计、资金曲线、风险等。"
+        "默认不返回全量成交明细；需要时传 include_trades=true。收益率一律为小数口径。"
+    ),
+    input_schema=build_input_schema(
+        {
+            "backtest_id": arg("回测 ID"),
+            "include_trades": arg("包含成交明细", type="boolean", default=False),
+            "equity_curve_points": arg(
+                "资金曲线采样点数", type="integer", minimum=0, maximum=5000, default=250
+            ),
+        },
+        required=["backtest_id"],
+    ),
+    scopes=["quant.read"],
+    annotations={"readOnlyHint": True, "openWorldHint": False},
+)
+async def qm_backtest_report(ctx, args):
+    backtest_id = str(args.get("backtest_id") or "").strip()
+    if not backtest_id:
+        raise McpError("INVALID_ARGUMENT", "backtest_id 必填")
+    report = await ctx.fetch(
+        "backtest.report",
+        "engine",
+        f"/api/v1/qlib/results/{backtest_id}",
+        params={
+            "exclude_trades": not bool(args.get("include_trades", False)),
+        },
+        heavy=True,
+    )
+    payload = {"backtest_id": backtest_id, "report": report}
+    if bool(args.get("include_trades", False)):
+        payload["trades"] = await ctx.fetch(
+            "backtest.trades",
+            "engine",
+            f"/api/v1/qlib/results/{backtest_id}/trades",
+            critical=False,
+            default=None,
+            heavy=True,
+        )
+    return payload
+
+
+@register_tool(
+    name="qm_backtest_history",
+    description="分页查询当前用户的回测历史，可按状态过滤。",
+    input_schema=build_input_schema(
+        {
+            "status": arg("状态过滤"),
+            "page": arg("页码", type="integer", minimum=1, default=1),
+            "page_size": arg("每页条数", type="integer", minimum=1, maximum=100, default=10),
+        }
+    ),
+    scopes=["quant.read"],
+    annotations={"readOnlyHint": True, "openWorldHint": False},
+)
+async def qm_backtest_history(ctx, args):
+    return await ctx.fetch(
+        "backtest.history",
+        "engine",
+        "/api/v1/qlib/history/me",
+        params={
+            "status": args.get("status"),
+            "page": to_int(args.get("page"), 1, minimum=1, maximum=100000),
+            "page_size": to_int(args.get("page_size"), 10, minimum=1, maximum=100),
+        },
+    )

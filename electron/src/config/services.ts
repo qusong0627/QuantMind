@@ -171,6 +171,43 @@ export function getDynamicServerUrl(): string | null {
   return dynamicServerUrl || readPersistedServerUrl();
 }
 
+/** MCP 独立端口（与后端 MCP_PORT 保持一致）。 */
+export const MCP_DEFAULT_PORT = 8010;
+
+/**
+ * 按当前前端配置的服务器地址推导 MCP 地址。
+ *
+ * 仅用于后端 /system/mcp-endpoint 不可用时的本地兜底；正常路径应优先后端
+ * 按请求 Host 推导的结果（支持反向代理 / X-Forwarded-*）。
+ */
+export function resolveMcpEndpointUrl(port: number = MCP_DEFAULT_PORT): string {
+  const dynamic = getDynamicServerUrl();
+  if (dynamic) {
+    try {
+      const url = new URL(dynamic);
+      return `${url.protocol}//${url.hostname}:${port}/mcp`;
+    } catch {
+      // 忽略非法持久化值，继续走下一层兜底
+    }
+  }
+  if (typeof window !== 'undefined' && window.location.hostname) {
+    const protocol = window.location.protocol === 'https:' ? 'https:' : 'http:';
+    return `${protocol}//${window.location.hostname}:${port}/mcp`;
+  }
+  return `http://127.0.0.1:${port}/mcp`;
+}
+
+/** 从 MCP 端点地址推导健康检查地址（去掉 /mcp 路径）。 */
+export function resolveMcpHealthUrl(endpointUrl: string): string {
+  try {
+    const url = new URL(endpointUrl);
+    return `${url.protocol}//${url.host}/health`;
+  } catch {
+    const base = endpointUrl.replace(/\/+$/, '').replace(/\/mcp$/, '');
+    return `${base}/health`;
+  }
+}
+
 const HOST = ENV.VITE_SERVICE_HOST || '';
 const HTTP_PROTOCOL = ENV.VITE_HTTP_PROTOCOL || 'http';
 const WS_PROTOCOL = HTTP_PROTOCOL === 'https' ? 'wss' : 'ws';
