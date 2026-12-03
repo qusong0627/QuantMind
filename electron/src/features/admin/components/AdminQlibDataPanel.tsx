@@ -14,6 +14,12 @@ const { Title, Text } = Typography;
 
 const RUNNING_STATUS = ['running', 'cancelling'];
 
+const LAG_TEXT_COLOR: Record<string, string> = {
+  aligned: '#16a34a',
+  ahead: '#d97706',
+  behind: '#dc2626',
+};
+
 const JOB_COLUMNS: ColumnsType<QlibJob> = [
   { title: '任务', dataIndex: 'kind', width: 110, render: () => '本地重建 Qlib' },
   {
@@ -197,22 +203,24 @@ export const AdminQlibDataPanel: React.FC = () => {
                 ? `${status.etf.parquet_latest_date.slice(0,4)}-${status.etf.parquet_latest_date.slice(4,6)}-${status.etf.parquet_latest_date.slice(6)}`
                 : '—'}
             </Descriptions.Item>
-            <Descriptions.Item label="ETF 对齐">
+            <Descriptions.Item label="ETF 对齐" span={2}>
               {status?.etf?.lag_hint ? (
-                status.etf.lag_status === 'aligned'
-                  ? <Tag color="green">{status.etf.lag_hint}</Tag>
-                  : status.etf.lag_status === 'ahead'
-                  ? <Tag color="orange">{status.etf.lag_hint}</Tag>
-                  : <Tag color="red">{status.etf.lag_hint}</Tag>
+                <Text style={{ color: LAG_TEXT_COLOR[status.etf.lag_status || ''] || '#dc2626' }}>
+                  {status.etf.lag_hint}
+                </Text>
               ) : <Text type="secondary">—</Text>}
             </Descriptions.Item>
-            <Descriptions.Item label="对齐情况" span={2}>
+            <Descriptions.Item label="对齐情况" span={3}>
               {status?.lag_hint ? (
-                status.lag_status === 'aligned'
-                  ? <Tag color="green">{status.lag_hint}</Tag>
-                  : status.lag_status === 'ahead'
-                  ? <Tag color="red">{status.lag_hint}</Tag>
-                  : <Tag color="orange">{status.lag_hint}</Tag>
+                <Text
+                  style={{
+                    color: status.lag_status === 'ahead'
+                      ? '#dc2626'
+                      : LAG_TEXT_COLOR[status.lag_status || ''] || '#d97706',
+                  }}
+                >
+                  {status.lag_hint}
+                </Text>
               ) : <Text type="secondary">—</Text>}
             </Descriptions.Item>
           </Descriptions>
