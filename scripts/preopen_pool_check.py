@@ -88,7 +88,13 @@ def _guarded_probe(probe):
 
 def _fmt_stage_line(stage) -> str:
     mark = "✓" if stage.ok else "✗"
-    tail = "（方向闸清空，正常）" if stage.by_design else ""
+    if stage.by_design:
+        # by_design 有两种来源：pool 段是方向闸清空（看空）；alpha/custom 段是
+        # 「本部署未配置自有因子库」（开放版默认）——话术不能共用，否则把
+        # 「没有库」说成「看空」，值班的人会按错误的方向去处置。
+        tail = "（方向闸清空，正常）" if stage.key == "pool" else "（未配置，属正常）"
+    else:
+        tail = ""
     return f"{mark} {stage.label}：{stage.detail}{tail}"
 
 
@@ -192,8 +198,13 @@ def main() -> int:
     summary = " / ".join(f"{s.label}={'ok' if s.ok else '断'}" for s in report.stages)
 
     if report.ok:
-        if report.by_design:
+        # by_design 不等于「方向闸清空」：alpha/custom 未配置也会置位（开放版
+        # 全新安装只同步 QuantDB 因子集）。只有 pool 段按设计清空才能这么说。
+        pool_cleared = any(s.key == "pool" and s.by_design for s in report.stages)
+        if pool_cleared:
             log(f"链通，池按方向闸清空（正常）：{report.target} ｜ {summary}")
+        elif report.by_design:
+            log(f"链通，未配置的自有因子库段按设计跳过：{report.target} ｜ {summary}")
         else:
             log(f"链通：{report.target} ｜ {summary}")
         for n in notes:

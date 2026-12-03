@@ -182,6 +182,52 @@ class TestThreeStates:
         assert len(env["sent"]) == 1
 
 
+class TestUnconfiguredLibraries:
+    """开放版全新安装：没有自有因子库（alpha/custom）→ 不报断链。
+
+    与 2026-12-02/12-03 用户口径一致：库都没有就不存在「不全」。话术也不能
+    说不成「方向闸清空」——那是「本部署没配库」，不是「复盘判看空」。
+    """
+
+    def _oss_report(self) -> Readiness:
+        return assess(
+            target=TARGET,
+            kline_dt="20261012",
+            alpha_dt=None,
+            custom_dt=None,
+            inference_dates={"20261012"},
+            pool=PoolSnapshot(True, True, 30, "看多", "p"),
+            custom_configured=False,
+            alpha_configured=False,
+        )
+
+    def test_unconfigured_libraries_are_silent_and_not_called_bearish(
+        self, env, capsys
+    ):
+        rc = _run(env, ["--target", TARGET], self._oss_report())
+        assert rc == 0
+        assert env["sent"] == []
+        out = capsys.readouterr().out
+        assert "方向闸清空" not in out
+        assert "按设计跳过" in out
+
+    def test_stage_line_uses_unconfigured_wording(self):
+        report = self._oss_report()
+        alpha_line = ppc._fmt_stage_line(report.stage("alpha_library"))
+        assert "未配置，属正常" in alpha_line
+        assert "方向闸清空" not in alpha_line
+        # pool 段照旧：方向闸清空才用那套话术
+        cleared = assess(
+            target=TARGET,
+            kline_dt="20261012",
+            alpha_dt="20261012",
+            custom_dt="20261012",
+            inference_dates={"20261012"},
+            pool=PoolSnapshot(True, True, 0, "强烈看空", "p"),
+        )
+        assert "方向闸清空" in ppc._fmt_stage_line(cleared.stage("pool"))
+
+
 class TestDedupe:
     def test_alerts_once_per_target_day(self, env):
         assert _run(env, ["--target", TARGET], _report(alpha="20261009")) == 2
