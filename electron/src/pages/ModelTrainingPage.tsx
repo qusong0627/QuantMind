@@ -820,6 +820,9 @@ export const ModelTrainingPage: React.FC = () => {
     setTrainingStatus('draft');
     setResult(null);
     setCurrentStep(0);
+    setRunPreview(null);
+    setRunParameterError('');
+    setRunOrigin(null);
     localStorage.removeItem(STORAGE_KEY);
     message.info('配置已重置');
   };
