@@ -11,7 +11,7 @@
 # 环境变量：
 #   AUTO_DL             yes | no | skip（默认：无数据 yes；已有数据 skip）
 #   AUTODL_RESYNC       1=已有数据时仍做增量同步（ModelScope 续传，已下载文件跳过）
-#   AUTODL_DATASETS     逗号分隔，默认 l1_factors,l1_l2_factors
+#   AUTODL_DATASETS     逗号分隔，默认 l1_factors,l1_l2_factors,etf_factors
 #   AUTODL_SINCE        YYYY-MM-DD 才裁剪下载窗口；默认空=全量历史（3-year 可解析为近三年）
 #   MODELSCOPE_DATASET_REPO    魔搭数据集，默认 qusong0627/LightGBM_Alpha300
 #   MODELSCOPE_ENDPOINT        默认 https://www.modelscope.cn
@@ -35,7 +35,7 @@ ENV_FILE="${ENV_FILE:-/etc/profile.d/quantmind_sh.sh}"
 NODE_ENV_FILE="${NODE_ENV_FILE:-$WORK_DIR/.env}"
 PIP_INDEX="${PIP_INDEX:-https://pypi.tuna.tsinghua.edu.cn/simple/}"
 PIP_HOST="${PIP_TRUSTED_HOST:-pypi.tuna.tsinghua.edu.cn}"
-DEFAULT_DATASETS="${AUTODL_DATASETS:-l1_factors,l1_l2_factors}"
+DEFAULT_DATASETS="${AUTODL_DATASETS:-l1_factors,l1_l2_factors,etf_factors}"
 # 初始训练数据来源：魔搭（ModelScope）公开数据集（即 QuantDB 本体，纯 HTTP，无需 SDK/Key）
 MODELSCOPE_ENDPOINT="${MODELSCOPE_ENDPOINT:-https://www.modelscope.cn}"
 MODELSCOPE_DATASET_REPO="${MODELSCOPE_DATASET_REPO:-qusong0627/LightGBM_Alpha300}"
@@ -367,55 +367,74 @@ def dt_ok(path):
 
 
 def enumerate_files():
+    """按数据集 Root 逐个子树枚举。
+
+    ModelScope 的全局递归 tree 会在 10 万条处截断（TotalCount 上限），
+    仓库加入 ETF 数据后 6_ml_datasets 已落在截断之后，不能再靠一次
+    Recursive=true 全仓扫描。这里对每个请求的数据集单独用 Root=... 枚举，
+    单个数据集只有几千个分区，不会触发上限。
+    """
     url = f"{EP}/api/v1/datasets/{REPO}/repo/tree"
-    out, page, seen, total = [], 1, 0, None
+    out = []
     with requests.Session() as sess:
         sess.headers.update(HEADERS)
-        while True:
-            resp = sess.get(
-                url,
-                params={
-                    "Revision": REV,
-                    "Recursive": "true",
-                    "PageNumber": page,
-                    "PageSize": PAGE,
-                },
-                timeout=(15, 120),
+        for ds in DATASETS:
+            root = f"6_ml_datasets/{ds}"
+            page = 1
+            seen = 0
+            total = None
+            matched = 0
+            while True:
+                resp = sess.get(
+                    url,
+                    params={
+                        "Revision": REV,
+                        "Recursive": "true",
+                        "Root": root,
+                        "PageNumber": page,
+                        "PageSize": PAGE,
+                    },
+                    timeout=(15, 120),
+                )
+                resp.raise_for_status()
+                body = resp.json()
+                if body.get("Code") != 200:
+                    print(
+                        f"[ERROR] ModelScope tree API 失败: {body.get('Message') or body.get('Code')}",
+                        file=sys.stderr,
+                    )
+                    sys.exit(2)
+                data = body.get("Data") or {}
+                files = data.get("Files") or []
+                if total is None:
+                    total = int(data.get("TotalCount") or 0)
+                seen += len(files)
+                for ent in files:
+                    if ent.get("Type") != "blob":
+                        continue
+                    path = ent.get("Path") or ""
+                    if not path.startswith(f"{root}/"):
+                        continue
+                    if not path.endswith(".parquet"):
+                        continue
+                    if not dt_ok(path):
+                        continue
+                    out.append(
+                        (
+                            path,
+                            int(ent.get("Size") or 0),
+                            (ent.get("Sha256") or "").lower(),
+                        )
+                    )
+                    matched += 1
+                if not files or (total is not None and seen >= total) or len(files) < PAGE:
+                    break
+                page += 1
+            print(
+                f"[ENUM] {ds}: {matched} 个 parquet / 扫描 {seen} 项"
+                f"（total={total if total is not None else '?'}）",
+                flush=True,
             )
-            resp.raise_for_status()
-            body = resp.json()
-            if body.get("Code") != 200:
-                print(
-                    f"[ERROR] ModelScope tree API 失败: {body.get('Message') or body.get('Code')}",
-                    file=sys.stderr,
-                )
-                sys.exit(2)
-            data = body.get("Data") or {}
-            files = data.get("Files") or []
-            if total is None:
-                total = int(data.get("TotalCount") or 0)
-            seen += len(files)
-            for ent in files:
-                if ent.get("Type") != "blob":
-                    continue
-                path = ent.get("Path") or ""
-                if not path.endswith(".parquet"):
-                    continue
-                if not any(path.startswith(f"6_ml_datasets/{ds}/") for ds in DATASETS):
-                    continue
-                if not dt_ok(path):
-                    continue
-                out.append(
-                    (path, int(ent.get("Size") or 0), (ent.get("Sha256") or "").lower())
-                )
-            if page % 20 == 0 or not files or (total is not None and seen >= total):
-                print(
-                    f"[ENUM] 已扫描 {seen}/{total or '?'} 项，命中 {len(out)} 个 parquet",
-                    flush=True,
-                )
-            if not files or (total is not None and seen >= total):
-                break
-            page += 1
     return out
 
 
@@ -560,9 +579,10 @@ echo "  nvidia-smi"
 echo "  du -sh $FACTOR_DIR 2>/dev/null || true"
 echo ""
 info "非交互示例："
-echo "  AUTO_DL=yes bash $0                     # 默认拉 l1_factors,l1_l2_factors 全量历史"
+echo "  AUTO_DL=yes bash $0                     # 默认拉 l1_factors,l1_l2_factors,etf_factors 全量历史"
 echo "  AUTODL_RESYNC=1 bash $0                 # 已有数据仍续传（已下载文件跳过）"
-echo "  AUTODL_DATASETS=l1_factors bash $0      # 只拉单个数据集"
+echo "  AUTODL_DATASETS=l1_factors bash $0      # 只拉指定数据集（逗号分隔）"
+echo "  AUTODL_DATASETS=factor_dictionary bash $0  # 动态因子库（约 32GB，按需）"
 echo "  AUTODL_SINCE=2024-01-01 bash $0         # 只拉 2024 年以后的 dt= 分区"
 echo "=============================================="
 ok "脚本完成"
