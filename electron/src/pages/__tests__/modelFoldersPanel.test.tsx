@@ -67,6 +67,18 @@ describe('ModelFoldersPanel', () => {
     );
     expect(screen.queryByText('这个文件夹还是空的')).not.toBeInTheDocument();
   });
+
+  test('默认方块视图，可切换列表视图', async () => {
+    const user = userEvent.setup();
+    renderPanel();
+    const grid = document.querySelector('[data-folder-view="grid"]');
+    expect(grid).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-folder-tile]')).toHaveLength(3);
+
+    await user.click(screen.getByLabelText('切换文件夹视图'));
+    expect(document.querySelector('[data-folder-view="list"]')).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-folder-tile]')).toHaveLength(0);
+  });
 });
 
 describe('ModelFolderModal', () => {

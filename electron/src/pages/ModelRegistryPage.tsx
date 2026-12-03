@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Layers, Star, RefreshCw, Search, Code, Calendar, Layers2,
@@ -6,7 +6,7 @@ import {
   Play, Download,
   ChevronUp, Shield, Zap, ListFilter, Activity,
   Compass, Sparkles, Pencil, ArrowUpDown, RotateCcw,
-  Folder, FolderPlus, FolderInput, FolderMinus, Check,
+  FolderPlus, FolderInput, FolderMinus, Check,
   GitCompare,
 } from 'lucide-react';
 import {
@@ -38,7 +38,10 @@ import {
   getMetrics,
   getStatusConfig,
   isSystemModel,
+  matchesModelListFilters,
   modelDisplayName,
+  modelHorizonDays,
+  modelTypeFilterLabel,
   resolveMetricNumber,
   systemModelToUserModel,
 } from './modelRegistryUtils';
@@ -47,6 +50,7 @@ import {
   ModelDetailPanel,
   TrainingSourcePanel,
 } from './modelRegistryPanels';
+import { SquareFolderIcon } from './modelRegistryIcons';
 import { AttributionAnalysisPanel } from './modelRegistryAttributionPanel';
 import { FusionModal } from './FusionModal';
 import {
@@ -104,6 +108,13 @@ const SIDEBAR_WIDTH_MIN = 300;
 const SIDEBAR_WIDTH_MAX = 720;
 const SIDEBAR_WIDTH_STORAGE_KEY = 'qm.modelRegistry.sidebarWidth';
 
+/** 模型筛选下拉的稳定顺序：与训练页的 13 个模型分组一致，未知类型排最后。 */
+const MODEL_TYPE_FILTER_ORDER = [
+  'LightGBM', 'XGBoost', 'CatBoost', '随机森林', 'Ridge 线性', 'MLP',
+  'GRU', 'LSTM', 'ALSTM', 'Transformer', 'TabNet', 'TCN', 'NativeTFT',
+  '融合模型',
+];
+
 const maxSidebarWidth = (): number => {
   if (typeof window === 'undefined') return SIDEBAR_WIDTH_MAX;
   return Math.max(
@@ -158,7 +169,7 @@ export const ModelRegistryPage: React.FC = () => {
   const [sidebarDragging, setSidebarDragging] = useState(false);
   const [sidebarAnnounce, setSidebarAnnounce] = useState('');
   const sidebarDragRef = useRef<{ startX: number; startWidth: number } | null>(null);
-  const [folderPanelOpen, setFolderPanelOpen] = useState(true);
+  const [folderPanelOpen, setFolderPanelOpen] = useState(false);
   const [folderModalMode, setFolderModalMode] = useState<'create' | 'rename' | null>(null);
   const [folderModalTargetId, setFolderModalTargetId] = useState<string | null>(null);
   const [folderModalMoveIds, setFolderModalMoveIds] = useState<string[] | null>(null);
@@ -169,6 +180,8 @@ export const ModelRegistryPage: React.FC = () => {
   const [showCompareModal, setShowCompareModal] = useState(false);
   const [organizeSelected, setOrganizeSelected] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [modelTypeFilter, setModelTypeFilter] = useState('all');
+  const [horizonFilter, setHorizonFilter] = useState('all');
   const [settingDefault, setSettingDefault] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [restoring, setRestoring] = useState(false);
@@ -209,6 +222,34 @@ export const ModelRegistryPage: React.FC = () => {
   const [historyDateFilter, setHistoryDateFilter] = useState<dayjs.Dayjs | null>(null);
 
   const allModels = userModels;
+  // 筛选下拉的选项来自当前市场的全部模型（不随页签/文件夹变化），保证选中值稳定。
+  const modelTypeFilterOptions = useMemo(() => {
+    const present = new Set(userModels.map(modelTypeFilterLabel));
+    const ordered = MODEL_TYPE_FILTER_ORDER.filter((label) => present.has(label));
+    const extras = Array.from(present)
+      .filter((label) => !MODEL_TYPE_FILTER_ORDER.includes(label))
+      .sort((a, b) => a.localeCompare(b, 'zh-CN'));
+    return [
+      { value: 'all', label: '全部模型' },
+      ...[...ordered, ...extras].map((label) => ({ value: label, label })),
+    ];
+  }, [userModels]);
+  const horizonFilterOptions = useMemo(() => {
+    const values = new Set<number>();
+    let hasUnknown = false;
+    userModels.forEach((m) => {
+      const horizon = modelHorizonDays(m);
+      if (horizon === null) hasUnknown = true;
+      else values.add(horizon);
+    });
+    const sorted = Array.from(values).sort((a, b) => a - b);
+    return [
+      { value: 'all', label: '全部周期' },
+      ...sorted.map((horizon) => ({ value: String(horizon), label: `T+${horizon}` })),
+      ...(hasUnknown ? [{ value: 'unknown', label: '未标注周期' }] : []),
+    ];
+  }, [userModels]);
+
   const activeModels = allModels.filter(m => m.status !== 'archived');
   const archivedModels = allModels.filter(m => m.status === 'archived');
   const favoriteModels = allModels.filter(m => listPrefs.favorites.includes(m.model_id));
@@ -224,15 +265,17 @@ export const ModelRegistryPage: React.FC = () => {
       ? '未分组'
       : listPrefs.folders.find((folder) => folder.id === activeFolder)?.name ?? null;
   const displayModels = sortModelRecords(
-    folderFilteredModels.filter(m =>
-      !searchQuery ||
-      m.model_id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      modelDisplayName(m).toLowerCase().includes(searchQuery.toLowerCase())
-    ),
+    folderFilteredModels.filter(m => matchesModelListFilters(m, {
+      search: searchQuery,
+      modelType: modelTypeFilter,
+      horizon: horizonFilter,
+    })),
     { pinned: listPrefs.pinned, sortKey: listPrefs.sortKey },
   );
   const activeSortLabel =
     MODEL_SORT_OPTIONS.find(o => o.key === listPrefs.sortKey)?.shortLabel ?? '排序';
+  const hasActiveFilters =
+    searchQuery.trim().length > 0 || modelTypeFilter !== 'all' || horizonFilter !== 'all';
 
   const selectedModel = userModels.find(m => m.model_id === selectedId) ?? null;
   const meta = selectedModel ? getMeta(selectedModel) : {} as ReturnType<typeof getMeta>;
@@ -468,6 +511,8 @@ export const ModelRegistryPage: React.FC = () => {
     setActiveFolder(null);
     setOrganizeMode(false);
     setOrganizeSelected([]);
+    setModelTypeFilter('all');
+    setHorizonFilter('all');
   }, [currentMarket]);
 
   // 切换页签 / 文件夹相当于换了一批可见模型：整理模式下的勾选随之清空
@@ -621,7 +666,7 @@ export const ModelRegistryPage: React.FC = () => {
       ...listPrefs.folders.map((folder) => ({
         key: `folder:${folder.id}`,
         label: folder.name,
-        icon: current?.id === folder.id ? <Check size={12} /> : <Folder size={12} />,
+        icon: current?.id === folder.id ? <Check size={12} /> : <SquareFolderIcon size={12} />,
       })),
       ...(listPrefs.folders.length > 0 ? [{ type: 'divider' as const }] : []),
       { key: 'create', label: '新建文件夹…', icon: <FolderPlus size={12} /> },
@@ -1082,16 +1127,32 @@ export const ModelRegistryPage: React.FC = () => {
             className="flex-shrink-0 border-r border-slate-100 bg-white flex flex-col shadow-lg shadow-slate-100/50 z-10 h-full overflow-hidden"
             style={{ width: `${sidebarWidth}px` }}
           >
-            {/* 顶部标题 + 搜索 */}
+            {/* 顶部：市场标签 + 模型资产库标题同一行；搜索框右侧放融合/刷新 */}
             <div className="px-5 pt-5 pb-4 border-b border-slate-50">
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-blue-600 flex items-center justify-center shadow shadow-blue-500/30 text-white">
-                    <Layers size={17} />
+              <div className="mb-3 flex items-center gap-2.5 min-w-0">
+                <div className="flex items-center gap-1.5 shrink-0 min-w-0">
+                  <div className="w-6 h-6 shrink-0 rounded-lg bg-blue-600 flex items-center justify-center shadow shadow-blue-500/30 text-white">
+                    <Layers size={13} />
                   </div>
-                  <span className="text-[15px] font-black text-slate-800 tracking-tight">模型资产库 ({marketConfig.label})</span>
+                  <span className="text-[13px] font-black text-slate-800 tracking-tight truncate">
+                    模型资产库
+                  </span>
                 </div>
-                <div className="flex items-center gap-0.5">
+                <div className="min-w-0 overflow-x-auto">
+                  <MarketSelector compact />
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <Input
+                    prefix={<Search size={13} className="text-slate-300" />}
+                    placeholder="搜索模型..."
+                    className="w-full rounded-xl border-slate-100 bg-slate-50 h-9 text-xs"
+                    value={searchQuery}
+                    onChange={e => setSearchQuery(e.target.value)}
+                  />
+                </div>
+                <div className="flex items-center gap-0.5 shrink-0">
                   <Tooltip title={fusionMode ? '退出融合模式' : '模型融合（多选 ≥2 个模型）'}>
                     <button
                       onClick={toggleFusionMode}
@@ -1115,17 +1176,32 @@ export const ModelRegistryPage: React.FC = () => {
                   </button>
                 </div>
               </div>
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <MarketSelector />
-                <span className="text-[10px] text-slate-400 font-mono whitespace-nowrap">切换市场 → 当前模型库</span>
+              <div className="mt-2.5 grid grid-cols-2 gap-2">
+                <div className="min-w-0">
+                  <div className="mb-1 text-[9px] font-black tracking-widest text-slate-400">模型筛选</div>
+                  <Select
+                    size="small"
+                    value={modelTypeFilter}
+                    onChange={setModelTypeFilter}
+                    options={modelTypeFilterOptions}
+                    className="w-full text-[11px]"
+                    popupMatchSelectWidth={false}
+                    aria-label="模型筛选"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <div className="mb-1 text-[9px] font-black tracking-widest text-slate-400">训练周期</div>
+                  <Select
+                    size="small"
+                    value={horizonFilter}
+                    onChange={setHorizonFilter}
+                    options={horizonFilterOptions}
+                    className="w-full text-[11px]"
+                    popupMatchSelectWidth={false}
+                    aria-label="训练周期筛选"
+                  />
+                </div>
               </div>
-              <Input
-                prefix={<Search size={13} className="text-slate-300" />}
-                placeholder="搜索模型..."
-                className="rounded-xl border-slate-100 bg-slate-50 h-9 text-xs"
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-              />
             </div>
             {/* 分类切换 */}
             <div className="px-4 pt-3 pb-2 flex gap-1">
@@ -1167,7 +1243,7 @@ export const ModelRegistryPage: React.FC = () => {
                   <Empty
                     description={
                       <span className="text-xs text-slate-400">
-                        {searchQuery ? '没有匹配的模型'
+                        {hasActiveFilters ? '没有匹配的模型'
                           : activeFolder !== null ? `${activeFolderName ?? '该文件夹'}里还没有模型`
                             : listTab === 'favorites' ? '还没有收藏的模型（点卡片右上角书签收藏）'
                               : listTab === 'archived' ? '暂无归档模型'
@@ -1175,10 +1251,23 @@ export const ModelRegistryPage: React.FC = () => {
                       </span>
                     }
                   />
-                  {activeFolder !== null && !searchQuery && (
+                  {activeFolder !== null && !hasActiveFilters && (
                     <p className="text-[10px] text-slate-400 text-center leading-relaxed max-w-[220px]">
                       点卡片上的文件夹按钮可直接移入，或用「整理模式」多选后批量移动。
                     </p>
+                  )}
+                  {hasActiveFilters && (
+                    <Button
+                      size="small"
+                      className="rounded-xl text-xs"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setModelTypeFilter('all');
+                        setHorizonFilter('all');
+                      }}
+                    >
+                      清除筛选
+                    </Button>
                   )}
                   {listTab === 'active' && (
                     <Button
@@ -1194,7 +1283,7 @@ export const ModelRegistryPage: React.FC = () => {
                   <div className="px-2 pt-2 pb-1 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 min-w-0">
                       {activeFolderName
-                        ? <Folder size={10} className="text-blue-500 shrink-0" />
+                        ? <SquareFolderIcon size={10} className="text-blue-500 shrink-0" />
                         : <Brain size={10} className="text-blue-500 shrink-0" />}
                       <span className="text-[9px] font-black text-blue-500 tracking-widest truncate">
                         {activeFolderName ?? '我的模型资产'}
@@ -1347,7 +1436,7 @@ export const ModelRegistryPage: React.FC = () => {
                           ...listPrefs.folders.map((folder) => ({
                             key: `folder:${folder.id}`,
                             label: folder.name,
-                            icon: <Folder size={12} />,
+                            icon: <SquareFolderIcon size={12} />,
                           })),
                           ...(listPrefs.folders.length > 0 ? [{ type: 'divider' as const }] : []),
                           { key: 'create', label: '新建文件夹并移入…', icon: <FolderPlus size={12} /> },

@@ -22,7 +22,7 @@ const MARKET_OPTIONS: MarketOption[] = (
   ] as MarketOption[]
 ).filter((m) => isMarketEnabled(m.id));
 
-export const MarketSelector: React.FC = () => {
+export const MarketSelector: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
   const dispatch = useAppDispatch();
   const currentMarket = useAppSelector(selectCurrentMarket);
 
@@ -49,7 +49,7 @@ export const MarketSelector: React.FC = () => {
               role="radio"
               aria-checked={isActive}
               onClick={() => dispatch(setMarket(market.id))}
-              className={`relative z-10 flex items-center justify-center px-3 h-full text-[11px] font-bold tracking-tight transition-colors ${
+              className={`relative z-10 flex items-center justify-center ${compact ? 'px-2' : 'px-3'} h-full text-[11px] font-bold tracking-tight transition-colors ${
                 isActive ? 'text-slate-800' : 'text-slate-400 hover:text-slate-600'
               }`}
             >

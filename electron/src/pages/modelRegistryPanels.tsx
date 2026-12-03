@@ -21,7 +21,7 @@ import {
   Archive, Brain, XCircle, Trash2,
   Play, Cpu,
   Shield, AlertCircle,
-  Pin, Bookmark, Folder, Search,
+  Pin, Bookmark, Search,
 } from 'lucide-react';
 import {
   UserModelRecord,
@@ -45,6 +45,7 @@ import {
   resolveScoreDirection,
   resolveSplitMetrics,
 } from './modelRegistryUtils';
+import { SquareFolderIcon } from './modelRegistryIcons';
 import { ensembleMemberIds, isEnsembleModel } from './fusionUtils';
 import { SignalEvalPanel } from './SignalEvalPanel';
 import { TrainingProvenanceView } from './training/TrainingProvenanceView';
@@ -410,7 +411,7 @@ export const ModelCard: React.FC<{
               title={`文件夹：${folderName}`}
               className="inline-flex items-center gap-1 min-w-0 max-w-full px-1.5 py-0.5 rounded-md bg-cyan-50 text-cyan-600 text-[8px] font-black leading-none"
             >
-              <Folder size={8} className="shrink-0" />
+              <SquareFolderIcon size={8} className="shrink-0" />
               <span className="truncate [text-box:trim-both_cap_alphabetic]">{folderName}</span>
             </span>
           ) : (

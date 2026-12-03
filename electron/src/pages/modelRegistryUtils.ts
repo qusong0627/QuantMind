@@ -302,6 +302,60 @@ export function extractModelType(m: UserModelRecord): string {
   if (raw) return '自定义模型';
   return '模型';
 }
+/** 训练周期（T+N）：优先 metadata.target_horizon_days，回退 horizon_days；无效返回 null。 */
+export function modelHorizonDays(m: UserModelRecord): number | null {
+  const meta = getMeta(m);
+  const raw = Number(meta.target_horizon_days ?? meta.horizon_days);
+  return Number.isFinite(raw) && raw > 0 ? raw : null;
+}
+
+/**
+ * 模型筛选标签：覆盖 13 个训练模型 + 融合/未知。
+ *
+ * 与 extractModelTypeShort 分开：后者用于展示名前缀，保持既有文案；
+ * 这里用训练页同款名称（Ridge 线性、随机森林、NativeTFT），让筛选列表可读。
+ */
+export function modelTypeFilterLabel(m: UserModelRecord): string {
+  const meta = getMeta(m);
+  const raw = String(
+    meta.model_type ?? meta.primary_model_type ?? meta.algorithm ?? '',
+  ).toLowerCase();
+  if (raw.includes('ensemble') || raw.includes('stacking') || meta.is_ensemble) return '融合模型';
+  if (raw.includes('lightgbm') || raw.includes('lgb')) return 'LightGBM';
+  if (raw.includes('xgboost') || raw.includes('xgb')) return 'XGBoost';
+  if (raw.includes('catboost')) return 'CatBoost';
+  if (raw.includes('random_forest') || raw.includes('randomforest') || raw === 'rf') return '随机森林';
+  if (raw === 'linear' || raw.includes('ridge')) return 'Ridge 线性';
+  if (raw === 'mlp') return 'MLP';
+  if (raw.includes('alstm')) return 'ALSTM';
+  if (raw === 'gru') return 'GRU';
+  if (raw === 'lstm') return 'LSTM';
+  if (raw.includes('transformer')) return 'Transformer';
+  if (raw.includes('tabnet')) return 'TabNet';
+  if (raw === 'tcn') return 'TCN';
+  if (raw.includes('nativetft') || raw.includes('native_tft') || raw === 'tft') return 'NativeTFT';
+  if (raw) return raw.toUpperCase();
+  return '其他';
+}
+
+/** 列表筛选：搜索 + 模型类型 + 训练周期，三者取交集。 */
+export function matchesModelListFilters(
+  m: UserModelRecord,
+  filters: { search?: string; modelType?: string; horizon?: string },
+): boolean {
+  const query = String(filters.search ?? '').trim().toLowerCase();
+  const matchesSearch = !query
+    || m.model_id.toLowerCase().includes(query)
+    || modelDisplayName(m).toLowerCase().includes(query);
+  const modelType = String(filters.modelType ?? 'all');
+  const matchesType = modelType === 'all' || modelTypeFilterLabel(m) === modelType;
+  const horizonFilter = String(filters.horizon ?? 'all');
+  const horizon = modelHorizonDays(m);
+  const matchesHorizon = horizonFilter === 'all'
+    || (horizonFilter === 'unknown' ? horizon === null : String(horizon) === horizonFilter);
+  return matchesSearch && matchesType && matchesHorizon;
+}
+
 export function isSystemModel(m: UserModelRecord) {
   return m.tenant_id === 'system';
 }
