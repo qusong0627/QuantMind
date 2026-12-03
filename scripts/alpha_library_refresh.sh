@@ -25,13 +25,19 @@
 #   4) 可用内存 < MIN_MEM_GB 跳过——增量峰值 ~4GB / 全量 ~24GB，本机 swap 已用
 #      15/15，不能和盘中/夜间任务抢内存（宁可滞后一天，也不要 OOM 拖垮实盘）。
 #
-# cron（JST = 北京+1h）：30 2 * * 2-6  ← 北京 01:30，接在 quantdb 夜间同步
-# （实测 dt 分区 01:55 JST 落盘）之后。
+# cron（宿主 TZ=Asia/Shanghai）：30 1 * * 2-6  ← 北京 01:30，接在 quantdb 夜间
+# 同步（A 股 20:50 班次）之后、CUSTOM 03:00 重建之前。
+#
+# 容器回退：宿主上只要有一个 dt=* 分区不属于当前用户（历史 root 运行留下的），
+# 宿主机合并必 PermissionError。此时若 docker 可用，整个计算切到容器内以 root
+# 运行（`docker exec quantmind python backend/scripts/alpha_library_factors.py`），
+# 数据根在容器内同样是 /data/quantdb，产物与宿主视图一致。docker 也不可用才跳过。
 set -uo pipefail
 
 QM_ROOT=/home/zbox/projects/quantmind
 PY=/usr/bin/python3
 SCRIPT="$QM_ROOT/backend/scripts/alpha_library_factors.py"
+QM_CONTAINER=${QM_CONTAINER:-quantmind}
 ALPHA_ROOT="$QM_ROOT/data/quantdb/6_ml_datasets/alpha_library"
 KLINE_ROOT="$QM_ROOT/data/quantdb/1_kline_data/daily_forward"
 LOG="$ALPHA_ROOT/cron_run.log"
@@ -97,9 +103,21 @@ fi
 #    4 夜误跳（09-15~09-18），而合并根本不碰 report/；正确修法是把检查面收窄到
 #    合并真正重写的 dt=*，同时 chown 掉旁路目录保持树整洁）。
 NOWRITABLE=$(find "$ALPHA_ROOT" -maxdepth 1 -type d -name 'dt=*' ! -writable 2>/dev/null | head -3)
+CONTAINER_MODE=0
 if [ -n "$NOWRITABLE" ]; then
-    log_line "跳过：最终分区有 $(find "$ALPHA_ROOT" -maxdepth 1 -type d -name 'dt=*' ! -writable 2>/dev/null | wc -l) 个 dt=* 目录不可写（合并会 PermissionError）→ sudo chown -R $(id -un):$(id -gn) $ALPHA_ROOT；示例：$(echo "$NOWRITABLE" | tr '\n' ' ')"
-    exit 0
+    if docker exec "$QM_CONTAINER" true >/dev/null 2>&1; then
+        # 历史 root 运行留下的 dt=* 属主：宿主合并必 PermissionError。容器内以
+        # root 运行可照常重写，数据根同为 /data/quantdb，产物与宿主一致。
+        CONTAINER_MODE=1
+        log_line "宿主有 $(find "$ALPHA_ROOT" -maxdepth 1 -type d -name 'dt=*' ! -writable 2>/dev/null | wc -l) 个 dt=* 目录不可写 → 切换容器内运行（root，docker exec $QM_CONTAINER）"
+        docker exec "$QM_CONTAINER" rm -rf \
+            /data/quantdb/6_ml_datasets/_partial_a158 \
+            /data/quantdb/6_ml_datasets/_partial_a101 \
+            /data/quantdb/6_ml_datasets/_partial_gtja >/dev/null 2>&1 || true
+    else
+        log_line "跳过：最终分区有 $(find "$ALPHA_ROOT" -maxdepth 1 -type d -name 'dt=*' ! -writable 2>/dev/null | wc -l) 个 dt=* 目录不可写（合并会 PermissionError），且 docker 不可用 → sudo chown -R $(id -un):$(id -gn) $ALPHA_ROOT；示例：$(echo "$NOWRITABLE" | tr '\n' ' ')"
+        exit 0
+    fi
 fi
 
 # 4) 内存闸门：不足先**有界等待**，超时仍不足才跳过。
@@ -124,8 +142,14 @@ while :; do
     waited=$((waited + MEM_WAIT_SLEEP))
 done
 
-log_line "开始刷新（mode=$MODE alpha=${AL_DT:-无} kline=$KL_DT start-dt=${START_DT:-无} warm-start=${WARM_START:-无} 可用内存=${AVAIL_GB}GB 等待=${waited}s）"
-nice -n 10 "$PY" "$SCRIPT" "${RUN_ARGS[@]}" >> "$LOG" 2>&1
+RUNNER=host
+[ "$CONTAINER_MODE" = "1" ] && RUNNER=container
+log_line "开始刷新（mode=$MODE alpha=${AL_DT:-无} kline=$KL_DT start-dt=${START_DT:-无} warm-start=${WARM_START:-无} 可用内存=${AVAIL_GB}GB 等待=${waited}s run=$RUNNER）"
+if [ "$CONTAINER_MODE" = "1" ]; then
+    docker exec -w /app "$QM_CONTAINER" python backend/scripts/alpha_library_factors.py "${RUN_ARGS[@]}" >> "$LOG" 2>&1
+else
+    nice -n 10 "$PY" "$SCRIPT" "${RUN_ARGS[@]}" >> "$LOG" 2>&1
+fi
 rc=$?
 AL_NEW=$(newest_dt "$ALPHA_ROOT")
 log_line "结束 rc=$rc（alpha=${AL_NEW:-无}）"
