@@ -1320,69 +1320,6 @@ export const resolveAutoAppendedFeatures = (request: TrainingRequestPayload, met
   return TRAINING_BASE_FEATURES_NAMES.filter((feature) => !requestedFeatures.includes(feature));
 };
 
-/**
- * 后端训练任务请求快照 → 前端请求预览结构。
- * 用于接管查看 MCP / 其它入口提交的训练任务时，右侧「请求预览」展示该任务的真实参数。
- *
- * 后端落库的是归一化后的 snake_case 请求体：train_start/train_end/valid_start/...
- * 与前端 camelCase 的 timePeriods 结构不同，这里做一次显式映射。
- */
-export const buildRequestPreviewFromRun = (raw: any): TrainingRequestPayload => {
-  const pick = (value: any, fallback = ''): string =>
-    typeof value === 'string' && value ? value : fallback;
-  const num = (value: any, fallback: number): number => {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : fallback;
-  };
-  const context = raw?.context || {};
-  const lgb = raw?.lgb_params || {};
-  const modelType = (pick(raw?.model_type, 'lightgbm') || 'lightgbm') as ModelType;
-  const toArray = (value: any): string[] =>
-    Array.isArray(value) ? value.map((item) => String(item)) : [];
-
-  return {
-    displayName: pick(raw?.display_name, pick(raw?.job_name, '未命名任务')),
-    selectedFeatures: toArray(raw?.features),
-    featureCategories: toArray(raw?.feature_categories),
-    target: {
-      mode: raw?.target_mode === 'classification' ? 'classification' : 'return',
-      horizonDays: num(raw?.target_horizon_days, 1),
-    },
-    timePeriods: {
-      train: [pick(raw?.train_start), pick(raw?.train_end)],
-      val: [pick(raw?.valid_start), pick(raw?.valid_end)],
-      test: [pick(raw?.test_start), pick(raw?.test_end)],
-    },
-    params: {
-      ...DEFAULT_PARAMS,
-      model_type: modelType,
-      model_types: [modelType],
-      ensemble_method: (pick(raw?.ensemble, 'none') || 'none') as EnsembleMethod,
-      num_boost_round: num(raw?.num_boost_round, DEFAULT_PARAMS.num_boost_round),
-      early_stopping_rounds: num(raw?.early_stopping_rounds, DEFAULT_PARAMS.early_stopping_rounds),
-      learning_rate: num(lgb?.learning_rate, DEFAULT_PARAMS.learning_rate),
-      num_leaves: num(lgb?.num_leaves, DEFAULT_PARAMS.num_leaves),
-      max_depth: num(lgb?.max_depth, DEFAULT_PARAMS.max_depth),
-      objective: (pick(lgb?.objective, DEFAULT_PARAMS.objective) || DEFAULT_PARAMS.objective) as TrainingParams['objective'],
-      metric: (pick(lgb?.metric, DEFAULT_PARAMS.metric) || DEFAULT_PARAMS.metric) as TrainingParams['metric'],
-    },
-    context: {
-      initialCapital: num(context.initial_capital, DEFAULT_CONTEXT.initialCapital),
-      benchmark: pick(context.benchmark, DEFAULT_CONTEXT.benchmark),
-      commissionRate: num(context.commission_rate, DEFAULT_CONTEXT.commissionRate),
-      slippage: num(context.slippage, DEFAULT_CONTEXT.slippage),
-      dealPrice: (pick(context.deal_price, 'close') || 'close') as DealPrice,
-      market: (pick(context.market, 'CN') || 'CN') as TrainingContext['market'],
-      industry_as_feature: Boolean(context.industry_as_feature),
-    },
-    generatedAt: pick(raw?.generated_at, new Date().toISOString()),
-    labelFormula: pick(raw?.label_formula),
-    effectiveTradeDate: pick(raw?.effective_trade_date),
-    trainingWindow: pick(raw?.training_window),
-    pool_id: raw?.pool_id ? String(raw.pool_id) : null,
-  };
-};
-
 export const parseTrainingResult = (
   request: TrainingRequestPayload,
   runId: string,

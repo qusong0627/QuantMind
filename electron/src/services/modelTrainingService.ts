@@ -21,24 +21,6 @@ export interface ModelTrainingRunStatus {
   isCompleted: boolean;
 }
 
-/** 训练任务摘要（网页与 MCP 提交的任务统一列表） */
-export interface TrainingRunSummary {
-  runId: string;
-  status: string;
-  progress: number;
-  isCompleted: boolean;
-  /** 任务来源：web（页面提交）/ mcp（MCP 客户端提交）/ api */
-  triggerSource: string;
-  displayName: string;
-  modelType: string;
-  featureCount: number;
-  factorSource: string;
-  createdAt?: string | null;
-  updatedAt?: string | null;
-  /** 提交时的完整请求（用于接管查看时展示请求预览） */
-  request?: Record<string, unknown>;
-}
-
 export interface UserModelRecord {
   tenant_id: string;
   user_id: string;
@@ -679,18 +661,6 @@ class ModelTrainingService {
     } catch {
       return null; // 无记录视为无活跃训练
     }
-  }
-
-  /**
-   * 列出训练任务（统一入口）：网页提交与 MCP 客户端提交的任务同表返回，
-   * 由 triggerSource 区分来源，便于在「执行训练」页接管任意任务的实时日志。
-   */
-  async listTrainingRuns(limit = 20): Promise<{ items: TrainingRunSummary[]; total: number }> {
-    const resp = await this.client.get<{ items: TrainingRunSummary[]; total: number }>(
-      `/models/training-runs`,
-      { params: { limit } },
-    );
-    return resp.data;
   }
 
   async listUserModels(includeArchived = false, market?: string): Promise<{ items: UserModelRecord[]; total: number }> {

@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import dayjs from 'dayjs';
-import { Card, Divider, Alert, Progress, Tabs, Empty, Typography, Button, Tag, message, Tooltip, Spin } from 'antd';
-import { Play, FileText, LayoutGrid, Copy, Terminal, CheckCircle2, Layers, Calendar, Target, Clock, ArrowDown, ListTree, RefreshCw, Plug } from 'lucide-react';
+import { Card, Divider, Alert, Progress, Tabs, Empty, Typography, Button, Tag, message, Tooltip } from 'antd';
+import { Play, FileText, LayoutGrid, Copy, Terminal, CheckCircle2, Layers, Calendar, Target, Clock, ArrowDown } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useNavigate } from 'react-router-dom';
-import type { TrainingRunSummary } from '../../services/modelTrainingService';
 import {
   TrainingStatus,
   TrainingResult,
@@ -32,36 +31,7 @@ interface TrainingConsoleProps {
   runtimeOptions?: React.ReactNode;
   /** 查看第五步入库结果 */
   onGoToResult?: () => void;
-  /** 统一任务入口：网页 + MCP 提交的训练任务列表 */
-  runs?: TrainingRunSummary[];
-  runsLoading?: boolean;
-  /** 当前正在查看日志的任务 ID（MCP 任务接管后为该任务） */
-  attachedRunId?: string;
-  /** 当前查看任务的来源（web / mcp / api） */
-  attachedSource?: string;
-  /** 切换查看的任务（MCP 任务用它接管日志） */
-  onSelectRun?: (run: TrainingRunSummary) => void;
-  onRefreshRuns?: () => void;
 }
-
-const SOURCE_META: Record<string, { label: string; color: string }> = {
-  mcp: { label: 'MCP 提交', color: 'purple' },
-  web: { label: '网页提交', color: 'blue' },
-  api: { label: 'API 提交', color: 'cyan' },
-};
-
-const RUN_STATUS_META: Record<string, { label: string; color: string }> = {
-  pending: { label: '排队中', color: 'default' },
-  provisioning: { label: '准备中', color: 'processing' },
-  running: { label: '训练中', color: 'processing' },
-  waiting_callback: { label: '等待回调', color: 'warning' },
-  completed: { label: '已完成', color: 'success' },
-  failed: { label: '失败', color: 'error' },
-  cancelled: { label: '已取消', color: 'warning' },
-};
-
-const getRunStatusMeta = (status: string) =>
-  RUN_STATUS_META[status] || { label: status || '未知', color: 'default' };
 
 const SectionHeader: React.FC<{ title: string; desc: string; icon?: React.ReactNode }> = ({ title, desc, icon }) => (
   <div className="flex items-start justify-between gap-4">
@@ -115,12 +85,6 @@ export const TrainingConsole: React.FC<TrainingConsoleProps> = ({
   factorFilter,
   runtimeOptions,
   onGoToResult,
-  runs = [],
-  runsLoading = false,
-  attachedRunId = '',
-  attachedSource = '',
-  onSelectRun,
-  onRefreshRuns,
 }) => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<string>('request');
@@ -172,96 +136,9 @@ export const TrainingConsole: React.FC<TrainingConsoleProps> = ({
   };
 
   const modelTypes = requestPreview.params?.model_types || (requestPreview.params?.model_type ? [requestPreview.params.model_type] : []);
-  const previewFeatureCount = requestPreview.selectedFeatures?.length || 0;
 
   return (
-    <div className="space-y-4">
-      {/* 统一任务入口：网页提交与 MCP 客户端提交的训练任务同列 */}
-      <Card
-        className="rounded-3xl border-slate-200 shadow-sm"
-        styles={{ body: { padding: 16 } }}
-        title={
-          <span className="flex items-center gap-2 text-sm font-bold text-slate-900">
-            <ListTree size={16} className="text-indigo-500" />
-            训练任务（网页与 MCP 统一入口）
-          </span>
-        }
-        extra={
-          <Button
-            size="small"
-            icon={<RefreshCw size={13} className={runsLoading ? 'animate-spin' : undefined} />}
-            onClick={onRefreshRuns}
-            className="rounded-xl text-xs h-7"
-          >
-            刷新
-          </Button>
-        }
-      >
-        {runs.length === 0 ? (
-          <Empty
-            image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description={<span className="text-xs text-slate-500">暂无训练任务</span>}
-          />
-        ) : (
-          <div className="space-y-2 max-h-[240px] overflow-y-auto custom-scrollbar pr-1">
-            {runs.map((item) => {
-              const statusMeta = getRunStatusMeta(item.status);
-              const sourceMeta = SOURCE_META[item.triggerSource] || { label: item.triggerSource || '网页提交', color: 'default' };
-              const isAttached = item.runId === attachedRunId;
-              return (
-                <button
-                  key={item.runId}
-                  type="button"
-                  onClick={() => onSelectRun?.(item)}
-                  className={clsx(
-                    'w-full text-left rounded-xl border px-3 py-2 transition-colors',
-                    isAttached
-                      ? 'border-indigo-300 bg-indigo-50/60'
-                      : 'border-slate-200 bg-white hover:border-indigo-200 hover:bg-slate-50'
-                  )}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      {isAttached && <Plug size={13} className="text-indigo-500 shrink-0" />}
-                      <span className="text-xs font-semibold text-slate-800 truncate">
-                        {item.displayName || item.runId}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <Tag color={sourceMeta.color} className="!m-0 !rounded-full !text-[10px] !border-none">
-                        {sourceMeta.label}
-                      </Tag>
-                      <Tag color={statusMeta.color} className="!m-0 !rounded-full !text-[10px]">
-                        {statusMeta.label}
-                      </Tag>
-                    </div>
-                  </div>
-                  <div className="mt-1.5 flex items-center gap-3 text-[11px] text-slate-500">
-                    <span className="font-mono">{item.runId}</span>
-                    {item.featureCount > 0 && <span>{item.featureCount} 特征</span>}
-                    {item.factorSource && <span>数据源 {item.factorSource}</span>}
-                    {item.createdAt && <span>{dayjs(item.createdAt).format('MM-DD HH:mm')}</span>}
-                    {!item.isCompleted && (
-                      <span className="ml-auto text-indigo-500 font-semibold">{item.progress || 0}%</span>
-                    )}
-                  </div>
-                  {!item.isCompleted && (
-                    <Progress
-                      percent={item.progress || 0}
-                      showInfo={false}
-                      size="small"
-                      className="!mt-1.5"
-                      strokeColor="#6366f1"
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </Card>
-
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
+    <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
       {/* 左侧：执行状态、进度与配置核对 */}
       <div className="space-y-4">
         <Card className="rounded-3xl border-slate-200 shadow-sm" styles={{ body: { padding: 20 } }}>
@@ -485,7 +362,7 @@ export const TrainingConsole: React.FC<TrainingConsoleProps> = ({
                     <FileText size={14} />
                     请求预览
                     <Tag className="!mr-0 !ml-1 rounded-full text-[10px] bg-slate-100 text-slate-600 border-none">
-                      {previewFeatureCount} 特征
+                      {requestPreview.selectedFeatures?.length || 0} 特征
                     </Tag>
                   </span>
                 ),
@@ -559,7 +436,6 @@ export const TrainingConsole: React.FC<TrainingConsoleProps> = ({
             ]}
           />
         </Card>
-      </div>
       </div>
     </div>
   );

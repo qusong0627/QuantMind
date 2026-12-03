@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Optional
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
@@ -37,7 +37,6 @@ from backend.services.engine.data_platform.quantdb_factor_reader import (
 )
 from backend.services.api.training_shap_summary import read_shap_summary_rows, to_int_or
 from backend.services.api.user_app.middleware.auth import get_current_user
-from backend.shared.auth import get_internal_call_secret
 from backend.services.engine.inference.batch_aggregator import aggregate_batch
 from backend.services.engine.inference.batch_orchestrator import (
     batch_inference_orchestrator,
@@ -750,38 +749,9 @@ async def get_qlib_data_range(
 async def run_training(
     payload: dict[str, Any],
     background_tasks: BackgroundTasks,
-    request: Request,
-    x_client_source: str = Header(default="", alias="X-Client-Source"),
     current_user: dict[str, Any] = Depends(get_current_user),
 ):
-    # 来源标记：MCP 客户端经 X-Client-Source: mcp 提交时打标，
-    # 前端「执行训练」页据此把 MCP 任务与网页任务统一到同一个日志入口。
-    # 只信任内部调用（MCP 走 X-Internal-Call），外部伪造的头/字段一律视为网页提交。
-    internal_secret = request.headers.get("X-Internal-Call") or ""
-    trusted_source = (
-        x_client_source
-        if internal_secret and internal_secret == get_internal_call_secret()
-        else ""
-    )
-    payload = {**payload, "trigger_source": trusted_source or "web"}
     return await submit_training_job(payload, background_tasks, current_user)
-
-
-@router.get("/training-runs", summary="列出训练任务（网页与 MCP 统一入口）")
-async def list_training_runs(
-    limit: int = Query(20, ge=1, le=100),
-    current_user: dict[str, Any] = Depends(get_current_user),
-):
-    """返回当前用户（管理员为同租户）的训练任务列表。
-
-    网页提交与 MCP 提交落在同一张表，前端「执行训练」页用它做统一任务列表，
-    点击任意一条即可接管该任务的实时日志。
-    """
-    from backend.services.api.routers.admin.admin_training_utils import (
-        list_training_runs_for_owner,
-    )
-
-    return await list_training_runs_for_owner(current_user, limit=limit)
 
 
 @router.get("/training-runs/active", summary="获取当前用户最近/活跃的训练任务（切页恢复用）")
