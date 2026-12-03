@@ -119,9 +119,16 @@ def match_order(
         return MatchResult(success=False, reason="SUSPENDED")
 
     # ── 涨跌停 ──
-    if side == "buy" and bar.close >= bar.limit_up:
+    # 闸门必须与成交价同口径：此前固定用 close 判断、却按 open 成交，
+    # 会出现「开盘涨停买得进 / 收盘涨停被误拒」（2026-12-03 复核）。
+    gate_price = bar.close
+    if cfg.external_price is not None and float(cfg.external_price) > 0:
+        gate_price = float(cfg.external_price)
+    elif cfg.price_mode == "open" and float(bar.open or 0) > 0:
+        gate_price = float(bar.open)
+    if side == "buy" and gate_price >= bar.limit_up:
         return MatchResult(success=False, reason="LIMIT_UP")
-    if side == "sell" and bar.close <= bar.limit_down:
+    if side == "sell" and gate_price <= bar.limit_down:
         return MatchResult(success=False, reason="LIMIT_DOWN")
 
     # ── T+1 可卖量 ──

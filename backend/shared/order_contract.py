@@ -34,6 +34,11 @@ SIM_ORDER_COLUMNS = (
     ("client_order_id", "VARCHAR(100)"),
     ("source", "VARCHAR(32)"),
     ("agent", "VARCHAR(64)"),
+    # 融券/空头语义（2026-12-03）：执行引擎此前拿不到这三个字段，
+    # sell_to_open/buy_to_close 被静默降级成普通多头买卖。
+    ("trade_action", "VARCHAR(32)"),
+    ("position_side", "VARCHAR(16)"),
+    ("is_margin_trade", "BOOLEAN"),
 )
 
 ORDER_COLUMNS = (

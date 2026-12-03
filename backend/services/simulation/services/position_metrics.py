@@ -57,7 +57,9 @@ def position_floating_pnl(position: Mapping[str, Any]) -> float | None:
     if price <= 0:
         market_value = _to_float(position.get("market_value"))
         price = market_value / volume if market_value > 0 else 0.0
-    cost = _first_number(position, ("cost_price", "avg_cost", "avg_price", "cost"))
+    # live Redis 持仓由 Lua 只更新 ``cost``；``cost_price`` 只在投影重建时双写，
+    # 重建后买入会让它停在旧值。成本必须取 ``cost`` 优先（2026-12-03 复核）。
+    cost = _first_number(position, ("cost", "avg_cost", "avg_price", "cost_price"))
     if price <= 0 or cost <= 0:
         return None
     side = str(position.get("side") or "long").strip().lower()

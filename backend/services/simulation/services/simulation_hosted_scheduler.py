@@ -112,6 +112,12 @@ def _normalize_live_trade_config(value: Any) -> dict[str, Any]:
     merged["trigger_window_seconds"] = max(
         30, _to_int(merged.get("trigger_window_seconds"), 90)
     )
+    # 交易权限闸门（2026-12-03）：sandbox_signal_consumer 会据此停止下单，
+    # 托管调度此前完全不读，observe-only 策略仍会自动调仓。
+    merged["trading_permission"] = str(
+        merged.get("trading_permission") or ""
+    ).strip().lower()
+    merged["auto_trade_enabled"] = merged.get("auto_trade_enabled")
     return merged
 
 
@@ -136,6 +142,8 @@ SKIP_REASON_TEXT: dict[str, str] = {
     "minibt_target_stale": "minibt 目标已过期（超过新鲜度上限）",
     "minibt_target_error": "minibt 目标计算失败",
     "minibt_target_unavailable": "minibt 目标不可用（侧车无响应或重试耗尽）",
+    "observe_only": "策略处于观察模式（observe-only），仅记录信号不下单",
+    "auto_trade_disabled": "策略未开启自动交易，跳过托管调仓",
 }
 
 
@@ -532,6 +540,14 @@ def _should_trigger(
     now_hhmm = local_now.strftime("%H:%M")
     trade_date = local_now.date().isoformat()
 
+    # 观察模式/未开启自动交易：绝不建仓（与 sandbox_signal_consumer 同一份配置）
+    if str(live_trade_config.get("trading_permission") or "") == "observe_only":
+        return SimulationScheduleDecision(False, "IDLE", trade_date, "observe_only")
+    if live_trade_config.get("auto_trade_enabled") is False:
+        return SimulationScheduleDecision(
+            False, "IDLE", trade_date, "auto_trade_disabled"
+        )
+
     if not _is_trading_day(local_now.date(), market):
         return SimulationScheduleDecision(False, "IDLE", trade_date, "non_trading_day")
 
@@ -628,7 +644,8 @@ def _next_scheduled_trigger(
 
     for offset in range(max(1, int(horizon_days or 30)) + 1):
         candidate_day = local_now.date() + timedelta(days=offset)
-        if not _is_trading_day(candidate_day):
+        # 市场日历必须透传：US/HK 的「下次窗口」不能按 A 股日历偏移
+        if not _is_trading_day(candidate_day, normalized_config.get("market")):
             continue
 
         for target_at, phase in _build_candidate_trigger_datetimes(

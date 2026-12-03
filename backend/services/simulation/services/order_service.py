@@ -6,7 +6,7 @@ import logging
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import String, and_, cast, select
+from sqlalchemy import String, and_, cast, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -85,6 +85,10 @@ class SimOrderService:
             order_value=order_value,
             remarks=data.remarks,
             status=OrderStatus.PENDING,
+            # 融券/空头语义落台账：执行引擎按这三列透传给保证金分支
+            trade_action=data.trade_action,
+            position_side=(str(data.position_side or "long").lower()),
+            is_margin_trade=bool(data.is_margin_trade),
         )
         # T-P1-03：client_order_id 同时落 sim_orders 台账（投影之外的第二份幂等凭据；
         # 此前注释自述"只写投影"，投影表为空时幂等实际断链）；source 取 trigger_source
@@ -96,6 +100,14 @@ class SimOrderService:
         )
 
         client_order_id = str(data.client_order_id or "").strip() or None
+        # 幂等预查：唯一索引是 best-effort（存量重复/DDL 失败会跳过建索引），
+        # 只靠 IntegrityError 在索引缺失时会让同 cid 重放二次成交（2026-12-03）。
+        if client_order_id:
+            existing = await self.get_sim_order_by_client_order_id(
+                tenant_id, str(user_id), client_order_id
+            )
+            if existing is not None:
+                raise DuplicateSimOrderError(client_order_id, existing)
         trigger_source = str(kwargs.get("trigger_source") or "").strip()
         order.client_order_id = client_order_id
         # 缺省 SOURCE_MANUAL（「谁产生意图」这一层的默认），形态归一仍走共享实现
@@ -243,17 +255,61 @@ class SimOrderService:
     async def cancel_order(
         self, order: SimOrder, reason: str | None = None
     ) -> SimOrder:
-        if order.status in [
-            OrderStatus.FILLED,
-            OrderStatus.CANCELLED,
-            OrderStatus.REJECTED,
-        ]:
-            raise ValueError(f"Cannot cancel order in status: {order.status.value}")
-        order.status = OrderStatus.CANCELLED
-        order.cancelled_at = datetime.now(timezone.utc)
-        if reason:
-            order.remarks = f"{order.remarks or ''} [Cancelled: {reason}]"
-        await self.db.commit()
+        """撤单：持同用户执行锁 + 条件更新，与 worker 成交互斥。
+
+        此前只在内存对象上判状态后直接 commit——worker 已 claim 或已成交时，
+        撤单会覆盖成 cancelled（或成交后又被标撤销）。现在与撮合共用
+        ``locked_execution``，并用 ``WHERE status IN (pending, submitted)``
+        条件更新校验 rowcount（2026-12-03 复核）。
+        """
+        from backend.services.simulation.services.simulation_manager import (
+            SimulationAccountManager,
+        )
+
+        try:
+            lock_cm = SimulationAccountManager.locked_execution(
+                int(order.user_id), str(order.tenant_id or "default")
+            )
+            async with lock_cm:
+                await self.db.refresh(order)
+                if order.status in [
+                    OrderStatus.FILLED,
+                    OrderStatus.CANCELLED,
+                    OrderStatus.REJECTED,
+                ]:
+                    raise ValueError(
+                        f"Cannot cancel order in status: {order.status.value}"
+                    )
+                cancelled_at = datetime.now(timezone.utc)
+                remarks = order.remarks
+                if reason:
+                    remarks = f"{remarks or ''} [Cancelled: {reason}]"
+                result = await self.db.execute(
+                    update(SimOrder)
+                    .where(
+                        SimOrder.order_id == order.order_id,
+                        SimOrder.status.in_(
+                            [OrderStatus.PENDING, OrderStatus.SUBMITTED]
+                        ),
+                    )
+                    .values(
+                        status=OrderStatus.CANCELLED,
+                        cancelled_at=cancelled_at,
+                        remarks=remarks,
+                    )
+                )
+                if (getattr(result, "rowcount", 0) or 0) != 1:
+                    await self.db.rollback()
+                    await self.db.refresh(order)
+                    raise ValueError(
+                        f"Cannot cancel order in status: {order.status.value}"
+                    )
+                await self.db.commit()
+        except RuntimeError as exc:
+            # 拿不到执行锁 = 撮合正在进行：转 400 让客户端重试，不静默覆盖状态
+            raise ValueError(
+                "Simulation execution is busy, please retry"
+            ) from exc
         await self.db.refresh(order)
         # V2 投影镜像：否则 worker 扫描仍视该单为 pending，下个会话重放已撤单
         await self.sync_order_projection(order)
@@ -439,5 +495,12 @@ class SimOrderService:
                             timezone.utc
                         ).replace(tzinfo=None)
                     await self.db.commit()
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001
+            # 投影写失败不能让订单静默悬空：至少留 error 日志，便于 worker
+            # 长期扫不到单时定位（此前 pass 吞掉全部异常）。
+            logger.error(
+                "sim order projection sync failed order_id=%s: %s",
+                getattr(order, "order_id", None),
+                exc,
+                exc_info=True,
+            )

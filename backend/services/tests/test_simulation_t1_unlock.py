@@ -35,10 +35,11 @@ class TestUnlockAllAccounts:
         # Act
         with patch(_PATCH_TARGET) as redis_client:
             redis_client.client = fake_redis
-            unlocked_count = await _unlock_all_accounts(manager)
+            unlocked_count, failed_count = await _unlock_all_accounts(manager)
 
         # Assert: 2 个合法 key 各解锁一次，其中 1 个有新解锁持仓
         assert unlocked_count == 1
+        assert failed_count == 0
         assert manager.sync_t1_from_ledger.await_count == 2
 
     @pytest.mark.asyncio
@@ -53,7 +54,7 @@ class TestUnlockAllAccounts:
         # Act
         with patch(_PATCH_TARGET) as redis_client:
             redis_client.client = fake_redis
-            assert await _unlock_all_accounts(manager) == 1
+            assert await _unlock_all_accounts(manager) == (1, 0)
 
         # Assert
         manager.unlock_t1.assert_awaited_once_with(
@@ -61,7 +62,8 @@ class TestUnlockAllAccounts:
         )
 
     @pytest.mark.asyncio
-    async def test_redis_scan_failure_returns_zero(self):
+    async def test_redis_scan_failure_reported_for_retry(self):
+        """整轮失败必须上报，调用方才会保留 last_date 下一分钟重试。"""
         manager = MagicMock()
         manager.unlock_t1 = AsyncMock()
         manager.sync_t1_from_ledger = AsyncMock()
@@ -70,5 +72,5 @@ class TestUnlockAllAccounts:
 
         with patch(_PATCH_TARGET) as redis_client:
             redis_client.client = fake_redis
-            assert await _unlock_all_accounts(manager) == 0
+            assert await _unlock_all_accounts(manager) == (0, 1)
         manager.unlock_t1.assert_not_awaited()

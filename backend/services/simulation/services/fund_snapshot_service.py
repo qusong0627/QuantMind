@@ -600,10 +600,16 @@ class SimulationFundSnapshotService:
                         }
                     )
 
-                # ALL（跨市场合并行）：与旧用户级口径同构
+                # ALL（跨市场合并行）：与旧用户级口径同构。
+                # 种子未知的市场按当日总资产计入基线（与该市场单行 same 口径：
+                # initial_capital=total → 盈亏 0），否则该市场本金会被整笔算成盈利。
                 total_all = sum(today_totals.values(), Decimal("0"))
                 seed_all = sum(
-                    (s for s in seeds.values() if s is not None), Decimal("0")
+                    (
+                        seed if seed is not None else today_totals[market]
+                        for market, seed in seeds.items()
+                    ),
+                    Decimal("0"),
                 )
                 initial_all = seed_all
                 if initial_all == 0:

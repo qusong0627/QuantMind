@@ -18,7 +18,15 @@ class SimulationSettler:
     模拟交易结算器：负责无需 Pod 的“公式化”模拟盘运行逻辑
     """
 
-    async def run_daily_settlement(self, db: Session, user_id: int, strategy_id: str):
+    async def run_daily_settlement(
+        self,
+        db: Session,
+        user_id: int,
+        strategy_id: str,
+        *,
+        tenant_id: str = "default",
+        market: str = "CN",
+    ):
         """
         执行一次模拟盘的“每日步进”
         """
@@ -29,13 +37,21 @@ class SimulationSettler:
         sim_manager = SimulationAccountManager(redis)
 
         # 1. 获取当前账户状态
-        account_data = await sim_manager.get_account(user_id)
+        account_data = await sim_manager.get_account(
+            user_id, tenant_id=tenant_id, market=market
+        )
         if not account_data:
             logger.error(f"找不到用户 {user_id} 的模拟账户")
             return
 
-        # 2. 从 Engine 获取策略目标权重
-        target_weights = await self._get_strategy_signals_from_engine(db, user_id, strategy_id)
+        # 2. 从 Engine 获取策略目标权重（按租户/用户/市场收口）
+        target_weights = await self._get_strategy_signals_from_engine(
+            db,
+            user_id,
+            strategy_id,
+            tenant_id=tenant_id,
+            market=market,
+        )
         symbols = list(target_weights.keys())
 
         # 3. 从 stream 服务获取真实快照数据（含当前价和昨收价）
@@ -115,22 +131,46 @@ class SimulationSettler:
                     logger.error(f"获取行情失败 {symbol}: {e}")
         return results
 
-    async def _get_strategy_signals_from_engine(self, db: Session, user_id: int, strategy_id: str) -> dict[str, float]:
+    async def _get_strategy_signals_from_engine(
+        self,
+        db: Session,
+        user_id: int,
+        strategy_id: str,
+        *,
+        tenant_id: str = "default",
+        market: str = "CN",
+    ) -> dict[str, float]:
         """
         从 Engine 的 engine_signal_scores 表获取最新 Alpha 信号，
         将 top-N 高分标的等权分配为目标仓位。
+
+        必须按租户/用户/市场收口：此前取全表最新交易日 top20，会把别的
+        租户/市场的推理结果买进当前用户账户（2026-12-03 复核）。
         """
         try:
             sql = text("""
                 SELECT symbol, fusion_score
                 FROM engine_signal_scores
-                WHERE trade_date = (
-                    SELECT MAX(trade_date) FROM engine_signal_scores
-                )
+                WHERE tenant_id = :tenant_id
+                  AND user_id = :user_id
+                  AND (market = :market OR market IS NULL)
+                  AND trade_date = (
+                      SELECT MAX(trade_date) FROM engine_signal_scores
+                      WHERE tenant_id = :tenant_id
+                        AND user_id = :user_id
+                        AND (market = :market OR market IS NULL)
+                  )
                 ORDER BY fusion_score DESC
                 LIMIT 20
             """)
-            rows = db.execute(sql).fetchall()
+            rows = db.execute(
+                sql,
+                {
+                    "tenant_id": tenant_id,
+                    "user_id": str(user_id),
+                    "market": market,
+                },
+            ).fetchall()
             if not rows:
                 logger.warning(f"[SimSettle] engine_signal_scores 无可用信号，用户 {user_id} 跳过结算")
                 return {}

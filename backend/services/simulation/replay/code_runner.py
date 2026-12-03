@@ -305,6 +305,33 @@ class ReplayDataProvider:
             return pd.Series(dtype=float)
         return pd.Series(vals).sort_index().tail(n)
 
+    def previous_session(self, today: pd.Timestamp | None) -> date | None:
+        """``today`` 之前最近的一个交易日。
+
+        回放的策略/风控决策只能使用**已完成**的上一根日线：此前 on_bar 喂当日
+        完整日线（含收盘），委托却按当日 open 成交，构成未来函数（2026-12-03）。
+        """
+        try:
+            sessions = self._md._sessions()
+        except Exception:
+            return None
+        end_int = (
+            int(pd.Timestamp(today).strftime("%Y%m%d"))
+            if today is not None
+            else 10**9
+        )
+        prior = [s for s in sessions if s < end_int]
+        if not prior:
+            return None
+        d_int = prior[-1]
+        return date(d_int // 10000, (d_int // 100) % 100, d_int % 100)
+
+    def bar_on(self, day: date, symbol: str) -> Any | None:
+        """取指定交易日某标的的日线（决策口径，不含未来数据）。"""
+        from backend.shared.stock_utils import StockCodeUtil
+
+        return self._day_symbols(day).get(StockCodeUtil.to_suffix(symbol))
+
     def history(
         self,
         symbol: str | None = None,
@@ -697,44 +724,45 @@ def run_code_day(
     today = pd.Timestamp(trade_date)
 
     provider = ReplayDataProvider(market_data)
+    # 决策数据截止上一交易日：on_bar / on_universe / SDK 风控只能看到**已完成**
+    # 的日线；委托按当日 open 成交（day_runner 默认 price_mode=open）。此前 on_bar
+    # 拿到当日完整日线（含收盘）却按当日 open 成交，构成未来函数（2026-12-03）。
+    decision_date = provider.previous_session(today)
+    data_today = pd.Timestamp(decision_date) if decision_date else today
     try:
         ctx._attach(data_provider=provider, broker=None, cash=float(account_data.get("cash") or 0.0))
     except Exception:
         object.__setattr__(ctx, "_data_provider", provider)
-    ctx._set_today(today)
+    ctx._set_today(data_today)
 
     hook_error = None
     if compiled.on_universe is not None:
         try:
-            snap = provider.snapshot(date=today, symbols=compiled.symbols)
+            snap = provider.snapshot(date=data_today, symbols=compiled.symbols)
         except Exception:
             snap = pd.DataFrame()
         try:
-            compiled.on_universe(ctx, today, snap)
+            compiled.on_universe(ctx, data_today, snap)
         except Exception as exc:
             hook_error = f"on_universe: {exc}"
             ctx.log(f"on_universe error @ {trade_date}: {exc}", level="warning")
-    if compiled.on_bar is not None:
-        from backend.shared.stock_utils import StockCodeUtil
-
+    if compiled.on_bar is not None and decision_date is not None:
         for sym in compiled.symbols:
-            try:
-                s = provider.history(symbol=sym, n=1, fields=["open", "high", "low", "close", "volume"], today=today)
-            except Exception:
-                continue
-            if s is None or len(s) == 0:
+            row = provider.bar_on(decision_date, sym)
+            if row is None:
                 continue
             try:
-                row = s.iloc[-1]
                 bar = Bar(
                     symbol=sym,
-                    date=today,
-                    open=float(row.get("open", 0.0) or 0.0),
-                    high=float(row.get("high", 0.0) or 0.0),
-                    low=float(row.get("low", 0.0) or 0.0),
-                    close=float(row.get("close", 0.0) or 0.0),
-                    volume=float(row.get("volume", 0.0) or 0.0),
-                    adj_close=float(row.get("adj_close", row.get("close", 0.0)) or 0.0),
+                    date=data_today,
+                    open=float(getattr(row, "open", 0.0) or 0.0),
+                    high=float(getattr(row, "high", 0.0) or 0.0),
+                    low=float(getattr(row, "low", 0.0) or 0.0),
+                    close=float(getattr(row, "close", 0.0) or 0.0),
+                    volume=float(getattr(row, "volume", 0.0) or 0.0),
+                    adj_close=float(
+                        getattr(row, "adj_close", getattr(row, "close", 0.0)) or 0.0
+                    ),
                 )
             except Exception:
                 continue
@@ -749,7 +777,24 @@ def run_code_day(
         intents = ctx._drain_orders()
     except Exception:
         intents = []
-    forced, halted = _enforce_sdk_risk(ctx, account_data, bars, today)
+    # 风控决策同样只读上一交易日收盘；成交价仍用当日 bars（intents_to_orders）。
+    decision_bars = bars
+    if decision_date is not None:
+        from backend.shared.stock_utils import StockCodeUtil
+
+        decision_bars = {}
+        decision_symbols = set(compiled.symbols) | set(
+            (account_data.get("positions") or {}).keys()
+        )
+        for sym in decision_symbols:
+            row = provider.bar_on(decision_date, sym)
+            if row is None:
+                continue
+            try:
+                decision_bars[StockCodeUtil.to_suffix(str(sym))] = row
+            except Exception:
+                continue
+    forced, halted = _enforce_sdk_risk(ctx, account_data, decision_bars, today)
     orders = list(forced)
     if not halted:
         try:

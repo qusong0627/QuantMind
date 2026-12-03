@@ -14,7 +14,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -532,30 +532,43 @@ async def list_sessions(
     return [_session_to_response(r, snaps.get(r.session_id)) for r in rows]
 
 
+_STEPPING_STALE_AFTER = timedelta(minutes=15)
+
+
+def _stepping_is_stale(row: ReplaySession) -> bool:
+    """STEPPING 超过 15 分钟视为进程崩溃遗留（无心跳续期）。"""
+    updated = getattr(row, "updated_at", None)
+    if updated is None:
+        return True
+    if updated.tzinfo is None:
+        updated = updated.replace(tzinfo=timezone.utc)
+    return datetime.now(timezone.utc) - updated > _STEPPING_STALE_AFTER
+
+
 async def _load_owned_session(
     db: AsyncSession,
     session_id: uuid.UUID,
     auth: AuthContext,
+    *,
+    for_update: bool = False,
 ) -> ReplaySession:
     """按 session_id 取会话，并校验 tenant/user 归属。
 
     bug 9 fix: 原先 GET/{id}、step、DELETE 都只按 session_id 查，
     任意用户可读写他人会话。
+
+    ``for_update=True`` 用于 /step：行锁把「读状态 → 置 STEPPING → commit」
+    串行化，避免双击/超时重试对同一交易日执行两次（2026-12-03）。
     """
     uid = int(auth.user_id) if str(auth.user_id).isdigit() else 0
-    row = (
-        (
-            await db.execute(
-                select(ReplaySession).where(
-                    ReplaySession.session_id == session_id,
-                    ReplaySession.tenant_id == auth.tenant_id,
-                    ReplaySession.user_id == uid,
-                )
-            )
-        )
-        .scalars()
-        .first()
+    stmt = select(ReplaySession).where(
+        ReplaySession.session_id == session_id,
+        ReplaySession.tenant_id == auth.tenant_id,
+        ReplaySession.user_id == uid,
     )
+    if for_update:
+        stmt = stmt.with_for_update()
+    row = (await db.execute(stmt)).scalars().first()
     if not row:
         raise HTTPException(404, "会话不存在")
     return row
@@ -660,7 +673,16 @@ async def step_session(
     - auto_trade=false + skip  → 不下单，只结算并推进游标
     - auto_trade=false + confirmed → 服务端复校验后按清单执行
     """
-    row = await _load_owned_session(db, session_id, auth)
+    row = await _load_owned_session(db, session_id, auth, for_update=True)
+
+    if row.status == ReplayStatus.STEPPING and _stepping_is_stale(row):
+        # 进程崩溃/异常退出遗留的 STEPPING：复位到可执行状态并要求重新确认
+        row.status = (
+            ReplayStatus.READY if row.auto_trade else ReplayStatus.AWAITING_CONFIRM
+        )
+        row.error_message = None
+        await db.commit()
+        row = await _load_owned_session(db, session_id, auth, for_update=True)
 
     if row.status == ReplayStatus.STEPPING:
         raise HTTPException(409, "正在执行中，请勿重复点击")

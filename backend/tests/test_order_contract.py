@@ -44,7 +44,15 @@ def test_build_sim_client_order_id():
 def test_column_lists():
     # 精确集合（不是"包含"）：加列必须是一次有意的改动——``ref_price``（P1.6 TCA
     # 基准价）就是带着自己的写入点与报告口径一起进来的，改这行的人该看见它。
-    assert {n for n, _ in SIM_ORDER_COLUMNS} == {"client_order_id", "source", "agent"}
+    assert {n for n, _ in SIM_ORDER_COLUMNS} == {
+        "client_order_id",
+        "source",
+        "agent",
+        # 融券/空头语义（2026-12-03）：执行引擎透传给保证金分支
+        "trade_action",
+        "position_side",
+        "is_margin_trade",
+    }
     assert {n for n, _ in ORDER_COLUMNS} == {
         "price_source",
         "source",
@@ -57,9 +65,23 @@ def test_column_lists():
 
 def test_missing_columns_logic():
     """安全化自愈：列齐全 → 零 DDL；缺列 → 只列缺口（2026-09-16 锁事故后重构）。"""
-    assert _missing_for("sim_orders", {"client_order_id", "source", "agent"}) == []
+    complete = {
+        "client_order_id",
+        "source",
+        "agent",
+        "trade_action",
+        "position_side",
+        "is_margin_trade",
+    }
+    assert _missing_for("sim_orders", complete) == []
     gaps = _missing_for("sim_orders", {"source"})
-    assert gaps == [("client_order_id", "VARCHAR(100)"), ("agent", "VARCHAR(64)")]
+    assert gaps == [
+        ("client_order_id", "VARCHAR(100)"),
+        ("agent", "VARCHAR(64)"),
+        ("trade_action", "VARCHAR(32)"),
+        ("position_side", "VARCHAR(16)"),
+        ("is_margin_trade", "BOOLEAN"),
+    ]
     assert _missing_for("orders", set()) == list(ORDER_COLUMNS)
 
 

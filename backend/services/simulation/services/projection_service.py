@@ -45,6 +45,7 @@ class SimulationProjectionService:
         positions: dict[str, dict[str, float]] | None,
         source: str,
         rebuilt_at: datetime | None = None,
+        short_proceeds: float | None = None,
     ) -> dict[str, Any]:
         snapshot_dt = (
             rebuilt_at
@@ -84,13 +85,20 @@ class SimulationProjectionService:
         account_version = int(snapshot_dt.timestamp() * 1000)
         initial_equity = float(account.initial_equity or 0.0)
         cash = float(account.cash or 0.0)
-        total_asset = round(cash + market_value, 2)
+        # 融券所得资金单独冻结（不在 cash 里）：payload 此前只算 cash + 净市值，
+        # 每次重建都会把 short_proceeds 抹掉、权益系统性低估（2026-12-03）。
+        # PG 侧 liabilities 与 short_proceeds 在开/平仓时同步增减，缺省以它为准。
+        if short_proceeds is None:
+            short_proceeds = float(getattr(account, "liabilities", 0.0) or 0.0)
+        short_proceeds = float(short_proceeds or 0.0)
+        total_asset = round(cash + short_proceeds + market_value, 2)
         payload = {
             "account_version": account_version,
             "snapshot_at": snapshot_at,
             "cash": cash,
             "available_cash": float(getattr(account, "available_cash", 0.0) or 0.0),
             "frozen_cash": float(getattr(account, "frozen_cash", 0.0) or 0.0),
+            "short_proceeds": round(short_proceeds, 4),
             "market_value": market_value,
             "long_market_value": long_market_value,
             "short_market_value": short_market_value,

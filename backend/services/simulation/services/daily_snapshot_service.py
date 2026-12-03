@@ -67,6 +67,12 @@ class SimulationDailySnapshotService:
         available_cash = float(account_payload.get("available_cash") or cash)
         short_market_value = float(account_payload.get("short_market_value") or 0.0)
         market_value = float(account_payload.get("market_value") or 0.0)
+        # market_value 是净市值（long−short）：long 必须读同名键，否则多空并存
+        # 时 cash + long − short ≠ total_asset（2026-12-03 复核）。
+        if account_payload.get("long_market_value") is not None:
+            long_market_value = float(account_payload.get("long_market_value") or 0.0)
+        else:
+            long_market_value = max(0.0, market_value)
 
         self.db.add(
             SimulationAccountDaily(
@@ -78,7 +84,7 @@ class SimulationDailySnapshotService:
                 cash=cash,
                 available_cash=available_cash,
                 frozen_cash=max(0.0, cash - available_cash),
-                long_market_value=max(0.0, market_value),
+                long_market_value=max(0.0, long_market_value),
                 short_market_value=max(0.0, short_market_value),
                 total_asset=total_asset,
                 liabilities=float(account_payload.get("liabilities") or 0.0),
@@ -97,11 +103,12 @@ class SimulationDailySnapshotService:
             if not symbol or qty <= 0:
                 continue
             price = float(pos.get("last_price") or pos.get("price") or 0.0)
+            # 与 position_metrics 同口径：live Lua 只更新 cost，cost_price 可能陈旧
             cost_price = float(
-                pos.get("cost_price")
+                pos.get("cost")
                 or pos.get("avg_cost")
                 or pos.get("avg_price")
-                or pos.get("cost")
+                or pos.get("cost_price")
                 or 0.0
             )
             market_value_item = float(pos.get("market_value") or (qty * price))

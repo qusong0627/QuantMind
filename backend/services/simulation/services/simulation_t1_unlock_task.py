@@ -36,23 +36,25 @@ def _is_cn_trade_date(day) -> bool:
 
 async def _unlock_all_accounts(
     manager: SimulationAccountManager, *, as_of_date=None
-) -> int:
-    """按 PG 持仓批次同步全部模拟账户可卖量。
+) -> tuple[int, int]:
+    """按 PG 持仓批次同步全部模拟账户可卖量，返回 ``(解锁账户数, 失败账户数)``。
 
-    按统一键规范解析（含 :MARKET 后缀的市场账户），市场透传给 unlock_t1，
-    避免扫到 HK 账户却解了 CN 账户、HK 账户永远锁死。
+    失败必须上报：调用方只有在一整轮零失败后才写 ``last_date``，否则
+    09:16 一次 PG/Redis 抖动会让全部账户当天不再重试，可卖量停在 0，
+    下午止损/减仓卖单全被拒（2026-12-03 复核）。
     """
     if not redis_client.client:
-        return 0
+        return 0, 1
     try:
         keys = list(
             redis_client.client.scan_iter(match=_ACCOUNT_KEY_PATTERN, count=500)
         )
     except Exception as exc:
         logger.error("模拟盘 T+1 扫描账户失败: %s", exc)
-        return 0
+        return 0, 1
 
     unlocked_count = 0
+    failed_count = 0
     for key in keys:
         try:
             parsed = SimulationAccountManager.parse_account_key(str(key))
@@ -72,11 +74,20 @@ async def _unlock_all_accounts(
                 result = await manager.unlock_t1(
                     user_id=int(user_raw), tenant_id=tenant, market=market
                 )
-            if result.get("success") and result.get("unlocked", 0) > 0:
-                unlocked_count += 1
+            if result.get("success"):
+                if result.get("unlocked", 0) > 0:
+                    unlocked_count += 1
+            else:
+                failed_count += 1
+                logger.warning(
+                    "模拟盘 T+1 解锁未成功 key=%s: %s",
+                    key,
+                    result.get("reason") or result,
+                )
         except Exception as exc:
-            logger.debug("模拟盘 T+1 解锁失败 key=%s: %s", key, exc)
-    return unlocked_count
+            failed_count += 1
+            logger.warning("模拟盘 T+1 解锁失败 key=%s: %s", key, exc)
+    return unlocked_count, failed_count
 
 
 async def run_simulation_t1_unlock_task(
@@ -99,17 +110,23 @@ async def run_simulation_t1_unlock_task(
                 today != last_date
                 and (now.hour, now.minute) >= (_UNLOCK_HOUR, _UNLOCK_MINUTE)
             ):
-                last_date = today
                 if not _is_cn_trade_date(now.date()):
+                    last_date = today
                     logger.info("模拟盘 T+1 跳过非交易日: %s", today)
                     continue
-                unlocked = await _unlock_all_accounts(
+                unlocked, failed = await _unlock_all_accounts(
                     manager, as_of_date=now.date()
                 )
+                # 只有整轮零失败才落 last_date；有失败则下一分钟继续重试，
+                # 避免一次抖动锁死全天可卖量（2026-12-03）。
+                if failed == 0:
+                    last_date = today
                 logger.info(
-                    "模拟盘 T+1 同步完成: date=%s unlocked_accounts=%d",
+                    "模拟盘 T+1 同步完成: date=%s unlocked_accounts=%d failed=%d%s",
                     today,
                     unlocked,
+                    failed,
+                    "" if failed == 0 else "（本轮不落盘，下一分钟重试）",
                 )
         except Exception as exc:
             logger.warning("模拟盘 T+1 解锁任务异常: %s", exc)

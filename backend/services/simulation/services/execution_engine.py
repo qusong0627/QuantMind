@@ -23,7 +23,7 @@ from backend.services.simulation.services.simulation_manager import (
 )
 from backend.services.trade_shared.trade_config import settings
 from backend.shared.auth import get_internal_call_secret
-from backend.shared.freshness import UNAVAILABLE, quote_policy
+from backend.shared.freshness import FRESH, UNAVAILABLE, quote_policy
 from backend.shared.utc_datetime import utc_now
 from backend.shared.trade_account_cache import (
     write_json_cache,
@@ -266,22 +266,46 @@ class SimulationExecutionEngine:
             if mkt != "CN":
                 return False, False, False, None, None
             lmd = get_local_market_data(market=mkt)
+            today = _date.today()
             bar = None
-            for d in [_date.today(), lmd.latest_trade_date()]:
-                if d is None:
-                    continue
-                try:
-                    bar = lmd.get_bar(symbol, d)
-                except Exception:
-                    bar = None
-                if bar is not None:
-                    break
+            try:
+                bar = lmd.get_bar(symbol, today)
+            except Exception:
+                bar = None
+            is_today_bar = bar is not None
+            if bar is None:
+                latest = lmd.latest_trade_date()
+                if latest is not None:
+                    try:
+                        bar = lmd.get_bar(symbol, latest)
+                    except Exception:
+                        bar = None
             if bar is None:
                 return False, False, False, None, None
-            if getattr(bar, "suspended", False):
-                return False, False, True, None, None
-            limit_up_price = float(getattr(bar, "limit_up", 0) or 0) or None
-            limit_down_price = float(getattr(bar, "limit_down", 0) or 0) or None
+            if is_today_bar:
+                if getattr(bar, "suspended", False):
+                    return False, False, True, None, None
+                limit_up_price = float(getattr(bar, "limit_up", 0) or 0) or None
+                limit_down_price = float(getattr(bar, "limit_down", 0) or 0) or None
+            else:
+                # 盘中今日日线通常尚未落盘：上一交易日的 bar 只能当今日 pre_close，
+                # 昨日停牌/涨跌停状态不得套到今天（2026-12-03 复核）。今日限价按
+                # 昨收 + 板别规则重算，避免「昨日涨停价」误拒今天的买单。
+                pre_close = float(getattr(bar, "close", 0) or 0)
+                if pre_close <= 0:
+                    return False, False, False, None, None
+                from backend.services.simulation.services.local_market_data import (
+                    compute_limits,
+                )
+
+                up, down = compute_limits(
+                    symbol,
+                    pre_close,
+                    is_st=bool(getattr(bar, "is_st", False)),
+                    trade_date=today,
+                )
+                limit_up_price = up if up != float("inf") else None
+                limit_down_price = down if down > 0 else None
             # 无穷大表示无限制（如新股首日），按无涨跌停处理
             if limit_up_price is not None and limit_up_price == float("inf"):
                 limit_up_price = None
@@ -672,6 +696,30 @@ return tostring(granted)
         is_market = getattr(order, "order_type", None) == OrderType.MARKET
 
         if price > 0 and source in self._FRESH_PRICE_SOURCES:
+            # 60–300s 的陈旧 tick 不得再当「实时价」：quote_age 此前只写 remarks，
+            # strict 市价单照样按 5 分钟前的价格成交（2026-12-03 复核）。
+            age = getattr(snapshot, "quote_age_seconds", None)
+            if age is not None:
+                try:
+                    level = quote_policy().classify(float(age))
+                except (TypeError, ValueError):
+                    level = FRESH
+                if level != FRESH:
+                    if strict_market and is_market:
+                        return ResolvedFill(
+                            ok=False,
+                            message=(
+                                f"{order.symbol} 行情已陈旧({float(age):.0f}s)，"
+                                "市价单拒绝成交，请用限价单或盘中再试"
+                            ),
+                        )
+                    return ResolvedFill(
+                        ok=True,
+                        price=price,
+                        source=source,
+                        degraded=True,
+                        snapshot=snapshot,
+                    )
             return ResolvedFill(ok=True, price=price, source=source, snapshot=snapshot)
 
         if strict_market and is_market:
@@ -701,6 +749,39 @@ return tostring(granted)
         if bar_price > 0:
             is_today_bar = getattr(bar, "trade_date", None) == datetime.now().date()
             bar_source = "today_bar_close" if is_today_bar else "prev_close_bar"
+            # 降级路径也必须过停牌/封板闸门：此前 returned snapshot 是 unavailable
+            # 快照（标志全 False），停牌/跌停股会按昨收成交、涨停股可买（2026-12-03）。
+            from backend.services.simulation.services.local_market_data import (
+                TOUCH_TOLERANCE,
+            )
+
+            order_side = getattr(order, "side", "")
+            side = str(getattr(order_side, "value", order_side) or "").lower()
+            if is_today_bar and bool(getattr(bar, "suspended", False)):
+                return ResolvedFill(
+                    ok=False,
+                    message=f"{order.symbol} 今日停牌，模拟单拒绝成交",
+                )
+            bar_limit_up = float(getattr(bar, "limit_up", 0) or 0)
+            bar_limit_down = float(getattr(bar, "limit_down", 0) or 0)
+            if (
+                side == "buy"
+                and bar_limit_up > 0
+                and bar_price >= bar_limit_up * (1 - TOUCH_TOLERANCE)
+            ):
+                return ResolvedFill(
+                    ok=False,
+                    message=f"{order.symbol} 该日已封涨停，模拟单拒绝成交",
+                )
+            if (
+                side == "sell"
+                and bar_limit_down > 0
+                and bar_price <= bar_limit_down * (1 + TOUCH_TOLERANCE)
+            ):
+                return ResolvedFill(
+                    ok=False,
+                    message=f"{order.symbol} 该日已封跌停，模拟单拒绝成交",
+                )
             from backend.shared.errfmt import locate
 
             logger.warning(
@@ -811,6 +892,9 @@ return tostring(granted)
             tenant_id=order.tenant_id,
             market=rules.market.value,
             t_plus_1=rules.t_plus_1,
+            trade_action=getattr(order, "trade_action", None),
+            position_side=str(getattr(order, "position_side", None) or "long"),
+            is_margin_trade=bool(getattr(order, "is_margin_trade", False)),
         )
         if not update.get("success"):
             reason = update.get("reason", "BALANCE_UPDATE_FAILED")
@@ -1138,6 +1222,9 @@ return tostring(granted)
             tenant_id=order.tenant_id,
             market=rules.market.value,
             t_plus_1=rules.t_plus_1,
+            trade_action=getattr(order, "trade_action", None),
+            position_side=str(getattr(order, "position_side", None) or "long"),
+            is_margin_trade=bool(getattr(order, "is_margin_trade", False)),
         )
         if not update.get("success"):
             reason = update.get("reason", "BALANCE_UPDATE_FAILED")
@@ -1178,6 +1265,41 @@ return tostring(granted)
             ),
         )
 
+    async def _restore_account_after_failed_fill(
+        self, order: SimOrder, result: ExecutionResult
+    ) -> None:
+        """把 Redis 账户恢复到 execute_order 之前的快照。
+
+        ``execute_order`` 已通过 Lua 原子扣款/加减仓，``apply_filled`` 的
+        flush/台账/commit 任一段失败都必须调用本方法，否则调用方重试会二次扣款。
+        无快照时从 PG 自愈；禁止删键（删键会丢持仓）。
+        """
+        if not (self.manager.redis and self.manager.redis.client):
+            return
+        try:
+            key = self.manager._get_key(
+                order.user_id, order.tenant_id, result.market
+            )
+            if result.account_snapshot is not None:
+                write_json_cache(self.manager.redis, key, result.account_snapshot)
+            else:
+                healed = await self.manager.get_account(
+                    order.user_id,
+                    tenant_id=order.tenant_id,
+                    market=result.market,
+                )
+                if not healed:
+                    logger.error(
+                        "Sim account missing and PG has no history, cannot restore: %s",
+                        key,
+                    )
+        except Exception as restore_err:  # noqa: BLE001
+            logger.error(
+                "Failed to restore sim account after failed fill: %s",
+                restore_err,
+                exc_info=True,
+            )
+
     async def apply_filled(self, order: SimOrder, result: ExecutionResult) -> SimTrade:
         trade_value = result.quantity * result.price
         transfer_fee = float(getattr(result, "transfer_fee", 0.0) or 0.0)
@@ -1204,7 +1326,25 @@ return tostring(granted)
         self.db.add(trade)
         # Both identifiers are database-generated and are referenced by the
         # ledger/fill projections below.
-        await self.db.flush()
+        try:
+            await self.db.flush()
+        except Exception:
+            # flush 失败同样要回滚 Redis：execute_order 已原子扣款/加减仓，
+            # 只在 commit 失败时补偿会漏掉 flush/台账两段（2026-12-03 复核）。
+            await self.db.rollback()
+            await self._restore_account_after_failed_fill(order, result)
+            from backend.shared.errfmt import locate
+
+            logger.error(
+                locate(
+                    "CONTRACT:LEDGER",
+                    "Sim order apply_filled flush failed; DB rolled back and account restored",
+                    ref=str(order.order_id or ""),
+                    where="execution_engine.py:apply_filled(flush)",
+                ),
+                exc_info=True,
+            )
+            raise
 
         requested_quantity = float(
             result.requested_quantity
@@ -1230,8 +1370,9 @@ return tostring(granted)
         order.filled_value = new_filled_value
         order.commission = float(order.commission or 0.0) + result.commission
         order.total_fee = float(order.total_fee or 0.0) + total_fee
-        # 委托金额以实际成交金额为准（市价单无委托价，此前 quantity*(price or 0)=0 失真）
-        order.order_value = trade_value
+        # 委托金额以累计实际成交金额为准（市价单无委托价，此前 quantity*(price or 0)=0
+        # 失真；分笔成交时只记最后一笔会让委托金额小于实际成交额）
+        order.order_value = new_filled_value
         order.execution_model = (
             "snapshot_core" if result.price_source == "snapshot" else "synthetic_price"
         )
@@ -1322,6 +1463,10 @@ return tostring(granted)
                     )
                 )
         except Exception as ledger_exc:  # noqa: BLE001
+            # 台账失败：DB 回滚 + Redis 恢复。此前只补偿 commit，flush/台账段
+            # 抛错会让 worker 把投影改回 pending 后二次扣款（2026-12-03 复核）。
+            await self.db.rollback()
+            await self._restore_account_after_failed_fill(order, result)
             from backend.shared.errfmt import locate
 
             logger.error(
@@ -1342,32 +1487,7 @@ return tostring(granted)
             # 此处回滚 DB 并把 Redis 账户恢复到执行前快照，避免资金与订单不一致。
             # 禁止删键：PG 为主、Redis 只是缓存，删键会丢持仓；无快照时从 PG 自愈。
             await self.db.rollback()
-            if self.manager.redis and self.manager.redis.client:
-                try:
-                    key = self.manager._get_key(
-                        order.user_id, order.tenant_id, result.market
-                    )
-                    if result.account_snapshot is not None:
-                        write_json_cache(
-                            self.manager.redis, key, result.account_snapshot
-                        )
-                    else:
-                        healed = await self.manager.get_account(
-                            order.user_id,
-                            tenant_id=order.tenant_id,
-                            market=result.market,
-                        )
-                        if not healed:
-                            logger.error(
-                                "Sim account missing and PG has no history, cannot restore: %s",
-                                key,
-                            )
-                except Exception as restore_err:  # noqa: BLE001
-                    logger.error(
-                        "Failed to restore sim account after commit failure: %s",
-                        restore_err,
-                        exc_info=True,
-                    )
+            await self._restore_account_after_failed_fill(order, result)
             from backend.shared.errfmt import locate
 
             logger.error(

@@ -1251,6 +1251,10 @@ CREATE TABLE IF NOT EXISTS sim_orders (
     -- P2.7 分账归属（agent = 哪家模型）：模拟台账是**意图的源头**，真单镜像从这列抄。
     -- 非 LLM 腿（人点/风控/托管）恒 NULL。
     agent           VARCHAR(64),
+    -- 融券/空头语义（2026-12-03）：执行引擎透传给保证金分支
+    trade_action    VARCHAR(32),
+    position_side   VARCHAR(16),
+    is_margin_trade BOOLEAN NOT NULL DEFAULT FALSE,
     remarks         VARCHAR(500),
     version         INTEGER NOT NULL DEFAULT 1,
     total_fee       FLOAT NOT NULL DEFAULT 0,

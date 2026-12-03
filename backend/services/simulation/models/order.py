@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import Enum, Float, Index, Integer, String
+from sqlalchemy import Boolean, Enum, Float, Index, Integer, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -116,6 +116,13 @@ class SimOrder(Base, TimestampMixin):
     # 人点/风控/托管单恒 NULL。不建索引（同 trade_shared 侧口径：取值域个位数）。
     agent: Mapped[str | None] = mapped_column(String(64), nullable=True)
     remarks: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # 融券/空头语义：执行引擎据此把 sell_to_open/buy_to_close 透传给
+    # SimulationAccountManager.update_balance 的保证金分支（2026-12-03）。
+    trade_action: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    position_side: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    is_margin_trade: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False
+    )
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     total_fee: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
 

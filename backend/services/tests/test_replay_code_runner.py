@@ -151,3 +151,111 @@ def test_intents_outside_pool_dropped():
     # 池外手写单被安全网丢弃
     assert orders == []
     assert Context is not None
+
+
+# ── 未来函数：决策看上一交易日、成交用当日 open（2026-12-03）────────────
+
+
+def _bar_oc(open_price: float, close_price: float) -> SimpleNamespace:
+    return SimpleNamespace(
+        open=open_price,
+        high=max(open_price, close_price),
+        low=min(open_price, close_price),
+        close=close_price,
+        volume=10000.0,
+        pre_close=open_price,
+        limit_up=max(open_price, close_price) * 1.1,
+        limit_down=min(open_price, close_price) * 0.9,
+        suspended=False,
+    )
+
+
+class _GapMD:
+    """2024-01-03 平盘 10/10；2024-01-04 大阳线 open=15 close=20。"""
+
+    def __init__(self) -> None:
+        self.days = [date(2024, 1, 2), date(2024, 1, 3), date(2024, 1, 4), date(2024, 1, 5), date(2024, 1, 8)]
+
+    def _sessions(self) -> list[int]:
+        return [d.year * 10000 + d.month * 100 + d.day for d in self.days]
+
+    def load_date(self, trade_date, symbols=None):
+        if trade_date == date(2024, 1, 4):
+            bars = {"600036.SH": _bar_oc(15.0, 20.0)}
+        else:
+            bars = {"600036.SH": _bar_oc(10.0, 10.0)}
+        if symbols is None:
+            return dict(bars)
+        wanted = set(symbols)
+        return {k: v for k, v in bars.items() if k in wanted}
+
+
+_UP_STRATEGY = """
+def setup(ctx):
+    ctx.universe = ['SH600036']
+    ctx.start = '2024-01-02'
+    ctx.end = '2024-01-08'
+    ctx.cash = 1000000
+
+def on_bar(ctx, bar):
+    if bar.close > bar.open:
+        ctx.buy('SH600036', weight=0.5, reason='today-up')
+"""
+
+_PREV_CLOSE_STRATEGY = """
+def setup(ctx):
+    ctx.universe = ['SH600036']
+    ctx.start = '2024-01-02'
+    ctx.end = '2024-01-08'
+    ctx.cash = 1000000
+
+def on_bar(ctx, bar):
+    if bar.close == 10:
+        ctx.buy('SH600036', weight=0.5, reason='prev-close-10')
+"""
+
+
+def test_on_bar_sees_previous_session_not_today_close():
+    """当日大阳线（close>open）不得成为当日决策依据。"""
+    sid = uuid.uuid4()
+    md = _GapMD()
+    try:
+        code_runner.prepare_session(
+            sid, _UP_STRATEGY,
+            market_data=md,
+            start=date(2024, 1, 2), end=date(2024, 1, 8), cash=1_000_000.0,
+            pool_ref="list:SH600036",
+            tenant_id="default", user_id="0",
+        )
+        bars = md.load_date(date(2024, 1, 4), None)
+        orders, _ = code_runner.run_code_day(
+            sid, date(2024, 1, 4), _account(), bars, md
+        )
+    finally:
+        code_runner.drop_session(sid)
+    # 修复前 on_bar 看到 01-04 的 close=20/open=15 → 下买单
+    assert orders == []
+
+
+def test_decision_uses_prev_close_while_fill_uses_today_open():
+    """决策价 = 上一交易日 close=10；成交价 = 当日 open=15。"""
+    sid = uuid.uuid4()
+    md = _GapMD()
+    try:
+        code_runner.prepare_session(
+            sid, _PREV_CLOSE_STRATEGY,
+            market_data=md,
+            start=date(2024, 1, 2), end=date(2024, 1, 8), cash=1_000_000.0,
+            pool_ref="list:SH600036",
+            tenant_id="default", user_id="0",
+        )
+        bars = md.load_date(date(2024, 1, 4), None)
+        orders, _ = code_runner.run_code_day(
+            sid, date(2024, 1, 4), _account(), bars, md
+        )
+    finally:
+        code_runner.drop_session(sid)
+    assert len(orders) == 1
+    assert orders[0].price == 15.0
+    # 100 万 × 50% ÷ 15 元 = 33333.3 → 整手 33300
+    assert orders[0].quantity == 33300

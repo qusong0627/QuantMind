@@ -5,13 +5,13 @@ Apply simulation corporate actions to lots, cash ledger, and account projection.
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime, timedelta
 import asyncio
 import json
 import logging
 import os
 
-from sqlalchemy import Select, or_, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy import text
 
 from backend.services.simulation.models.account import SimulationAccount
@@ -60,6 +60,19 @@ class SimulationCorporateActionService:
         cutoff = now or datetime.utcnow()
         applied = 0
         async with get_session(read_only=False) as session:
+            # 僵尸 processing 回收：认领后进程崩溃（kill -9）会让动作永远停在
+            # processing，而下面的查询只取 pending，该笔分红/送转再也不会重试。
+            # 认领时把 applied_at 写成认领时刻，超过 15 分钟视为僵尸复位。
+            await session.execute(
+                text(
+                    "UPDATE simulation_corporate_actions "
+                    "SET status='pending', applied_at=NULL "
+                    "WHERE status='processing' AND applied_at IS NOT NULL "
+                    "AND applied_at < :stale_before"
+                ),
+                {"stale_before": cutoff - timedelta(minutes=15)},
+            )
+            await session.commit()
             stmt: Select[tuple[SimulationCorporateAction]] = (
                 select(SimulationCorporateAction)
                 .where(
@@ -90,9 +103,10 @@ class SimulationCorporateActionService:
                 claim = await session.execute(
                     text(
                         "UPDATE simulation_corporate_actions "
-                        "SET status='processing' WHERE id=:id AND status='pending'"
+                        "SET status='processing', applied_at=:claim_at "
+                        "WHERE id=:id AND status='pending'"
                     ),
-                    {"id": action_id},
+                    {"id": action_id, "claim_at": cutoff},
                 )
                 await session.commit()
                 if (getattr(claim, "rowcount", 0) or 0) == 0:
@@ -149,11 +163,63 @@ class SimulationCorporateActionService:
     ) -> None:
         normalized_type = str(action.action_type or "").strip().lower()
         normalized_symbol = StockCodeUtil.to_prefix(action.symbol)
+        # 批次表历史口径混用前后缀（OCR/迁移遗留后缀行）：两种形态都查，
+        # 避免这些持仓的分红/送转静默漏处理。
+        symbol_candidates = {normalized_symbol}
+        try:
+            symbol_candidates.add(StockCodeUtil.to_suffix(action.symbol))
+        except Exception:
+            pass
+
+        # 同一经济事件只应用一次：此前幂等键是「动作行 id」，重复导入 /
+        # --replace-existing 重建会产生新 id → 分红双发、送转二次乘股。这里按
+        # (symbol, type, 除权/生效日, 金额/比例) 查已应用行，命中即跳过。
+        duplicate_conditions = [
+            SimulationCorporateAction.id != action.id,
+            SimulationCorporateAction.symbol.in_(sorted(symbol_candidates)),
+            func.lower(SimulationCorporateAction.action_type) == normalized_type,
+            SimulationCorporateAction.effective_date.is_(None)
+            if action.effective_date is None
+            else SimulationCorporateAction.effective_date == action.effective_date,
+            SimulationCorporateAction.cash_dividend_per_share
+            == action.cash_dividend_per_share,
+            SimulationCorporateAction.share_ratio == action.share_ratio,
+            SimulationCorporateAction.rights_price == action.rights_price,
+            SimulationCorporateAction.status == "applied",
+        ]
+        if action.ex_date is None:
+            duplicate_conditions.append(SimulationCorporateAction.ex_date.is_(None))
+        else:
+            duplicate_conditions.append(
+                SimulationCorporateAction.ex_date == action.ex_date
+            )
+        duplicate = (
+            await session.execute(
+                select(SimulationCorporateAction.id)
+                .where(*duplicate_conditions)
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if duplicate is not None:
+            cls._merge_action_note(action, f"duplicate_of={duplicate}, skipped")
+            action.status = "applied"
+            action.applied_at = applied_at
+            return
+
+        # 已应用过的动作被人工/脚本重置为 pending 时不得二次入账（分红双发/
+        # 送转二次乘股）。note 里的 applied_accounts 是应用成功的持久标记。
+        if "applied_accounts=" in str(action.note or ""):
+            cls._merge_action_note(action, "replay_skipped_already_applied")
+            action.status = "applied"
+            action.applied_at = applied_at
+            return
         lots = list(
             (
                 await session.execute(
                     select(SimulationPositionLot).where(
-                        SimulationPositionLot.symbol == normalized_symbol,
+                        SimulationPositionLot.symbol.in_(
+                            sorted(symbol_candidates)
+                        ),
                         SimulationPositionLot.position_side == "long",
                         SimulationPositionLot.status == "open",
                         SimulationPositionLot.quantity_remaining > 0,

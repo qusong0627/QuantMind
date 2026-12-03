@@ -232,6 +232,7 @@ class SimTradeService:
         total_win = 0.0
         total_loss = 0.0
         realized_pnl = 0.0
+        unknown_basis_trades = 0
 
         for row in rows:
             fee = float(row.total_fee or 0.0)
@@ -243,6 +244,13 @@ class SimTradeService:
                 pos["cost"] += value + fee
                 pos["qty"] += qty
             else:
+                # 窗口外买入的成本未知（回放只覆盖最近 5000 笔）：卖量超过
+                # 窗口内持仓时，该笔不计入已实现盈亏/胜率，绝不按零成本算利润。
+                if qty > pos["qty"] + 1e-9:
+                    unknown_basis_trades += 1
+                    pos["qty"] = 0.0
+                    pos["cost"] = 0.0
+                    continue
                 avg_cost = pos["cost"] / pos["qty"] if pos["qty"] > 0 else 0.0
                 pnl = (value - fee) - avg_cost * qty
                 realized_pnl += pnl
@@ -267,4 +275,7 @@ class SimTradeService:
             "loss_trades": loss_trades,
             "win_rate": round(win_rate, 4),
             "profit_loss_ratio": round(profit_loss_ratio, 4),
+            # 成本基底落在回放窗口外的平仓笔数（口径不完整，显式暴露）
+            "unknown_basis_trades": unknown_basis_trades,
+            "window_truncated": len(rows) >= 5000,
         }

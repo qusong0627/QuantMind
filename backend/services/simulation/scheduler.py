@@ -10,7 +10,7 @@ import json
 import logging
 import os
 from dataclasses import dataclass
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -103,21 +103,29 @@ class SimulationScheduler:
             try:
                 now = datetime.now(_SH_TZ)
                 today = now.strftime("%Y-%m-%d")
-                current_time = now.time()
 
-                # 检查是否到达调度时间
-                if (
-                    self._is_trading_day(now)
-                    and today != last_executed_date
-                    and current_time.hour == self.schedule_time.hour
-                    and current_time.minute == self.schedule_time.minute
-                ):
-                    logger.info(
-                        "SimulationScheduler: 到达调度时间 %s, 开始执行",
-                        self.schedule_time.strftime("%H:%M"),
+                # 检查是否进入调度窗口（到点后 60 分钟内均可补跑）。
+                # 此前用「分钟等值」判断：sleep(60)+处理耗时会让 tick 从 09:34
+                # 跳到 09:36，当天整窗错过；进程重启又会因内存 last_date 丢失
+                # 重复执行（2026-12-03 复核）。改为窗口 + Redis 日锁。
+                deadline = (
+                    datetime.combine(now.date(), self.schedule_time)
+                    + timedelta(minutes=60)
+                )
+                in_window = (
+                    now.replace(tzinfo=None) >= datetime.combine(
+                        now.date(), self.schedule_time
                     )
-                    await self.run_all_users()
-                    last_executed_date = today
+                    and now.replace(tzinfo=None) < deadline
+                )
+                if self._is_trading_day(now) and in_window:
+                    if await self._claim_daily_run(today, last_executed_date):
+                        logger.info(
+                            "SimulationScheduler: 进入调度窗口 %s, 开始执行",
+                            self.schedule_time.strftime("%H:%M"),
+                        )
+                        await self.run_all_users()
+                        last_executed_date = today
 
                 await asyncio.sleep(self.poll_interval)
 
@@ -126,6 +134,20 @@ class SimulationScheduler:
             except Exception as e:
                 logger.error("SimulationScheduler: 调度循环异常 %s", e, exc_info=True)
                 await asyncio.sleep(self.poll_interval)
+
+    async def _claim_daily_run(self, today: str, in_memory_last: str | None) -> bool:
+        """当日执行权（Redis SET NX）：重启/多实例都不会重复调仓。"""
+        key = f"simulation:scheduler:executed:{today}"
+        try:
+            if self.redis.client:
+                return bool(
+                    self.redis.client.set(key, "1", ex=2 * 86400, nx=True)
+                )
+        except Exception as exc:
+            logger.warning(
+                "SimulationScheduler: 日锁获取失败，回退进程内去重: %s", exc
+            )
+        return in_memory_last != today
 
     def _is_trading_day(self, dt: datetime) -> bool:
         """检查是否为交易日（XSHG 日历；日历不可用时回退周一至周五）"""

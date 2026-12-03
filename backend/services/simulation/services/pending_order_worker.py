@@ -198,22 +198,6 @@ class SimulationPendingOrderWorker:
                     )
                     continue
 
-                claim = await session.execute(
-                    update(SimulationOrderV2)
-                    .where(
-                        SimulationOrderV2.id == projection_order.id,
-                        SimulationOrderV2.status == OrderStatus.PENDING.value,
-                    )
-                    .values(
-                        status=OrderStatus.SUBMITTED.value,
-                        rejected_reason=None,
-                    )
-                )
-                if claim.rowcount != 1:
-                    await session.rollback()
-                    continue
-                await session.commit()
-
                 # P0-1：执行+落库临界区持同用户锁，与在线下单链路互斥。
                 # 锁忙则本轮跳过（订单仍pending，下轮再扫），不静默放行。
                 try:
@@ -224,18 +208,56 @@ class SimulationPendingOrderWorker:
                 except Exception:
                     _lock_cm = None
                 if _lock_cm is None:
-                    projection_order.status = OrderStatus.PENDING.value
-                    await session.commit()
                     continue
                 try:
                     async with _lock_cm:
-                        runtime_order.status = OrderStatus.SUBMITTED
-                        runtime_order.submitted_at = datetime.now(timezone.utc)
-                        await order_service.sync_order_projection(
-                            runtime_order,
-                            rejected_reason=None,
+                        # claim 必须在锁内：此前先 claim 后取锁，进程在两步之间
+                        # 退出会让投影永久停在 submitted、再无人扫描（2026-12-03）。
+                        await session.refresh(runtime_order)
+                        legacy_status = str(
+                            getattr(
+                                runtime_order.status, "value", runtime_order.status
+                            )
+                            or ""
                         )
+                        if legacy_status != OrderStatus.PENDING.value:
+                            # 锁外已被撤单/成交：以台账为准镜像投影，绝不继续执行
+                            await order_service.sync_order_projection(runtime_order)
+                            await session.commit()
+                            processed += 1
+                            continue
+                        claim_v1 = await session.execute(
+                            update(SimOrder)
+                            .where(
+                                SimOrder.order_id == runtime_order.order_id,
+                                SimOrder.status == OrderStatus.PENDING,
+                            )
+                            .values(
+                                status=OrderStatus.SUBMITTED,
+                                submitted_at=datetime.now(timezone.utc),
+                            )
+                        )
+                        if (getattr(claim_v1, "rowcount", 0) or 0) != 1:
+                            await session.rollback()
+                            continue
+                        claim = await session.execute(
+                            update(SimulationOrderV2)
+                            .where(
+                                SimulationOrderV2.id == projection_order.id,
+                                SimulationOrderV2.status
+                                == OrderStatus.PENDING.value,
+                            )
+                            .values(
+                                status=OrderStatus.SUBMITTED.value,
+                                rejected_reason=None,
+                            )
+                        )
+                        if (getattr(claim, "rowcount", 0) or 0) != 1:
+                            await session.rollback()
+                            continue
                         await session.commit()
+                        await session.refresh(runtime_order)
+                        await session.refresh(projection_order)
 
                         execution_result = await engine.execute_order(
                             runtime_order,

@@ -276,3 +276,39 @@ def test_slippage_clamped_to_limit_down():
     r = match_order("sell", 100, bar, cfg)
     assert r.success
     assert r.fill_price >= 8.55
+
+
+# ── 闸门口径与成交价同源（2026-12-03）────────────────────────────────
+
+
+@pytest.mark.unit
+def test_open_mode_rejects_open_at_limit_up_even_if_close_below():
+    """开盘涨停、收盘回落：按 open 成交的回放必须拒买。
+
+    修复前闸门固定用 close 判断——close 10.45 以下就放行，
+    结果以涨停开盘价成交（现实中排队买不到）。
+    """
+    bar = _bar(open_price=10.45, close=10.20, limit_up=10.45)
+    cfg = MatchConfig(price_mode="open")
+    r = match_order("buy", 100, bar, cfg)
+    assert not r.success
+    assert r.reason == "LIMIT_UP"
+
+
+@pytest.mark.unit
+def test_open_mode_rejects_open_at_limit_down_even_if_close_above():
+    """开盘跌停、收盘打开：按 open 成交的回放必须拒卖。"""
+    bar = _bar(open_price=8.55, close=8.80, limit_down=8.55)
+    cfg = MatchConfig(price_mode="open")
+    r = match_order("sell", 100, bar, cfg)
+    assert not r.success
+    assert r.reason == "LIMIT_DOWN"
+
+
+@pytest.mark.unit
+def test_close_mode_still_uses_close_for_gate():
+    """对照：close 模式下开盘触板、收盘回落仍可买（闸门不看 open）。"""
+    bar = _bar(open_price=10.45, close=10.20, limit_up=10.45)
+    cfg = MatchConfig(price_mode="close")
+    r = match_order("buy", 100, bar, cfg)
+    assert r.success
