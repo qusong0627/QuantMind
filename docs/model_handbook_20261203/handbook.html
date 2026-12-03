@@ -1,0 +1,3997 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>QuantMind 模型训练与预测手册：13 个模型的大白话讲解</title>
+<style>
+
+* { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+@page {
+  size: A4;
+  margin: 20mm 18mm 18mm 18mm;
+  @top-left {
+    content: "QuantMind · 看懂模型，才敢用模型";
+    font-family: "Noto Sans CJK SC", sans-serif;
+    font-size: 7.4pt;
+    color: #8b8b8b;
+    letter-spacing: 0.2pt;
+  }
+  @top-right {
+    content: "13 模型大白话手册 · v1.0";
+    font-family: "Noto Sans CJK SC", sans-serif;
+    font-size: 7.4pt;
+    color: #8b8b8b;
+  }
+  @bottom-center {
+    content: counter(page) " / " counter(pages);
+    font-family: "Noto Sans CJK SC", sans-serif;
+    font-size: 8pt;
+    color: #8b8b8b;
+  }
+}
+
+@page cover {
+  size: A4;
+  margin: 0;
+  @top-left { content: none; }
+  @top-right { content: none; }
+  @bottom-center { content: none; }
+}
+
+html { font-size: 10.2pt; }
+
+body {
+  margin: 0;
+  font-family: "Noto Serif CJK SC", "Noto Serif CJK TC", serif;
+  font-size: 10.2pt;
+  line-height: 1.72;
+  color: #1d1d1b;
+}
+
+/* ── Cover ─────────────────────────────────────────────────────── */
+.cover {
+  page: cover;
+  width: 210mm;
+  height: 296mm;
+  padding: 23mm 20mm 15mm;
+  background: #101820;
+  color: #f7f2e7;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+.cover::before {
+  content: "";
+  position: absolute;
+  top: -34mm; right: -34mm;
+  width: 130mm; height: 130mm;
+  border-radius: 50%;
+  background: radial-gradient(circle at center, rgba(200,164,92,.24), rgba(200,164,92,0) 70%);
+}
+.cover::after {
+  content: "";
+  position: absolute;
+  left: -44mm; bottom: -44mm;
+  width: 150mm; height: 150mm;
+  border-radius: 50%;
+  background: radial-gradient(circle at center, rgba(166,58,43,.24), rgba(166,58,43,0) 70%);
+}
+.cover > * { position: relative; z-index: 1; }
+.cover-mark {
+  width: 16mm; height: 16mm;
+  border: 1pt solid #c8a45c;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-family: "Noto Serif CJK SC", serif;
+  font-size: 11pt; letter-spacing: 2pt;
+  color: #c8a45c;
+  margin-bottom: 11mm;
+}
+.cover-kicker {
+  font-family: "Noto Sans CJK SC", sans-serif;
+  font-size: 8pt;
+  letter-spacing: 2.6pt;
+  color: #c8a45c;
+  margin-bottom: 8mm;
+}
+.cover h1.cover-title {
+  break-before: avoid;
+  page-break-before: avoid;
+  break-after: avoid;
+  font-family: "Noto Serif CJK SC", serif;
+  font-size: 38pt;
+  font-weight: 700;
+  line-height: 1.22;
+  letter-spacing: 0.5pt;
+  margin: 0 0 9mm;
+  padding: 0;
+  border: none;
+  color: #f7f2e7;
+}
+.cover-subtitle {
+  font-family: "Noto Sans CJK SC", sans-serif;
+  font-size: 12.5pt;
+  line-height: 1.85;
+  color: #d8d0c0;
+  margin: 0 0 10mm;
+}
+.cover-rule {
+  width: 32mm; height: 1.4pt;
+  background: #a63a2b;
+  margin-bottom: 9mm;
+}
+.cover-note {
+  font-size: 9.4pt;
+  line-height: 1.95;
+  color: #b8b0a0;
+  margin: 0;
+}
+.cover-meta {
+  margin-top: auto;
+  display: flex;
+  gap: 9mm;
+  padding-top: 4mm;
+  border-top: 0.4pt solid rgba(200,164,92,.36);
+  font-family: "Noto Sans CJK SC", sans-serif;
+  font-size: 7.8pt;
+  letter-spacing: 0.8pt;
+  color: #c8a45c;
+}
+.cover-disclaimer {
+  margin: 4mm 0 0;
+  font-size: 6.8pt;
+  line-height: 1.65;
+  color: rgba(247,242,231,.46);
+}
+
+/* ── Headings ──────────────────────────────────────────────────── */
+h1, h2, h3, h4 {
+  font-family: "Noto Sans CJK SC", "Noto Sans CJK TC", sans-serif;
+  color: #17202a;
+  font-weight: 700;
+}
+
+h1 {
+  break-before: page;
+  page-break-before: always;
+  break-after: avoid;
+  page-break-after: avoid;
+  font-size: 21pt;
+  line-height: 1.34;
+  letter-spacing: 0.3pt;
+  margin: 0 0 8mm;
+  padding-top: 5mm;
+  border-top: 1.4pt solid #a63a2b;
+}
+h2 {
+  break-after: avoid;
+  page-break-after: avoid;
+  font-size: 14.5pt;
+  line-height: 1.45;
+  margin: 9mm 0 4mm;
+  padding-left: 3.2mm;
+  border-left: 2.6pt solid #a63a2b;
+}
+h3 {
+  break-after: avoid;
+  page-break-after: avoid;
+  font-size: 11.6pt;
+  line-height: 1.5;
+  margin: 6mm 0 2.5mm;
+  color: #2a3850;
+}
+h4 {
+  break-after: avoid;
+  font-size: 10.4pt;
+  margin: 4mm 0 2mm;
+  color: #3a4a62;
+}
+
+p { margin: 0 0 3.7mm; text-align: left; line-break: strict; }
+strong { font-weight: 700; color: #141414; }
+em { font-style: normal; color: #a63a2b; }
+
+ul, ol { margin: 2mm 0 4.2mm; padding-left: 6mm; }
+li { margin-bottom: 1.2mm; text-align: left; line-break: strict; }
+li > p { margin-bottom: 1.2mm; }
+
+a { color: inherit; text-decoration: none; }
+
+/* ── Code ──────────────────────────────────────────────────────── */
+code {
+  font-family: "Noto Sans Mono CJK SC", monospace;
+  font-size: 8.6pt;
+  background: #f1efe9;
+  padding: 0.3mm 1.1mm;
+  border-radius: 0.8mm;
+  color: #7a2e24;
+}
+pre {
+  background: #f7f4ed;
+  border: 0.4pt solid #e2dbcd;
+  border-radius: 1.2mm;
+  padding: 3mm 4mm;
+  margin: 3mm 0 4.5mm;
+  font-family: "Noto Sans Mono CJK SC", monospace;
+  font-size: 8.3pt;
+  line-height: 1.58;
+  white-space: pre-wrap;
+  word-break: break-word;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+pre code { background: none; padding: 0; color: #2b2b2b; font-size: inherit; }
+
+/* ── Tables ────────────────────────────────────────────────────── */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 3.5mm 0 5mm;
+  font-family: "Noto Sans CJK SC", sans-serif;
+  font-size: 8.4pt;
+  line-height: 1.45;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+thead { display: table-header-group; }
+th {
+  background: #17202a;
+  color: #ffffff;
+  font-weight: 600;
+  text-align: left;
+  padding: 2mm 2.2mm;
+  border: 0.4pt solid #17202a;
+  vertical-align: middle;
+}
+td {
+  padding: 1.7mm 2.2mm;
+  border-bottom: 0.4pt solid #ddd6c8;
+  vertical-align: top;
+}
+tr:nth-child(even) td { background: #faf8f2; }
+tr { break-inside: avoid; page-break-inside: avoid; }
+
+/* ── Callouts / quotes ─────────────────────────────────────────── */
+blockquote {
+  margin: 4.5mm 0 5mm;
+  padding: 3.6mm 4.6mm;
+  background: #faf6ec;
+  border-left: 3pt solid #a63a2b;
+  border-radius: 0 1.2mm 1.2mm 0;
+  color: #33322e;
+  font-size: 9.6pt;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+blockquote p { margin: 0 0 1.6mm; }
+blockquote p:last-child { margin-bottom: 0; }
+blockquote strong:first-child { color: #a63a2b; }
+
+.callout {
+  margin: 5mm 0;
+  padding: 4mm 4.8mm;
+  background: #faf6ec;
+  border: 0.4pt solid #e7dfcf;
+  border-left: 3.2pt solid #a63a2b;
+  border-radius: 0 1.4mm 1.4mm 0;
+  font-size: 9.5pt;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.callout p { margin: 0 0 1.8mm; }
+.callout p:last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 1.5mm 0 0; }
+.callout-title {
+  font-family: "Noto Sans CJK SC", sans-serif;
+  font-weight: 700;
+  color: #a63a2b;
+  font-size: 9.8pt;
+  letter-spacing: 0.2pt;
+}
+.callout-warn {
+  background: #fdf7e9;
+  border-left-color: #b07a1e;
+}
+.callout-warn .callout-title { color: #8a5d12; }
+
+/* ── TOC ───────────────────────────────────────────────────────── */
+.toc-page {
+  break-before: page;
+  page-break-before: always;
+}
+h1.toc-title {
+  break-before: avoid;
+  page-break-before: avoid;
+  font-size: 24pt;
+  border-top: none;
+  padding-top: 0;
+  margin-bottom: 9mm;
+  color: #17202a;
+}
+.toc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.toc-h1 {
+  font-family: "Noto Sans CJK SC", sans-serif;
+  font-weight: 600;
+  font-size: 10.3pt;
+  line-height: 1.5;
+  color: #17202a;
+  margin: 3.2mm 0 1mm;
+}
+.toc-sub {
+  list-style: none;
+  margin: 0 0 1.6mm;
+  padding-left: 6mm;
+}
+.toc-h2 {
+  font-family: "Noto Sans CJK SC", sans-serif;
+  font-size: 8.6pt;
+  line-height: 1.55;
+  color: #5e5e5e;
+  margin: 0.7mm 0;
+}
+.toc a { color: inherit; }
+
+/* ── Print refinements ─────────────────────────────────────────── */
+p, li { orphans: 3; widows: 3; }
+hr { border: none; border-top: 0.5pt solid #d8d0c0; margin: 6mm 0; }
+img { max-width: 100%; }
+p.final-disclaimer {
+  margin: 4mm 0 0;
+  padding-top: 2.5mm;
+  border-top: 0.5pt solid #d8d0c0;
+  font-size: 8.4pt;
+  line-height: 1.6;
+  color: #6b6b6b;
+}
+
+</style>
+</head>
+<body>
+<section class="cover">
+  <div class="cover-mark">QM</div>
+  <div class="cover-kicker">QUANTMIND · 模型训练与推理系列</div>
+  <h1 class="cover-title">看懂模型，<br>才敢用模型</h1>
+  <p class="cover-subtitle">13 个训练模型的大白话手册<br>从特征、标签，到训练、推理与选股</p>
+  <div class="cover-rule"></div>
+  <p class="cover-note">用生活化的比喻、可复算的数字和真实参数<br>讲清楚 QuantMind 到底怎么“教会”一台机器选股票</p>
+  <div class="cover-meta">
+    <span>版本 1.0</span>
+    <span>2026-12-03</span>
+    <span>QuantMind 平台文档</span>
+  </div>
+  <p class="cover-disclaimer">本手册仅供学习研究与技术演示，不构成任何投资建议。文中的股票、数字与场景均为教学示例，不代表真实收益。AI 生成的分析可能存在错误或偏差，投资决策请咨询持有中国证监会颁发资质的专业机构。股市有风险，投资需谨慎。</p>
+</section>
+<h1 id="sec-0">写在前面</h1>
+<p>很多人第一次打开 QuantMind 的“模型训练”页面，会看到一排名字：LightGBM、XGBoost、CatBoost、随机森林、Ridge、MLP、GRU、LSTM、ALSTM、Transformer、TabNet、TCN、NativeTFT。每个名字后面还跟着一堆参数：<code>num_leaves</code>、<code>learning_rate</code>、<code>hidden_size</code>、<code>dropout</code>……看起来像是一道很高的技术门槛。</p>
+<p>但这套系统真正在做的事情，其实可以用一句话说清楚：<strong>把一只股票过去和现在的各种表现，整理成一张“体检表”；再用历史上无数次“体检表 + 后来涨跌”的对照，教模型学会给新一天的股票打分；最后按分数排序，分数靠前的股票进入候选池。</strong></p>
+<p>这本手册不假设你学过机器学习。它会用你熟悉的场景——老师批改练习册、医生看体检报告、天气预报、公司开会投票——来解释 13 个模型分别在做什么、为什么这样做有效、参数拧大拧小会发生什么。每个模型单独一章，每章都有具体例子。</p>
+<div class="callout">
+<p class="callout-title">读完这本手册，你应该能回答五个问题</p>
+<ol>
+<li>模型训练到底在“学”什么？为什么历史数据能帮助预测未来？</li>
+<li>一只股票是怎么变成几百个特征、又一个分数的？</li>
+<li>13 个模型各自适合什么场景？为什么树模型常常是基线，深度学习又贵在哪里？</li>
+<li>训练、验证、测试、推理，这四个词在系统里分别对应哪一步？</li>
+<li>看到 IC、RankIC、ICIR 这些指标时，怎么判断一个模型是真有本事，还是碰运气？</li>
+</ol>
+</div>
+<div class="callout callout-warn">
+<p class="callout-title">三个阅读约定</p>
+<p><strong>第一，不承诺收益。</strong>手册里的所有收益数字都是教学案例或平台历史评估的示例，市场会变，模型会失效。理解原理，比记住数字重要。</p>
+<p><strong>第二，案例中的股票是“道具”。</strong>我们可能用“某银行股”“某半导体股”来举例，目的是让抽象概念落地，不是推荐买卖。</p>
+<p><strong>第三，参数以平台默认值为准。</strong>手册中的默认参数来自 QuantMind 训练页与训练容器的当前实现；平台升级后，以页面显示为准。</p>
+</div>
+<h2>这本手册怎么读</h2>
+<p>如果你完全不想碰技术细节，可以先读<strong>第 1 章</strong>、<strong>第 5 章</strong>和<strong>第 21 章</strong>：它们回答“系统怎么工作”“模型每天怎么干活”“核心能力长什么样”。</p>
+<p>如果你要动手训练模型，建议按顺序读<strong>第 2～4 章</strong>（特征、标签、评估），再挑一个模型章节（比如第 7 章 LightGBM）照着做一遍，最后读<strong>第 20 章</strong>的参数速查。</p>
+<p>如果你已经在用平台，想搞清楚模型之间的差别，直接跳到<strong>第 6 章</strong>的选型总表和<strong>第 7～19 章</strong>的逐模型章节。</p>
+<h2>一个重要的提醒</h2>
+<p>机器学习模型不是水晶球。它擅长的是<strong>在大量重复的选择中，把概率稍微站到自己这一边</strong>，而不是预测某一只股票明天一定涨。理解这一点，你才不会对某一次预测的结果过度反应，也才不会把一个在验证集上表现很好的模型，当成可以无条件信任的赚钱机器。</p>
+<div class="toc-page">
+<h1 class="toc-title">目录</h1>
+<div class="toc">
+<ul class="toc-list">
+<li class="toc-h1"><a href="#sec-0">写在前面</a>
+</li>
+<li class="toc-h1"><a href="#sec-1">第 1 章 先看懂全局：模型到底在学什么</a>
+</li>
+<li class="toc-h1"><a href="#sec-2">第 2 章 特征：把一只股票变成一张体检表</a>
+</li>
+<li class="toc-h1"><a href="#sec-3">第 3 章 标签：怎么告诉模型“正确答案”</a>
+</li>
+<li class="toc-h1"><a href="#sec-4">第 4 章 三套卷子与评分：训练、验证、测试</a>
+</li>
+<li class="toc-h1"><a href="#sec-5">第 5 章 训练与推理：模型的一天</a>
+</li>
+<li class="toc-h1"><a href="#sec-6">第 6 章 13 个模型怎么选</a>
+</li>
+<li class="toc-h1"><a href="#sec-7">第 7 章 LightGBM：最值得先跑的基线</a>
+</li>
+<li class="toc-h1"><a href="#sec-8">第 8 章 XGBoost：与 LightGBM 互补的“老牌强者”</a>
+</li>
+<li class="toc-h1"><a href="#sec-9">第 9 章 CatBoost：对“行业”最友好的树模型</a>
+</li>
+<li class="toc-h1"><a href="#sec-10">第 10 章 随机森林：用“一群树”降低方差</a>
+</li>
+<li class="toc-h1"><a href="#sec-11">第 11 章 Ridge 线性回归：最诚实的“体温计”</a>
+</li>
+<li class="toc-h1"><a href="#sec-12">第 12 章 MLP：神经网络的第一块试金石</a>
+</li>
+<li class="toc-h1"><a href="#sec-13">第 13 章 GRU：时序建模的性价比之王</a>
+</li>
+<li class="toc-h1"><a href="#sec-14">第 14 章 LSTM：记忆更长的“笔记本读者”</a>
+</li>
+<li class="toc-h1"><a href="#sec-15">第 15 章 ALSTM：会给时间步“划重点”的 LSTM</a>
+</li>
+<li class="toc-h1"><a href="#sec-16">第 16 章 Transformer：让每一天直接“对话”</a>
+</li>
+<li class="toc-h1"><a href="#sec-17">第 17 章 TabNet：会自己挑特征的表格网络</a>
+</li>
+<li class="toc-h1"><a href="#sec-18">第 18 章 TCN：用“放大镜”看时间序列</a>
+</li>
+<li class="toc-h1"><a href="#sec-19">第 19 章 NativeTFT：GRU + 注意力 + 门控残差</a>
+</li>
+<li class="toc-h1"><a href="#sec-20">第 20 章 参数速查与调参心法</a>
+</li>
+<li class="toc-h1"><a href="#sec-21">第 21 章 案例集：系统核心能力的六个切面</a>
+</li>
+<li class="toc-h1"><a href="#sec-22">第 22 章 常见问题 FAQ</a>
+</li>
+<li class="toc-h1"><a href="#sec-23">附录 A 术语表</a>
+</li>
+<li class="toc-h1"><a href="#sec-24">附录 B 13 模型能力矩阵</a>
+</li>
+<li class="toc-h1"><a href="#sec-25">附录 C 默认参数总表</a>
+</li>
+<li class="toc-h1"><a href="#sec-26">附录 D 本手册与代码的对应关系</a>
+</li>
+</ul>
+</div>
+</div>
+
+<h1 id="sec-1">第 1 章 先看懂全局：模型到底在学什么</h1>
+<h2>1.1 一个比喻：教一个实习生看 5000 只股票</h2>
+<p>假设你是一家基金公司的基金经理，手下来了一个完全不懂股票的实习生。你想教他每天从 5000 多只 A 股里，挑出 50 只未来几天更可能上涨的股票。</p>
+<p>你不会直接告诉他“买这只、买那只”。你会给他一堆历史资料：</p>
+<ul>
+<li>每天收盘后，每只股票的一张“体检表”：过去 20 天涨了多少、成交量放大没有、波动大不大、资金是流入还是流出、所在行业强不强、估值贵不贵……</li>
+<li>以及这张体检表对应的“后来发生了什么”：5 天后这只股票涨了还是跌了，涨了多少。</li>
+</ul>
+<p>然后让他反复看几万张、几十万张这样的对照表，自己总结规律。一开始他猜得很离谱，你就告诉他“这次错在哪”，他调整自己的判断方法；再看下一批，再调整……直到他在“没看过的新数据”上也能猜得比较准。</p>
+<p>这就是模型训练最朴素的样子：</p>
+<ul>
+<li><strong>实习生</strong> = 模型</li>
+<li><strong>体检表</strong> = 特征（features）</li>
+<li><strong>后来发生了什么</strong> = 标签（label）</li>
+<li><strong>反复看对照表、调整判断方法</strong> = 训练（training）</li>
+<li><strong>拿新一天的体检表让他打分</strong> = 推理/预测（inference）</li>
+</ul>
+<p>QuantMind 做的事情，就是把这个过程工程化：自动准备体检表、自动出题、自动批改、自动保存“学成的实习生”，然后每天收盘后把新体检表喂给他，让他给全市场股票打分。</p>
+<h2>1.2 系统的一句话流程</h2>
+<p>从原始数据到最终选股，整条链路可以压缩成八步：</p>
+<pre><code class="language-text">行情/财务/资金流数据
+        ↓
+① 特征：把每只股票变成一行数字（体检表）
+        ↓
+② 标签：算出“未来 N 天收益”作为标准答案
+        ↓
+③ 切分：训练集 / 验证集 / 测试集（三套卷子）
+        ↓
+④ 训练：模型反复看训练集，调整内部参数
+        ↓
+⑤ 评估：用验证集调参、用测试集做最终考试
+        ↓
+⑥ 保存：模型文件 + metadata + 训练报告
+        ↓
+⑦ 推理：新一天的特征输入模型，得到分数
+        ↓
+⑧ 排序：按分数做截面排名，靠前的进入候选池
+</code></pre>
+<p>后面几章会把每一步拆开讲。这一章先把最关键的三个问题说清楚：<strong>为什么历史数据能帮助预测？模型输出的分数到底是什么？为什么不能用“准确率”衡量它？</strong></p>
+<h2>1.3 为什么历史数据能帮助预测？</h2>
+<p>你可能会问：股市不是随机游走的吗？过去涨了，不代表未来还涨；过去的数据凭什么能预测未来？</p>
+<p>答案不是“股市完全可预测”，而是“股市不是完全随机”。市场里存在一些<strong>微弱但反复出现的规律</strong>，例如：</p>
+<ul>
+<li><strong>动量与反转</strong>：一段时间内表现强势的股票，短期内可能延续强势；但涨得太多、太拥挤时，又可能反转。</li>
+<li><strong>波动率聚集</strong>：大波动往往扎堆出现，今天剧烈波动的股票，明天继续剧烈波动的概率更高。</li>
+<li><strong>资金流与流动性</strong>：大单持续净流入、成交量温和放大的股票，短期表现往往不同于无人问津的股票。</li>
+<li><strong>行业与风格联动</strong>：同一行业、同一市值风格的股票，常常同涨同跌；行业强弱会轮动。</li>
+<li><strong>估值与基本面</strong>：估值极低、盈利稳定的公司，长期回报的分布与高估值故事股不同。</li>
+</ul>
+<p>单看任何一条，规律都很弱，而且经常失效。但把几百个特征放在一起，让模型去组合它们，就能得到一点<strong>统计上的优势</strong>。这就像医生诊断：单看“体温 37.2 度”说明不了什么，但结合血压、血脂、血糖、家族史、生活习惯，就能对健康风险做一个比随机猜测更靠谱的判断。</p>
+<p>模型不是记住了“某只股票会涨”，而是学到了“当一组特征呈现某种组合时，未来收益的分布略微偏向哪一边”。</p>
+<h2>1.4 模型输出的不是“涨跌预测”，而是“排序分数”</h2>
+<p>这一点非常重要。回归模型输出的分数，并不是“这只股票明天涨 3.2%”这种精确预言。它更像是一个<strong>相对强弱评分</strong>：</p>
+<ul>
+<li>分数本身没有绝对含义，今天 0.8 分、明天 0.6 分，不代表“变差了”；</li>
+<li>有意义的是<strong>同一天、同一批股票之间的相对顺序</strong>：谁排在前面，谁排在后面；</li>
+<li>系统通常会把分数转换成截面分位（<code>rank_pct</code>），再按分位选股。</li>
+</ul>
+<p>举个教学例子：某天模型给 5000 只股票打分，A 股票 0.82 分，B 股票 0.79 分。这不代表 A 一定比 B 涨得多；它代表在模型学到的规律里，A 的特征组合比 B 更接近“历史上表现较好”的那一类。把 5000 只股票按分数从高到低排，取前 50 名，就是这套系统最典型的用法。</p>
+<p>也正因为如此，评估模型时我们不看他“猜对了多少只涨跌”，而看他<strong>排序排得准不准</strong>。这就是下一节要讲的 IC。</p>
+<h2>1.5 用 IC 感受“微弱优势”有多微弱</h2>
+<p>IC（Information Coefficient）是预测分数和未来真实收益之间的相关系数。可以把它理解成“排序准确度”：</p>
+<ul>
+<li>IC = 1：分数和未来收益完全同向，你排第一的股票永远涨得最多——现实中不存在。</li>
+<li>IC = 0：分数和未来收益毫无关系，等于瞎猜。</li>
+<li>IC = 0.05：微弱正相关。听起来很小，但在每天几千只股票、重复几百上千次的场景里，已经可能积累出可用的优势。</li>
+</ul>
+<p>用一个课堂比喻：班里 50 个学生，你根据“平时作业、出勤、课堂表现”去预测期末考试排名。你的预测和真实排名的相关系数只有 0.05，几乎接近瞎猜。但如果你每次考试都按自己的预测挑“前 5 名”，挑上几百次，这 5 个人的平均分确实会<strong>稍微</strong>高于随机挑 5 个人。单次看不出来，长期重复才有意义。</p>
+<p>A 股日频选股里，长期稳定的 RankIC 能到 0.03～0.05，通常已经被认为有研究价值；0.1 以上非常少见，而且必须高度警惕过拟合或数据泄漏。不同市场、不同预测周期、不同股票池的 IC 不能直接比较——这一点在第 4 章会详细讲。</p>
+<blockquote>
+<p><strong>一句话记住</strong>
+模型卖的不是“预言”，而是“长期、微弱、可重复的排序优势”。你要做的是判断这个优势是真的，还是碰巧。</p>
+</blockquote>
+<h2>1.6 为什么不用“准确率”？</h2>
+<p>如果用“猜涨跌的准确率”来评估选股模型，会遇到两个问题：</p>
+<ol>
+<li><strong>涨跌本来就不平衡</strong>。A 股长期看，上涨和下跌的股票数量并不对半；一个永远猜“涨”的模型，准确率可能也有 50% 左右，但它没有任何选股能力。</li>
+<li><strong>选股关心的是“谁比谁更好”，不是“每只都猜对”</strong>。你只需要把最有希望的 50 只排到前面，不需要对剩下的 4950 只给出正确判断。</li>
+</ol>
+<p>所以 QuantMind 主要看排序类指标：IC、RankIC、ICIR。分类模型（预测涨/跌二分类）才额外看 AUC。第 4 章会把这些指标一个个拆开讲。</p>
+<h2>1.7 这本手册后面的路线</h2>
+<ul>
+<li><strong>第 2 章</strong>：体检表是怎么做出来的——特征工程。</li>
+<li><strong>第 3 章</strong>：标准答案是怎么定的——标签与目标。</li>
+<li><strong>第 4 章</strong>：怎么判断模型是真会还是碰运气——切分与评估。</li>
+<li><strong>第 5 章</strong>：模型每天怎么上班——训练与推理流水线。</li>
+<li><strong>第 6 章</strong>：13 个模型怎么选。</li>
+<li><strong>第 7～19 章</strong>：13 个模型逐个讲原理、参数、案例。</li>
+<li><strong>第 20～22 章</strong>：参数速查、核心能力案例、常见问题。</li>
+</ul>
+<hr />
+<h1 id="sec-2">第 2 章 特征：把一只股票变成一张体检表</h1>
+<h2>2.1 什么是特征</h2>
+<p>特征就是模型的“输入题目”。对一只股票来说，特征可以是一串数字：</p>
+<pre><code class="language-text">过去 20 天涨幅         +8.0%
+过去 20 天日收益波动    1.5%
+当日换手率             1.2%
+大单净流入             +3200 万元
+总市值（对数）          27.8
+行业 20 日强度排名      前 10%
+市盈率 TTM             6.5 倍
+收盘价在 20 日区间位置   82%
+</code></pre>
+<p>把同一天、同一只股票的所有特征排成一行，再把不同股票叠起来，就得到一张大表：</p>
+<table>
+<thead>
+<tr>
+<th>symbol</th>
+<th>trade_date</th>
+<th>mom_ret_20d</th>
+<th>vol_std_20</th>
+<th>liq_turnover_os</th>
+<th>...</th>
+<th>label</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SH600036</td>
+<td>2026-06-02</td>
+<td>0.08</td>
+<td>0.015</td>
+<td>0.012</td>
+<td>...</td>
+<td>0.049</td>
+</tr>
+<tr>
+<td>SZ000001</td>
+<td>2026-06-02</td>
+<td>-0.03</td>
+<td>0.021</td>
+<td>0.008</td>
+<td>...</td>
+<td>-0.012</td>
+</tr>
+</tbody>
+</table>
+<p>这张表就是模型的“练习册”。每一行是一道题，<code>label</code> 是这道题的标准答案。</p>
+<h2>2.2 八大类特征：模型到底在看什么</h2>
+<p>QuantMind 的特征函数内置了 204 列，可以按“它在问什么问题”分成八大类。下面每一类都给出真实字段名和一个生活化解释。</p>
+<h3>（1）动量：它最近是强还是弱？</h3>
+<p>代表字段：<code>mom_ret_1d</code>、<code>mom_ret_5d</code>、<code>mom_ret_20d</code>、<code>mom_ret_60d</code>、<code>mom_ma_gap_20</code>、<code>mom_macd_hist</code>、<code>mom_rsi_14</code>、<code>mom_breakout_20d</code>。</p>
+<p>例子：某银行股过去 20 个交易日涨了 8%（<code>mom_ret_20d = 0.08</code>），收盘价站在 20 日均线上方 3%（<code>mom_ma_gap_20 = 0.03</code>），RSI 为 62（偏强但未极端）。模型会把这组数字和历史上“同样走势的股票后来怎么走”做对照。</p>
+<p>生活化解释：看一个人最近 20 天是不是持续在进步，而不是只看今天的表现。</p>
+<h3>（2）波动率：它稳不稳？</h3>
+<p>代表字段：<code>vol_std_20</code>、<code>vol_atr_14</code>、<code>vol_parkinson_20</code>、<code>vol_gk_20</code>、<code>vol_downside_20</code>、<code>vol_jump_zadj</code>。</p>
+<p>例子：某半导体股 20 日日收益标准差为 2.8%（<code>vol_std_20 = 0.028</code>），明显高于银行股的 1.5%。高波动意味着收益分布更宽：可能涨得更多，也可能跌得更狠。</p>
+<p>生活化解释：看一个人的血压波动大不大。波动大的人，既可能爆发力强，也可能风险高。</p>
+<h3>（3）流动性：买卖顺不顺畅？</h3>
+<p>代表字段：<code>liq_volume</code>、<code>liq_amount</code>、<code>liq_turnover_os</code>、<code>liq_volume_ratio_5</code>、<code>liq_amihud_20</code>、<code>liq_obv_20</code>。</p>
+<p>例子：某股票当日换手率 1.2%，5 日量比 1.5（<code>liq_volume_ratio_5 = 1.5</code>），说明成交比过去 5 天平均活跃了 50%。Amihud 非流动性指标越高，说明同样的成交额对价格冲击越大。</p>
+<p>生活化解释：看一家店的人流量和排队情况。人流量突然放大，往往意味着有事发生。</p>
+<h3>（4）资金流：钱在进还是在出？</h3>
+<p>代表字段：<code>flow_net_amount</code>、<code>flow_large_net_amount</code>、<code>flow_vpin</code>、<code>flow_pressure_index</code>、<code>flow_net_order_ratio</code>。</p>
+<p>例子：某股票当日大单净流入 3200 万元（<code>flow_large_net_amount = 3.2e7</code>），VPIN（订单流毒性）偏高，说明大资金在积极交易。</p>
+<p>生活化解释：看菜市场里是大批发商在进货，还是只有散户在零买。大单的方向，通常比小单更有信息含量。</p>
+<h3>（5）风格：它是什么类型的股票？</h3>
+<p>代表字段：<code>style_ln_mv_total</code>、<code>style_ln_mv_float</code>、<code>style_beta_20</code>、<code>style_idio_vol_20</code>、<code>style_bp</code>、<code>style_ep_ttm</code>。</p>
+<p>例子：某股票总市值 1200 亿元，取对数约 27.8（<code>style_ln_mv_total</code>）；Beta 0.9，说明大盘涨 1%，它平均涨 0.9%；BP（账面市值比）0.6，偏价值风格。</p>
+<p>生活化解释：看一个人的身高、体重、年龄段。不同“体型”的人，适合的运动和风险承受能力不同；不同风格的股票，在不同市场环境下的表现也不同。</p>
+<h3>（6）行业：它所在的赛道强不强？</h3>
+<p>代表字段：<code>ind_ret_5d</code>、<code>ind_strength_20</code>、<code>ind_momentum_rank_20</code>、<code>ind_dispersion_20</code>、<code>ind_up_breadth_20</code>、<code>ind_relative_flow_20</code>。</p>
+<p>例子：某银行股所在行业 20 日强度排名进入前 10%（<code>ind_strength_20</code> 处于高位），行业上涨家数占比 70%（<code>ind_up_breadth_20 = 0.7</code>），说明整个板块在走强，不只是个股行为。</p>
+<p>生活化解释：看一个人所在的球队最近是连胜还是连败。球队整体强，个人数据往往也更好看。</p>
+<h3>（7）基本面、指数与概念：它站在什么位置上？</h3>
+<p>代表字段：<code>pe_ttm</code>、<code>pb</code>、<code>roe</code>、<code>bp</code>、<code>ep_ttm</code>、<code>idx_hs300</code>、<code>idx_zz1000</code>、<code>concept_ai</code>、<code>concept_new_energy</code>。</p>
+<p>例子：某股票 PE(TTM) 6.5 倍、ROE 15%、是沪深 300 成分股（<code>idx_hs300 = 1</code>），同时带有“人工智能”概念标签（<code>concept_ai = 1</code>）。</p>
+<p>生活化解释：看一个人的学历、公司、社会关系。这些是“背景信息”，不决定短期表现，但会影响长期的资源与机会。</p>
+<h3>（8）量价形态与技术指标：K 线长什么样？</h3>
+<p>代表字段：<code>kline_kmid</code>、<code>kline_kupper</code>、<code>price_position_20</code>、<code>dist_to_high_20</code>、<code>pv_corr_20</code>、<code>trend_r2_20</code>、<code>up_volume_ratio_20</code>。</p>
+<p>例子：某股票收盘价处于 20 日区间的 82% 位置（<code>price_position_20 = 0.82</code>），距离 20 日高点只有 2%（<code>dist_to_high_20 = 0.02</code>），量价相关系数 0.35（上涨时放量、下跌时缩量）。</p>
+<p>生活化解释：看一个人的体检报告里“心电图”的形状：是稳步向上、剧烈震荡，还是长期横盘。</p>
+<p>这 204 列是平台的“基础特征库”。训练页还可以从因子库（QuantDB 因子、Alpha158、自定义挖掘因子等）追加列；实际入模维度由你勾选的特征决定，常见几十到几百列，因子库全开时可达数千列。特征越多，计算和过拟合的成本越高，所以平台提供了一条筛选流水线（见 2.3）。</p>
+<h2>2.3 特征不是越多越好</h2>
+<p>把 204 个特征全塞给模型，会发生三件事：</p>
+<ol>
+<li><strong>噪声变多</strong>：很多特征和未来收益几乎无关，模型可能把噪声当规律。</li>
+<li><strong>共线性变重</strong>：<code>mom_ret_5d</code>、<code>mom_ret_10d</code>、<code>mom_ret_20d</code> 高度相关，信息重复；树模型会被“相似的题目”分散注意力。</li>
+<li><strong>过拟合风险上升</strong>：特征越多，模型越容易在训练集上“背答案”。</li>
+</ol>
+<p>所以平台提供了一条因子筛选流水线：</p>
+<pre><code class="language-text">IC/ICIR 初筛
+   ↓ 保留有一定预测力的因子
+自适应回填
+   ↓ 避免筛得太狠
+相关性 + 多样性剪枝
+   ↓ 去掉高度重复的因子，同时保证有效因子数
+稳定性检验
+   ↓ 看因子在不同时间段是否都有效
+PFS 扰动保真度
+   ↓ 排名一扰动就崩的脆弱因子，换掉
+</code></pre>
+<p>默认参数大致是：先取 IC 绝对值不低于 0.01、ICIR 不低于 0.15 的因子，按 ICIR 排序取前 80 个；再做相关性剪枝（两两 |ρ| 超过 0.9 的去重），并要求新增因子带来足够的多样性增益；最后做扰动保真度检验（默认阈值 0.9）。</p>
+<p>这里有一个平台历史评估留下的重要教训：<strong>筛得更狠，不一定更好</strong>。在一次“111 维全量特征 vs 筛到 30 维”的三年样本外对照中，全量 111 维的 LightGBM 平均 IC 反而最高。原因不是“噪声有益”，而是筛选规则本身会引入选择偏差：你在训练集上挑出的“好因子”，到样本外可能失效。所以特征筛选应该服务于“减少计算量和共线性”，而不是追求“因子越少越精”。</p>
+<h2>2.4 缺失值、极端值与标准化</h2>
+<p>真实数据永远不干净：</p>
+<ul>
+<li>股票停牌，当天没有成交，特征是 NaN；</li>
+<li>某只股票刚上市，没有 60 日历史，长周期动量是 NaN；</li>
+<li>某个因子当天全市场都没数据。</li>
+</ul>
+<p>平台的处理原则是：</p>
+<ol>
+<li><strong>停牌/缺失</strong>：按“当日截面中位数”填充。比如今天 5000 只股票里，某特征有 200 只缺失，就用剩下 4800 只的中位数补上。如果某个特征当天有效样本太少（低于总行数的 1% 且少于 20 行），视为整列缺失，填 0。</li>
+<li><strong>极端值</strong>：按 1% 和 99% 分位做缩尾（winsorize），把两头极端值截断到边界，避免一个异常值把整个模型带偏。</li>
+<li><strong>标准化</strong>：按当日截面做 Z-score，把特征变成“均值 0、标准差 1”的相对位置。这一步对树模型不是必需，但对线性模型、MLP、TabNet 非常关键。</li>
+</ol>
+<p>还有一个容易被忽视的细节：<strong>训练和推理必须用同一套预处理口径</strong>。时序深度学习模型在训练时用训练集的均值和标准差做标准化，这组统计量会写进模型的 <code>metadata</code>（<code>feat_norm</code>）；推理时复用同一组数字，而不是用新数据重新算。否则输入分布漂移，模型会“认不出”自己学过的东西。</p>
+<p>训练页上还有一个可选的“截面预处理”开关，默认关闭；开启后会统一做中位数填充、缩尾和截面 Z-score。树模型通常不需要；对量纲敏感的模型，即使不开这个开关，训练器也会在内部做标准化。</p>
+<h2>2.5 特征与模型的匹配关系</h2>
+<p>同样是 204 个特征，不同模型“看”的方式不一样：</p>
+<table>
+<thead>
+<tr>
+<th>模型类型</th>
+<th>输入形态</th>
+<th>是否需要标准化</th>
+<th>特征交互能力</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>树模型（LGB/XGB/Cat/RF）</td>
+<td>当日一行扁平特征</td>
+<td>不需要</td>
+<td>自动做非线性组合</td>
+</tr>
+<tr>
+<td>线性模型（Ridge）</td>
+<td>当日一行扁平特征</td>
+<td>必须</td>
+<td>只做线性加权</td>
+</tr>
+<tr>
+<td>MLP</td>
+<td>当日一行扁平特征</td>
+<td>必须</td>
+<td>多层非线性组合</td>
+</tr>
+<tr>
+<td>TabNet</td>
+<td>当日一行扁平特征</td>
+<td>需要（内部裁剪/标准化）</td>
+<td>自带特征选择</td>
+</tr>
+<tr>
+<td>GRU/LSTM/ALSTM</td>
+<td>过去 20 天 × 204 特征的窗口</td>
+<td>必须（训练集统计量）</td>
+<td>时序 + 特征交互</td>
+</tr>
+<tr>
+<td>Transformer/TCN/NativeTFT</td>
+<td>过去 20 天 × 204 特征的窗口</td>
+<td>必须（训练集统计量）</td>
+<td>时序 + 注意力/卷积</td>
+</tr>
+</tbody>
+</table>
+<p>一个直观的区别：树模型和 MLP 看到的是“今天的体检报告”；GRU 们看到的是“过去 20 天的体检报告连成的录像”。所以同一个特征，在两类模型里的作用不同：<code>mom_ret_20d</code> 对树模型是一个数字，对 GRU 是 20 天窗口里最后一天的一个维度，模型还能看到它前面 19 天怎么变化。</p>
+<h2>2.6 自动补齐的 6 个基础特征</h2>
+<p>无论你在训练页勾选了什么特征，训练容器都会自动补齐 6 个基础特征（如果尚未包含）：</p>
+<pre><code class="language-text">mom_ret_1d     过去 1 日收益
+mom_ret_5d     过去 5 日收益
+mom_ret_20d    过去 20 日收益
+liq_volume     成交量
+liq_amount     成交额
+fun_turnover_1 换手率
+</code></pre>
+<p>这相当于“考试必带准考证”：不管你想考什么专题，最基本的价格、成交量、换手率信息必须在场。最终实际入模的特征数，会在训练报告的 <code>metadata.json</code> 里分三层记录：你提交了多少、自动补了多少、最终用了多少。</p>
+<hr />
+<h1 id="sec-3">第 3 章 标签：怎么告诉模型“正确答案”</h1>
+<h2>3.1 标签就是“后来发生了什么”</h2>
+<p>假设我们要预测未来 5 个交易日的收益，默认按 T+1 开盘价买入。对 2026 年 6 月 2 日这一天：</p>
+<pre><code class="language-text">2026-06-02 收盘       10.00 元   ← 你今天收盘后看到的信息
+2026-06-03 开盘       10.05 元   ← 你最早能买入的价格（T+1）
+2026-06-10 收盘       10.55 元   ← 5 个交易日后卖出
+</code></pre>
+<p>标签的计算是：</p>
+<pre><code class="language-text">label = 2026-06-10 收盘价 / 2026-06-03 开盘价 - 1
+      = 10.55 / 10.05 - 1
+      = 4.98%
+</code></pre>
+<p>也就是说，模型在 6 月 2 日收盘后拿到这只股票的体检表，它要预测的“标准答案”是 <strong>4.98%</strong>。如果它预测的分数偏高，说明它认为这只股票未来 5 天大概率跑赢；如果偏低，说明它认为跑输。</p>
+<p>这里的价格使用<strong>前复权</strong>口径：分红、送转、拆股会调整历史价格，避免把“除权导致的价格下跌”误当成真实亏损。训练和推理必须使用同一套复权口径，否则标签和特征会对不上。</p>
+<h2>3.2 为什么用 T+1，而不是当天收盘价？</h2>
+<p>因为<strong>你不可能用当天收盘价买入</strong>。你在收盘后才看到当天的完整数据，等你下决定时，市场已经收盘了。最早能成交的价格是第二天开盘。</p>
+<p>如果标签写成“当天收盘价买入”，模型就会学到一种现实中不存在的优势：它用当天收盘后的信息，去赚当天收盘前的钱。这叫<strong>前视偏差</strong>（look-ahead bias），是量化研究里最常见的“假收益”来源。</p>
+<p>所以平台默认：</p>
+<ul>
+<li>执行滞后 <code>lag_days = 1</code>：T 日收盘后决策，T+1 日执行；</li>
+<li>默认执行价 <code>open</code>：T+1 开盘买入（严格实盘口径）；</li>
+<li>也可以切到 <code>close</code>：T+1 收盘买入（旧口径，适合某些低频策略）。</li>
+</ul>
+<h2>3.3 五种标签变换：把“赚多少”变成“排第几”</h2>
+<p>原始收益 <code>4.98%</code> 有一个问题：它的尺度会随市场环境变化。牛市里 5% 很普通，熊市里 5% 很罕见；不同股票池、不同市场的收益分布也不一样。模型如果直接学“收益数值”，会被市场整体的涨跌带偏。</p>
+<p>所以平台会按日做截面变换，把“赚多少”变成“在同一天的股票里排第几”。常用五种：</p>
+<h3>（1）rank：百分位排名（默认）</h3>
+<p>对每个交易日，把所有股票的原始收益从低到高排名，转换成 0～1 的百分位，再减去 0.5：</p>
+<pre><code class="language-text">label = 当日百分位排名 - 0.5
+</code></pre>
+<p>例子：某天 5000 只股票，A 股票收益 4.98%，排在第 94 百分位（即 94% 的股票收益比他低），那么：</p>
+<pre><code class="language-text">label = 0.94 - 0.5 = 0.44
+</code></pre>
+<p>这个标签落在 -0.5 到 +0.5 之间，0 表示“当天中位数”。模型学的是“相对强弱”，而不是“绝对涨幅”。这是平台默认的标签变换，也是日频选股最常用的口径。</p>
+<h3>（2）zscore：标准化收益</h3>
+<pre><code class="language-text">label = (当日收益 - 当日均值) / 当日标准差
+</code></pre>
+<p>例子：当天全市场平均收益 0.2%，标准差 2.0%，某股票收益 4.98%，则：</p>
+<pre><code class="language-text">label = (0.0498 - 0.002) / 0.02 = 2.39
+</code></pre>
+<p>这表示它比当天平均水平高 2.39 个标准差。zscore 保留了“幅度”信息，但对极端值更敏感。</p>
+<h3>（3）raw：原始收益</h3>
+<p>直接使用 <code>4.98%</code>。适合你想预测“绝对收益”而不是“相对排名”的场景，但更容易受市场整体涨跌影响。</p>
+<h3>（4）top_tail：只关心最强的一小撮</h3>
+<p>只保留当日最强 <code>top_pct</code>（默认 20%）的排序，其余置 0：</p>
+<pre><code class="language-text">最强的 20%：label 从 0.5 线性映射到 1.0
+其余 80%：label = 0
+</code></pre>
+<p>这适合“只做多头、只买最强”的策略：模型不需要区分中间 80% 谁好谁坏，只需要把最强的挑出来。</p>
+<h3>（5）size_excess_rank / size_excess_zscore：剔除市值影响</h3>
+<p>先按当日总市值把股票分成 3 个桶（小盘/中盘/大盘），每只股票减去“同市值桶的平均收益”，得到“同规模内的超额”，再做 rank 或 zscore。</p>
+<p>例子：某天小盘股整体涨 3%，大盘股整体涨 0.5%。一只小盘股涨 4%，它的 raw 收益很漂亮，但同规模内只跑赢 1%；一只大盘股涨 1.5%，同规模内跑赢 1%。经过 size_excess 处理后，两者的“真实选股能力”才可比。</p>
+<p>这个口径非常重要。平台历史评估里出现过这样的现象：某个深度学习模型原始收益很高，但做完市值中性后发现，收益主要来自“押注小盘股”的风格暴露，而不是选股能力；同期 LightGBM 在规模中性后反而更稳。<strong>不看风格暴露的收益排名，很容易得出错误结论。</strong></p>
+<h2>3.4 分类目标：涨/跌二分类</h2>
+<p>除了回归收益，平台也支持分类目标（仅部分模型支持）：</p>
+<pre><code class="language-text">label = 1  如果未来 N 日收益 &gt; 0
+label = 0  如果未来 N 日收益 &lt;= 0
+</code></pre>
+<p>分类模型输出的是“上涨概率”，排序时用正类概率。它适合把问题简化成“涨还是不涨”的场景，但会丢失“涨多少”的信息。平台支持的分类模型包括 LightGBM、XGBoost、CatBoost、Ridge（逻辑回归）、随机森林、MLP；深度学习时序模型目前只做回归。</p>
+<h2>3.5 标签诊断：训练前的“体检”</h2>
+<p>标签错了，后面全错。所以训练容器在真正开训之前，会先给标签做一次体检，任何一项不合格就直接拒绝训练：</p>
+<table>
+<thead>
+<tr>
+<th>检查项</th>
+<th>不合格标准</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>缺失比例</td>
+<td>NaN 超过 50%</td>
+<td>一半以上的标准答案是空的，学了也没用</td>
+</tr>
+<tr>
+<td>正类率（分类）</td>
+<td>低于 1% 或高于 99%</td>
+<td>全是涨或全是跌，模型学不到区分能力</td>
+</tr>
+<tr>
+<td>每日有效截面</td>
+<td>少于 50 只</td>
+<td>一天只有几十只股票有答案，排序没有意义</td>
+</tr>
+<tr>
+<td>top-tail 实际比例</td>
+<td>与目标比例偏离超过 50%</td>
+<td>说好取最强 20%，实际只有 5%，标签定义有问题</td>
+</tr>
+</tbody>
+</table>
+<p>这些闸门看起来严格，但都是为了避免“训练跑完了，指标很好看，其实标签是错的”这种最浪费时间的失败。</p>
+<h2>3.6 防泄漏：训练集末尾要“切掉一段”</h2>
+<p>假设你预测未来 5 天收益，训练集截止到 2023-12-31，验证集从 2024-01-01 开始。训练集最后几天（2023-12-27 到 12-31）的标签，需要用到 2024 年初的价格才能算出来——这就和验证集的时间重叠了。</p>
+<p>如果不管，模型在训练时其实“偷看”了验证期的价格，验证指标会虚高。平台的做法是 <strong>purge</strong>：把训练集末尾 <code>horizon + lag</code> 个交易日切掉（默认 T+5 + T+1 = 6 天），确保训练标签的观察窗口完全落在训练期内。</p>
+<p>在 Stacking 的时序 K 折里，同样会做 purge：每一折的训练段末尾都要切掉 <code>h + 1</code> 天，再在剩下的验证段上生成 OOF 预测。</p>
+<h2>3.7 三个常见错误</h2>
+<ol>
+<li><strong>用当天收盘价买入</strong>：前视偏差，回测收益虚高。</li>
+<li><strong>用未来才公布的财务数据</strong>：比如用年报数据去预测年报公布前的股价。平台通过数据快照和公告日口径来避免，但自己构造特征时仍要小心。</li>
+<li><strong>用全样本统计量做标准化</strong>：用了未来数据的均值和方差。正确做法是只用训练集统计量，推理时复用。</li>
+</ol>
+<hr />
+<h1 id="sec-4">第 4 章 三套卷子与评分：训练、验证、测试</h1>
+<h2>4.1 为什么要把数据切成三份</h2>
+<p>继续用实习生比喻。如果你只让他做一本练习册，然后把练习册上的题再考一遍，他可能只是把答案背下来了。你需要：</p>
+<ul>
+<li><strong>训练集</strong>：练习册，用来学习；</li>
+<li><strong>验证集</strong>：模拟考，用来调整学习方法（调参、早停）；</li>
+<li><strong>测试集</strong>：最终期末考，只考一次，用来判断真实水平。</li>
+</ul>
+<p>QuantMind 训练页的默认时间切分是：</p>
+<table>
+<thead>
+<tr>
+<th>数据集</th>
+<th>默认时间范围</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>训练集</td>
+<td>2016-01-01 ～ 2023-12-31</td>
+<td>模型学习</td>
+</tr>
+<tr>
+<td>验证集</td>
+<td>2024-01-01 ～ 2024-12-31</td>
+<td>调参、早停、模型选择</td>
+</tr>
+<tr>
+<td>测试集</td>
+<td>2025-01-01 ～ 2025-12-31</td>
+<td>最终评估，不能拿来调参</td>
+</tr>
+</tbody>
+</table>
+<p>时间必须严格按“过去 → 未来”切，不能随机打乱。因为股票数据有时间顺序，随机打乱会让模型用未来信息预测过去，产生泄漏。平台会强制校验：训练段结束必须早于验证段开始，验证段结束必须早于测试段开始，重叠直接报错。</p>
+<h2>4.2 验证集和测试集的分工</h2>
+<ul>
+<li><strong>验证集</strong>决定“什么时候停”“用哪组参数”“选哪个模型”。它是教练，可以反复看。</li>
+<li><strong>测试集</strong>只回答一个问题：“这套方法在完全没见过的年份里，还行不行？”它是裁判，只看一次。</li>
+</ul>
+<p>如果你根据测试集的结果反复调参，测试集就变成了验证集，它的“最终考试”意义就没了。这是数据科学里最常见的自欺欺人方式之一。</p>
+<h2>4.3 五个评估指标</h2>
+<h3>（1）IC：分数与真实收益的相关系数</h3>
+<pre><code class="language-text">IC = corr(预测分数, 真实收益)
+</code></pre>
+<p>按全样本算一次 Pearson 相关系数。它衡量“分数高低”和“收益高低”是否同向。IC 为正，说明分数越高、收益越高；IC 为负，说明方向反了（平台会标记 <code>score_direction = reversed</code>）。</p>
+<h3>（2）RankIC：每天排一次序，再看相关系数</h3>
+<pre><code class="language-text">对每个交易日：
+  RankIC_day = corr(当日分数排名, 当日收益排名)
+最后取所有交易日的平均值
+</code></pre>
+<p>RankIC 是日频选股最常用的指标，因为它只关心“当天谁排前面”，不受极端收益和整体市场涨跌的影响。平台默认报告的就是 RankIC 的日均值。</p>
+<h3>（3）ICIR：IC 稳不稳定</h3>
+<pre><code class="language-text">ICIR = RankIC 的均值 / RankIC 的标准差
+</code></pre>
+<p>两个模型平均 RankIC 都是 0.04，但 A 的 ICIR 是 0.5，B 的 ICIR 是 0.2。说明 A 的预测能力更稳定，B 可能靠少数几天的大爆发。选股策略最怕“平时不行、偶尔爆发”，所以 ICIR 往往比单看 IC 更重要。</p>
+<h3>（4）RMSE：回归预测的误差</h3>
+<pre><code class="language-text">RMSE = sqrt(mean((预测值 - 真实值)^2))
+</code></pre>
+<p>它衡量预测数值和真实收益的绝对差距。由于收益噪声极大，RMSE 通常只作为辅助指标，不作为选股模型的主要判断依据。</p>
+<h3>（5）AUC：分类模型的排序能力</h3>
+<p>AUC 衡量“随机抽一只上涨股和一只下跌股，模型给上涨股更高分的概率”。0.5 等于瞎猜，1.0 是完美区分。它只用于分类目标。</p>
+<h2>4.4 为什么 IC 比 RMSE 重要</h2>
+<p>假设模型预测某股票未来 5 天收益 3%，实际是 -1%，RMSE 很大。但如果你只关心“它是不是排在前 50 名”，3% 和 -1% 的绝对误差并不致命——只要它比其他股票排得靠前就行。</p>
+<p>选股是排序问题，不是数值预测问题。所以平台用 IC/RankIC/ICIR 作为主指标，RMSE 只用于监控回归拟合质量。</p>
+<h2>4.5 早停：连续几轮没进步就停</h2>
+<p>树模型和深度学习模型都会“越练越久”。练得太久，训练集表现越来越好，验证集反而变差——这就是过拟合。</p>
+<p>早停（early stopping）的规则很简单：</p>
+<ul>
+<li>每一轮（一棵树 / 一个 epoch）后在验证集上算指标；</li>
+<li>如果连续 N 轮没有变好，就停止训练；</li>
+<li>回滚到验证集最好的那一轮。</li>
+</ul>
+<p>平台默认：</p>
+<table>
+<thead>
+<tr>
+<th>模型组</th>
+<th>早停耐心</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>LightGBM / XGBoost / CatBoost</td>
+<td>前端默认 50 轮，容器兜底 100 轮</td>
+<td>连续 50 轮验证指标没提升就停</td>
+</tr>
+<tr>
+<td>深度学习（GRU/LSTM/ALSTM/Transformer/TabNet/TCN/NativeTFT）</td>
+<td>20 个 epoch</td>
+<td>连续 20 轮验证分数没提升就停</td>
+</tr>
+</tbody>
+</table>
+<p>早停既省时间，又防过拟合，是最划算的正则化手段之一。</p>
+<h2>4.6 过拟合：背答案 vs 真会做</h2>
+<p>过拟合的典型表现：</p>
+<ul>
+<li>训练集 IC 0.20，验证集 IC 0.03；</li>
+<li>训练集 RMSE 很小，测试集 RMSE 很大；</li>
+<li>换一段时间数据，IC 符号都变了。</li>
+</ul>
+<p>常见对策：</p>
+<ol>
+<li><strong>早停</strong>：别练太久。</li>
+<li><strong>正则化</strong>：树模型的 <code>lambda_l1</code>/<code>lambda_l2</code>、<code>min_data_in_leaf</code>；线性模型的 <code>alpha</code>；神经网络的 <code>dropout</code>、权重衰减。</li>
+<li><strong>减少特征</strong>：去掉噪声和高度共线的特征。</li>
+<li><strong>增加数据</strong>：更多年份、更多股票、更多市场。</li>
+<li><strong>降低模型复杂度</strong>：减少树深、叶子数、隐藏层宽度、层数。</li>
+<li><strong>集成</strong>：多个模型平均，降低单模型方差。</li>
+</ol>
+<h2>4.7 平台的评估体系（简述）</h2>
+<p>除了训练时的 IC/RankIC/ICIR，平台还有一层更严格的模型评估：</p>
+<ul>
+<li><strong>评分卡</strong>：从多个维度给模型打分，核心维度缺失或权重缺失超过 20% 时，最高只能评 B，不允许靠剩余权重“归一化”造出 A。</li>
+<li><strong>Tier0 审计</strong>：检查模型是否使用了未来数据、标签是否泄漏、特征是否可用；审计失败直接封顶 D。</li>
+<li><strong>走查（walk-forward）</strong>：按时间滚动训练和评估，少于 3 个 vintage 的结果最高评 B。</li>
+<li><strong>回测体检</strong>：只认严格口径（DSR/HAC/PBO），PBO 缺失最高评 B，旧报告不能晋级。</li>
+<li><strong>治理动作</strong>：评估结果会自动映射成 <code>promote</code>（晋级）、<code>hold</code>（保持）、<code>watch</code>（观察）、<code>de_risk</code>（降险）、<code>block</code>（阻断），并写入治理表。</li>
+</ul>
+<p>这些机制听起来复杂，核心目的只有一个：<strong>不要让一个在单次回测里好看的模型，轻易进入生产</strong>。</p>
+<h2>4.8 案例：IC 相同，选哪个？</h2>
+<p>假设两个模型在同一验证集上：</p>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>平均 RankIC</th>
+<th>RankIC 标准差</th>
+<th>ICIR</th>
+<th>测试集 RankIC</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td>0.040</td>
+<td>0.10</td>
+<td>0.40</td>
+<td>0.035</td>
+</tr>
+<tr>
+<td>B</td>
+<td>0.040</td>
+<td>0.20</td>
+<td>0.20</td>
+<td>0.012</td>
+</tr>
+</tbody>
+</table>
+<p>单看平均 RankIC，两者一样。但 A 的 ICIR 是 B 的两倍，说明 A 的预测更稳定；测试集上 A 也保持了 0.035，B 掉到 0.012。理性选择是 A。</p>
+<p>这就是为什么平台报告里同时给出 IC、RankIC、ICIR 和测试集指标：<strong>均值看能力，标准差看稳定性，测试集看泛化</strong>。</p>
+<hr />
+<h1 id="sec-5">第 5 章 训练与推理：模型的一天</h1>
+<h2>5.1 训练流水线：从提交任务到拿到模型</h2>
+<p>在训练页点击“开始训练”后，系统大致做这些事：</p>
+<ol>
+<li><strong>提交任务</strong>：前端把模型类型、特征清单、标签口径、时间切分、参数打包成请求；后端校验模型能力（比如分类目标不能用 GRU）、目标契约（target contract）和参数合法性。</li>
+<li><strong>准备容器</strong>：训练在独立容器里运行（本地 Docker 或远端 GPU 节点），挂载数据目录和代码。</li>
+<li><strong>加载数据</strong>：从 QuantDB 因子源或本地快照读取训练窗口的数据，按特征清单取列。</li>
+<li><strong>构造标签</strong>：按 T+N 远期收益公式生成 <code>label</code>，做截面变换（默认 rank）。</li>
+<li><strong>标签诊断</strong>：检查 NaN 比例、正类率、每日截面、top-tail 比例；不合格直接失败。</li>
+<li><strong>因子筛选（可选）</strong>：IC/ICIR 初筛、相关性/多样性剪枝、稳定性、PFS。</li>
+<li><strong>预处理</strong>：缺失值填充、缩尾、标准化（按开关和模型类型）。</li>
+<li><strong>切分</strong>：按时间切 train/valid/test，做 purge。</li>
+<li><strong>训练</strong>：按模型类型分派到对应的训练器；树模型用 LightGBM/XGBoost/CatBoost/sklearn，深度学习用 Qlib 或自定义 PyTorch 循环。</li>
+<li><strong>评估</strong>：在 train/valid/test 上算 IC/RankIC/ICIR/RMSE/AUC。</li>
+<li><strong>保存</strong>：模型权重、<code>metadata.json</code>、全量预测 <code>pred.parquet</code>、特征重要性/SHAP、训练日志。</li>
+</ol>
+<h2>5.2 训练产物里有什么</h2>
+<p>一次训练结束后，产物目录里通常有：</p>
+<table>
+<thead>
+<tr>
+<th>文件</th>
+<th>内容</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>model.pkl</code> / <code>model.pth</code> / <code>model.xgb</code> 等</td>
+<td>模型权重</td>
+<td>推理时加载</td>
+</tr>
+<tr>
+<td><code>metadata.json</code></td>
+<td>模型类型、框架、特征列、输入形状、标准化统计量、标签口径、指标</td>
+<td>推理时重建模型、对齐特征</td>
+</tr>
+<tr>
+<td><code>pred.parquet</code></td>
+<td>训练窗口内每只股票每天的预测分数</td>
+<td>评估、归因、回测</td>
+</tr>
+<tr>
+<td><code>shap_summary.csv</code></td>
+<td>特征贡献度汇总</td>
+<td>解释模型为什么这么打分</td>
+</tr>
+<tr>
+<td>日志</td>
+<td>每轮指标、早停信息、内存/耗时</td>
+<td>排查问题</td>
+</tr>
+</tbody>
+</table>
+<p><code>metadata.json</code> 是推理能否成功的关键。它记录了：</p>
+<ul>
+<li>这个模型是哪个算法（<code>model_class_name</code> / <code>model_type</code>）；</li>
+<li>输入是扁平特征还是 20 天窗口（<code>input_spec.tensor_shape</code>）；</li>
+<li>特征列的顺序（必须和训练时完全一致）；</li>
+<li>时序模型的标准化均值/标准差（<code>feat_norm</code>）；</li>
+<li>标签口径和哈希（<code>target_hash</code>），用于防止“用错目标训练、用错口径推理”。</li>
+</ul>
+<h2>5.3 推理流水线：新的一天，模型怎么打分</h2>
+<p>每天收盘后（或盘中实时），推理服务会：</p>
+<ol>
+<li><strong>加载模型</strong>：读 <code>metadata.json</code>，按算法类型重建模型结构，加载权重。</li>
+<li><strong>取最新特征</strong>：从特征快照/因子库读取目标股票池当天的特征。</li>
+<li><strong>对齐特征列</strong>：严格按训练时的特征顺序取列；缺列会报错或按规则补 NaN，绝不允许“悄悄换列”。</li>
+<li><strong>预处理</strong>：用训练时的填充值、标准化统计量处理；时序模型构造 20 天窗口。</li>
+<li><strong>预测</strong>：输出每只股票的原始分数。</li>
+<li><strong>截面排名</strong>：把分数转成 <code>rank_pct</code>（0～1 的分位）。</li>
+<li><strong>落库</strong>：写入 <code>engine_signal_scores</code>，供前端、策略、组合模块消费。</li>
+</ol>
+<h2>5.4 rank_pct 的口径：一个容易误解的细节</h2>
+<p><code>rank_pct</code> 的公式是：</p>
+<pre><code class="language-text">rank_pct = (名次 - 1) / (n - 1)
+</code></pre>
+<p>其中 <code>n</code> 是<strong>同一次推理的那批标的数量</strong>，不是全市场股票数。并列分数取最小名次。</p>
+<p>这意味着：</p>
+<ul>
+<li>同一批股票内，分数越高，<code>rank_pct</code> 越大；</li>
+<li>不同批次、不同模型、不同市场的 <code>rank_pct</code> <strong>不能直接比较</strong>；</li>
+<li>一个模型今天给某股票 0.95，另一个模型给 0.90，不代表前者更看好它——它们的分母和分数分布可能完全不同。</li>
+</ul>
+<p>平台的研究评分卡还强调：<code>rank_pct</code> 的分母是“同一次推理的那批标的”，跨模型/跨市场不可直接比较；缺失值一律显示为“—”，绝不显示成 0。</p>
+<h2>5.5 批量推理 vs 实时推理</h2>
+<table>
+<thead>
+<tr>
+<th>模式</th>
+<th>什么时候跑</th>
+<th>特点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>批量推理</td>
+<td>收盘后、按日/按周</td>
+<td>全市场一次算完，适合 T+N 选股</td>
+</tr>
+<tr>
+<td>实时推理</td>
+<td>盘中、按快照/事件触发</td>
+<td>只算热集（持仓 + 候选池），延迟敏感，用 ONNX 加速</td>
+</tr>
+</tbody>
+</table>
+<p>批量推理追求“全”和“稳”；实时推理追求“快”和“新”。两者使用同一个模型和同一套特征口径，区别在数据新鲜度和计算方式。</p>
+<h2>5.6 模型版本与滚动训练</h2>
+<p>市场会变，模型会过期。平台支持：</p>
+<ul>
+<li><strong>重训</strong>：用新数据重新训练同一个配方；</li>
+<li><strong>滚动训练</strong>：按月/按周自动派发训练任务，保留多个 vintage；</li>
+<li><strong>配方（recipe）</strong>：把“特征 + 标签 + 参数 + 数据源”固化成可复现的配方，重训时携带目标哈希，防止口径漂移；</li>
+<li><strong>补推</strong>：新模型训练好后，把历史日期的推理结果补齐，便于评估和对比。</li>
+</ul>
+<p>滚动训练的意义不是“越新越好”，而是“让模型跟上最近的市场结构”。一个 2016 年训练的模型，未必理解 2026 年的市场；但一个只训练了最近 3 个月的模型，也可能没见过完整的牛熊周期。折中方案是“长窗口训练 + 定期重训 + 多版本并存”。</p>
+<h2>5.7 案例：收盘后 30 分钟发生了什么</h2>
+<p>假设今天是 2026-12-03，星期三，收盘后：</p>
+<pre><code class="language-text">15:00  收盘，行情落库
+15:05  特征快照开始生成：动量、波动、流动性、资金流、行业、基本面……
+15:10  特征落库完成，推理服务启动
+15:12  批量推理：5000+ 只股票 × 204 维特征 → 模型打分
+15:15  分数转 rank_pct，写入 engine_signal_scores
+15:20  候选池生成：取 rank_pct 靠前的股票，叠加风控/可交易性过滤
+15:30  组合模块读取候选池，生成第二天的观察名单/调仓计划
+</code></pre>
+<p>第二天开盘，交易模块按计划执行（如果启用了实盘）；研究模块则继续跟踪这些信号的后续表现，把真实收益回填到评估表里。这就是“训练 → 推理 → 选股 → 评估 → 再训练”的闭环。</p>
+<hr />
+<h1 id="sec-6">第 6 章 13 个模型怎么选</h1>
+<h2>6.1 一张总表</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>模型</th>
+<th>家族</th>
+<th>输入</th>
+<th>框架</th>
+<th>速度</th>
+<th>一句话定位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>LightGBM</td>
+<td>梯度提升树</td>
+<td>扁平表格</td>
+<td>LightGBM</td>
+<td>最快</td>
+<td>首选基线，快且稳</td>
+</tr>
+<tr>
+<td>2</td>
+<td>XGBoost</td>
+<td>梯度提升树</td>
+<td>扁平表格</td>
+<td>XGBoost</td>
+<td>快</td>
+<td>与 LGB 异构，集成互补</td>
+</tr>
+<tr>
+<td>3</td>
+<td>CatBoost</td>
+<td>梯度提升树</td>
+<td>扁平表格</td>
+<td>CatBoost</td>
+<td>较慢</td>
+<td>类别特征（行业）友好</td>
+</tr>
+<tr>
+<td>4</td>
+<td>随机森林</td>
+<td>Bagging 树</td>
+<td>扁平表格</td>
+<td>sklearn</td>
+<td>中等</td>
+<td>Bagging 对照基线</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Ridge 线性</td>
+<td>线性模型</td>
+<td>扁平表格</td>
+<td>sklearn</td>
+<td>最快</td>
+<td>线性 sanity check</td>
+</tr>
+<tr>
+<td>6</td>
+<td>MLP</td>
+<td>全连接网络</td>
+<td>扁平表格</td>
+<td>sklearn</td>
+<td>中等</td>
+<td>神经网络最简基线</td>
+</tr>
+<tr>
+<td>7</td>
+<td>GRU</td>
+<td>循环网络</td>
+<td>20 日窗口</td>
+<td>PyTorch</td>
+<td>较慢</td>
+<td>时序建模性价比最高</td>
+</tr>
+<tr>
+<td>8</td>
+<td>LSTM</td>
+<td>循环网络</td>
+<td>20 日窗口</td>
+<td>PyTorch</td>
+<td>较慢</td>
+<td>比 GRU 记忆更长</td>
+</tr>
+<tr>
+<td>9</td>
+<td>ALSTM</td>
+<td>循环 + 注意力</td>
+<td>20 日窗口</td>
+<td>PyTorch</td>
+<td>较慢</td>
+<td>自动挑重要时间步</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Transformer</td>
+<td>自注意力</td>
+<td>20 日窗口</td>
+<td>PyTorch</td>
+<td>慢</td>
+<td>长依赖、跨周期组合</td>
+</tr>
+<tr>
+<td>11</td>
+<td>TabNet</td>
+<td>表格深度网络</td>
+<td>扁平表格</td>
+<td>PyTorch</td>
+<td>较慢</td>
+<td>自带特征选择</td>
+</tr>
+<tr>
+<td>12</td>
+<td>TCN</td>
+<td>时间卷积</td>
+<td>20 日窗口</td>
+<td>PyTorch</td>
+<td>中等</td>
+<td>比 RNN 快，擅长突变</td>
+</tr>
+<tr>
+<td>13</td>
+<td>NativeTFT</td>
+<td>GRU + 注意力 + GRN</td>
+<td>20 日窗口</td>
+<td>PyTorch</td>
+<td>较慢</td>
+<td>轻量 TFT 变体</td>
+</tr>
+</tbody>
+</table>
+<p>“速度”是相对概念，和数据量、特征数、硬件强相关。平台经验值：LightGBM 在中等数据量下几分钟内完成；GRU 在 GPU 上约 10～20 分钟；Transformer/TabNet 更慢。具体以实际训练日志为准。</p>
+<h2>6.2 选型决策树</h2>
+<pre><code class="language-text">第一次训练，不知道选什么？
+└─ LightGBM（基线）
+
+想要集成、追求稳定？
+├─ 2 个以上树模型/线性模型 → Stacking（LGB + XGB，或再加 CatBoost）
+└─ 树模型 + 深度学习混合 → 各自独立训练，不做集成
+
+有明确的类别特征（行业、板块）？
+└─ CatBoost（原生类别特征处理）
+
+想判断信号是不是线性的？
+└─ Ridge（IC &gt; 0.03 说明有线性信号；Ridge≈0 而树模型高，说明信号在非线性交互里）
+
+想对比 Bagging 和 Boosting？
+└─ 随机森林 vs LightGBM
+
+想用神经网络，但不想碰时序？
+├─ MLP（最简基线）
+└─ TabNet（自带特征选择）
+
+有时序形态（20 天窗口）？
+├─ 先跑 GRU（性价比最高）
+├─ 数据量很大、想要更长记忆 → LSTM / ALSTM
+├─ 追求训练/推理速度 → TCN
+├─ 数据量至少百万行、想要长依赖 → Transformer
+└─ GRU 效果好、想再加注意力 → NativeTFT
+
+需要分类（涨/跌）？
+└─ LightGBM / XGBoost / CatBoost / Ridge / 随机森林 / MLP（深度学习时序模型不支持分类）
+
+需要分位预测（P10/P50/P90）？
+└─ 仅 A 股单 LightGBM
+</code></pre>
+<h2>6.3 组合建议</h2>
+<p><strong>方案 A：稳健基线（最常用）</strong></p>
+<pre><code class="language-text">LightGBM 单模型 → 看 IC/RankIC/ICIR
+</code></pre>
+<p>先用最简单的方案确认“特征里有没有信号”。如果 LightGBM 的验证集 RankIC 长期为负或接近 0，先别急着上深度学习，回去检查特征和标签。</p>
+<p><strong>方案 B：树模型 Stacking</strong></p>
+<pre><code class="language-text">LightGBM + XGBoost（+ CatBoost）→ OOF 预测 → Ridge 元学习器
+</code></pre>
+<p>适合想要更稳的排序、且愿意多花训练时间。平台默认 3 折时序 OOF，元学习器是 Ridge（alpha 默认 1.0）。</p>
+<p><strong>方案 C：树模型 + 深度学习对照</strong></p>
+<pre><code class="language-text">LightGBM（基线） vs GRU / NativeTFT（时序）
+</code></pre>
+<p>同一套特征、同一套切分、同一个标签，比较验证集和测试集的 ICIR。不要只看收益率，要看规模中性后的稳定性。</p>
+<p><strong>方案 D：只做研究，不做实盘</strong></p>
+<pre><code class="language-text">任意模型 + 严格评估 + 可交易性审计
+</code></pre>
+<p>研究阶段可以大胆试错；进入实盘前必须过可交易性、成本、容量、风控四道关。</p>
+<h2>6.4 五个常见误区</h2>
+<ol>
+<li><strong>“深度学习一定更强”</strong>：在表格数据上，调好的 LightGBM 经常打败未调好的深度学习；深度学习需要更多数据、更多调参、更多算力。</li>
+<li><strong>“特征越多越好”</strong>：噪声、共线性、过拟合会一起吃进来；平台历史对照里，筛得太狠反而损失信号。</li>
+<li><strong>“IC 越高越好”</strong>：高 IC 可能来自过拟合或泄漏；稳定性和样本外表现更重要。</li>
+<li><strong>“训练集效果好就是好模型”</strong>：训练集是练习册，验证集和测试集才是考场。</li>
+<li><strong>“模型选完就一劳永逸”</strong>：市场结构会变，模型会失效；滚动训练、监控、治理缺一不可。</li>
+</ol>
+
+<h1 id="sec-7">第 7 章 LightGBM：最值得先跑的基线</h1>
+<h2>7.1 一句话认识它</h2>
+<p>LightGBM 是微软开源的梯度提升树模型。它把几百棵“决策树”串起来，后一棵树专门纠正前一棵树的错误。在 QuantMind 的日频选股任务里，它训练快、效果稳、对缺失值和量纲不敏感，是最适合作为第一个基线的模型。</p>
+<h2>7.2 大白话原理：接力纠错</h2>
+<p>想象一个大型阅卷现场，有 500 位老师接力给同一批股票打分。</p>
+<ul>
+<li>第一位老师凭经验给每只股票一个分数；</li>
+<li>第二位老师不看原始题目，只看“第一位老师错在哪”，专门修正这些错误；</li>
+<li>第三位老师再修正前两位的剩余错误；</li>
+<li>……一直接力 500 次。</li>
+</ul>
+<p>最后把 500 位老师的修正量加起来，就是最终分数。这就是“梯度提升”（Gradient Boosting）的核心思想：<strong>每一棵新树，都在拟合前面所有树的残差</strong>。</p>
+<p>单棵树本身很简单，就是一连串“如果……就……”的判断：</p>
+<pre><code class="language-text">如果 20 日动量 &gt; 5%
+  且 换手率 &lt; 3%
+  且 行业强度排名 &gt; 70%
+    则 未来 5 天收益倾向偏高
+否则如果 波动率 &gt; 3%
+  且 大单净流出
+    则 倾向偏低
+</code></pre>
+<p>一棵树只能表达有限的规则；几百棵树组合起来，就能表达非常复杂的非线性关系。LightGBM 的“Light”体现在两个工程技巧：</p>
+<ol>
+<li><strong>直方图分箱</strong>：把连续特征切成若干桶（比如 255 个），分裂时只在这些桶上找切点，比逐值扫描快得多。</li>
+<li><strong>Leaf-wise 生长</strong>：每次挑“当前收益最大的叶子”继续分裂，而不是像 XGBoost 那样一层一层全部展开。同样的叶子数，Leaf-wise 通常能更快降低损失，但也更容易长出不平衡的深树，所以要用 <code>max_depth</code> 和 <code>min_data_in_leaf</code> 约束。</li>
+</ol>
+<h2>7.3 它怎么“看”数据</h2>
+<p>LightGBM 看的是<strong>当日一行扁平特征</strong>：</p>
+<pre><code class="language-text">[动量, 波动, 流动性, 资金流, 风格, 行业, 基本面, 量价形态, ...] → 未来 5 日收益（rank）
+</code></pre>
+<p>它不关心这些特征昨天是多少，也不关心 20 天的顺序；它只关心“今天这组数字组合起来，历史上对应什么样的未来收益”。所以特征里的“过去 20 天涨幅”已经是被压缩成一个数字的 <code>mom_ret_20d</code>，而不是 20 个时间步。</p>
+<h2>7.4 QuantMind 里的默认配置</h2>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>默认值</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>objective</code></td>
+<td><code>regression</code></td>
+<td>回归任务（预测收益）</td>
+</tr>
+<tr>
+<td><code>metric</code></td>
+<td><code>l2</code></td>
+<td>用平方误差监控</td>
+</tr>
+<tr>
+<td><code>boosting</code></td>
+<td><code>gbdt</code></td>
+<td>经典梯度提升</td>
+</tr>
+<tr>
+<td><code>num_leaves</code></td>
+<td>31</td>
+<td>每棵树最多 31 个叶子</td>
+</tr>
+<tr>
+<td><code>max_depth</code></td>
+<td>6</td>
+<td>树的最大深度</td>
+</tr>
+<tr>
+<td><code>learning_rate</code></td>
+<td>0.03</td>
+<td>每棵树的贡献打 3 折</td>
+</tr>
+<tr>
+<td><code>feature_fraction</code></td>
+<td>0.7</td>
+<td>每棵树随机看 70% 的特征</td>
+</tr>
+<tr>
+<td><code>bagging_fraction</code></td>
+<td>0.8</td>
+<td>每轮随机抽 80% 的样本</td>
+</tr>
+<tr>
+<td><code>bagging_freq</code></td>
+<td>1</td>
+<td>每轮都做一次采样</td>
+</tr>
+<tr>
+<td><code>min_data_in_leaf</code></td>
+<td>500</td>
+<td>每个叶子至少 500 个样本</td>
+</tr>
+<tr>
+<td><code>lambda_l1</code></td>
+<td>0.5</td>
+<td>L1 正则（让不重要的叶子权重归零）</td>
+</tr>
+<tr>
+<td><code>lambda_l2</code></td>
+<td>5.0</td>
+<td>L2 正则（压制过大的叶子权重）</td>
+</tr>
+<tr>
+<td><code>path_smooth</code></td>
+<td>1.0</td>
+<td>叶子输出平滑，防止小叶子过拟合</td>
+</tr>
+<tr>
+<td><code>num_boost_round</code></td>
+<td>1000</td>
+<td>最多 1000 棵树</td>
+</tr>
+<tr>
+<td><code>early_stopping_rounds</code></td>
+<td>50（前端）/ 100（容器兜底）</td>
+<td>连续多少轮没提升就停</td>
+</tr>
+</tbody>
+</table>
+<p>这些值是“机构起点”，不是“最优值”。它们是在 A 股日频截面（数百万到上千万行、上百到数千列、低信噪）上取的稳健区间中值，允许在训练页逐项覆盖。</p>
+<h2>7.5 关键参数举例</h2>
+<h3><code>num_leaves = 31</code>：一棵树能记多少条规则？</h3>
+<p>31 个叶子，意味着一棵树最多把样本分成 31 组，也就是最多 31 条“如果……则……”的规则。调到 63，模型能表达更细的规则，训练集 IC 通常会上升，但验证集可能下降——它开始记住训练集里的个例了。调到 15，模型更保守，适合数据量小或噪声大的场景。</p>
+<p>一个经验关系：<code>num_leaves</code> 越大，越需要 <code>min_data_in_leaf</code> 和 <code>lambda_l2</code> 配合约束。</p>
+<h3><code>learning_rate = 0.03</code>：每棵树说话的分量</h3>
+<p>学习率是每棵树的“音量”。0.03 意味着每棵树只贡献 3% 的修正量，需要更多树才能拟合；0.1 意味着每棵树贡献 10%，收敛快，但容易冲过头。</p>
+<p>平台默认用 0.03 + 1000 棵树 + 早停。这是一个“慢火炖”的组合：单棵树很保守，靠数量堆出精度，泛化通常更稳。如果你把学习率调到 0.1，树的数量可以相应减少，但要注意验证集是否变差。</p>
+<h3><code>min_data_in_leaf = 500</code>：一个叶子至少要有多少学生？</h3>
+<p>假设某个叶子规则是“20 日动量在 5%～5.2% 之间、换手率在 1.1%～1.2% 之间、行业强度在前 10%”。如果历史上只有 20 只股票满足这个规则，模型从这 20 个样本里学到的“平均收益”很可能是噪声。<code>min_data_in_leaf = 500</code> 就是规定：<strong>样本少于 500 的规则不许成立</strong>。</p>
+<p>把它降到 20，模型会记住很多“只有 20 个样本的小群体”，训练集表现更好，验证集更差。把它升到 2000，模型更保守，可能欠拟合。</p>
+<h3><code>feature_fraction = 0.7</code>：每棵树只看 70% 的题目</h3>
+<p>这类似“随机森林”的思路：让每棵树只看一部分特征，避免所有树都围绕同一个强特征（比如市值）生长，从而降低树与树之间的相关性。0.7 意味着 204 个特征里，每棵树随机看约 143 个。调低到 0.5，多样性更强但单棵树更弱；调高到 1.0，所有树看全部特征，容易过拟合。</p>
+<h3><code>bagging_fraction = 0.8</code> + <code>bagging_freq = 1</code>：每轮抽 80% 的样本</h3>
+<p>每轮训练随机抽 80% 的样本，剩下 20% 不参与这棵树。这相当于让每棵树“换一批练习题”，减少对特定样本的依赖。<code>bagging_freq = 1</code> 表示每轮都重新抽。</p>
+<h3><code>lambda_l1 = 0.5</code>、<code>lambda_l2 = 5.0</code>：给叶子权重上缰绳</h3>
+<p>L1 正则倾向于把不重要的叶子权重压到 0，L2 正则倾向于把所有叶子权重压小。两者一起用，相当于“既删除废话，又别说太满”。在低信噪的股票数据里，强正则通常比复杂模型更有效。</p>
+<h3><code>path_smooth = 1.0</code>：别让小叶子说话太大声</h3>
+<p>当一个叶子样本很少时，它的输出容易极端。<code>path_smooth</code> 会把它的输出向父节点“拉一拉”，让预测更平滑。对股票这种噪声大的数据，这个小参数经常能带来意外的稳定收益。</p>
+<h2>7.6 一个具体案例</h2>
+<p>假设模型在学“20 日动量 + 换手率 + 行业强度”的组合。它可能学到这样的规则：</p>
+<pre><code class="language-text">规则 1：mom_ret_20d &gt; 0.05 且 liq_turnover_os &lt; 0.03
+        → 未来 5 天 rank 偏高（温和放量上涨，不是过热）
+
+规则 2：mom_ret_20d &gt; 0.05 且 liq_turnover_os &gt; 0.10
+        → 未来 5 天 rank 偏低（涨幅大但换手过热，容易反转）
+
+规则 3：mom_ret_20d &lt; -0.08 且 vol_std_20 &gt; 0.03
+        → 未来 5 天 rank 偏低（下跌 + 高波动，风险大）
+</code></pre>
+<p>单条规则可能只覆盖几百个样本，预测力很弱；但 500 棵树、每棵 31 个叶子，组合起来就能覆盖很多种市场状态。模型不是“记住某只股票”，而是记住“这类特征组合在历史上平均表现如何”。</p>
+<h2>7.7 优点、局限与适用场景</h2>
+<p><strong>优点</strong></p>
+<ul>
+<li>训练快，几百万行数据通常几分钟内完成；</li>
+<li>对缺失值、异常值、特征量纲不敏感；</li>
+<li>支持回归、分类、分位、排序损失、样本权重；</li>
+<li>有成熟的特征重要性和 SHAP 解释；</li>
+<li>在表格数据上通常是最强基线之一。</li>
+</ul>
+<p><strong>局限</strong></p>
+<ul>
+<li>不建模时间顺序，只看当日快照；</li>
+<li>对高度共线的特征，重要性会被分散，解释要小心；</li>
+<li>叶子生长方式在数据量小的时候容易过拟合，需要正则和早停；</li>
+<li>外推到训练集没见过的特征区间时，预测不可靠（树模型本质是分段常数）。</li>
+</ul>
+<p><strong>什么时候选它</strong></p>
+<p>第一次训练、想要一个可靠基线、数据是表格形态、需要可解释性、需要快速迭代——都先选 LightGBM。</p>
+<h2>7.8 与其他树模型的对比</h2>
+<ul>
+<li><strong>vs XGBoost</strong>：LGB 更快、更省内存，Leaf-wise 生长更激进；XGB 的 Level-wise 更保守，正则更强。两者集成通常能互补。</li>
+<li><strong>vs CatBoost</strong>：CatBoost 对类别特征更友好、过拟合风险更低，但训练更慢；纯数值特征、追求速度时 LGB 更合适。</li>
+<li><strong>vs 随机森林</strong>：随机森林是 Bagging，树与树独立；LGB 是 Boosting，树与树接力。前者降方差，后者降偏差。数据噪声大时 RF 可能更稳；信号复杂时 LGB 通常更强。</li>
+</ul>
+<hr />
+<h1 id="sec-8">第 8 章 XGBoost：与 LightGBM 互补的“老牌强者”</h1>
+<h2>8.1 一句话认识它</h2>
+<p>XGBoost 是梯度提升树的经典实现，长期统治结构化数据比赛。它和 LightGBM 同样是“接力纠错”，但建树方式更保守（按层生长）、正则更显式、对二阶信息的利用更充分。在 QuantMind 里，它常和 LightGBM 一起做 Stacking，利用两者的异构性提升稳定性。</p>
+<h2>8.2 大白话原理：一层一层建楼</h2>
+<p>LightGBM 像“挑最肥的树枝继续长”，XGBoost 更像“一层一层把楼建齐”：</p>
+<pre><code class="language-text">第 1 层：把全部样本分成 2 组
+第 2 层：每组再各分 2 组，变成 4 组
+第 3 层：变成 8 组
+...
+第 5 层：最多 32 个叶子
+</code></pre>
+<p>这种 Level-wise 生长方式比较“整齐”，不会出现某一枝特别深、另一枝很浅的情况，因此更保守，也更不容易过拟合。</p>
+<p>XGBoost 的另一个特点是使用<strong>二阶泰勒展开</strong>。通俗地说，大多数提升树只用“当前错得多不多”（一阶梯度）来决定怎么修正；XGBoost 还看“错误的变化趋势”（二阶导数，Hessian），相当于不仅知道“我偏了 10 米”，还知道“我正以多快的速度偏离”。这让它的每一步修正更精准。</p>
+<h2>8.3 它怎么“看”数据</h2>
+<p>和 LightGBM 一样，XGBoost 看当日一行扁平特征。它不关心 20 天窗口，只关心今天的特征组合。</p>
+<h2>8.4 QuantMind 里的默认配置</h2>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>默认值</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>objective</code></td>
+<td><code>reg:squarederror</code></td>
+<td>平方误差回归</td>
+</tr>
+<tr>
+<td><code>eval_metric</code></td>
+<td><code>rmse</code></td>
+<td>用 RMSE 监控</td>
+</tr>
+<tr>
+<td><code>max_depth</code></td>
+<td>5</td>
+<td>每棵树最多 5 层</td>
+</tr>
+<tr>
+<td><code>learning_rate</code></td>
+<td>0.03</td>
+<td>每棵树贡献 3%</td>
+</tr>
+<tr>
+<td><code>subsample</code></td>
+<td>0.8</td>
+<td>每轮抽 80% 样本</td>
+</tr>
+<tr>
+<td><code>colsample_bytree</code></td>
+<td>0.8</td>
+<td>每棵树看 80% 特征</td>
+</tr>
+<tr>
+<td><code>reg_alpha</code></td>
+<td>0.5</td>
+<td>L1 正则</td>
+</tr>
+<tr>
+<td><code>reg_lambda</code></td>
+<td>10.0</td>
+<td>L2 正则</td>
+</tr>
+<tr>
+<td><code>min_child_weight</code></td>
+<td>500</td>
+<td>叶子最小样本权重</td>
+</tr>
+<tr>
+<td><code>tree_method</code></td>
+<td><code>hist</code></td>
+<td>直方图建树，快且省内存</td>
+</tr>
+<tr>
+<td><code>nthread</code></td>
+<td>-1</td>
+<td>用满所有 CPU 核心</td>
+</tr>
+<tr>
+<td><code>num_boost_round</code></td>
+<td>1000</td>
+<td>最多 1000 棵树</td>
+</tr>
+<tr>
+<td><code>early_stopping_rounds</code></td>
+<td>50（前端）/ 100（容器兜底）</td>
+<td>早停耐心</td>
+</tr>
+</tbody>
+</table>
+<h2>8.5 关键参数举例</h2>
+<h3><code>max_depth = 5</code>：五层提问能表达多复杂？</h3>
+<p>深度 5 意味着从根到叶最多问 5 个“是/否”问题，最多 32 个叶子。对比 LightGBM 的 31 个叶子 + 深度 6，XGBoost 的树更“矮胖”，单棵树表达能力稍弱，但更稳。把 <code>max_depth</code> 调到 8，模型能表达更复杂的交互，训练集 IC 会上升，验证集可能下降。</p>
+<p>注意：XGBoost 不接受 <code>max_depth = -1</code>（LightGBM 用 -1 表示不限深度）。如果误传 -1，平台会回退到默认值 5，并打警告。</p>
+<h3><code>min_child_weight = 500</code>：叶子上的“样本重量”</h3>
+<p>在平方损失下，每个样本的 Hessian 约等于 1，所以 <code>min_child_weight = 500</code> 等价于“每个叶子至少 500 个样本”。这和 LightGBM 的 <code>min_data_in_leaf = 500</code> 是同一口径。数据量很大时，这个约束能有效防止树长到噪声里。</p>
+<h3><code>reg_lambda = 10.0</code>：强 L2 正则</h3>
+<p>XGBoost 的叶子权重公式里，<code>reg_lambda</code> 直接出现在分母上。10.0 是一个比较强的惩罚，会把叶子输出压小。股票数据信噪比低，强正则通常比弱正则更稳。</p>
+<h3><code>subsample = 0.8</code> + <code>colsample_bytree = 0.8</code></h3>
+<p>每轮抽 80% 样本、每棵树看 80% 特征。两者都是“增加随机性、降低过拟合”的手段。和 LightGBM 的 <code>bagging_fraction</code> + <code>feature_fraction</code> 对应。</p>
+<h3><code>tree_method = hist</code>：直方图建树</h3>
+<p>把连续特征分桶后再找切点，比精确贪心快很多，内存占用也低。平台在 2026-09 的一次 OOM 后改用 <code>QuantileDMatrix</code> + <code>hist</code>，在 740 万行 × 273 列的数据上省了约 7GB 内存。</p>
+<h2>8.6 一个具体案例</h2>
+<p>假设同一天有两只股票：</p>
+<ul>
+<li>A：20 日动量 +6%，换手率 2%，行业强度前 20%，大单净流入；</li>
+<li>B：20 日动量 +6%，换手率 12%，行业强度前 20%，大单净流出。</li>
+</ul>
+<p>LightGBM 和 XGBoost 可能给出不同的分数。LGB 的 Leaf-wise 可能先抓住“换手率 &gt; 10%”这个切分，把 B 单独分到一个叶子；XGBoost 的 Level-wise 可能先在“动量 &gt; 5%”上分层，再在第二层用换手率区分。两条路径不同，但都指向“B 过热、A 更健康”。把两个模型的分数做 Stacking，相当于让两位风格不同的分析师一起投票，通常比单模型稳。</p>
+<h2>8.7 优点、局限与适用场景</h2>
+<p><strong>优点</strong></p>
+<ul>
+<li>正则化体系成熟，泛化通常很稳；</li>
+<li>对缺失值友好（自动学习缺失方向）；</li>
+<li>支持回归、分类、排序损失、样本权重；</li>
+<li>与 LightGBM 异构，集成互补性强；</li>
+<li>生态成熟，解释工具多。</li>
+</ul>
+<p><strong>局限</strong></p>
+<ul>
+<li>比 LightGBM 慢（平台经验约慢 30%）；</li>
+<li>内存占用更高（尤其是不用直方图时）；</li>
+<li>Level-wise 在超大叶子数下不如 Leaf-wise 高效；</li>
+<li>和 LGB 一样，不建模时间顺序。</li>
+</ul>
+<p><strong>什么时候选它</strong></p>
+<p>想要一个和 LightGBM 互补的强基线、准备做 Stacking、或者 LGB 调参遇到瓶颈时，加一个 XGBoost 通常能带来稳定性收益。</p>
+<h2>8.8 与 LightGBM 的核心差异</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>LightGBM</th>
+<th>XGBoost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>生长方式</td>
+<td>Leaf-wise（挑最肥的叶子）</td>
+<td>Level-wise（一层层长）</td>
+</tr>
+<tr>
+<td>速度</td>
+<td>更快</td>
+<td>较慢</td>
+</tr>
+<tr>
+<td>内存</td>
+<td>更省</td>
+<td>较高</td>
+</tr>
+<tr>
+<td>正则</td>
+<td>内置 L1/L2 + path_smooth</td>
+<td>显式 reg_alpha/reg_lambda</td>
+</tr>
+<tr>
+<td>典型定位</td>
+<td>首选基线</td>
+<td>集成互补、稳健对照</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h1 id="sec-9">第 9 章 CatBoost：对“行业”最友好的树模型</h1>
+<h2>9.1 一句话认识它</h2>
+<p>CatBoost 是 Yandex 开源的梯度提升树，最大的特色是<strong>原生处理类别特征</strong>和<strong>有序提升</strong>（Ordered Boosting）。在 QuantMind 里，它最适合开启“行业作为特征”的场景：不需要把行业 one-hot 成几十列，模型自己学“同行业的统计规律”，而且过拟合风险通常比 LGB/XGB 更低。</p>
+<h2>9.2 大白话原理：按学号顺序批卷的老师</h2>
+<p>普通梯度提升在计算“某个类别的平均标签”时，容易偷看未来：比如用全样本算“银行股的平均未来收益”，其中包含了当前这只银行股自己的答案。CatBoost 的 Ordered Boosting 换成一种更严格的顺序：</p>
+<pre><code class="language-text">按时间/学号顺序处理样本：
+批到第 10 号样本时，只用 1～9 号的标签算统计量；
+批到第 11 号时，只用 1～10 号；
+以此类推。
+</code></pre>
+<p>这样每个样本的“类别统计量”都只用它之前的信息，不会偷看自己或未来。对股票数据尤其重要，因为时间顺序就是生命线。</p>
+<p>CatBoost 处理类别特征的方式叫 <strong>Target Statistics</strong>：对“银行”这个类别，它不展开成 30 个 0/1 列，而是算“历史上属于银行的股票，平均未来收益是多少”，把这个统计量作为一个数值特征。再加上有序处理，避免泄漏。</p>
+<h2>9.3 它怎么“看”数据</h2>
+<p>CatBoost 看当日一行扁平特征，但会把 <code>ind_code_l1</code>、<code>ind_code_l2</code> 这类行业编码声明为类别特征（<code>cat_features</code>）。它不会把行业码当数值大小（比如“银行=1、半导体=2”没有大小含义），而是按类别处理。</p>
+<h2>9.4 QuantMind 里的默认配置</h2>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>默认值</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>loss_function</code></td>
+<td><code>RMSE</code></td>
+<td>回归损失</td>
+</tr>
+<tr>
+<td><code>depth</code></td>
+<td>5</td>
+<td>树深 5 层</td>
+</tr>
+<tr>
+<td><code>learning_rate</code></td>
+<td>0.03</td>
+<td>每棵树贡献 3%</td>
+</tr>
+<tr>
+<td><code>iterations</code></td>
+<td>2000</td>
+<td>最多 2000 轮</td>
+</tr>
+<tr>
+<td><code>l2_leaf_reg</code></td>
+<td>10.0</td>
+<td>L2 正则</td>
+</tr>
+<tr>
+<td><code>random_strength</code></td>
+<td>2.0</td>
+<td>分裂评分的随机扰动</td>
+</tr>
+<tr>
+<td><code>bagging_temperature</code></td>
+<td>1.0</td>
+<td>Bayesian Bootstrap 的随机强度</td>
+</tr>
+<tr>
+<td><code>od_type</code></td>
+<td><code>Iter</code></td>
+<td>按迭代轮数做早停</td>
+</tr>
+<tr>
+<td><code>od_wait</code></td>
+<td>100</td>
+<td>连续 100 轮没提升就停（请求显式传 <code>early_stopping_rounds</code> 时以传入值为准）</td>
+</tr>
+<tr>
+<td><code>thread_count</code></td>
+<td>-1</td>
+<td>用满 CPU</td>
+</tr>
+</tbody>
+</table>
+<p>注意：CatBoost 不允许 <code>iterations</code>、<code>num_boost_round</code>、<code>n_estimators</code>、<code>num_trees</code> 同时出现。平台会自动清掉冲突键，避免启动报错。</p>
+<h2>9.5 关键参数举例</h2>
+<h3><code>depth = 5</code>：比 LGB/XGB 更浅的树</h3>
+<p>CatBoost 默认深度 5，最多 32 个叶子。它通常不需要很深的树，因为 Ordered Boosting 和类别统计已经提供了很强的表达能力。把 <code>depth</code> 调到 8，训练会变慢，过拟合风险上升；调到 4，模型更保守，适合小数据。</p>
+<h3><code>iterations = 2000</code> + <code>od_wait = 100</code>：慢火 + 长耐心</h3>
+<p>CatBoost 默认用 2000 轮，比 LGB/XGB 的 1000 轮更多，因为它的学习率同样是 0.03，单棵树更浅，需要更多轮来拟合。<code>od_wait = 100</code> 表示连续 100 轮验证集没提升才停，比 LGB/XGB 的 50 轮更有耐心。</p>
+<h3><code>l2_leaf_reg = 10.0</code>：强正则</h3>
+<p>和 XGBoost 的 <code>reg_lambda = 10</code> 类似，CatBoost 用 <code>l2_leaf_reg</code> 压制叶子权重。10.0 是一个比较强的值，适合低信噪的股票数据。</p>
+<h3><code>random_strength = 2.0</code>：给分裂评分加一点随机</h3>
+<p>CatBoost 在选择分裂点时，会给每个候选分裂的评分加一个随机扰动，<code>random_strength</code> 越大，扰动越强，模型越随机、越不容易过拟合。2.0 是一个中等偏强的值。</p>
+<h3><code>bagging_temperature = 1.0</code>：Bayesian Bootstrap</h3>
+<p>CatBoost 的采样方式不是简单的“抽 80%”，而是贝叶斯 Bootstrap：给每个样本一个随机权重，<code>bagging_temperature</code> 控制权重的随机程度。1.0 是默认的温和设置。</p>
+<h3>类别特征：<code>ind_code_l1</code></h3>
+<p>假设行业编码是：</p>
+<pre><code class="language-text">1 = 银行
+2 = 半导体
+3 = 白酒
+...
+</code></pre>
+<p>如果当成数值，模型会以为“白酒 &gt; 半导体 &gt; 银行”，这是错的。CatBoost 把它声明为类别特征后，会学“银行股的历史平均收益”“半导体股的历史平均收益”，而不是“行业码的大小”。</p>
+<h2>9.6 一个具体案例</h2>
+<p>假设训练页开启了“行业作为特征”，数据里有 <code>ind_code_l1</code>。CatBoost 可能学到：</p>
+<pre><code class="language-text">银行（类别 1）：平均未来 5 日 rank = 0.48
+半导体（类别 2）：平均未来 5 日 rank = 0.55
+白酒（类别 3）：平均未来 5 日 rank = 0.52
+</code></pre>
+<p>但这只是起点。它还会学“在银行行业里，动量高的股票比动量低的股票好多少”“在半导体行业里，高波动的股票是否更容易反转”。这种“类别 × 数值”的交互，正是 CatBoost 的强项。</p>
+<p>如果不用 CatBoost，而是用 LightGBM 处理行业码，通常需要手动 one-hot 或 target encoding；前者维度爆炸，后者容易泄漏。CatBoost 把这两件事都内置了。</p>
+<h2>9.7 优点、局限与适用场景</h2>
+<p><strong>优点</strong></p>
+<ul>
+<li>原生支持类别特征，行业/板块处理最省心；</li>
+<li>Ordered Boosting 降低目标泄漏风险；</li>
+<li>过拟合风险通常比 LGB/XGB 更低；</li>
+<li>不需要大量调参就能得到不错的结果；</li>
+<li>支持回归、分类、排序损失、样本权重。</li>
+</ul>
+<p><strong>局限</strong></p>
+<ul>
+<li>三者中训练最慢；</li>
+<li>内存占用较高；</li>
+<li>对纯数值特征、追求速度的场景，LGB 更合适；</li>
+<li>参数体系和其他两个 GBDT 不完全一样，调参经验不能直接照搬。</li>
+</ul>
+<p><strong>什么时候选它</strong></p>
+<p>数据里有行业、板块、市场、概念等类别特征；或者你发现 LGB/XGB 过拟合严重，想要一个更保守的树模型。</p>
+<h2>9.8 三个 GBDT 怎么分工</h2>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>首选</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第一次 baseline、追求速度</td>
+<td>LightGBM</td>
+</tr>
+<tr>
+<td>想要集成互补、稳健对照</td>
+<td>XGBoost</td>
+</tr>
+<tr>
+<td>行业/类别特征重、怕过拟合</td>
+<td>CatBoost</td>
+</tr>
+<tr>
+<td>三者都跑，做 Stacking</td>
+<td>LGB + XGB + CatBoost</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h1 id="sec-10">第 10 章 随机森林：用“一群树”降低方差</h1>
+<h2>10.1 一句话认识它</h2>
+<p>随机森林是 Bagging 思想的代表：训练几百棵互相独立的决策树，每棵树只看随机抽样的样本和随机抽样的特征，最后把它们的预测平均。它的作用不是“更强”，而是“更稳”，常用来对照 Boosting 是否真的更好。</p>
+<h2>10.2 大白话原理：问 300 个独立分析师</h2>
+<p>假设你要判断一只股票未来 5 天会不会涨。你可以问 300 个分析师，每个人：</p>
+<ul>
+<li>只随机看历史上 80% 的样本（Bootstrap 抽样）；</li>
+<li>每次提问只看随机 14 个指标（204 个特征的平方根）；</li>
+<li>独立给出自己的判断。</li>
+</ul>
+<p>最后把 300 个人的判断平均。单个人可能偏激、可能漏看信息，但 300 个人的平均会互相抵消误差。这就是 Bagging（Bootstrap Aggregating）：</p>
+<pre><code class="language-text">每棵树：随机样本 + 随机特征 → 独立生长
+最终预测：所有树的平均（回归）或投票（分类）
+</code></pre>
+<p>它和 Boosting 的根本区别：</p>
+<ul>
+<li><strong>Bagging</strong>：树与树<strong>独立</strong>，目标是降低<strong>方差</strong>（让预测不那么忽上忽下）；</li>
+<li><strong>Boosting</strong>：树与树<strong>接力</strong>，目标是降低<strong>偏差</strong>（让预测更接近真实）。</li>
+</ul>
+<h2>10.3 它怎么“看”数据</h2>
+<p>随机森林看当日一行扁平特征，和 LGB/XGB 一样。它不建模时间顺序。</p>
+<h2>10.4 QuantMind 里的默认配置</h2>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>默认值</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>n_estimators</code></td>
+<td>300</td>
+<td>300 棵树</td>
+</tr>
+<tr>
+<td><code>max_depth</code></td>
+<td>12</td>
+<td>每棵树最多 12 层</td>
+</tr>
+<tr>
+<td><code>max_features</code></td>
+<td><code>sqrt</code></td>
+<td>每次分裂看 sqrt(特征数) 个特征</td>
+</tr>
+<tr>
+<td><code>n_jobs</code></td>
+<td>-1</td>
+<td>用满 CPU</td>
+</tr>
+<tr>
+<td><code>random_state</code></td>
+<td>42</td>
+<td>随机种子，保证可复现</td>
+</tr>
+</tbody>
+</table>
+<p><code>max_depth = 12</code> 是平台特意加的约束。默认 <code>None</code> 会让树完全展开：300 万行 × 300 棵树可能产生约 9 亿个节点，内存需求数百 GB，直接 OOM。深度 12 大约每棵树最多 4096 个叶子，精度和完全展开的差异通常小于 1%，但内存安全得多。</p>
+<h2>10.5 关键参数举例</h2>
+<h3><code>n_estimators = 300</code>：多少棵树才够？</h3>
+<p>树越多，平均越稳，但训练越慢。300 棵是一个性价比不错的起点。对股票这种高噪声数据，增加到 500～1000 棵通常还能小幅提升稳定性，但边际收益递减；减到 100 棵，方差会明显变大。</p>
+<h3><code>max_depth = 12</code>：每棵树能问多少层问题？</h3>
+<p>深度 12 意味着最多 12 层“是/否”问题，最多 4096 个叶子。对 300 万行数据，这已经能表达相当复杂的规则。调到 20，树会更深、更慢、更容易过拟合；调到 6，模型更保守，可能欠拟合。</p>
+<h3><code>max_features = sqrt</code>：每次分裂看多少特征？</h3>
+<p>204 个特征的平方根约等于 14。每次分裂只从 14 个随机特征里选最优切分，这会强制树与树之间“看到不同的世界”，降低相关性。如果改成 <code>1.0</code>（看全部特征），随机森林就退化成“装袋的决策树”，多样性下降，更容易过拟合。</p>
+<h3>一个数字感受内存</h3>
+<p>假设 300 万行、300 棵树、完全展开，每棵树可能有几百万个节点，总节点数上亿。每个节点存切分特征、阈值、左右指针、统计量，动辄几百字节——总内存可达数百 GB。平台把深度限制在 12，就是为了避免这种“训练还没开始，内存先爆”的情况。</p>
+<h2>10.6 一个具体案例</h2>
+<p>假设你要判断“随机森林和 LightGBM 谁更适合当前数据”。你可以在同一套特征、同一个切分上各跑一次：</p>
+<pre><code class="language-text">随机森林验证集 RankIC = 0.035
+LightGBM 验证集 RankIC = 0.048
+</code></pre>
+<p>这说明信号里有明显的非线性交互，Boosting 的逐步纠错比 Bagging 的独立平均更有效。反过来，如果两者接近（比如 RF 0.040、LGB 0.042），说明信号主要是低阶/线性关系，深树带来的增益有限，你可以优先考虑更简单、更快的模型。</p>
+<p>这就是随机森林作为“对照基线”的价值：它不一定赢，但它能告诉你“复杂模型到底复杂在哪里”。</p>
+<h2>10.7 优点、局限与适用场景</h2>
+<p><strong>优点</strong></p>
+<ul>
+<li>训练/预测稳定，对噪声和异常值不敏感；</li>
+<li>几乎不需要调参就能工作；</li>
+<li>不容易过拟合（相比单棵深树）；</li>
+<li>特征重要性（不纯度下降）直观；</li>
+<li>天然支持并行。</li>
+</ul>
+<p><strong>局限</strong></p>
+<ul>
+<li>对复杂非线性交互的拟合能力通常不如 Boosting；</li>
+<li>300 棵树预测比单棵 LGB 慢；</li>
+<li>特征重要性会偏向高基数/连续特征，解释时要小心；</li>
+<li>不建模时间顺序。</li>
+</ul>
+<p><strong>什么时候选它</strong></p>
+<p>想要一个稳健、少调参的对照基线；数据量不大、噪声很大；或者想验证“Boosting 的增益是不是真的来自非线性交互”。</p>
+<hr />
+<h1 id="sec-11">第 11 章 Ridge 线性回归：最诚实的“体温计”</h1>
+<h2>11.1 一句话认识它</h2>
+<p>Ridge 回归是最简单的模型之一：给每个特征配一个权重，预测值就是所有特征的加权和。它加了 L2 正则，防止权重被极端值带飞。在 QuantMind 里，它的主要作用不是选股，而是<strong>sanity check</strong>：如果连线性模型都完全无效，说明特征里可能根本没有信号，或者标签/切分有问题。</p>
+<h2>11.2 大白话原理：调一杯固定配方的饮料</h2>
+<p>假设你要调一杯饮料，配方是：</p>
+<pre><code class="language-text">口感分 = 0.2 × 甜度 + 0.1 × 酸度 - 0.05 × 苦度 + ...
+</code></pre>
+<p>每个特征前面有一个权重，权重越大，这个特征对最终口感的贡献越大。Ridge 做的就是“找一组权重，让历史数据上的预测误差最小”。</p>
+<p>但普通最小二乘有一个问题：如果两个特征高度相关（比如 5 日动量和 10 日动量），它们的权重可以变得很大、正负抵消，模型在训练集上拟合得很好，换一批数据就崩了。Ridge 加了一个惩罚项：</p>
+<pre><code class="language-text">最小化：预测误差平方和 + alpha × 所有权重的平方和
+</code></pre>
+<p>这相当于规定“权重不能太大”。<code>alpha</code> 越大，惩罚越强，权重越保守。它牺牲了一点训练集精度，换来了更稳的泛化。</p>
+<h2>11.3 它怎么“看”数据</h2>
+<p>Ridge 看当日一行扁平特征。它只能表达线性关系：</p>
+<pre><code class="language-text">score = w1 × 动量 + w2 × 波动 + w3 × 换手率 + ... + b
+</code></pre>
+<p>它不会自动做“动量高且换手率低”这种交互——除非你手动构造交互特征。</p>
+<h2>11.4 QuantMind 里的默认配置</h2>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>默认值</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>alpha</code></td>
+<td>3.0</td>
+<td>L2 正则强度</td>
+</tr>
+<tr>
+<td>预处理</td>
+<td>先 Z-score 标准化，再回归</td>
+<td>保证不同量纲的特征被公平惩罚</td>
+</tr>
+<tr>
+<td>分类模式</td>
+<td>LogisticRegression，C = 1/alpha</td>
+<td>逻辑回归分类</td>
+</tr>
+</tbody>
+</table>
+<p>标准化是必须的。假设一个特征的单位是“元”（数值几万），另一个是“百分比”（数值 0.01），如果不标准化，Ridge 的惩罚会主要压在小数值特征上，权重完全失真。平台的 <code>_scaled_pipeline</code> 会把 <code>StandardScaler</code> 和模型一起打包，训练和推理用同一组均值/方差。</p>
+<h2>11.5 关键参数举例</h2>
+<h3><code>alpha = 3.0</code>：正则的缰绳有多紧？</h3>
+<ul>
+<li><code>alpha = 0</code>：普通最小二乘，权重可以很大，容易过拟合；</li>
+<li><code>alpha = 3.0</code>：平台默认，中等强度，适合标准化后的股票特征；</li>
+<li><code>alpha = 100</code>：强正则，权重被压得很小，模型接近“所有股票同分”，可能欠拟合。</li>
+</ul>
+<p>你可以把 <code>alpha</code> 理解成“允许模型多自信”。alpha 越大，模型越不敢给某个特征很大的权重。</p>
+<h3>标准化：为什么不能省？</h3>
+<p>假设 <code>mom_ret_20d</code> 的范围是 -0.5～0.5，<code>liq_amount</code> 的范围是 0～1e9。不做标准化，Ridge 为了拟合 <code>liq_amount</code>，权重会小到 1e-9；而 <code>mom_ret_20d</code> 的权重可能是 0.1。L2 惩罚对 0.1 的惩罚远大于 1e-9，结果模型会过度压制动量特征。标准化后，所有特征都在同一量级，惩罚才公平。</p>
+<h3>分类模式：<code>C = 1/alpha</code></h3>
+<p>当目标是涨/跌二分类时，平台把 Ridge 换成逻辑回归，正则参数 <code>C</code> 是 <code>alpha</code> 的倒数。<code>alpha = 3.0</code> 对应 <code>C ≈ 0.333</code>，也是一个中等偏强的正则。</p>
+<h2>11.6 一个具体案例</h2>
+<p>假设你用同一套特征跑了 Ridge 和 LightGBM：</p>
+<pre><code class="language-text">Ridge 验证集 RankIC = 0.032
+LightGBM 验证集 RankIC = 0.048
+</code></pre>
+<p>怎么解读？</p>
+<ul>
+<li>Ridge 的 0.032 说明特征里有<strong>线性可分</strong>的信号：动量、估值、行业强度等，单独看就有一定排序能力。</li>
+<li>LightGBM 更高，说明还存在<strong>非线性交互</strong>：比如“动量高且换手率低”比“动量高”更好，“高波动 + 下跌”比单独的高波动更危险。</li>
+<li>如果 Ridge 是 0.001，而 LightGBM 是 0.048，说明信号几乎全在交互里，线性模型抓不到。</li>
+<li>如果 Ridge 和 LightGBM 都是 0.001，先别怀疑模型，回去检查特征、标签和时间切分。</li>
+</ul>
+<p>Ridge 就像体温计：它不能告诉你得了什么病，但能快速告诉你“有没有发烧”。</p>
+<h2>11.7 优点、局限与适用场景</h2>
+<p><strong>优点</strong></p>
+<ul>
+<li>训练极快，几百万行也能秒级完成；</li>
+<li>系数可解释：正权重表示“这个特征越高，未来收益倾向越高”；</li>
+<li>是判断“有没有线性信号”的最佳工具；</li>
+<li>作为集成中的多样性成员，偶尔能提供树模型没有的视角。</li>
+</ul>
+<p><strong>局限</strong></p>
+<ul>
+<li>只能表达线性关系；</li>
+<li>对异常值和共线性敏感（需要标准化 + 正则）；</li>
+<li>通常打不过调好的树模型；</li>
+<li>不适合直接作为最终选股模型（除非信号确实很线性）。</li>
+</ul>
+<p><strong>什么时候选它</strong></p>
+<p>每次训练都值得顺手跑一个 Ridge。它的 IC 是你理解特征集的“基线体温”。</p>
+<hr />
+<h1 id="sec-12">第 12 章 MLP：神经网络的第一块试金石</h1>
+<h2>12.1 一句话认识它</h2>
+<p>MLP（多层感知机）是最简单的神经网络：输入层 → 若干隐藏层 → 输出层，层与层之间全连接。它看的是当日扁平特征，不做时序建模。在 QuantMind 里，它的作用是<strong>对照基线</strong>：如果 MLP 已经接近 GRU，说明时序结构可能没那么重要；如果 MLP 明显不如 GRU，说明“20 天窗口”确实带来了额外信息。</p>
+<h2>12.2 大白话原理：多层“评委委员会”</h2>
+<p>假设有 204 个指标要综合成一个分数。</p>
+<ul>
+<li>第一层有 128 个评委，每个评委看全部 204 个指标，但各自的权重不同；每个评委输出一个“局部判断”。</li>
+<li>第二层有 64 个评委，每个评委看第一层的 128 个判断，再综合成更抽象的判断。</li>
+<li>最后一层把 64 个判断汇总成一个分数。</li>
+</ul>
+<p>每个评委的计算是：</p>
+<pre><code class="language-text">输出 = 激活函数(权重1 × 输入1 + 权重2 × 输入2 + ... + 偏置)
+</code></pre>
+<p>激活函数（通常是 ReLU）让模型能表达非线性：不是简单的加权和，而是“超过某个阈值才激活”。反向传播算法则负责根据预测误差，一层一层地调整所有评委的权重。</p>
+<h2>12.3 它怎么“看”数据</h2>
+<p>MLP 看当日一行扁平特征：</p>
+<pre><code class="language-text">[204 个特征] → [128 个隐藏神经元] → [64 个隐藏神经元] → [1 个分数]
+</code></pre>
+<p>它不关心 20 天的顺序，和树模型一样只看“今天的状态”。区别在于：树模型用“如果……则……”分段，MLP 用“加权 + 非线性激活”连续变换。</p>
+<h2>12.4 QuantMind 里的默认配置</h2>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>默认值</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>hidden_layer_sizes</code></td>
+<td><code>[128, 64]</code>（前端默认）；未指定时后端用 <code>[64, 32]</code></td>
+<td>两层隐藏层</td>
+</tr>
+<tr>
+<td><code>alpha</code></td>
+<td>1e-3</td>
+<td>L2 正则</td>
+</tr>
+<tr>
+<td><code>learning_rate_init</code></td>
+<td>1e-3</td>
+<td>初始学习率</td>
+</tr>
+<tr>
+<td><code>batch_size</code></td>
+<td>4000</td>
+<td>每批 4000 个样本</td>
+</tr>
+<tr>
+<td><code>max_iter</code></td>
+<td>500</td>
+<td>最多 500 轮</td>
+</tr>
+<tr>
+<td><code>early_stopping</code></td>
+<td>True</td>
+<td>用验证集早停</td>
+</tr>
+<tr>
+<td><code>n_iter_no_change</code></td>
+<td>10</td>
+<td>连续 10 轮没提升就停</td>
+</tr>
+<tr>
+<td>预处理</td>
+<td>StandardScaler + MLP</td>
+<td>必须先标准化</td>
+</tr>
+</tbody>
+</table>
+<p><code>batch_size = 4000</code> 是平台特意调的。sklearn 默认 200，在 640 万行数据上意味着每轮 3.2 万次微型更新，Python 循环会成为瓶颈（实测 28 分钟还没跑完第一轮预算）；改成 4000 后，单轮约 8 秒。</p>
+<h2>12.5 关键参数举例</h2>
+<h3><code>hidden_layer_sizes = [128, 64]</code>：网络有多宽？</h3>
+<ul>
+<li>第一层 128 个神经元，第二层 64 个。层越宽，模型能记住的“局部模式”越多，但参数也越多，越容易过拟合。</li>
+<li>如果数据量小（比如几十万行），<code>[64, 32]</code> 更稳；如果数据量大（几百万行以上），<code>[128, 64]</code> 或 <code>[256, 128]</code> 可以尝试。</li>
+<li>层数不是越多越好。两层通常足够；更深的网络需要更多数据、更精细的正则和调参。</li>
+</ul>
+<h3><code>alpha = 1e-3</code>：L2 正则</h3>
+<p>和 Ridge 的 <code>alpha</code> 类似，控制权重的平方和惩罚。1e-3 是一个比较温和的值。如果验证集过拟合，可以调到 1e-2 或 1e-1。</p>
+<h3><code>learning_rate_init = 1e-3</code>：每次调整的步伐</h3>
+<p>学习率太大，损失会震荡甚至发散；太小，收敛慢。1e-3 是 Adam 类优化器的常用起点。平台在 MLP 上用 sklearn 的默认优化器（Adam），对标准化后的特征比较稳。</p>
+<h3><code>batch_size = 4000</code>：每批看多少样本</h3>
+<p>批越大，梯度越稳，但内存占用越高；批越小，更新越频繁，但噪声大。4000 是在“内存安全”和“训练速度”之间的折中。</p>
+<h3><code>early_stopping = True</code> + <code>n_iter_no_change = 10</code></h3>
+<p>sklearn 会自动从训练集里切一部分做验证，连续 10 轮验证分数没提升就停。这能防止 MLP 在训练集上“背答案”。</p>
+<h2>12.6 一个具体案例</h2>
+<p>假设你在同一套特征上比较 MLP 和 GRU：</p>
+<pre><code class="language-text">MLP 验证集 RankIC = 0.036
+GRU 验证集 RankIC = 0.044
+</code></pre>
+<p>怎么解读？</p>
+<ul>
+<li>两者都不错，说明特征本身有信号；</li>
+<li>GRU 更高，说明“20 天窗口里的变化形态”带来了额外信息（比如“先缩量后放量”比“今天量比 1.5”更有区分度）；</li>
+<li>如果 MLP 和 GRU 接近（比如 0.040 vs 0.041），说明时序结构不重要，直接用树模型/MLP 更省算力；</li>
+<li>如果 MLP 远高于 GRU（罕见），可能是 GRU 没调好、窗口太长、数据不够，或者 MLP 过拟合了验证集。</li>
+</ul>
+<p>MLP 的价值就在这个对照：它用最低的神经网络成本，回答“时序到底值不值得”。</p>
+<h2>12.7 优点、局限与适用场景</h2>
+<p><strong>优点</strong></p>
+<ul>
+<li>结构简单，训练/推理都快；</li>
+<li>能表达非线性关系；</li>
+<li>是深度学习模型的“最小对照组”；</li>
+<li>参数量可控，适合中小数据。</li>
+</ul>
+<p><strong>局限</strong></p>
+<ul>
+<li>不建模时间顺序；</li>
+<li>对特征量纲敏感，必须标准化；</li>
+<li>对超参数（层宽、学习率、正则）比较敏感；</li>
+<li>特征多、样本少时容易过拟合；</li>
+<li>可解释性不如线性模型和树模型。</li>
+</ul>
+<p><strong>什么时候选它</strong></p>
+<p>想用神经网络但不想碰时序；想验证“GRU 的增益是不是真的来自时序”；或者数据量不足以训练更复杂的深度模型。</p>
+
+<h1 id="sec-13">第 13 章 GRU：时序建模的性价比之王</h1>
+<h2>13.1 一句话认识它</h2>
+<p>GRU（门控循环单元）是一种循环神经网络。它不只今天看一次体检表，而是把过去 20 天的体检表按顺序读一遍，边读边记，最后给出一个分数。它比 LSTM 少一个门、参数更少、训练更快，在 A 股日频时序任务里通常是“第一个值得尝试的深度学习模型”。</p>
+<h2>13.2 大白话原理：带两个开关的读者</h2>
+<p>想象你在读一本 20 页的连续剧剧本，每页是一天的股票状态。你不能只看最后一页，因为“成交量先缩后放”“价格突破前高”这类信息藏在前后变化里。</p>
+<p>GRU 的读法是：</p>
+<ul>
+<li>每读一页，先决定<strong>旧记忆保留多少</strong>——这是“更新门”（update gate）；</li>
+<li>再决定<strong>这一页的新信息吸收多少</strong>——这是“重置门”（reset gate）在计算候选记忆时的作用；</li>
+<li>最后把旧记忆和新信息混合，得到新的记忆。</li>
+</ul>
+<p>用生活化的话说：</p>
+<pre><code class="language-text">更新门：过去 20 天里，哪些旧印象要保留？（比如“这只股票一直在缓慢上涨”）
+重置门：读今天这页时，过去的哪些细节可以先放一边？（比如“上周的一次大跌”可能不再重要）
+</code></pre>
+<p>读完全部 20 页，GRU 把最终记忆（hidden state）交给一个线性层，输出分数。分数越高，模型认为这只股票未来 N 天越可能跑赢。</p>
+<h2>13.3 它怎么“看”数据</h2>
+<p>GRU 的输入是一个三维张量：</p>
+<pre><code class="language-text">[batch, step_len, d_feat] = [一批股票, 20 天, 204 个特征]
+</code></pre>
+<p>对每只股票，它取过去 20 个交易日的 204 维特征，按时间顺序喂进 GRU。训练时，特征会先用训练集的均值和标准差做标准化；这组统计量会存进 <code>metadata</code> 的 <code>feat_norm</code>，推理时复用。</p>
+<p>这和树模型有本质区别：</p>
+<ul>
+<li>树模型看到的是“今天这一行”；</li>
+<li>GRU 看到的是“过去 20 行连成的录像”，能学到“变化过程”而不只是“当前状态”。</li>
+</ul>
+<h2>13.4 QuantMind 里的默认配置</h2>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>默认值</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>step_len</code></td>
+<td>20</td>
+<td>回看 20 个交易日</td>
+</tr>
+<tr>
+<td><code>hidden_size</code></td>
+<td>64</td>
+<td>隐藏状态 64 维</td>
+</tr>
+<tr>
+<td><code>num_layers</code></td>
+<td>2</td>
+<td>两层 GRU</td>
+</tr>
+<tr>
+<td><code>dropout</code></td>
+<td>0.2</td>
+<td>20% 神经元随机失活</td>
+</tr>
+<tr>
+<td><code>lr</code></td>
+<td>3e-4</td>
+<td>学习率 0.0003</td>
+</tr>
+<tr>
+<td><code>batch_size</code></td>
+<td>4000</td>
+<td>每批 4000 个窗口</td>
+</tr>
+<tr>
+<td><code>n_epochs</code></td>
+<td>200</td>
+<td>最多 200 轮</td>
+</tr>
+<tr>
+<td><code>early_stopping_rounds</code></td>
+<td>20</td>
+<td>连续 20 轮验证分数没提升就停</td>
+</tr>
+<tr>
+<td><code>metric</code></td>
+<td>空</td>
+<td>由 Qlib 按配置计算验证分数</td>
+</tr>
+</tbody>
+</table>
+<p>平台为什么把学习率定在 3e-4，而不是常见的 1e-3？因为在大表（640 万行 × 273 列）上，1e-3 一轮就可能“冲过头”，随后验证分数停滞，被早停误杀。3e-4 是实测更稳的起点。</p>
+<h2>13.5 关键参数举例</h2>
+<h3><code>step_len = 20</code>：回看多久？</h3>
+<p>20 个交易日大约是一个月。对 A 股日频选股，这个窗口能覆盖：</p>
+<ul>
+<li>短期动量/反转（5～10 日）；</li>
+<li>成交量从缩到放的完整过程；</li>
+<li>一次行业轮动的小周期。</li>
+</ul>
+<p>把 <code>step_len</code> 调到 60，模型能看到约一个季度的形态，但需要更多数据、训练更慢，而且更久远的信息可能已经被市场消化。调到 10，模型更敏感，但可能漏掉中期趋势。平台默认 20 是一个折中起点。</p>
+<h3><code>hidden_size = 64</code>：记忆的容量</h3>
+<p>64 维隐藏状态，相当于用 64 个数字概括 20 天的全部信息。调到 128，模型能记住更细的模式，但参数翻倍，过拟合风险上升；调到 32，模型更保守，适合数据量较小的场景。</p>
+<p>一个经验：数据量少于 50 万行时，先用 32 或 64；几百万行以上再考虑 128。</p>
+<h3><code>num_layers = 2</code>：读几遍？</h3>
+<p>两层 GRU 相当于“第一遍粗读、第二遍精读”：第一层捕捉局部变化，第二层组合成更抽象的模式。一层更快但表达能力弱；三层更强但更容易过拟合、更难训练。2 层是性价比最高的起点。</p>
+<h3><code>dropout = 0.2</code>：随机忘掉 20%</h3>
+<p>训练时，每次更新随机让 20% 的神经元“失联”。这迫使模型不要依赖某几个特定神经元，相当于“每次考试都换一批监考老师”，能显著降低过拟合。调到 0.4，正则更强，但可能欠拟合；调到 0.1，适合数据量很大、模型欠拟合的场景。</p>
+<h3><code>lr = 3e-4</code>：学习步伐</h3>
+<p>学习率是每次权重更新的步长。3e-4 比较保守，配合 200 轮和早停，通常能稳定收敛。调到 1e-3，前期收敛更快，但在大表上容易震荡；调到 1e-4，训练更稳但更慢。</p>
+<h3><code>batch_size = 4000</code>：一次看多少窗口</h3>
+<p>批越大，梯度越稳，内存占用越高；批越小，更新越频繁，但噪声大。4000 是在 GPU 内存和训练效率之间的折中。</p>
+<h2>13.6 一个具体案例</h2>
+<p>假设某只股票过去 20 天的状态是：</p>
+<pre><code class="language-text">第 1～10 天：价格横盘，成交量萎缩
+第 11～15 天：价格小幅上涨，成交量温和放大
+第 16～20 天：价格突破 20 日高点，成交量明显放大
+</code></pre>
+<p>树模型看到的只是最后一天的一组数字：<code>mom_ret_20d</code>、<code>liq_volume_ratio_5</code>、<code>price_position_20</code>。它知道“今天突破了”，但不知道“突破之前经历了 10 天缩量”。</p>
+<p>GRU 按顺序读这 20 天，更新门会保留“缩量—放量—突破”的过程记忆，最终 hidden state 里编码了“这是一次有准备的突破”，而不是“突然放量”。如果历史上类似的形态之后表现更好，GRU 就会给更高的分数。</p>
+<p>这就是时序模型的核心价值：<strong>它学的是过程，不只是快照。</strong></p>
+<h2>13.7 优点、局限与适用场景</h2>
+<p><strong>优点</strong></p>
+<ul>
+<li>能建模时间顺序和形态变化；</li>
+<li>参数比 LSTM 少，训练更快；</li>
+<li>在 A 股日频任务里通常是最稳的深度学习基线；</li>
+<li>支持 GPU 训练，推理可用 ONNX 加速。</li>
+</ul>
+<p><strong>局限</strong></p>
+<ul>
+<li>需要构造 20 天窗口，数据和内存开销比树模型大；</li>
+<li>对超参数（学习率、窗口长度、隐藏维度）比较敏感；</li>
+<li>数据量少于 50 万行时容易过拟合；</li>
+<li>可解释性弱于树模型（虽然可以做注意力/梯度归因，但不如 SHAP 直观）；</li>
+<li>训练时间通常是树模型的数倍。</li>
+</ul>
+<p><strong>什么时候选它</strong></p>
+<p>已经有一个不错的树模型基线，想看看“时序形态”是否能带来增量；数据量至少几十万行；有 GPU 或愿意等更久。</p>
+<h2>13.8 与 LSTM/ALSTM 的关系</h2>
+<ul>
+<li>GRU 用两个门（更新、重置），LSTM 用三个门（遗忘、输入、输出）+ 细胞状态；</li>
+<li>GRU 参数更少、更快，LSTM 理论记忆更长；</li>
+<li>ALSTM 在 LSTM 上加注意力，能自动挑重要的时间步；</li>
+<li>实践中，先跑 GRU；如果 GRU 已经不错但想再压榨，再试 LSTM/ALSTM。</li>
+</ul>
+<hr />
+<h1 id="sec-14">第 14 章 LSTM：记忆更长的“笔记本读者”</h1>
+<h2>14.1 一句话认识它</h2>
+<p>LSTM（长短期记忆网络）是 GRU 的“加强版”：它多了一个细胞状态（cell state）和三个门（遗忘门、输入门、输出门），理论上能记住更长时间的信息。代价是参数更多、训练更慢。在 QuantMind 里，它适合训练窗口更长、数据量更大的场景。</p>
+<h2>14.2 大白话原理：带笔记本的读者</h2>
+<p>GRU 像一个记性不错的读者，靠两个开关决定记住/忘记。LSTM 像一个<strong>带笔记本的读者</strong>：</p>
+<ul>
+<li><strong>遗忘门</strong>：决定笔记本上哪些旧笔记要划掉；</li>
+<li><strong>输入门</strong>：决定今天这页的哪些内容要写进笔记本；</li>
+<li><strong>输出门</strong>：决定今天对外说出笔记本里的哪些内容。</li>
+</ul>
+<p>笔记本就是细胞状态（cell state）。它像一条“传送带”，信息可以在上面长时间保留，不被每一步的短期波动冲掉。</p>
+<p>用公式直觉地看：</p>
+<pre><code class="language-text">遗忘门：f = sigmoid(权重 × [旧记忆, 今天输入])
+输入门：i = sigmoid(权重 × [旧记忆, 今天输入])
+候选记忆：g = tanh(权重 × [旧记忆, 今天输入])
+新记忆：C = f × 旧记忆 + i × g
+输出：h = sigmoid(输出门) × tanh(C)
+</code></pre>
+<p><code>sigmoid</code> 把值压到 0～1，相当于“开关的松紧”；<code>tanh</code> 把值压到 -1～1，相当于“记的内容”。三个门一起决定“忘多少、记多少、说多少”。</p>
+<h2>14.3 它怎么“看”数据</h2>
+<p>和 GRU 一样，LSTM 看 <code>[batch, 20, 204]</code> 的窗口。区别在内部结构：LSTM 多了一条细胞状态，能在 20 天甚至更长的序列里保留信息。</p>
+<h2>14.4 QuantMind 里的默认配置</h2>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>默认值</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>step_len</code></td>
+<td>20</td>
+<td>回看 20 个交易日</td>
+</tr>
+<tr>
+<td><code>hidden_size</code></td>
+<td>64</td>
+<td>隐藏状态 64 维</td>
+</tr>
+<tr>
+<td><code>num_layers</code></td>
+<td>2</td>
+<td>两层 LSTM</td>
+</tr>
+<tr>
+<td><code>dropout</code></td>
+<td>0.2</td>
+<td>20% 随机失活</td>
+</tr>
+<tr>
+<td><code>lr</code></td>
+<td>3e-4</td>
+<td>学习率</td>
+</tr>
+<tr>
+<td><code>batch_size</code></td>
+<td>4000</td>
+<td>每批 4000 个窗口</td>
+</tr>
+<tr>
+<td><code>n_epochs</code></td>
+<td>200</td>
+<td>最多 200 轮</td>
+</tr>
+<tr>
+<td><code>early_stopping_rounds</code></td>
+<td>20</td>
+<td>早停耐心</td>
+</tr>
+</tbody>
+</table>
+<h2>14.5 关键参数举例</h2>
+<h3><code>num_layers = 2</code>：两层笔记本</h3>
+<p>第一层记录局部变化（今天涨了多少、量放了多少），第二层把局部变化组合成更抽象的状态（“这是一次温和放量突破”）。层数越多，记忆越抽象，但参数和训练时间也越多。LSTM 本身已经比 GRU 重，通常 2 层就够；3 层以上需要非常多的数据才划得来。</p>
+<h3><code>hidden_size = 64</code>：笔记本有多少页？</h3>
+<p>64 维隐藏状态 + 64 维细胞状态，相当于 128 个数字概括 20 天。调到 128，容量翻倍，训练慢约一倍；调到 32，适合小数据。</p>
+<h3><code>dropout = 0.2</code>：防止“背笔记本”</h3>
+<p>LSTM 参数多，容易记住训练集的噪声。dropout 随机让部分神经元失活，迫使模型学更鲁棒的模式。数据量大时 0.2 足够；数据量小可以调到 0.3～0.4。</p>
+<h3>为什么平台实测 LSTM 常只比 GRU 好一点？</h3>
+<p>LSTM 比 GRU 多一个门，理论记忆更长，但在 20 天窗口、低信噪的 A 股日频任务里，20 天并不算“长依赖”，GRU 的两个门已经够用。平台经验是：LSTM 的 IC 提升通常有限（不到 5%），训练却慢约 40%。所以除非你有更长的窗口（比如 60 天）或更大的数据，否则 GRU 的性价比更高。</p>
+<h2>14.6 一个具体案例</h2>
+<p>假设你要预测某只股票未来 20 天（而不是 5 天）的收益，窗口设为 60 天。这只股票在 60 天里经历了一轮完整的“下跌—筑底—反弹”：</p>
+<pre><code class="language-text">第 1～20 天：持续下跌，成交量萎缩
+第 21～40 天：横盘筑底，波动收窄
+第 41～60 天：温和放量反弹
+</code></pre>
+<p>GRU 在 60 天窗口里可能已经有些“记不住”早期的下跌；LSTM 的细胞状态可以把“这是一次完整的底部反转”保留得更久，从而在反弹初期给出更合理的分数。当然，这只是一个教学假设，真实效果要用验证集说话。</p>
+<h2>14.7 优点、局限与适用场景</h2>
+<p><strong>优点</strong></p>
+<ul>
+<li>记忆能力比 GRU 更强，适合更长窗口；</li>
+<li>三个门的设计让信息流更可控；</li>
+<li>在足够大的数据上，可能比 GRU 更稳；</li>
+<li>生态成熟，Qlib/PyTorch 实现都很多。</li>
+</ul>
+<p><strong>局限</strong></p>
+<ul>
+<li>参数更多，训练更慢（平台经验约慢 40%）；</li>
+<li>更容易过拟合，需要更强的正则和更多数据；</li>
+<li>20 天窗口下相对 GRU 的增益通常有限；</li>
+<li>和 GRU 一样，可解释性弱于树模型。</li>
+</ul>
+<p><strong>什么时候选它</strong></p>
+<p>窗口长度超过 40 天、数据量在百万行以上、GRU 已经调到一个不错的水平但你想继续压榨；或者你怀疑市场存在更长周期的记忆效应。</p>
+<h2>14.8 GRU vs LSTM 怎么选</h2>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>建议</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第一次跑时序模型</td>
+<td>GRU</td>
+</tr>
+<tr>
+<td>20 天窗口、数据几十万行</td>
+<td>GRU</td>
+</tr>
+<tr>
+<td>60 天窗口、数据几百万行</td>
+<td>可以试 LSTM</td>
+</tr>
+<tr>
+<td>GRU 已经不错，想再提升</td>
+<td>先试 ALSTM，再试 LSTM</td>
+</tr>
+<tr>
+<td>训练时间/算力紧张</td>
+<td>GRU</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h1 id="sec-15">第 15 章 ALSTM：会给时间步“划重点”的 LSTM</h1>
+<h2>15.1 一句话认识它</h2>
+<p>ALSTM（Attention LSTM）是在 LSTM 的基础上加了一层注意力机制。它不再把 20 天的记忆平等对待，而是自动学习“哪几天更重要”，给重要的时间步更高的权重。在 QuantMind 里，它适合事件驱动明显、形态关键的场景，但平台实测它的表现不如 GRU 稳定，建议在 GRU 已经不错之后再尝试。</p>
+<h2>15.2 大白话原理：复盘时先划重点</h2>
+<p>假设你要复盘一只股票过去 20 天的走势。LSTM 会把 20 天都读一遍，最后用一个固定方式汇总。ALSTM 多了一步：</p>
+<pre><code class="language-text">先给每一天算一个“重要性分数”
+  → 业绩公告日：0.25
+  → 涨停日：0.20
+  → 普通横盘日：0.02
+  → ……
+再按重要性加权汇总
+</code></pre>
+<p>这就像老师批改作文时，不是把每句话同等看待，而是先划出“论点句”“转折句”，再重点评价。注意力机制让模型自己学“哪些日子值得重点看”，而不是由人手工指定。</p>
+<h2>15.3 它怎么“看”数据</h2>
+<p>ALSTM 的输入和 LSTM 一样：<code>[batch, 20, 204]</code> 的窗口。它在 LSTM 的输出序列上做注意力：</p>
+<pre><code class="language-text">20 天的 LSTM 隐藏状态 h1, h2, ..., h20
+  → 每个 h 算一个注意力权重 a1, a2, ..., a20（总和为 1）
+  → 加权求和：context = Σ ai × hi
+  → context 过一个线性层，输出分数
+</code></pre>
+<p>权重 ai 可以可视化：哪几天的权重高，模型就在重点看哪几天。这给 ALSTM 带来了一定的可解释性。</p>
+<h2>15.4 QuantMind 里的默认配置</h2>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>默认值</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>step_len</code></td>
+<td>20</td>
+<td>回看 20 个交易日</td>
+</tr>
+<tr>
+<td><code>hidden_size</code></td>
+<td>64</td>
+<td>隐藏状态 64 维</td>
+</tr>
+<tr>
+<td><code>num_layers</code></td>
+<td>2</td>
+<td>两层 LSTM</td>
+</tr>
+<tr>
+<td><code>dropout</code></td>
+<td>0.2</td>
+<td>20% 随机失活</td>
+</tr>
+<tr>
+<td><code>lr</code></td>
+<td>3e-4</td>
+<td>学习率</td>
+</tr>
+<tr>
+<td><code>batch_size</code></td>
+<td>4000</td>
+<td>每批 4000 个窗口</td>
+</tr>
+<tr>
+<td><code>n_epochs</code></td>
+<td>200</td>
+<td>最多 200 轮</td>
+</tr>
+<tr>
+<td><code>early_stopping_rounds</code></td>
+<td>20</td>
+<td>早停耐心</td>
+</tr>
+</tbody>
+</table>
+<h2>15.5 关键参数举例</h2>
+<h3>注意力头数/维度</h3>
+<p>Qlib 的 ALSTM 默认在隐藏状态上做单头注意力。<code>hidden_size = 64</code> 时，注意力权重是一个 64 维向量与每个时间步做点积，再 softmax。隐藏维度越大，注意力能表达的模式越丰富，但也越容易过拟合。</p>
+<h3><code>dropout = 0.2</code></h3>
+<p>注意力层本身也容易过拟合（它可能记住“某一天特别重要”这种训练集特有的模式），所以 dropout 同样作用在注意力输出上。数据量小时可以调到 0.3。</p>
+<h3><code>step_len = 20</code></h3>
+<p>注意力最擅长的场景是“窗口内有几个关键事件”。20 天通常能覆盖一次公告、一次涨停、一次放量突破。如果窗口太长（60 天），注意力可能被太多普通日子稀释；如果太短（10 天），又可能漏掉事件前后的完整过程。</p>
+<h3>为什么平台说 ALSTM“偶尔更好，但不稳定”？</h3>
+<p>注意力机制增加了模型容量，也增加了过拟合风险。在低信噪的股票数据里，注意力可能学到“训练集里某几天恰好重要”的伪规律，换一段时间就失效。平台的经验是：GRU 的 IC 超过 0.05 之后，再试 ALSTM；如果 GRU 本身还很弱，ALSTM 大概率也救不了。</p>
+<h2>15.6 一个具体案例</h2>
+<p>假设某只股票在 20 天窗口里发生了三件事：</p>
+<pre><code class="language-text">第 5 天：发布业绩预告，超预期，股价涨 6%，成交量放大 3 倍
+第 12 天：行业利好，股价涨 4%
+第 18 天：大盘调整，股价跌 2%，但成交量萎缩
+</code></pre>
+<p>LSTM 可能把这些事件平均地编码进记忆；ALSTM 的注意力可能给第 5 天 0.4 的权重、第 12 天 0.3、其余日子分摊 0.3。它学到的是“业绩超预期 + 放量”比“普通上涨”更重要。如果历史上类似形态之后继续走强，ALSTM 就会给更高分。</p>
+<p>但要注意：这只是一个“可能”的注意力分配。真实训练中，注意力权重是否合理，需要用验证集和可视化去检查，不能想当然。</p>
+<h2>15.7 优点、局限与适用场景</h2>
+<p><strong>优点</strong></p>
+<ul>
+<li>自动学习时间步重要性，适合事件驱动形态；</li>
+<li>注意力权重提供一定可解释性；</li>
+<li>在关键事件明显的场景，可能优于 LSTM/GRU；</li>
+<li>与 LSTM 共享大部分参数体系，迁移成本低。</li>
+</ul>
+<p><strong>局限</strong></p>
+<ul>
+<li>比 GRU/LSTM 更容易过拟合；</li>
+<li>表现不稳定，换窗口/换市场可能失效；</li>
+<li>训练更慢；</li>
+<li>注意力权重不一定等于“因果重要性”，解释要谨慎。</li>
+</ul>
+<p><strong>什么时候选它</strong></p>
+<p>GRU 已经跑出一个不错的基线；你怀疑窗口内有明显的关键事件；愿意花时间做注意力的可视化和稳定性检验。</p>
+<hr />
+<h1 id="sec-16">第 16 章 Transformer：让每一天直接“对话”</h1>
+<h2>16.1 一句话认识它</h2>
+<p>Transformer 用自注意力机制（Self-Attention）取代循环结构：序列里的每一天都可以直接看到其它任何一天，不受“距离远近”的限制。它擅长捕捉长依赖和跨周期组合，但参数量大、数据需求高，是 13 个模型里最“吃数据”的之一。</p>
+<h2>16.2 大白话原理：把 20 天的资料摊在桌上</h2>
+<p>GRU/LSTM 是“按顺序读剧本”，读完第 1 页才能读第 2 页。Transformer 是“把 20 页资料全部摊在桌上”，每一页都可以直接和任何一页对照：</p>
+<pre><code class="language-text">第 3 天的放量，可能和第 18 天的突破有关；
+第 1 天的下跌，可能和第 20 天的反弹有关；
+……
+</code></pre>
+<p>自注意力的核心是三个向量：</p>
+<ul>
+<li><strong>Query（提问）</strong>：今天我想找什么信息？</li>
+<li><strong>Key（索引）</strong>：每一天能提供什么信息？</li>
+<li><strong>Value（内容）</strong>：每一天的实际内容是什么？</li>
+</ul>
+<p>每一天用 Query 去和所有天的 Key 做匹配，算出“注意力权重”，再按权重把 Value 加权求和。多头注意力（Multi-Head Attention）就是同时从多个角度做这件事：一个头关注短期动量，一个头关注成交量，一个头关注行业联动……</p>
+<p>由于自注意力本身不知道顺序，Transformer 会加入<strong>位置编码</strong>（positional encoding），告诉模型“这是第几天”。</p>
+<h2>16.3 它怎么“看”数据</h2>
+<p>Transformer 的输入也是 <code>[batch, 20, 204]</code> 的窗口。它先把每个时间步的特征投影到 <code>d_model</code> 维，加上位置编码，再经过若干层多头注意力和前馈网络，最后取输出做预测。</p>
+<h2>16.4 QuantMind 里的默认配置</h2>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>默认值</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>step_len</code></td>
+<td>20</td>
+<td>回看 20 个交易日</td>
+</tr>
+<tr>
+<td><code>d_model</code></td>
+<td>64</td>
+<td>每个时间步投影到 64 维</td>
+</tr>
+<tr>
+<td><code>nhead</code></td>
+<td>4</td>
+<td>4 个注意力头（64/16）</td>
+</tr>
+<tr>
+<td><code>num_layers</code></td>
+<td>2</td>
+<td>2 层 Transformer</td>
+</tr>
+<tr>
+<td><code>dropout</code></td>
+<td>0.2</td>
+<td>20% 随机失活</td>
+</tr>
+<tr>
+<td><code>lr</code></td>
+<td>1e-4</td>
+<td>学习率（比其他 DL 更小）</td>
+</tr>
+<tr>
+<td><code>batch_size</code></td>
+<td>4000</td>
+<td>每批 4000 个窗口</td>
+</tr>
+<tr>
+<td><code>n_epochs</code></td>
+<td>200</td>
+<td>最多 200 轮</td>
+</tr>
+<tr>
+<td><code>early_stopping_rounds</code></td>
+<td>20</td>
+<td>早停耐心</td>
+</tr>
+</tbody>
+</table>
+<p><code>nhead</code> 不是随便设的：<code>d_model</code> 必须能被 <code>nhead</code> 整除。平台按 <code>nhead = max(1, d_model // 16)</code> 自动推导，64 维对应 4 头，128 维对应 8 头。</p>
+<h2>16.5 关键参数举例</h2>
+<h3><code>d_model = 64</code>：每个时间步的“描述长度”</h3>
+<p>64 维意味着每一天的 204 个特征被压缩成 64 个数字，供注意力机制使用。调到 128，表达能力更强，但参数和计算量大约翻倍；调到 32，模型更轻，适合小数据。</p>
+<h3><code>nhead = 4</code>：四双眼睛看问题</h3>
+<p>4 个头可以分别关注不同的关系：一个头看短期动量，一个头看成交量，一个头看行业，一个头看波动。头数太多（比如 16）会让每个头的维度太小，学不到东西；头数太少（1）则失去多头互补的优势。</p>
+<h3><code>num_layers = 2</code>：两层“对话”</h3>
+<p>第一层让每一天和其它天直接对话，第二层在对话结果上再做一次抽象。层数越多，能表达的关系越复杂，但数据需求也越大。2 层是性价比起点；3～4 层需要上百万行数据才不容易过拟合。</p>
+<h3><code>lr = 1e-4</code>：为什么比 GRU 小？</h3>
+<p>Transformer 的参数量更大、注意力层对学习率更敏感。学习率太大会导致注意力权重震荡、损失发散。平台默认 1e-4，比 GRU 的 3e-4 更保守。</p>
+<h3>数据量的门槛</h3>
+<p>平台经验：Transformer 至少需要约 100 万行训练数据才能收敛得比较好。数据量不足时，它会记住训练集的噪声，验证集 IC 可能还不如 GRU。这是“模型容量”和“数据量”必须匹配的典型例子。</p>
+<h2>16.6 一个具体案例</h2>
+<p>假设某只股票的特征里同时有：</p>
+<pre><code class="language-text">短期动量：过去 5 天涨 12%（很强）
+长期风格：过去 120 天跌 30%（深度回调）
+行业状态：行业 20 日强度排名前 10%（板块在走强）
+</code></pre>
+<p>树模型看到的是三个独立数字，需要靠分裂规则去组合。Transformer 的自注意力可以让“第 20 天（今天）的短期动量”直接关注“第 1 天（20 天前）的长期风格状态”，从而学到“短期强、长期弱、但行业在转强”这种跨周期组合。</p>
+<p>如果历史上这种“深跌 + 板块反转 + 短期放量”的形态之后表现较好，Transformer 可能比只看今天快照的模型更早捕捉到拐点。但这也意味着它更容易过拟合——跨周期关系在样本外是否稳定，必须用严格的时间切分去验证。</p>
+<h2>16.7 优点、局限与适用场景</h2>
+<p><strong>优点</strong></p>
+<ul>
+<li>自注意力能捕捉任意时间步之间的直接关系；</li>
+<li>多头机制能从多个角度建模；</li>
+<li>适合长依赖、跨周期组合；</li>
+<li>并行计算，训练效率比 RNN 高（在 GPU 上）。</li>
+</ul>
+<p><strong>局限</strong></p>
+<ul>
+<li>参数量大，数据需求高（百万行起步）；</li>
+<li>训练慢、显存占用高；</li>
+<li>对学习率、d_model、层数敏感；</li>
+<li>低信噪数据上容易过拟合；</li>
+<li>注意力权重不等于因果解释。</li>
+</ul>
+<p><strong>什么时候选它</strong></p>
+<p>数据量充足（至少百万行）、有 GPU、GRU/LSTM 已经调到瓶颈、你怀疑存在跨周期的长依赖关系。</p>
+<h2>16.8 与 TCN/NativeTFT 的区别</h2>
+<ul>
+<li>Transformer：全局自注意力，每一天都能看到所有天；表达能力强，但最吃数据。</li>
+<li>TCN：因果卷积 + 空洞卷积，只看过去，感受野由卷积核和层数决定；训练更快，适合突变检测。</li>
+<li>NativeTFT：GRU + 注意力 + GRN 的轻量组合；比标准 Transformer 更省，适合“想要注意力但数据不够多”的场景。</li>
+</ul>
+<hr />
+<h1 id="sec-17">第 17 章 TabNet：会自己挑特征的表格网络</h1>
+<h2>17.1 一句话认识它</h2>
+<p>TabNet 是 Google 提出的表格数据深度学习模型。它最大的特点是<strong>自带特征选择</strong>：通过多个“决策步”，每一步用稀疏注意力挑出一部分特征，再逐步组合成最终预测。它不需要 20 天窗口，直接吃当日扁平特征，像一个“可学习的树模型”。</p>
+<h2>17.2 大白话原理：分多轮问诊的专家</h2>
+<p>想象一位老中医给病人看病，不是一次看完所有指标，而是分几轮：</p>
+<pre><code class="language-text">第 1 轮：先看最关键的几个指标（体温、血压、心率）→ 形成初步判断
+第 2 轮：根据初步判断，再重点看几个相关指标（血糖、血脂）→ 修正判断
+第 3 轮：再看几个补充指标（家族史、生活习惯）→ 继续修正
+……
+第 5 轮：综合所有轮次的判断，给出最终诊断
+</code></pre>
+<p>TabNet 的“决策步”（decision step）就是这个过程。每一步：</p>
+<ol>
+<li>用一个注意力掩码（attention mask）从 204 个特征里挑出一部分；</li>
+<li>对挑出的特征做变换，产生一个“局部判断”；</li>
+<li>把局部判断累加到最终结果里；</li>
+<li>根据当前判断，决定下一步重点看哪些特征。</li>
+</ol>
+<p>掩码是稀疏的（很多特征权重为 0），所以 TabNet 天然具有特征选择能力。你可以把每一步的掩码可视化，看模型在“第几步看了哪些特征”。</p>
+<h2>17.3 它怎么“看”数据</h2>
+<p>TabNet 看当日一行扁平特征：</p>
+<pre><code class="language-text">[batch, 204] → 多个决策步 → [batch, 1]
+</code></pre>
+<p>它不构造 20 天窗口，因此比 GRU/LSTM/Transformer 轻量得多，但它也看不到时间顺序。</p>
+<h2>17.4 QuantMind 里的默认配置</h2>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>默认值</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>n_d</code></td>
+<td>64</td>
+<td>决策步的维度</td>
+</tr>
+<tr>
+<td><code>n_a</code></td>
+<td>64</td>
+<td>注意力步的维度</td>
+</tr>
+<tr>
+<td><code>n_steps</code></td>
+<td>5</td>
+<td>5 个决策步（由 <code>num_layers</code> 映射）</td>
+</tr>
+<tr>
+<td><code>out_dim</code></td>
+<td>1</td>
+<td>输出 1 个分数</td>
+</tr>
+<tr>
+<td><code>final_out_dim</code></td>
+<td>1</td>
+<td>最终输出 1 维</td>
+</tr>
+<tr>
+<td><code>lr</code></td>
+<td>5e-3</td>
+<td>学习率（比其他 DL 大）</td>
+</tr>
+<tr>
+<td><code>batch_size</code></td>
+<td>4000</td>
+<td>每批 4000 个样本</td>
+</tr>
+<tr>
+<td><code>n_epochs</code></td>
+<td>200</td>
+<td>最多 200 轮</td>
+</tr>
+<tr>
+<td><code>early_stopping_rounds</code></td>
+<td>20</td>
+<td>早停耐心</td>
+</tr>
+</tbody>
+</table>
+<p>平台对 Qlib 的 TabNet 做了一处修复：Qlib 的 <code>tabnet_model</code> 返回 <code>(vec, sparse_loss)</code> 元组，但训练循环里的损失函数没有解包，会报错。平台覆盖了 <code>loss_fn</code> 和 <code>metric_fn</code>，自动解包元组，并把 <code>out_dim</code> 设为 1，绕过 decoder 的维度问题。</p>
+<h2>17.5 关键参数举例</h2>
+<h3><code>n_steps = 5</code>：分几轮问诊？</h3>
+<p>5 个决策步意味着模型有 5 次“挑特征—判断—累加”的机会。步数太少（2～3），模型可能来不及组合足够的信息；步数太多（8～10），计算量上升，而且后面的步骤可能只是在重复前面的特征。5 是一个常用的起点。</p>
+<h3><code>n_d = n_a = 64</code>：每步的判断容量</h3>
+<p><code>n_d</code> 是决策表示的维度，<code>n_a</code> 是注意力表示的维度。64 维意味着每一步用 64 个数字概括“这一轮看到了什么”。调到 128，容量更大但更慢；调到 32，适合小数据。</p>
+<h3><code>lr = 5e-3</code>：为什么比 GRU 大？</h3>
+<p>TabNet 的稀疏掩码和批归一化让它对较大的学习率更耐受。5e-3 是 Qlib 实现里常用的起点。如果训练不稳定（损失震荡），可以降到 1e-3。</p>
+<h3>特征裁剪</h3>
+<p>平台对扁平模型（含 TabNet）会做入模裁剪：把极端值截断到某个范围（<code>feature_clip_for</code>）。这是因为 Cross300 等因子的量纲可能跨 20 个数量级，不裁剪会让首层激活爆炸。树模型不需要，但 TabNet 需要。</p>
+<h2>17.6 一个具体案例</h2>
+<p>假设模型有 204 个特征，TabNet 的 5 个决策步可能这样分工（教学示意，非真实权重）：</p>
+<pre><code class="language-text">第 1 步：重点看资金流（flow_large_net_amount、flow_vpin）
+第 2 步：重点看动量（mom_ret_20d、price_position_20）
+第 3 步：重点看波动（vol_std_20、vol_jump_zadj）
+第 4 步：重点看行业（ind_strength_20、ind_relative_flow_20）
+第 5 步：综合前面的判断，补看估值（pe_ttm、bp）
+</code></pre>
+<p>每一步只看一部分特征，最后累加。这带来两个好处：</p>
+<ol>
+<li><strong>可解释</strong>：你可以看“模型在第几步用了哪些特征”，判断它是否抓到了合理的逻辑；</li>
+<li><strong>抗噪声</strong>：稀疏掩码会主动忽略不重要的特征，减少噪声干扰。</li>
+</ol>
+<h2>17.7 优点、局限与适用场景</h2>
+<p><strong>优点</strong></p>
+<ul>
+<li>自带特征选择，适合“不知道哪些因子有效”的探索；</li>
+<li>不需要时序窗口，训练比 GRU 轻；</li>
+<li>掩码可解释；</li>
+<li>在表格数据上有时能接近树模型。</li>
+</ul>
+<p><strong>局限</strong></p>
+<ul>
+<li>Qlib 实现相对小众，坑比 LGB 多（平台已修了一处）；</li>
+<li>训练时间约为 GRU 的 2 倍（平台经验）；</li>
+<li>对超参数敏感；</li>
+<li>在低信噪股票数据上，未必打得过调好的 LightGBM；</li>
+<li>仍然是“当日快照”，不建模时间顺序。</li>
+</ul>
+<p><strong>什么时候选它</strong></p>
+<p>你想用神经网络做表格数据、又想要特征选择；或者你已经用过 LGB，想看看“可学习的特征选择”是否能发现不同的因子组合。</p>
+<hr />
+<h1 id="sec-18">第 18 章 TCN：用“放大镜”看时间序列</h1>
+<h2>18.1 一句话认识它</h2>
+<p>TCN（Temporal Convolutional Network，时间卷积网络）用因果卷积和空洞卷积替代循环结构。它只看过去、不看未来，训练可以并行，速度比 GRU/LSTM 快；同时通过不同膨胀率的卷积核，能覆盖较长的时间窗口。在 QuantMind 里，它适合波动率突变、成交量异动等“形态检测”场景。</p>
+<h2>18.2 大白话原理：三把不同倍数的放大镜</h2>
+<p>假设你要检查过去 20 天的走势，手上有三把放大镜：</p>
+<ul>
+<li><strong>1 倍镜</strong>：看清最近 1～2 天的细节（今天涨了多少、量放了多少）；</li>
+<li><strong>2 倍镜</strong>：跳着看，每隔 1 天看一次，覆盖最近 4 天；</li>
+<li><strong>4 倍镜</strong>：再跳着看，每隔 3 天看一次，覆盖最近 8 天；</li>
+<li>……</li>
+</ul>
+<p>把不同倍数的观察结果拼起来，就得到一张“既看细节、又看全局”的图。这就是空洞卷积（dilated convolution）的作用：卷积核不是连续覆盖，而是按一定间隔跳着覆盖，层级越深，跳得越远。</p>
+<p>“因果”（causal）是指卷积只看当前和过去，不看未来：</p>
+<pre><code class="language-text">预测第 20 天的分数时，只能看第 1～20 天，不能看第 21 天。
+</code></pre>
+<p>这避免了前视偏差。残差连接（residual connection）则让深层网络更容易训练：把输入直接加到输出上，梯度可以走“捷径”。</p>
+<h2>18.3 它怎么“看”数据</h2>
+<p>TCN 的输入是 <code>[batch, 20, 204]</code> 的窗口。它把时间维当作卷积维，用一维因果卷积在时间上滑动。</p>
+<h2>18.4 QuantMind 里的默认配置</h2>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>默认值</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>step_len</code></td>
+<td>20</td>
+<td>回看 20 个交易日</td>
+</tr>
+<tr>
+<td><code>n_chans</code></td>
+<td>128</td>
+<td>卷积通道数</td>
+</tr>
+<tr>
+<td><code>kernel_size</code></td>
+<td>5</td>
+<td>卷积核大小</td>
+</tr>
+<tr>
+<td><code>num_layers</code></td>
+<td>2</td>
+<td>2 层膨胀卷积</td>
+</tr>
+<tr>
+<td><code>dropout</code></td>
+<td>0.2</td>
+<td>20% 随机失活</td>
+</tr>
+<tr>
+<td><code>lr</code></td>
+<td>1e-4</td>
+<td>学习率</td>
+</tr>
+<tr>
+<td><code>batch_size</code></td>
+<td>4000</td>
+<td>每批 4000 个窗口</td>
+</tr>
+<tr>
+<td><code>n_epochs</code></td>
+<td>200</td>
+<td>最多 200 轮</td>
+</tr>
+<tr>
+<td><code>early_stopping_rounds</code></td>
+<td>20</td>
+<td>早停耐心</td>
+</tr>
+</tbody>
+</table>
+<h2>18.5 关键参数举例：感受野必须盖住窗口</h2>
+<p>TCN 最重要的结构参数不是通道数，而是<strong>感受野</strong>（receptive field）：模型一次能“看到”多长的历史。Qlib 的 TCN 使用膨胀率 <code>2^i</code>，感受野公式是：</p>
+<pre><code class="language-text">感受野 = 1 + (kernel_size - 1) × (2^num_layers - 1)
+</code></pre>
+<p>默认 <code>kernel_size = 5</code>、<code>num_layers = 2</code>：</p>
+<pre><code class="language-text">感受野 = 1 + (5 - 1) × (2^2 - 1)
+       = 1 + 4 × 3
+       = 13
+</code></pre>
+<p>13 &lt; 20，意味着默认 TCN <strong>看不全</strong> 20 天窗口：窗口最前面 7 天的信息，永远进不到最后一层。平台会在训练日志里打警告，并给出建议：</p>
+<ul>
+<li>把 <code>num_layers</code> 调到 3：感受野 = 1 + 4 × 7 = 29 ≥ 20；</li>
+<li>或把 <code>kernel_size</code> 调到 9：感受野 = 1 + 8 × 3 = 25 ≥ 20。</li>
+</ul>
+<p>这就是“参数不是随便填的”的典型例子。通道数 <code>n_chans = 128</code> 决定每层有多少个卷积核，越大表达能力越强，但也越慢、越容易过拟合。</p>
+<h3><code>kernel_size = 5</code> vs <code>7</code> vs <code>9</code></h3>
+<ul>
+<li>5：局部细节为主，感受野小；</li>
+<li>7：中程模式，感受野适中；</li>
+<li>9：更长覆盖，但参数更多。</li>
+</ul>
+<p>如果 <code>step_len = 20</code>，建议 <code>kernel_size = 9</code> + <code>num_layers = 2</code>，或 <code>kernel_size = 5</code> + <code>num_layers = 3</code>。</p>
+<h3><code>num_layers = 2</code>：两层膨胀</h3>
+<p>层数越深，感受野指数增长（2^L），但梯度传播和训练难度也上升。TCN 的残差连接能缓解深层退化，但股票数据通常不需要太深，2～3 层足够。</p>
+<h2>18.6 一个具体案例</h2>
+<p>假设某只股票过去 20 天的波动率突然放大：</p>
+<pre><code class="language-text">第 1～15 天：日收益标准差 1.2%，风平浪静
+第 16 天：突然放量下跌 6%，波动率跳到 3.5%
+第 17～20 天：继续高波动，但价格企稳
+</code></pre>
+<p>TCN 的 1 倍卷积核能捕捉第 16 天的突变，2 倍/4 倍卷积核能把它放到更长的上下文里，判断“这是一次孤立事件，还是趋势反转的开始”。如果历史上“高波动 + 快速企稳”之后表现较好，TCN 会给更高分。</p>
+<p>相比 RNN，TCN 的卷积可以并行计算，训练和推理都更快；代价是它没有“记忆”机制，只能靠感受野覆盖历史。所以感受野必须足够大，否则会漏掉关键信息。</p>
+<h2>18.7 优点、局限与适用场景</h2>
+<p><strong>优点</strong></p>
+<ul>
+<li>并行计算，训练/推理比 RNN 快；</li>
+<li>因果卷积避免前视偏差；</li>
+<li>空洞卷积能覆盖较长窗口；</li>
+<li>残差连接让深层网络更易训练；</li>
+<li>对突变/异动检测有优势。</li>
+</ul>
+<p><strong>局限</strong></p>
+<ul>
+<li>感受野由结构决定，不够大就会漏信息；</li>
+<li>对 <code>kernel_size</code>、<code>num_layers</code> 的搭配敏感；</li>
+<li>不建模“记忆”，长依赖能力不如 Transformer；</li>
+<li>股票数据上未必优于 GRU。</li>
+</ul>
+<p><strong>什么时候选它</strong></p>
+<p>需要频繁重训、对训练速度敏感；或者你关注波动率突变、成交量异动等局部形态。</p>
+<h2>18.8 TCN vs GRU：怎么选</h2>
+<ul>
+<li>想要更快的训练/推理 → TCN；</li>
+<li>想要更强的记忆、更成熟的基线 → GRU；</li>
+<li>窗口 20 天、追求性价比 → 先试 GRU，再试 TCN；</li>
+<li>窗口很长（60 天以上） → TCN 需要更深的层/更大的卷积核，GRU/LSTM 可能更省事。</li>
+</ul>
+<hr />
+<h1 id="sec-19">第 19 章 NativeTFT：GRU + 注意力 + 门控残差</h1>
+<h2>19.1 一句话认识它</h2>
+<p>NativeTFT 是 QuantMind 自研的轻量 TFT（Temporal Fusion Transformer）变体。它把三种结构拼在一起：GRU 负责读时序，多头注意力负责挑重点，门控残差网络（GRN）负责筛选信息。它比完整的 TFT 轻量约 10 倍，不需要额外依赖，适合“GRU 已经不错、想再加注意力”的场景。</p>
+<h2>19.2 大白话原理：读笔记 → 划重点 → 写结论</h2>
+<p>想象你要根据 20 天的资料写一份投资结论：</p>
+<ol>
+<li><strong>GRU 读笔记</strong>：把 20 天的 204 维特征逐日读进去，形成 20 个隐藏状态（每天的“笔记”）；</li>
+<li><strong>注意力划重点</strong>：让每一天的笔记和其它天互相对照，找出“哪几天最关键”，把重点内容加权汇总；</li>
+<li><strong>GRN 写结论</strong>：把“GRU 的原始笔记”和“注意力划出的重点”相加，再经过门控残差网络筛选，决定哪些信息写进最终结论；</li>
+<li><strong>输出分数</strong>：最后一个时间步的结论过一个线性层，得到分数。</li>
+</ol>
+<p>GRN（Gated Residual Network）的结构是：</p>
+<pre><code class="language-text">h = ELU( Linear(x) )
+h = Linear(h)
+h = Dropout(h)
+gate = sigmoid( Linear(h) )
+输出 = LayerNorm( skip(x) + gate × h )
+</code></pre>
+<p><code>gate</code> 是一个 0～1 的开关，决定“新信息写多少”；<code>skip(x)</code> 是残差连接，保证原始信息不会丢；<code>LayerNorm</code> 让输出稳定。用生活化的话说：<strong>先起草，再自我审查，最后决定哪些修改意见采纳。</strong></p>
+<h2>19.3 它怎么“看”数据</h2>
+<p>NativeTFT 的输入也是 <code>[batch, 20, 204]</code> 的窗口，但内部流程和 GRU 不同：</p>
+<pre><code class="language-text">输入 [batch, 20, 204]
+  → Linear 投影到 hidden_dim（64）
+  → 单层 GRU（64 → 64）
+  → 多头注意力（4 头）
+  → 残差相加：h_gru + attn_out
+  → 取最后一个时间步 → GRN → Linear → 分数
+</code></pre>
+<p>注意：NativeTFT 的 GRU 是单层的（实现里没有用 <code>num_layers</code> 控制 GRU 层数），它的“深度”主要来自注意力 + GRN 的组合。这也是它轻量的原因之一。</p>
+<h2>19.4 QuantMind 里的默认配置</h2>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>默认值</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>step_len</code></td>
+<td>20</td>
+<td>回看 20 个交易日</td>
+</tr>
+<tr>
+<td><code>hidden_dim</code></td>
+<td>64</td>
+<td>隐藏维度</td>
+</tr>
+<tr>
+<td><code>num_heads</code></td>
+<td>4</td>
+<td>4 头注意力</td>
+</tr>
+<tr>
+<td><code>dropout</code></td>
+<td>0.2</td>
+<td>20% 随机失活</td>
+</tr>
+<tr>
+<td><code>lr</code></td>
+<td>5e-4</td>
+<td>学习率</td>
+</tr>
+<tr>
+<td><code>batch_size</code></td>
+<td>4000</td>
+<td>每批 4000 个窗口</td>
+</tr>
+<tr>
+<td><code>n_epochs</code></td>
+<td>200</td>
+<td>最多 200 轮</td>
+</tr>
+<tr>
+<td><code>early_stopping_rounds</code></td>
+<td>20</td>
+<td>早停耐心</td>
+</tr>
+</tbody>
+</table>
+<p><code>hidden_dim</code> 必须能被 <code>num_heads</code> 整除。平台会自动调整：<code>hidden_dim = num_heads × (hidden_dim // num_heads)</code>；如果调整后小于头数，则设为 <code>num_heads × 2</code>。</p>
+<h2>19.5 关键参数举例</h2>
+<h3><code>hidden_dim = 64</code>：三种结构共享的“工作记忆”</h3>
+<p>GRU 的隐藏状态、注意力的维度、GRN 的宽度都用这同一个 64 维。调到 128，三种结构的容量一起翻倍，训练更慢、更容易过拟合；调到 32，模型更轻，适合小数据。</p>
+<h3><code>num_heads = 4</code>：四双眼睛</h3>
+<p>4 头注意力让模型从 4 个角度对照 20 天的笔记：一个头可能关注短期动量，一个头关注成交量，一个头关注波动，一个头关注行业。头数必须整除 <code>hidden_dim</code>；64 维配 4 头，每头 16 维。</p>
+<h3><code>dropout = 0.2</code></h3>
+<p>同时作用在 GRU、注意力和 GRN 上。股票数据噪声大，0.2 是温和的正则；如果验证集过拟合，可以调到 0.3。</p>
+<h3><code>lr = 5e-4</code></h3>
+<p>比 GRU 的 3e-4 稍大，比 Transformer 的 1e-4 大。NativeTFT 的结构比标准 Transformer 轻，5e-4 通常能稳定收敛；如果损失震荡，降到 3e-4。</p>
+<h3>验证指标是 IC，不是损失</h3>
+<p>NativeTFT 的训练循环在每个 epoch 结束后，用验证集的预测值和真实标签算 Pearson IC，作为早停依据。这比“验证损失”更贴近选股目标：模型不需要把收益数值预测得很准，只需要把排序排对。</p>
+<h2>19.6 一个具体案例</h2>
+<p>假设某只股票过去 20 天的状态是：</p>
+<pre><code class="language-text">第 1～12 天：缓慢上涨，成交量平稳
+第 13 天：发布超预期业绩，放量涨 7%
+第 14～17 天：高位横盘，成交量维持
+第 18～20 天：缩量回调 3%
+</code></pre>
+<ul>
+<li>GRU 会把整段过程编码成 20 个隐藏状态；</li>
+<li>注意力可能给第 13 天（业绩公告）较高的权重，同时关注第 1～12 天的“缓慢上涨”背景；</li>
+<li>GRN 会决定“业绩超预期”这个新信息要写多少进结论，同时保留“缩量回调”的风险信号；</li>
+<li>最终分数综合了“业绩驱动 + 短期回调 + 中期趋势”。</li>
+</ul>
+<p>相比纯 GRU，NativeTFT 多了一层“对照与筛选”，更容易捕捉“某一天很关键、但不能只看那一天”的形态。相比完整 TFT，它没有变量选择网络、静态协变量等复杂结构，所以更轻、更快，但也少了一些表达能力。</p>
+<h2>19.7 优点、局限与适用场景</h2>
+<p><strong>优点</strong></p>
+<ul>
+<li>轻量：比完整 TFT 小约 10 倍，无额外依赖；</li>
+<li>结合了 GRU 的时序能力、注意力的重点提取、GRN 的信息筛选；</li>
+<li>训练比标准 Transformer 省资源；</li>
+<li>验证指标直接用 IC，贴近选股目标；</li>
+<li>适合作为“GRU 的升级版”做对照。</li>
+</ul>
+<p><strong>局限</strong></p>
+<ul>
+<li>不是完整 TFT，没有变量选择网络和静态协变量；</li>
+<li>结构是自研的，社区资料少，调参经验需要自己积累；</li>
+<li>仍然是深度模型，数据量少时容易过拟合；</li>
+<li>可解释性弱于树模型。</li>
+</ul>
+<p><strong>什么时候选它</strong></p>
+<p>GRU 已经跑出一个不错的基线，想看看“注意力 + 门控”能否带来增量；数据量中等（几十万到几百万行）；希望比标准 Transformer 更省资源。</p>
+<h2>19.8 一个必须记住的评估教训</h2>
+<p>平台历史评估里，TFT 系模型曾在某些窗口的原始收益对比中大幅领先 LightGBM；但做完市值中性后发现，收益主要来自小盘风格暴露，而不是选股能力，同期 LightGBM 在规模中性后反而更稳。</p>
+<p>这不是说 NativeTFT 不好，而是说：<strong>比较模型时，不能只看原始收益，必须看规模中性、行业中性、成本后的稳定性。</strong> 第 21 章会把这个案例完整展开。</p>
+
+<h1 id="sec-20">第 20 章 参数速查与调参心法</h1>
+<h2>20.1 先记住一个顺序</h2>
+<p>调参之前，先确认三件事是对的：</p>
+<ol>
+<li><strong>标签对不对</strong>：T+N 收益公式、T+1 执行、截面变换、purge 有没有做；</li>
+<li><strong>特征对不对</strong>：有没有未来数据、特征列是否对齐、缺失值处理是否合理；</li>
+<li><strong>切分对不对</strong>：训练/验证/测试是否按时间严格分开，测试集有没有被反复偷看。</li>
+</ol>
+<p>这三件事错了，调参只是在“把错误的方法调得更像对的”。确认无误后，再按下面的顺序调：</p>
+<pre><code class="language-text">第一步：学习率 + 树数/epochs（先让模型能收敛）
+第二步：模型复杂度（叶子数/深度/隐藏层/层数）
+第三步：正则（L1/L2、min_data_in_leaf、dropout）
+第四步：采样（feature_fraction、bagging、subsample）
+第五步：早停耐心
+第六步：集成（Stacking / 多模型平均）
+</code></pre>
+<h2>20.2 全局参数</h2>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>默认值</th>
+<th>作用</th>
+<th>调大/调小的后果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>seed</code></td>
+<td>42</td>
+<td>随机种子</td>
+<td>固定它保证同配置可复现；换种子可做稳健性检验</td>
+</tr>
+<tr>
+<td><code>num_boost_round</code></td>
+<td>1000</td>
+<td>树模型最多多少轮</td>
+<td>调大更久，靠早停兜底；调小可能欠拟合</td>
+</tr>
+<tr>
+<td><code>early_stopping_rounds</code></td>
+<td>50（前端）/100（容器）</td>
+<td>连续多少轮没提升就停</td>
+<td>调大更耐心、更慢；调小更容易早停</td>
+</tr>
+<tr>
+<td><code>n_folds</code></td>
+<td>3</td>
+<td>Stacking 的时序折数</td>
+<td>调大更稳但更慢；调小方差大</td>
+</tr>
+<tr>
+<td><code>meta_alpha</code></td>
+<td>1.0</td>
+<td>Stacking 元学习器 Ridge 的正则</td>
+<td>调大更保守；调小更相信基模型</td>
+</tr>
+<tr>
+<td><code>preprocessingEnabled</code></td>
+<td>false</td>
+<td>是否开启截面预处理</td>
+<td>开启后做中位数填充 + 缩尾 + Z-score</td>
+</tr>
+<tr>
+<td><code>sampleTradeableMask</code></td>
+<td>false</td>
+<td>是否剔除不可交易样本</td>
+<td>开启后更接近实盘，但样本变少</td>
+</tr>
+<tr>
+<td><code>sampleExcludeST</code></td>
+<td>false</td>
+<td>是否剔除 ST 股票</td>
+<td>开启后降低风险，但改变股票池分布</td>
+</tr>
+<tr>
+<td><code>sampleDecayHalfLifeDays</code></td>
+<td>0</td>
+<td>样本时间衰减半衰期</td>
+<td>大于 0 时近期样本权重更高</td>
+</tr>
+</tbody>
+</table>
+<h2>20.3 树模型参数对照表</h2>
+<p>同一个概念，在四个框架里叫不同名字。记住这张表，调参经验可以互相迁移。</p>
+<table>
+<thead>
+<tr>
+<th>概念</th>
+<th>LightGBM</th>
+<th>XGBoost</th>
+<th>CatBoost</th>
+<th>随机森林</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>树的数量</td>
+<td><code>num_boost_round</code></td>
+<td><code>num_boost_round</code></td>
+<td><code>iterations</code></td>
+<td><code>n_estimators</code></td>
+</tr>
+<tr>
+<td>树深/叶子</td>
+<td><code>num_leaves</code> / <code>max_depth</code></td>
+<td><code>max_depth</code></td>
+<td><code>depth</code></td>
+<td><code>max_depth</code></td>
+</tr>
+<tr>
+<td>学习率</td>
+<td><code>learning_rate</code></td>
+<td><code>learning_rate</code></td>
+<td><code>learning_rate</code></td>
+<td>无（Bagging 不接力）</td>
+</tr>
+<tr>
+<td>行采样</td>
+<td><code>bagging_fraction</code> + <code>bagging_freq</code></td>
+<td><code>subsample</code></td>
+<td><code>bagging_temperature</code></td>
+<td>Bootstrap（自带）</td>
+</tr>
+<tr>
+<td>列采样</td>
+<td><code>feature_fraction</code></td>
+<td><code>colsample_bytree</code></td>
+<td><code>rsm</code>（未显式设）</td>
+<td><code>max_features</code></td>
+</tr>
+<tr>
+<td>叶子最小样本</td>
+<td><code>min_data_in_leaf</code></td>
+<td><code>min_child_weight</code></td>
+<td><code>min_data_in_leaf</code></td>
+<td><code>min_samples_leaf</code></td>
+</tr>
+<tr>
+<td>L1 正则</td>
+<td><code>lambda_l1</code></td>
+<td><code>reg_alpha</code></td>
+<td>无直接对应</td>
+<td>无</td>
+</tr>
+<tr>
+<td>L2 正则</td>
+<td><code>lambda_l2</code></td>
+<td><code>reg_lambda</code></td>
+<td><code>l2_leaf_reg</code></td>
+<td>无（靠深度/叶子）</td>
+</tr>
+<tr>
+<td>早停</td>
+<td><code>early_stopping_rounds</code></td>
+<td><code>early_stopping_rounds</code></td>
+<td><code>od_type=Iter</code> + <code>od_wait</code></td>
+<td>无</td>
+</tr>
+</tbody>
+</table>
+<h2>20.4 深度学习参数对照表</h2>
+<p>| 模型 | hidden | layers | heads | kernel | dropout | lr | epochs | batch | step_len |
+|---|---|---|---|---|---|---|---|---|---|---|
+| GRU | 64 | 2 | - | - | 0.2 | 3e-4 | 200 | 4000 | 20 |
+| LSTM | 64 | 2 | - | - | 0.2 | 3e-4 | 200 | 4000 | 20 |
+| ALSTM | 64 | 2 | - | - | 0.2 | 3e-4 | 200 | 4000 | 20 |
+| Transformer | 64 | 2 | 4 | - | 0.2 | 1e-4 | 200 | 4000 | 20 |
+| TabNet | 64 | 5（n_steps） | - | - | 0.2 | 5e-3 | 200 | 4000 | 扁平 |
+| TCN | 128 | 2 | - | 5 | 0.2 | 1e-4 | 200 | 4000 | 20 |
+| NativeTFT | 64 | 单层 GRU | 4 | - | 0.2 | 5e-4 | 200 | 4000 | 20 |
+| MLP（sklearn） | [128, 64] | 2 | - | - | 无（用 alpha） | 1e-3 | 500 | 4000 | 扁平 |</p>
+<h2>20.5 调参心法：先粗后细</h2>
+<h3>第一步：学习率和轮数</h3>
+<ul>
+<li>树模型：<code>learning_rate = 0.03</code> + 1000 轮 + 早停 50，是一个稳健起点。如果验证集曲线很早就不动，说明学习率太小或特征没信号；如果曲线剧烈震荡，说明学习率太大。</li>
+<li>深度学习：GRU/LSTM/ALSTM 用 3e-4，Transformer/TCN 用 1e-4，TabNet 用 5e-3，NativeTFT 用 5e-4。不要一上来就用 1e-2。</li>
+</ul>
+<h3>第二步：复杂度</h3>
+<ul>
+<li>树模型：先调 <code>num_leaves</code>（LGB）或 <code>max_depth</code>（XGB/Cat/RF）。从默认值开始，每次翻倍/减半，观察验证集 IC 和训练集 IC 的差距。</li>
+<li>深度学习：先调 <code>hidden_size</code>，再调 <code>num_layers</code>。数据量小的时候，宁可窄一点、浅一点。</li>
+</ul>
+<h3>第三步：正则</h3>
+<ul>
+<li>树模型：<code>min_data_in_leaf</code>（LGB）/<code>min_child_weight</code>（XGB）是最有效的防过拟合参数；其次是 <code>lambda_l2</code>/<code>reg_lambda</code>/<code>l2_leaf_reg</code>。</li>
+<li>深度学习：<code>dropout</code> 从 0.2 开始，过拟合就加到 0.3～0.4；欠拟合就降到 0.1。</li>
+</ul>
+<h3>第四步：采样</h3>
+<ul>
+<li><code>feature_fraction</code>/<code>colsample_bytree</code> 从 0.7～0.8 开始；数据噪声大时调低，特征少时调高。</li>
+<li><code>bagging_fraction</code>/<code>subsample</code> 从 0.8 开始；数据量小时调高（比如 0.9），避免每棵树看到太少样本。</li>
+</ul>
+<h3>第五步：早停</h3>
+<ul>
+<li>树模型：50 轮是前端默认，容器兜底 100。数据噪声大时可以调大到 100～200，给模型更多机会。</li>
+<li>深度学习：20 个 epoch。如果验证曲线还在缓慢上升就停了，可以调大到 30。</li>
+</ul>
+<h3>第六步：集成</h3>
+<ul>
+<li>先确认单模型已经调好，再做 Stacking；否则只是把多个“没调好的模型”平均。</li>
+<li>Stacking 的基模型要“异构”：LGB + XGB + CatBoost 比三个 LGB 更有价值。</li>
+</ul>
+<h2>20.6 参数雷区</h2>
+<ol>
+<li><strong>XGBoost 的 <code>max_depth = -1</code></strong>：LightGBM 用 -1 表示不限深度，XGBoost 不接受。平台会回退到 5 并打警告。</li>
+<li><strong>CatBoost 的 <code>iterations</code> 冲突</strong>：不能同时传 <code>iterations</code>、<code>num_boost_round</code>、<code>n_estimators</code>、<code>num_trees</code>。平台会自动清理冲突键。</li>
+<li><strong>TCN 的感受野不足</strong>：默认 <code>kernel_size=5</code>、<code>num_layers=2</code> 的感受野是 13，小于默认 <code>step_len=20</code>。要么把 <code>num_layers</code> 调到 3，要么把 <code>kernel_size</code> 调到 9。</li>
+<li><strong>MLP 的 <code>batch_size</code> 太小</strong>：sklearn 默认 200，在几百万行数据上会变成几万次微型更新，训练极慢。平台默认 4000。</li>
+<li><strong>线程数</strong>：树模型默认 <code>-1</code> 用满所有核；多模型/OOF 同时训练时内存会叠加，可以用 <code>TRAIN_NTHREADS</code> 限制。</li>
+<li><strong>特征量纲</strong>：线性/MLP/TabNet 必须标准化；树模型不需要，但也不怕。</li>
+<li><strong>早停指标</strong>：LightGBM 的 <code>rank_ic</code> 只用于日志监控，不参与早停；早停以 <code>l2</code>/<code>ndcg</code> 为准。</li>
+</ol>
+<h2>20.7 参数与数据量的关系</h2>
+<table>
+<thead>
+<tr>
+<th>数据量</th>
+<th>建议</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>少于 10 万行</td>
+<td>树模型优先；深度模型慎用，至少把 hidden/layers 调小</td>
+</tr>
+<tr>
+<td>10 万～50 万行</td>
+<td>LightGBM/ XGBoost 为主；GRU 可以试，但要强正则</td>
+</tr>
+<tr>
+<td>50 万～200 万行</td>
+<td>GRU/LSTM/TCN 可以正常训练；Transformer 仍需谨慎</td>
+</tr>
+<tr>
+<td>200 万行以上</td>
+<td>深度模型的空间更大；Transformer/TabNet 可以尝试</td>
+</tr>
+<tr>
+<td>1000 万行以上</td>
+<td>注意内存和训练时间；优先用直方图/分块/多线程</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h1 id="sec-21">第 21 章 案例集：系统核心能力的六个切面</h1>
+<blockquote>
+<p>本章的股票、分数、收益数字均为教学示例或平台历史评估的示例，不构成投资建议，也不代表未来收益。</p>
+</blockquote>
+<h2>案例一：每天从 5000 只股票里挑 50 只</h2>
+<p><strong>场景</strong>：收盘后，系统要对全市场 A 股打分，生成第二天的候选池。</p>
+<p><strong>流程</strong>：</p>
+<pre><code class="language-text">1. 取全市场约 5000 只股票的最新特征快照
+2. 加载模型（比如 LightGBM + 204 维特征）
+3. 对每只股票打分
+4. 把分数转成 rank_pct（同批标的内的分位）
+5. 取 rank_pct 靠前的 50 只
+6. 叠加风控/可交易性过滤（ST、停牌、涨跌停、流动性）
+7. 输出候选池，供组合模块使用
+</code></pre>
+<p><strong>关键口径</strong>：<code>rank_pct</code> 的分母是“这次推理的那批标的”，不是全市场。如果这次只推理了 3000 只（比如剔除了停牌和 ST），那么第 1 名的 <code>rank_pct</code> 仍然是 1.0，但它的含义是“这 3000 只里的第 1 名”，不是“全市场第 1 名”。跨批次、跨模型比较 <code>rank_pct</code> 是没有意义的。</p>
+<p><strong>核心能力</strong>：把“几千只股票”压缩成“几十只候选”，把人的注意力从“全市场扫描”变成“重点跟踪”。模型不保证这 50 只都涨，但它让这 50 只的平均表现比随机抽 50 只好一点——这一点就是选股能力。</p>
+<h2>案例二：13 模型横评，为什么不能只看收益率</h2>
+<p><strong>场景</strong>：同一套特征、同一个训练/验证/测试切分，跑 13 个模型，比较谁更好。</p>
+<p><strong>正确的比较方式</strong>：</p>
+<pre><code class="language-text">先看验证集：RankIC、ICIR、训练/验证差距
+再看测试集：RankIC 是否保持、ICIR 是否稳定
+最后看规模中性/行业中性后的表现
+</code></pre>
+<p><strong>平台历史评估里的一个真实教训</strong>（示例）：某个窗口内，TFT 系模型的原始收益约 +10.5%，另一个 TFT 变体约 +5.2%，LightGBM 约 +0.4%。单看原始收益，结论似乎是“深度学习完胜”。但做完市值中性后发现，LGB 同档收益归零，说明原始对比里混入了明显的市值风格暴露——收益可能来自“押注小盘股”，而不是“选股能力”。</p>
+<p>这个案例的结论不是“TFT 一定更好”或“LGB 一定更好”，而是：</p>
+<ol>
+<li><strong>原始收益排名会被风格暴露污染</strong>；</li>
+<li><strong>必须做规模中性、行业中性、成本后的比较</strong>；</li>
+<li><strong>单窗口的结果不可靠，要看多个 vintage</strong>。</li>
+</ol>
+<p><strong>核心能力</strong>：不是“找到一个永远最强的模型”，而是“建立一套能识别真假 alpha 的评估流程”。</p>
+<h2>案例三：滚动训练，让模型跟上市场</h2>
+<p><strong>场景</strong>：2026 年 1 月训练的模型，到 2026 年 12 月可能已经不适应市场结构。你希望每月自动重训一次。</p>
+<p><strong>流程</strong>：</p>
+<pre><code class="language-text">1. 把“特征 + 标签 + 参数 + 数据源”固化成配方（recipe）
+2. 配方里携带 target_ref 和 target_hash，确保标签口径不变
+3. 每月第一个交易日，自动派发训练任务
+4. 新模型训练完成后，先跑验证集/测试集，不直接上线
+5. 通过评估后，替换生产模型；旧模型保留为历史 vintage
+6. 用新模型补推最近一段时间，观察信号变化
+</code></pre>
+<p><strong>关键点</strong>：</p>
+<ul>
+<li>重训不是“越新越好”：只用最近 3 个月的数据，可能没见过完整牛熊；</li>
+<li>配方哈希防止“悄悄换了标签”：如果目标定义变了，哈希对不上，训练会拒绝；</li>
+<li>多版本并存：新模型不一定立刻比旧模型好，可以并行观察一段时间。</li>
+</ul>
+<p><strong>核心能力</strong>：把“一次性研究”变成“可持续生产”。模型会过期，流程不会。</p>
+<h2>案例四：训练失败排查</h2>
+<p><strong>场景 A：标签 NaN 超过 50%</strong></p>
+<pre><code class="language-text">报错：label NaN ratio &gt; 0.5
+排查：
+1. 训练窗口内是不是有大量停牌/退市股票？
+2. 特征快照的日期覆盖是否完整？
+3. T+N 标签的 shift 是否超出了数据末端？
+</code></pre>
+<p><strong>场景 B：特征缺失</strong></p>
+<pre><code class="language-text">报错：Features not found in parquet (ignored): [...]
+排查：
+1. 训练页勾选的特征名是否与因子库一致？
+2. 因子库是否已经物化到训练窗口？
+3. 是否用了另一个市场的字段？
+</code></pre>
+<p><strong>场景 C：内存不足（OOM）</strong></p>
+<pre><code class="language-text">报错：Exit 137 / OOMKilled
+排查：
+1. 特征数是否过多（几千列）？
+2. 多模型/OOF 是否同时训练？
+3. 是否用了全量窗口 + 深树/大 batch？
+处理：
+- 降低 TRAIN_NTHREADS
+- 减少特征数
+- 用更小的 batch/窗口
+- 分块预测
+</code></pre>
+<p><strong>场景 D：TCN 感受野警告</strong></p>
+<pre><code class="language-text">警告：TCN 感受野 13 &lt; step_len 20
+处理：
+- num_layers 从 2 调到 3（感受野 29）
+- 或 kernel_size 从 5 调到 9（感受野 25）
+</code></pre>
+<p><strong>核心能力</strong>：平台把很多“隐性问题”变成了“显式报错/警告”。看到警告不要忽略，它往往指向一个真实的结构性错误。</p>
+<h2>案例五：组合选股 vs Stacking，别混为一谈</h2>
+<p><strong>Stacking</strong>：训练阶段就完成。多个基模型先各自训练，生成 OOF 预测；再用一个 Ridge 元学习器学习“如何加权这些基模型”。产物是一个新的集成模型，推理时要把基模型和元学习器一起加载。</p>
+<p><strong>组合选股（blend）</strong>：推理阶段才发生。多个已经训练好的模型各自对同一批股票打分，系统按截面分位做加权合成。它不训练新模型、不改写成员模型的预测，只是把多个分数按规则合成一个组合分。</p>
+<p>用生活化的话说：</p>
+<ul>
+<li>Stacking 是“把几个学生的笔记重新整理成一本新教材”；</li>
+<li>Blend 是“考试时让几个学生分别答题，再按权重把答案加起来”。</li>
+</ul>
+<p>两者都可能提升稳定性，但适用场景不同：</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>Stacking</th>
+<th>组合选股（blend）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>发生时机</td>
+<td>训练阶段</td>
+<td>推理阶段</td>
+</tr>
+<tr>
+<td>是否训练新模型</td>
+<td>是（元学习器）</td>
+<td>否</td>
+</tr>
+<tr>
+<td>产物</td>
+<td>一个集成模型</td>
+<td>一个组合计划/分数</td>
+</tr>
+<tr>
+<td>灵活性</td>
+<td>固定</td>
+<td>可随时调整成员和权重</td>
+</tr>
+<tr>
+<td>风险</td>
+<td>元学习器可能过拟合</td>
+<td>成员模型可能高度相关</td>
+</tr>
+</tbody>
+</table>
+<p><strong>核心能力</strong>：平台既能“训练时集成”，也能“推理时组合”，让研究和使用分开。</p>
+<h2>案例六：从研究到实盘的“最后一公里”</h2>
+<p>一个模型在测试集上 IC 0.05，不代表它能直接实盘。还要过四道关：</p>
+<ol>
+<li><strong>可交易性</strong>：涨停买不进、跌停卖不出、停牌、T+1、碎股、参与率限制。回测里“买在涨停价”的收益，实盘可能根本拿不到。</li>
+<li><strong>成本</strong>：佣金、印花税、滑点、冲击成本。日频换手 100% 的策略，成本可能吃掉大部分 alpha。</li>
+<li><strong>容量</strong>：资金量大了，小盘股的流动性撑不住；同样的策略，1 亿和 10 亿的容量完全不同。</li>
+<li><strong>风控</strong>：单票上限、行业暴露、回撤限制、止损规则。模型只负责排序，风控负责“别把船开翻”。</li>
+</ol>
+<p>平台在评估体系里专门做了可交易性审计：把交易流放回历史行情，逐笔判定“涨停封板买不进/跌停卖不出/停牌/T+1 违约/裸卖空/碎股/参与率超限/新股窗口”。这些检查会让回测收益变难看，但它们让研究更接近真实。</p>
+<p><strong>核心能力</strong>：不是“回测收益最高的模型”，而是“扣掉成本、约束、风控之后，仍然有正期望的模型”。</p>
+<hr />
+<h1 id="sec-22">第 22 章 常见问题 FAQ</h1>
+<h2>Q1：为什么不用“准确率”评估模型？</h2>
+<p>因为选股是排序问题，不是逐只猜涨跌。一个永远猜“涨”的模型准确率可能接近 50%，但没有选股能力；而一个排序很好的模型，不需要对每只股票都判断正确，只需要把最有希望的排到前面。平台主要看 IC/RankIC/ICIR，分类模型才看 AUC。</p>
+<h2>Q2：IC 多少算好？</h2>
+<p>没有绝对标准，取决于市场、周期、股票池和样本长度。A 股日频选股里，长期稳定的 RankIC 0.03～0.05 通常已有研究价值；0.1 以上非常少见，要高度警惕过拟合或泄漏。更重要的是 ICIR（稳定性）和样本外表现，而不是单次 IC 的峰值。</p>
+<h2>Q3：为什么树模型经常赢？</h2>
+<p>表格数据、低信噪、特征之间有复杂的非线性交互——这正是梯度提升树的强项。树模型对量纲、缺失值、异常值不敏感，训练快，调参经验成熟。深度学习需要更多数据、更多调参、更多算力，在数据量不够时很容易输给调好的 LightGBM。</p>
+<h2>Q4：深度学习一定更好吗？</h2>
+<p>不一定。深度学习的优势在时序形态、长依赖、表示学习；劣势在数据需求、训练成本、可解释性。正确做法是：先跑 LightGBM 基线，再跑 GRU/NativeTFT 对照；用同一套切分和标签比较 ICIR，而不是只看收益率。</p>
+<h2>Q5：需要多少数据？</h2>
+<ul>
+<li>树模型：几十万行就能工作，几百万行更稳；</li>
+<li>GRU/LSTM/TCN：建议至少几十万行，最好百万行以上；</li>
+<li>Transformer/TabNet：平台经验是百万行起步；</li>
+<li>数据量少时，优先简单模型 + 强正则。</li>
+</ul>
+<h2>Q6：训练要多久？</h2>
+<p>取决于数据量、特征数、模型和硬件。平台经验：LightGBM 在中等数据量下几分钟；GRU 在 GPU 上约 10～20 分钟；Transformer/TabNet 更慢。多模型/OOF 会成倍增加时间。以训练日志为准。</p>
+<h2>Q7：模型会失效吗？</h2>
+<p>会。市场结构、交易规则、参与者行为都会变。模型失效的信号包括：验证/测试 IC 持续下降、实盘跟踪收益与回测偏离、特征分布漂移。应对方式：滚动训练、多模型并存、持续监控、治理降险。</p>
+<h2>Q8：模型能保证赚钱吗？</h2>
+<p>不能。模型输出的是排序分数，不是收益承诺。市场有风险，回测有偏差，实盘有成本。任何声称“稳定盈利”的模型都值得怀疑。本手册和 QuantMind 都仅供学习研究，不构成投资建议。</p>
+<h2>Q9：同一模型不同日期的分数可比吗？</h2>
+<p>不可直接比较。分数是模型内部的相对值，分布会随输入特征变化。有意义的是同一天、同一批股票内的排序（<code>rank_pct</code>）。跨日期比较原始分数，就像比较“今天 80 分”和“昨天 85 分”在不同试卷上的难度——没有意义。</p>
+<h2>Q10：特征越多越好吗？</h2>
+<p>不是。特征多会带来噪声、共线性、过拟合和计算成本。平台提供因子筛选流水线，但历史对照显示“筛得太狠”也可能损失信号。正确做法是：先保留有经济逻辑的特征，再用 IC/ICIR、相关性、稳定性、PFS 做温和筛选，最后用验证集确认。</p>
+<h2>Q11：验证集很好、测试集很差，怎么办？</h2>
+<p>先怀疑三件事：数据泄漏（特征用了未来信息）、切分泄漏（训练/验证时间重叠）、过拟合（模型太复杂/调参太多次）。然后检查测试期的市场结构是否与验证期差异过大。不要用测试集反复调参——那会让测试集失去“最终考试”的意义。</p>
+<h2>Q12：13 个模型要全部跑吗？</h2>
+<p>不需要。大多数场景下，LightGBM + XGBoost（可选 CatBoost）+ 一个时序模型（GRU 或 NativeTFT）就足够覆盖“基线、集成、时序”三种视角。全部跑一遍适合做模型横评或研究，不适合日常生产。</p>
+<h2>Q13：模型输出就是买入信号吗？</h2>
+<p>不是。模型输出是“排序分数”，进入候选池后还要经过风控、可交易性、组合约束、成本评估。展示面（研究评分卡、信号点、K 线标记）只说“位置”（靠前/靠后/居中），执行面（下单表单、委托台账）才说“买入/卖出”。把研究分数直接当买入指令，是危险的。</p>
+<h2>Q14：为什么 rank_pct 的分母不是全市场？</h2>
+<p>因为每次推理的股票池可能不同（停牌、ST、流动性过滤、市场开关）。<code>rank_pct</code> 的定义是“同一次推理的那批标的内的分位”，分母是这批标的的数量。这样定义是为了让同一批股票之间的比较有意义；跨批次/跨模型比较需要重新对齐股票池。</p>
+<hr />
+<h1 id="sec-23">附录 A 术语表</h1>
+<table>
+<thead>
+<tr>
+<th>术语</th>
+<th>大白话解释</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>特征（Feature）</td>
+<td>模型的输入题目，比如动量、波动率、换手率</td>
+</tr>
+<tr>
+<td>标签（Label）</td>
+<td>模型要预测的标准答案，比如未来 5 天收益</td>
+</tr>
+<tr>
+<td>训练集</td>
+<td>用来学习的练习题</td>
+</tr>
+<tr>
+<td>验证集</td>
+<td>用来调参、早停的模拟考</td>
+</tr>
+<tr>
+<td>测试集</td>
+<td>只考一次的期末考</td>
+</tr>
+<tr>
+<td>过拟合</td>
+<td>把练习册答案背下来了，换题就不会</td>
+</tr>
+<tr>
+<td>正则化</td>
+<td>给模型加约束，防止它记住噪声</td>
+</tr>
+<tr>
+<td>早停</td>
+<td>连续几轮没进步就停止训练</td>
+</tr>
+<tr>
+<td>IC</td>
+<td>预测分数和真实收益的相关系数</td>
+</tr>
+<tr>
+<td>RankIC</td>
+<td>每天排一次序，再算相关系数，最后取平均</td>
+</tr>
+<tr>
+<td>ICIR</td>
+<td>RankIC 的均值除以标准差，衡量稳定性</td>
+</tr>
+<tr>
+<td>RMSE</td>
+<td>回归预测的均方根误差</td>
+</tr>
+<tr>
+<td>AUC</td>
+<td>分类模型区分涨/跌的能力</td>
+</tr>
+<tr>
+<td>截面</td>
+<td>同一天的所有股票</td>
+</tr>
+<tr>
+<td>截面排名</td>
+<td>在同一天内比较股票的相对位置</td>
+</tr>
+<tr>
+<td>rank_pct</td>
+<td>分数在同批标的内的分位（0～1）</td>
+</tr>
+<tr>
+<td>中性化</td>
+<td>剔除市值、行业等风格暴露，看“纯选股能力”</td>
+</tr>
+<tr>
+<td>前视偏差</td>
+<td>用了未来才知道的信息</td>
+</tr>
+<tr>
+<td>数据泄漏</td>
+<td>训练时偷看了验证/测试期的信息</td>
+</tr>
+<tr>
+<td>Purge</td>
+<td>切掉训练集末尾与验证期重叠的标签窗口</td>
+</tr>
+<tr>
+<td>OOF</td>
+<td>Out-of-Fold，用未参与训练的折预测作为元特征</td>
+</tr>
+<tr>
+<td>Stacking</td>
+<td>用元学习器把多个基模型的 OOF 预测融合</td>
+</tr>
+<tr>
+<td>Bagging</td>
+<td>多棵独立树平均，降方差</td>
+</tr>
+<tr>
+<td>Boosting</td>
+<td>多棵树接力纠错，降偏差</td>
+</tr>
+<tr>
+<td>残差</td>
+<td>当前模型预测与真实值的差距</td>
+</tr>
+<tr>
+<td>注意力</td>
+<td>模型自动给不同时间步/特征分配权重</td>
+</tr>
+<tr>
+<td>门控</td>
+<td>用 0～1 的开关控制信息保留多少</td>
+</tr>
+<tr>
+<td>感受野</td>
+<td>卷积网络一次能看多长的历史窗口</td>
+</tr>
+<tr>
+<td>早停耐心</td>
+<td>连续多少轮没提升才停止</td>
+</tr>
+<tr>
+<td>SHAP</td>
+<td>解释每个特征对单次预测贡献的方法</td>
+</tr>
+<tr>
+<td>ONNX</td>
+<td>一种跨框架的模型格式，用于加速推理</td>
+</tr>
+<tr>
+<td>走查（walk-forward）</td>
+<td>按时间滚动训练/评估，模拟真实使用</td>
+</tr>
+<tr>
+<td>PBO</td>
+<td>回测过拟合概率，衡量“调参调出来的假收益”</td>
+</tr>
+<tr>
+<td>DSR</td>
+<td>Deflated Sharpe Ratio，多重检验校正后的夏普</td>
+</tr>
+<tr>
+<td>HAC</td>
+<td>异方差自相关稳健标准误，常用于收益显著性检验</td>
+</tr>
+</tbody>
+</table>
+<h1 id="sec-24">附录 B 13 模型能力矩阵</h1>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>回归</th>
+<th>分类</th>
+<th>分位</th>
+<th>排序损失</th>
+<th>样本权重</th>
+<th>时序窗口</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>LightGBM</td>
+<td>是</td>
+<td>是</td>
+<td>是（仅 CN 单模型）</td>
+<td>是</td>
+<td>是</td>
+<td>否</td>
+</tr>
+<tr>
+<td>XGBoost</td>
+<td>是</td>
+<td>是</td>
+<td>否</td>
+<td>是</td>
+<td>是</td>
+<td>否</td>
+</tr>
+<tr>
+<td>CatBoost</td>
+<td>是</td>
+<td>是</td>
+<td>否</td>
+<td>是</td>
+<td>是</td>
+<td>否</td>
+</tr>
+<tr>
+<td>随机森林</td>
+<td>是</td>
+<td>是</td>
+<td>否</td>
+<td>否</td>
+<td>是</td>
+<td>否</td>
+</tr>
+<tr>
+<td>Ridge 线性</td>
+<td>是</td>
+<td>是</td>
+<td>否</td>
+<td>否</td>
+<td>是</td>
+<td>否</td>
+</tr>
+<tr>
+<td>MLP</td>
+<td>是</td>
+<td>是</td>
+<td>否</td>
+<td>否</td>
+<td>否</td>
+<td>否</td>
+</tr>
+<tr>
+<td>GRU</td>
+<td>是</td>
+<td>否</td>
+<td>否</td>
+<td>否</td>
+<td>否</td>
+<td>是</td>
+</tr>
+<tr>
+<td>LSTM</td>
+<td>是</td>
+<td>否</td>
+<td>否</td>
+<td>否</td>
+<td>否</td>
+<td>是</td>
+</tr>
+<tr>
+<td>ALSTM</td>
+<td>是</td>
+<td>否</td>
+<td>否</td>
+<td>否</td>
+<td>否</td>
+<td>是</td>
+</tr>
+<tr>
+<td>Transformer</td>
+<td>是</td>
+<td>否</td>
+<td>否</td>
+<td>否</td>
+<td>否</td>
+<td>是</td>
+</tr>
+<tr>
+<td>TabNet</td>
+<td>是</td>
+<td>否</td>
+<td>否</td>
+<td>否</td>
+<td>否</td>
+<td>否（扁平）</td>
+</tr>
+<tr>
+<td>TCN</td>
+<td>是</td>
+<td>否</td>
+<td>否</td>
+<td>否</td>
+<td>否</td>
+<td>是</td>
+</tr>
+<tr>
+<td>NativeTFT</td>
+<td>是</td>
+<td>否</td>
+<td>否</td>
+<td>否</td>
+<td>否</td>
+<td>是</td>
+</tr>
+</tbody>
+</table>
+<p>说明：分类目标只支持 LightGBM、XGBoost、CatBoost、Ridge（逻辑回归）、随机森林、MLP；分位目标只支持 A 股单 LightGBM；排序损失只支持三棵 GBDT。这些限制在提交、编排、训练容器三层都会校验。</p>
+<h1 id="sec-25">附录 C 默认参数总表</h1>
+<h2>C.1 树模型</h2>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>LightGBM</th>
+<th>XGBoost</th>
+<th>CatBoost</th>
+<th>随机森林</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>树数</td>
+<td>1000</td>
+<td>1000</td>
+<td>2000</td>
+<td>300</td>
+</tr>
+<tr>
+<td>学习率</td>
+<td>0.03</td>
+<td>0.03</td>
+<td>0.03</td>
+<td>-</td>
+</tr>
+<tr>
+<td>深度/叶子</td>
+<td>31 叶 / 6 层</td>
+<td>5 层</td>
+<td>5 层</td>
+<td>12 层</td>
+</tr>
+<tr>
+<td>行采样</td>
+<td>0.8 / 每轮</td>
+<td>0.8</td>
+<td>Bayesian 1.0</td>
+<td>Bootstrap</td>
+</tr>
+<tr>
+<td>列采样</td>
+<td>0.7</td>
+<td>0.8</td>
+<td>-</td>
+<td>sqrt</td>
+</tr>
+<tr>
+<td>最小叶子</td>
+<td>500</td>
+<td>500</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td>L1</td>
+<td>0.5</td>
+<td>0.5</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td>L2</td>
+<td>5.0</td>
+<td>10.0</td>
+<td>10.0</td>
+<td>-</td>
+</tr>
+<tr>
+<td>早停</td>
+<td>50/100</td>
+<td>50/100</td>
+<td>od_wait 100</td>
+<td>-</td>
+</tr>
+</tbody>
+</table>
+<h2>C.2 sklearn 模型</h2>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>关键参数</th>
+<th>默认值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ridge</td>
+<td>alpha</td>
+<td>3.0</td>
+</tr>
+<tr>
+<td>随机森林</td>
+<td>n_estimators / max_depth / max_features</td>
+<td>300 / 12 / sqrt</td>
+</tr>
+<tr>
+<td>MLP</td>
+<td>hidden_layer_sizes / alpha / lr / batch / max_iter</td>
+<td>[128,64] / 1e-3 / 1e-3 / 4000 / 500</td>
+</tr>
+<tr>
+<td>MLP 早停</td>
+<td>early_stopping / n_iter_no_change</td>
+<td>True / 10</td>
+</tr>
+</tbody>
+</table>
+<h2>C.3 深度学习</h2>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>hidden</th>
+<th>layers</th>
+<th>heads</th>
+<th>kernel</th>
+<th>dropout</th>
+<th>lr</th>
+<th>epochs</th>
+<th>batch</th>
+<th>step</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GRU</td>
+<td>64</td>
+<td>2</td>
+<td>-</td>
+<td>-</td>
+<td>0.2</td>
+<td>3e-4</td>
+<td>200</td>
+<td>4000</td>
+<td>20</td>
+</tr>
+<tr>
+<td>LSTM</td>
+<td>64</td>
+<td>2</td>
+<td>-</td>
+<td>-</td>
+<td>0.2</td>
+<td>3e-4</td>
+<td>200</td>
+<td>4000</td>
+<td>20</td>
+</tr>
+<tr>
+<td>ALSTM</td>
+<td>64</td>
+<td>2</td>
+<td>-</td>
+<td>-</td>
+<td>0.2</td>
+<td>3e-4</td>
+<td>200</td>
+<td>4000</td>
+<td>20</td>
+</tr>
+<tr>
+<td>Transformer</td>
+<td>64</td>
+<td>2</td>
+<td>4</td>
+<td>-</td>
+<td>0.2</td>
+<td>1e-4</td>
+<td>200</td>
+<td>4000</td>
+<td>20</td>
+</tr>
+<tr>
+<td>TabNet</td>
+<td>64</td>
+<td>5 步</td>
+<td>-</td>
+<td>-</td>
+<td>0.2</td>
+<td>5e-3</td>
+<td>200</td>
+<td>4000</td>
+<td>扁平</td>
+</tr>
+<tr>
+<td>TCN</td>
+<td>128</td>
+<td>2</td>
+<td>-</td>
+<td>5</td>
+<td>0.2</td>
+<td>1e-4</td>
+<td>200</td>
+<td>4000</td>
+<td>20</td>
+</tr>
+<tr>
+<td>NativeTFT</td>
+<td>64</td>
+<td>单层 GRU</td>
+<td>4</td>
+<td>-</td>
+<td>0.2</td>
+<td>5e-4</td>
+<td>200</td>
+<td>4000</td>
+<td>20</td>
+</tr>
+</tbody>
+</table>
+<h1 id="sec-26">附录 D 本手册与代码的对应关系</h1>
+<table>
+<thead>
+<tr>
+<th>手册内容</th>
+<th>代码位置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>树模型默认参数</td>
+<td><code>docker/training/model_trainers/defaults.py</code></td>
+</tr>
+<tr>
+<td>树模型训练器</td>
+<td><code>docker/training/model_trainers/trainers_gbdt.py</code></td>
+</tr>
+<tr>
+<td>深度学习训练器</td>
+<td><code>docker/training/model_trainers/trainers_dl.py</code></td>
+</tr>
+<tr>
+<td>训练编排、Stacking、OOF</td>
+<td><code>docker/training/train.py</code></td>
+</tr>
+<tr>
+<td>标签构造</td>
+<td><code>docker/training/data/loading.py</code></td>
+</tr>
+<tr>
+<td>标签变换、预处理</td>
+<td><code>docker/training/preprocessing.py</code></td>
+</tr>
+<tr>
+<td>标签诊断闸门</td>
+<td><code>docker/training/label_diagnostics.py</code></td>
+</tr>
+<tr>
+<td>13 模型能力矩阵</td>
+<td><code>backend/shared/training/capabilities.py</code></td>
+</tr>
+<tr>
+<td>训练目标契约</td>
+<td><code>backend/shared/training/target_spec.py</code></td>
+</tr>
+<tr>
+<td>内置目标注册表</td>
+<td><code>backend/shared/training/target_registry.py</code></td>
+</tr>
+<tr>
+<td>特征定义（204 列）</td>
+<td><code>backend/shared/feature_defs.py</code></td>
+</tr>
+<tr>
+<td>前端训练默认参数</td>
+<td><code>electron/src/pages/training/trainingUtils.tsx</code></td>
+</tr>
+<tr>
+<td>推理服务</td>
+<td><code>backend/services/engine/inference/</code></td>
+</tr>
+<tr>
+<td>rank_pct 契约</td>
+<td><code>backend/shared/signal_contract.py</code></td>
+</tr>
+<tr>
+<td>模型评估与治理</td>
+<td><code>backend/services/engine/training/strict_eval.py</code>、<code>backend/shared/eval_*</code></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>最后一段话</h2>
+<p>模型不是魔法。它只是把“历史经验”压缩成一组参数，再把这组参数应用到新的一天。它的力量来自三个地方：</p>
+<ol>
+<li><strong>足够多的历史样本</strong>：让它见过各种市场状态；</li>
+<li><strong>足够干净的特征和标签</strong>：让它学的是规律，不是噪声；</li>
+<li><strong>足够严格的评估</strong>：让你知道它什么时候可信、什么时候不可信。</li>
+</ol>
+<p>13 个模型，本质上是在用 13 种不同的方式回答同一个问题：<strong>“给定这只股票今天的样子，它未来 N 天在同类股票里大概会排在哪里？”</strong></p>
+<p>理解了这个问题的含义，你就理解了这套系统的核心；剩下的，只是不同模型在“怎么回答”上的取舍。</p>
+<p class="final-disclaimer">本手册仅供学习研究与技术演示，不构成任何投资建议。市场有风险，投资需谨慎。</p>
+
+</body>
+</html>
