@@ -408,6 +408,24 @@ def run_market_sync(market: str, cfg: dict[str, Any]) -> dict[str, Any]:
         return result
 
     if market == "CUSTOM":
+        # 未配置自有因子库（全新安装只同步 QuantDB 因子集，没有 alpha_library）
+        # → 跳过重建并说明。CUSTOM 的输入是「五库合并」，其中 alpha_library
+        # 既不在 QuantDB 同步清单里、也没有夜间构建；硬跑只会在筛选集/源库
+        # 预检处失败（派发出去的任务每天记一次 failed，日志里全是假故障）。
+        # 判据与补池链状态卡共用 alpha_library_configured（库都没有就不存在「不全」）。
+        from backend.shared.pool_readiness import alpha_library_configured
+
+        if not alpha_library_configured():
+            result["result"] = {
+                "skipped": True,
+                "reason": (
+                    "未配置自有因子库（缺 6_ml_datasets/alpha_library）："
+                    "跳过自定义数据集重建。如需启用，先构建 alpha 因子库"
+                    "（python backend/scripts/alpha_library_factors.py）。"
+                ),
+            }
+            return result
+
         # 先增量更新三个经典因子库（alpha360/tdxgs/jq110）：它们没有独立
         # 调度、上游就是 QuantDB 日线，缺哪天分区，下面的合并就静默少列
         # （2026-09-14 起三库停更 → 合并产物少 122 列的事故形态）。

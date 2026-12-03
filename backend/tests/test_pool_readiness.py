@@ -38,6 +38,7 @@ def _assess(
         exists=True, readable=True, rows=30, direction="看多", source="p"
     ),
     custom_configured=True,
+    alpha_configured=True,
 ):
     return assess(
         target=TARGET,
@@ -47,6 +48,7 @@ def _assess(
         inference_dates=frozenset(inference),
         pool=pool,
         custom_configured=custom_configured,
+        alpha_configured=alpha_configured,
     )
 
 
@@ -119,6 +121,43 @@ class TestUnconfiguredCustom:
         report = _assess(custom="20261009")
         assert report.blocked_stage == "custom_dataset"
         assert _stage(report, "alpha_library").ok is True
+
+
+class TestUnconfiguredAlpha:
+    """同一口径延伸到 alpha 段（2026-12-03 用户指令）。
+
+    开放版全新安装只同步 QuantDB 因子数据集（l1_factors / l2_factors / …），
+    ``alpha_library`` 不在同步清单里，也没有夜间刷新——这不是「滞后」，是
+    「没有」。照旧判不就绪会让补池链永远红在 alpha，并误报开盘后会拦截全部开仓。
+    """
+
+    def test_unconfigured_alpha_is_by_design_and_does_not_block(self):
+        report = _assess(alpha=None, alpha_configured=False)
+        stage = _stage(report, "alpha_library")
+        assert stage.ok is True
+        assert stage.by_design is True
+        assert "未配置" in stage.detail
+        assert report.blocked_stage is None
+        assert report.by_design is True
+
+    def test_unconfigured_alpha_does_not_poison_downstream(self):
+        report = _assess(alpha=None, alpha_configured=False)
+        assert _stage(report, "custom_dataset").ok is True
+        assert _stage(report, "inference").ok is True
+        assert "上游未就绪" not in _stage(report, "pool").detail
+
+    def test_configured_but_stale_alpha_still_blocks(self):
+        """豁免只对「库不存在」生效；有库但滞后仍必须拦（10-13 事故形态）。"""
+        report = _assess(alpha="20261009", alpha_configured=True)
+        assert report.blocked_stage == "alpha_library"
+        assert _stage(report, "alpha_library").by_design is False
+
+    def test_alpha_library_configured_reads_presence_of_dir(self, tmp_path: Path):
+        from backend.shared.pool_readiness import alpha_library_configured
+
+        assert alpha_library_configured(tmp_path) is False
+        (tmp_path / "6_ml_datasets" / "alpha_library").mkdir(parents=True)
+        assert alpha_library_configured(tmp_path) is True
 
     def test_missing_inference_batch_blocks_at_inference(self):
         """推理批按 data_trade_date 精确匹配（pick_candidates 就是这么查的）。"""
@@ -327,6 +366,53 @@ class TestCollect:
 
         report = collect(target=TARGET, data_root=qdb, custom_root=cst, reports_dir=rep)
         assert report.blocked_stage == "inference"
+
+    def test_absent_alpha_dir_is_not_configured_and_does_not_block(
+        self, tmp_path: Path
+    ):
+        """开放版全新安装：没有 alpha 库目录（只同步了 QuantDB 因子集）→ 不是断链。"""
+        from backend.shared.pool_readiness import collect
+
+        qdb, cst, rep = tmp_path / "qdb", tmp_path / "cst", tmp_path / "rep"
+        _write_partition(qdb, "1_kline_data/daily_forward", KLINE)
+        # 刻意不建 qdb/6_ml_datasets/alpha_library
+        _write_partition(cst, "6_ml_datasets/l1_factors", KLINE)
+        _write_pool(rep, TARGET, '{"candidates": [{"symbol": "600036"}]}')
+
+        report = collect(
+            target=TARGET,
+            data_root=qdb,
+            custom_root=cst,
+            reports_dir=rep,
+            inference_probe=lambda _d: {KLINE},
+        )
+
+        assert report.ok is True
+        assert report.blocked_stage is None
+        alpha = _stage(report, "alpha_library")
+        assert alpha.ok is True
+        assert alpha.by_design is True
+
+    def test_existing_but_stale_alpha_library_still_blocks(self, tmp_path: Path):
+        """目录在 = 本部署有自有因子库；滞后照旧拦（豁免只看「有没有库」）。"""
+        from backend.shared.pool_readiness import collect
+
+        qdb, cst, rep = tmp_path / "qdb", tmp_path / "cst", tmp_path / "rep"
+        _write_partition(qdb, "1_kline_data/daily_forward", KLINE)
+        _write_partition(qdb, "6_ml_datasets/alpha_library", "20261009")
+        _write_partition(cst, "6_ml_datasets/l1_factors", KLINE)
+        _write_pool(rep, TARGET, '{"candidates": [{"symbol": "600036"}]}')
+
+        report = collect(
+            target=TARGET,
+            data_root=qdb,
+            custom_root=cst,
+            reports_dir=rep,
+            inference_probe=lambda _d: {KLINE},
+        )
+
+        assert report.blocked_stage == "alpha_library"
+        assert _stage(report, "alpha_library").by_design is False
 
     def test_derived_target_day_is_recorded_with_its_source(self, tmp_path: Path):
         """不给 target → 按日历推，**并把「谁定的这个日期」写进报告面**。"""

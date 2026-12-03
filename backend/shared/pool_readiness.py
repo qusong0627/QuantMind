@@ -254,6 +254,7 @@ def assess(
     inference_dates: Iterable[str],
     pool: PoolSnapshot,
     custom_configured: bool = True,
+    alpha_configured: bool = True,
 ) -> Readiness:
     """五个事实 → 五段报告（**纯函数**：不读盘、不连库、不看时钟）。
 
@@ -263,6 +264,12 @@ def assess(
     tdx_ind/V5/fused 等自有因子库）→ custom 段判「不适用」（by_design），
     不算断链。口径（2026-12-02 用户指令）：**只在因子真的不全时拦截**——
     库都没有就不存在「不全」；有库但滞后/缺列才打断。
+
+    ``alpha_configured=False``：同一原则延伸到 alpha 段（2026-12-03 用户指令）。
+    全新安装只同步 QuantDB 的因子数据集（l1_factors / l2_factors / …），
+    ``alpha_library`` 不在同步清单里，也没有夜间刷新 → 不是「滞后」，是「没有」。
+    这一段若照常判不就绪，开放版用户的补池链会永远红在 alpha，并误报
+    「开盘后会拦下全部新开仓」。
     """
     dates = {str(d) for d in (inference_dates or ())}
     need = kline_dt  # 上游基准：日K 落到哪天，今天就该有哪个 data_date 的池
@@ -281,16 +288,30 @@ def assess(
     )
 
     # ② alpha 因子库（10-13 的第一根因就在这一段）
-    alpha_ok = bool(need) and bool(alpha_dt) and str(alpha_dt) >= str(need)
-    stages.append(
-        StageReport(
-            key="alpha_library",
-            label=_STAGE_LABELS["alpha_library"],
-            ok=alpha_ok,
-            detail=_cmp_detail("alpha", alpha_dt, need),
-            value=alpha_dt,
+    #    未配置（全新安装只同步 QuantDB 因子集，没有自有 alpha 库）→ 不适用，放行；
+    #    有库但滞后 → 照常拦（10-13 事故形态不能被这条豁免吞掉）。
+    if not alpha_configured:
+        stages.append(
+            StageReport(
+                key="alpha_library",
+                label=_STAGE_LABELS["alpha_library"],
+                ok=True,
+                detail="未配置 alpha 因子库（本部署无自有因子库，属正常）",
+                by_design=True,
+                value=None,
+            )
         )
-    )
+    else:
+        alpha_ok = bool(need) and bool(alpha_dt) and str(alpha_dt) >= str(need)
+        stages.append(
+            StageReport(
+                key="alpha_library",
+                label=_STAGE_LABELS["alpha_library"],
+                ok=alpha_ok,
+                detail=_cmp_detail("alpha", alpha_dt, need),
+                value=alpha_dt,
+            )
+        )
 
     # ③ 自定义因子集（CUSTOM 重建产物，推理的直读源）
     #    未配置（新部署没有自有因子库）→ 不适用，放行；有库但滞后 → 照常拦。
@@ -421,6 +442,20 @@ KLINE_REL = "1_kline_data/daily_forward"
 CUSTOM_L1_REL = "6_ml_datasets/l1_factors"
 
 
+def alpha_library_configured(root: str | Path | None = None) -> bool:
+    """本部署是否配置了 alpha 因子库（数据根下存在该目录即算配置）。
+
+    判据与 ``collect`` 的 ``custom_configured`` 同口径：**库都没有就不存在
+    「不全」**。全新安装只同步 QuantDB 因子数据集（``l1_factors`` 等），
+    ``alpha_library`` 不在同步清单里，也没有夜间刷新——这不是「滞后」，是
+    「本部署没有自有因子库」，补池链不该因此报断链（2026-12-03 用户指令）。
+
+    数据根走 :func:`quantdb_root`（``QM_QUANTDB_DATA_DIR`` 唯一解析），
+    CUSTOM 重建的任务门控与状态卡共用这一处，避免两处各判一套。
+    """
+    return (quantdb_root(root) / ALPHA_LIBRARY_REL).is_dir()
+
+
 def collect(
     *,
     target: str | None = None,
@@ -471,6 +506,7 @@ def collect(
             inference_dates=dates,
             pool=pool_snapshot(target, reports_dir=reports_dir),
             custom_configured=custom_configured,
+            alpha_configured=alpha_library_configured(qdb),
         ),
         target_source=src,
         target_degraded=degraded,

@@ -38,15 +38,26 @@ interface StageVisual {
  *
  * 三态必须分开，尤其第 2 条：方向闸判看空 → 池按设计清空，**不是故障**。把它画成
  * 红的，运维几天内就会开始无视这张卡（10-12 复盘判「强烈看空」，健康链跑出来也是这个形状）。
+ *
+ * `by_design` 现在有两种来源：pool 段是「方向闸清空」，alpha/custom 段是
+ * 「本部署未配置自有因子库」（开放版全新安装只同步 QuantDB 因子集）。
+ * 同一标记、两种话术——把「没有库」说成「看空」同样是谎报。
  */
 function visualOf(stage: PoolReadinessStage): StageVisual {
     if (stage.ok && stage.by_design) {
-        return {
-            icon: <MinusCircleFilled />,
-            ring: 'border-slate-300 text-slate-500 bg-slate-50',
-            text: '按设计清空',
-            hint: '方向闸判看空，候选池本就应该为空——正常',
-        };
+        return stage.key === 'pool'
+            ? {
+                  icon: <MinusCircleFilled />,
+                  ring: 'border-slate-300 text-slate-500 bg-slate-50',
+                  text: '按设计清空',
+                  hint: '方向闸判看空，候选池本就应该为空——正常',
+              }
+            : {
+                  icon: <MinusCircleFilled />,
+                  ring: 'border-slate-300 text-slate-500 bg-slate-50',
+                  text: '不适用',
+                  hint: stage.detail,
+              };
     }
     if (stage.ok) {
         return {
@@ -140,6 +151,12 @@ export const PoolReadinessCard: React.FC = () => {
     const blockedIdx = report?.blocked_stage
         ? stages.findIndex((s) => s.key === report.blocked_stage)
         : -1;
+    // 「按设计」也分两种：pool 段是方向闸清空（看空），alpha/custom 段是
+    // 本部署未配置自有因子库（开放版默认）——汇总话术不能共用一句。
+    const poolCleared = report?.stages.find((s) => s.key === 'pool')?.by_design === true;
+    const skippedStages = (report?.stages ?? []).filter(
+        (s) => s.ok && s.by_design && s.key !== 'pool',
+    );
 
     const shell = 'mt-4 p-3 rounded-lg border border-dashed bg-gray-50/60';
 
@@ -210,9 +227,15 @@ export const PoolReadinessCard: React.FC = () => {
 
                     <div className="mt-2 text-[11px] leading-relaxed">
                         {report.ok ? (
-                            report.by_design ? (
+                            poolCleared ? (
                                 <span className="text-slate-600">
                                     链路完好，候选池按<b>方向闸</b>清空（复盘判看空，属正常）。
+                                </span>
+                            ) : skippedStages.length > 0 ? (
+                                <span className="text-slate-600">
+                                    链路完好；
+                                    {skippedStages.map((s) => s.label).join('、')}
+                                    未配置（本部署无自有因子库），已按设计跳过——候选池已就绪。
                                 </span>
                             ) : (
                                 <span className="text-emerald-700">

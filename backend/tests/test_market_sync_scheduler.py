@@ -123,6 +123,10 @@ def test_run_market_sync_custom_dispatches_dataset_rebuild(monkeypatch):
         return {"written": 2, "mode": "incremental"}
 
     monkeypatch.setattr(bfcd, "rebuild", fake_rebuild)
+    # 本测试锁的是「走重建而非上游同步」；是否配置了自有因子库由下一条测试锁。
+    monkeypatch.setattr(
+        "backend.shared.pool_readiness.alpha_library_configured", lambda: True
+    )
 
     from backend.services.engine.tasks.market_sync_scheduler import run_market_sync
 
@@ -135,6 +139,35 @@ def test_run_market_sync_custom_dispatches_dataset_rebuild(monkeypatch):
     assert len(calls) == 1
     assert calls[0]["start"] == bfcd.DEFAULT_START
     assert calls[0]["min_coverage"] == bfcd.DEFAULT_MIN_COVERAGE
+
+
+def test_run_market_sync_custom_skips_when_alpha_library_absent(monkeypatch):
+    """全新安装只同步 QuantDB 因子集（没有 alpha_library）→ 跳过重建，不报错。
+
+    CUSTOM 的输入是五库合并，alpha_library 不在 QuantDB 同步清单里；硬跑只会
+    在筛选集/源库预检处失败，把「本部署没有自有因子库」渲染成每日故障。
+    """
+    import backend.scripts.build_factor_custom_dataset as bfcd
+
+    calls: list[dict] = []
+
+    def fake_rebuild(**kwargs):
+        calls.append(kwargs)
+        return {"written": 2, "mode": "incremental"}
+
+    monkeypatch.setattr(bfcd, "rebuild", fake_rebuild)
+    monkeypatch.setattr(
+        "backend.shared.pool_readiness.alpha_library_configured", lambda: False
+    )
+
+    from backend.services.engine.tasks.market_sync_scheduler import run_market_sync
+
+    result = run_market_sync("CUSTOM", {"enabled": True, "time": "03:00"})
+
+    assert result["market"] == "CUSTOM"
+    assert result["result"]["skipped"] is True
+    assert "alpha_library" in result["result"]["reason"]
+    assert calls == []  # 没有落入重建（不产生假故障）
 
 
 def test_dispatch_fires_custom_once_per_day(stub_redis, monkeypatch):
