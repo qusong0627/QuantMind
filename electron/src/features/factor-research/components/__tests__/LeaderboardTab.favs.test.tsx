@@ -69,7 +69,9 @@ function renderTab(over: Partial<React.ComponentProps<typeof LeaderboardTab>> = 
       dataset="private"
       market="CN"
       dedup={false}
+      dedupRho={0.9}
       onToggleDedup={vi.fn()}
+      onDedupRhoChange={vi.fn()}
       {...over}
     />,
   );

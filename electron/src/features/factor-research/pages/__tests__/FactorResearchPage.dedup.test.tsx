@@ -9,7 +9,8 @@
  * 假的是 service：按第 4 个参数 dedup 返回不同榜单，验证——
  * 1. 点击芯片后确实带着 dedup=0.9 重新请求；
  * 2. 回来的去重榜单（少了重复行、meta 带 dropped）真实反映到界面上；
- * 3. 再点一次取消，回到不带参数的请求。
+ * 3. 再点一次取消，回到不带参数的请求；
+ * 4. 换阈值档位后带新值重取数（2026-12-03 阈值可调）。
  */
 import React from 'react';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
@@ -127,6 +128,24 @@ describe('FactorResearchPage：去重开关接线', () => {
     await waitFor(() => expect(lastDedupArg()).toBe(0.9));
     await waitFor(() => expect(screen.queryByText('重复B')).toBeNull()); // 被剔的行不再显示
     expect(await screen.findByText(/剔除 1/)).toBeTruthy(); // meta.dropped 上屏
+  });
+
+  test('开启后换阈值档位：带新 dedup 值重取数，芯片跟随新档位', async () => {
+    render(
+      <MemoryRouter>
+        <FactorResearchPage />
+      </MemoryRouter>,
+    );
+    await screen.findByText('重复B');
+
+    fireEvent.click(screen.getByTestId('lb-dedup'));
+    await waitFor(() => expect(lastDedupArg()).toBe(0.9));
+
+    // 阈值选择器只在开启后渲染
+    fireEvent.change(await screen.findByTestId('lb-dedup-rho'), { target: { value: '0.85' } });
+
+    await waitFor(() => expect(lastDedupArg()).toBe(0.85));
+    expect(screen.getByTestId('lb-dedup').textContent).toContain('|ρ|≥0.85');
   });
 
   test('再点一次取消去重：回到不带 dedup 的请求，被剔的行回来', async () => {

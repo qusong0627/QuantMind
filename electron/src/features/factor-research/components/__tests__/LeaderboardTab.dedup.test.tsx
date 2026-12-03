@@ -1,9 +1,10 @@
 /**
- * 排行榜「去重」契约（2026-10-15）：
+ * 排行榜「去重」契约（2026-10-15，2026-12-03 加阈值可调）：
  *
  * 用户：「因子排行增加一个去重选择按钮、就是筛选那一样、去掉重复的就行。然后重新排名」。
- * 于是筛选栏给一个去重开关，口径与筛选页一致——逐月截面 Spearman 均值 |ρ| ≥ 0.9
- * 的同源因子只留榜单更靠前的一个，剔除后由后端重新编号名次。
+ * 于是筛选栏给一个去重开关，口径与筛选页一致——逐月截面 Spearman 均值 |ρ| ≥ 阈值
+ * 的同源因子只留榜单更靠前的一个，剔除后由后端重新编号名次。阈值默认 0.9
+ * （与筛选页同档），开启后可切 0.8/0.85/0.9/0.95。
  *
  * 这里守三条：
  * 1. 开关默认关、点击把切换交回页面（组件不自己管状态、不自己过滤——被剔的行与
@@ -66,7 +67,9 @@ function renderTab(over: Partial<React.ComponentProps<typeof LeaderboardTab>> = 
       meta={{}}
       dataset="private"
       dedup={false}
+      dedupRho={0.9}
       onToggleDedup={vi.fn()}
+      onDedupRhoChange={vi.fn()}
       {...over}
     />,
   );
@@ -113,5 +116,30 @@ describe('LeaderboardTab：去重开关', () => {
     renderTab({ dedup: true, meta: { dedup: { applied: false } } });
 
     expect(screen.getByTestId('lb-dedup').textContent).not.toContain('剔除');
+  });
+});
+
+describe('LeaderboardTab：去重阈值可调', () => {
+  test('关闭时不渲染阈值选择器（关着调阈值没有意义）', () => {
+    renderTab({ dedup: false });
+
+    expect(screen.queryByTestId('lb-dedup-rho')).toBeNull();
+  });
+
+  test('开启后出现阈值选择器，当前档位 = 页面传的 dedupRho', () => {
+    renderTab({ dedup: true, dedupRho: 0.85 });
+
+    const sel = screen.getByTestId('lb-dedup-rho') as HTMLSelectElement;
+    expect(sel.value).toBe('0.85');
+    expect(screen.getByTestId('lb-dedup').textContent).toContain('|ρ|≥0.85');
+  });
+
+  test('换档把新阈值交回页面（本组件不自己重取数）', () => {
+    const onDedupRhoChange = vi.fn();
+    renderTab({ dedup: true, dedupRho: 0.9, onDedupRhoChange });
+
+    fireEvent.change(screen.getByTestId('lb-dedup-rho'), { target: { value: '0.8' } });
+
+    expect(onDedupRhoChange).toHaveBeenCalledWith(0.8);
   });
 });

@@ -34,8 +34,8 @@ import { RegisterToTrainingModal } from '../components/RegisterToTrainingModal';
 import { FactorReportPanel } from '../components/factor-report/FactorReportPanel';
 import { MarketSelector } from '../../../components/layout/MarketSelector';
 
-/** 排行榜去重阈值（与筛选页默认 |ρ| ≥ 0.9 同口径；改这里须同步筛选页语义） */
-const LEADERBOARD_DEDUP_RHO = 0.9;
+/** 排行榜去重默认阈值（可选档位在 LeaderboardTab.DEDUP_RHO_OPTIONS；默认与筛选页 |ρ| ≥ 0.9 同口径） */
+const LEADERBOARD_DEDUP_RHO_DEFAULT = 0.9;
 import { useAppSelector } from '../../../store';
 import { selectCurrentMarket } from '../../../store/slices/uiSlice';
 
@@ -119,8 +119,10 @@ const FactorResearchPage: React.FC = () => {
   const [catalogMeta, setCatalogMeta] = useState<Record<string, unknown>>({});
   const [lbMeta, setLbMeta] = useState<Record<string, unknown>>({});
   const meta = useMemo(() => ({ ...catalogMeta, ...lbMeta }), [catalogMeta, lbMeta]);
-  /** 排行榜去重开关（口径同筛选页 |ρ| ≥ 0.9；切换触发一次后端重算 + 重排名） */
+  /** 排行榜去重开关（口径同筛选页 |ρ| ≥ 阈值；切换触发一次后端重算 + 重排名） */
   const [lbDedup, setLbDedup] = useState(false);
+  /** 去重阈值（|ρ| ≥ 它视为同源；改值即触发一次带新 dedup 参数的取数） */
+  const [lbDedupRho, setLbDedupRho] = useState(LEADERBOARD_DEDUP_RHO_DEFAULT);
   const [range, setRange] = useState<RangeValue>({ preset: 'all', start: null, end: null });
   const [tagFilter, setTagFilter] = useState<string[]>([]);
   /** 左侧目录可收起：目录固定 248px，榜单列多时让它给表格让宽度（会话内记忆即可） */
@@ -369,7 +371,7 @@ const FactorResearchPage: React.FC = () => {
     if (!researchMarket) return;
     let alive = true;
     setLoading(true);
-    getLeaderboard(rangeParams, lbN, dataset, lbDedup ? LEADERBOARD_DEDUP_RHO : 0, researchMarket)
+    getLeaderboard(rangeParams, lbN, dataset, lbDedup ? lbDedupRho : 0, researchMarket)
       .then((lb) => {
         if (!alive) return;
         setRows(lb.leaderboard);
@@ -394,7 +396,7 @@ const FactorResearchPage: React.FC = () => {
     return () => {
       alive = false;
     };
-  }, [rangeParams, lbN, dataset, lbDedup, reloadKey, researchMarket]);
+  }, [rangeParams, lbN, dataset, lbDedup, lbDedupRho, reloadKey, researchMarket]);
 
   useEffect(() => {
     if (!activeCode && rows.length) setActiveCode(rows[0].code);
@@ -744,8 +746,14 @@ const FactorResearchPage: React.FC = () => {
                 onOpenSingle={openSingle}
                 meta={meta}
                 dedup={lbDedup}
+                dedupRho={lbDedupRho}
                 market={researchMarket}
                 onToggleDedup={() => setLbDedup((v) => !v)}
+                // 改阈值即视为要按新口径去重：同时把开关打开（关着改阈值没有意义）
+                onDedupRhoChange={(rho) => {
+                  setLbDedupRho(rho);
+                  setLbDedup(true);
+                }}
                 onRegisterToTraining={canRegister ? () => setRegisterTarget({ codes: selected, dataset }) : undefined}
               />
             ) : tab === 'single' ? (

@@ -55,9 +55,12 @@ interface Props {
   onSendCompose: () => void;
   onOpenSingle: (code: string) => void;
   meta: Record<string, unknown>;
-  /** 去重开关（口径同筛选页：|ρ| ≥ 0.9 的同源因子只留榜单更靠前者）；页面持有状态与取数 */
+  /** 去重开关（口径同筛选页：|ρ| ≥ 阈值的同源因子只留榜单更靠前者）；页面持有状态与取数 */
   dedup: boolean;
+  /** 去重阈值（|ρ| ≥ 它视为同源）；只在开关打开时生效，改值由页面触发重取数 */
+  dedupRho: number;
   onToggleDedup: () => void;
+  onDedupRhoChange: (rho: number) => void;
   /** 仅管理员可见：把勾选因子写进训练因子目录草稿。非管理员不传（不渲染）。 */
   onRegisterToTraining?: () => void;
 }
@@ -136,6 +139,13 @@ const cellValue = (r: LeaderboardRow, key: string): number | null | undefined =>
  *  市场/数据集隔离与旧键迁移口径见 favorites.loadScopedFavs）。 */
 const FAVS_PREFIX = 'qm:factor-research:lb-favs';
 
+/**
+ * 去重阈值可选档位（|ρ| ≥ 档位视为同源）。默认档 0.9 与筛选页口径一致
+ * （见 FactorResearchPage 的 LEADERBOARD_DEDUP_RHO_DEFAULT）；后端接受任意
+ * >0 的值，这里只给常用档，避免手填出 0.999 之类把榜单剔成个位数的怪口径。
+ */
+export const DEDUP_RHO_OPTIONS = [0.8, 0.85, 0.9, 0.95] as const;
+
 /** 列 key → 人话标签（浮层标题用；mv_style / industry 不在列清单里，动态超额列由列自带的 label 走） */
 const LABELS: Record<string, string> = {
   ...Object.fromEntries([...BASE_COLS, ...CN_EXCESS_COLS, ...TAIL_COLS].map((c) => [String(c.key), c.label])),
@@ -161,7 +171,7 @@ const TagToggle: React.FC<{ tag: string; count: number; on: boolean; onClick: ()
 export const LeaderboardTab: React.FC<Props> = ({
   rows, loading, error, selected, tagFilter, n, onNChange, onToggle, onToggleTag,
   categoryFilter, onClearCategoryFilter, onClearTagFilter, dataset, market,
-  onSendCompare, onSendCompose, onOpenSingle, meta, dedup, onToggleDedup,
+  onSendCompare, onSendCompose, onOpenSingle, meta, dedup, dedupRho, onToggleDedup, onDedupRhoChange,
   onRegisterToTraining,
 }) => {
   /** 期货无市值：同列展示「持仓名义规模」，风格档与筛选选项随之改口径 */
@@ -492,7 +502,7 @@ export const LeaderboardTab: React.FC<Props> = ({
           title={
             dedup
               ? `取消去重：恢复全量榜单（当前已剔除同源重复因子并重新排名${dedupDropped != null ? `，剔除 ${dedupDropped} 个` : ''}）`
-              : '去重（与筛选页同口径）：|ρ| ≥ 0.9 的同源因子只保留榜单更靠前的一个，剔除后重新排名'
+              : `去重（与筛选页同口径）：|ρ| ≥ ${dedupRho} 的同源因子只保留榜单更靠前的一个，剔除后重新排名`
           }
           className={`flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[10px] font-bold transition-colors ${
             dedup
@@ -501,9 +511,25 @@ export const LeaderboardTab: React.FC<Props> = ({
           }`}
         >
           <Combine className="w-2.5 h-2.5" />
-          去重 |ρ|≥0.9
+          去重 |ρ|≥{dedupRho}
           {dedup && dedupDropped != null && ` · 剔除 ${dedupDropped}`}
         </button>
+        {/* 阈值只在开启后出现：关着的时候调它没有意义，摆在筛选栏里反而多一枚噪音 */}
+        {dedup && (
+          <select
+            data-testid="lb-dedup-rho"
+            value={dedupRho}
+            onChange={(e) => onDedupRhoChange(Number(e.target.value))}
+            title="去重阈值：|ρ| ≥ 阈值的同源因子只保留榜单更靠前的一个（换档后按新口径重新取数）"
+            className="rounded-full border border-sky-200 bg-sky-50/60 px-1.5 py-0.5 text-[10px] font-bold text-sky-600 outline-none hover:border-sky-300"
+          >
+            {DEDUP_RHO_OPTIONS.map((v) => (
+              <option key={v} value={v}>
+                |ρ|≥{v}
+              </option>
+            ))}
+          </select>
+        )}
         {categoryFilter && (
           <button
             onClick={onClearCategoryFilter}
@@ -593,7 +619,8 @@ export const LeaderboardTab: React.FC<Props> = ({
             <b>标签</b>：点一个只看它；同组多选取并集（环境内 / 时效内），两组同时选取得交集。
             点行内标签、{isFutures ? '规模' : '市值'}风格芯片同样能直接筛。
             <b>自选</b>：行首 ★ 收藏（按数据集记住），「自选 N」一键只看收藏。
-            <b>去重</b>：一键剔同源（|ρ| ≥ 0.9，逐月截面 Spearman 均值口径，与筛选页一致）——
+            <b>去重</b>：一键剔同源（|ρ| ≥ 阈值，默认 0.9、可切 0.8/0.85/0.9/0.95，逐月截面 Spearman
+            均值口径，与筛选页一致）——
             成对的重复因子只留榜单更靠前的一个，其余不再显示、名次重新连续编号（综合分不重算）。
             <b>排序</b>：点列头文字（如「最大回撤」看最抗跌、「年化」看最赚钱）。
             点左侧目录的分类名（L1/L2）= 只看该类，再点一次或点「分类」徽章取消；

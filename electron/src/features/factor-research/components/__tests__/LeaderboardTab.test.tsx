@@ -60,7 +60,9 @@ function renderTab(
       meta={{}}
       dataset="private"
       dedup={false}
+      dedupRho={0.9}
       onToggleDedup={vi.fn()}
+      onDedupRhoChange={vi.fn()}
       {...over}
     />,
   );
