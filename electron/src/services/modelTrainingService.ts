@@ -1370,11 +1370,15 @@ class ModelTrainingService {
   }
 
   async precheckInference(modelId: string, inferenceDate?: string): Promise<InferencePrecheckResult> {
+    // 预检是只读检查，但融合模型要**逐成员**扫因子库（describe + read_day），
+    // 冷启动实测可达数十秒；默认 30s 会把「预检超时」渲染成「前置检查未通过」，
+    // 用户看到的就是「点推理没反应/没股票」。给足 3 分钟，与 run 的 5 分钟同向。
     const resp = await this.client.get<InferencePrecheckResult>('/models/inference/precheck', {
       params: {
         model_id: modelId,
         inference_date: inferenceDate,
       },
+      timeout: 180000,
     });
     return resp.data;
   }

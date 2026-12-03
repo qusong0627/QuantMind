@@ -3470,6 +3470,64 @@ def _build_precheck_items(
     return items
 
 
+#: 预检日期回退的最大级数。融合模型各成员库的停更日期不同（2026-12-03 实测：
+#: 12-03 → 12-01 → 11-30 要退两级），单次回退会被下一个成员继续挡住。
+_MAX_PRECHECK_FALLBACKS = 5
+
+
+def _build_precheck_with_fallback(
+    *,
+    resolved_model_id: str,
+    model_dir: Path,
+    model_file: str,
+    runner: InferenceScriptRunner,
+    model_market: str,
+    data_trade_date: str,
+    prediction_trade_date: str,
+) -> tuple[str, str, list[dict[str, Any]], bool]:
+    """构建预检项，并按 ``latest_available_date`` **多级**回退数据日。
+
+    返回 ``(data_trade_date, prediction_trade_date, items, fell_back)``。
+    日期只会往回退，上限 :data:`_MAX_PRECHECK_FALLBACKS`，防探针给出循环日期。
+    预检通过后即停止；非日期类硬失败（缺列/脚本缺失）不回退，原样返回。
+    """
+    fell_back = False
+    seen: set[str] = set()
+    for _ in range(_MAX_PRECHECK_FALLBACKS):
+        items = _build_precheck_items(
+            resolved_model_id=resolved_model_id,
+            model_dir=model_dir,
+            model_file=model_file,
+            runner=runner,
+            data_trade_date=data_trade_date,
+            prediction_trade_date=prediction_trade_date,
+        )
+        if _precheck_passed(items):
+            return data_trade_date, prediction_trade_date, items, fell_back
+        latest = ""
+        for item in items:
+            if item.get("key") == "market_data_ready" and not item.get("passed"):
+                latest = str(item.get("latest_available_date") or "")
+                break
+        if not latest or latest == data_trade_date or latest in seen:
+            return data_trade_date, prediction_trade_date, items, fell_back
+        seen.add(data_trade_date)
+        data_trade_date = latest
+        prediction_trade_date = runner._resolve_prediction_trade_date(
+            data_trade_date, market=model_market
+        )
+        fell_back = True
+    items = _build_precheck_items(
+        resolved_model_id=resolved_model_id,
+        model_dir=model_dir,
+        model_file=model_file,
+        runner=runner,
+        data_trade_date=data_trade_date,
+        prediction_trade_date=prediction_trade_date,
+    )
+    return data_trade_date, prediction_trade_date, items, fell_back
+
+
 def _precheck_passed(items: list[dict[str, Any]]) -> bool:
     return all(
         bool(item.get("passed")) for item in items if item.get("severity") != "soft"
@@ -3526,35 +3584,22 @@ async def precheck_inference(
     prediction_trade_date = runner._resolve_prediction_trade_date(
         data_trade_date, market=model_market
     )
-    items = _build_precheck_items(
+    # 数据回退：指定日期无数据时按 latest_available_date 多级回退
+    # （融合成员库停更日期不同，单次回退会被下一个成员继续挡住）。
+    (
+        data_trade_date,
+        prediction_trade_date,
+        items,
+        data_fallback,
+    ) = _build_precheck_with_fallback(
         resolved_model_id=requested_model_id,
         model_dir=model_dir,
         model_file=str(resolved.model_file or ""),
         runner=runner,
+        model_market=model_market,
         data_trade_date=data_trade_date,
         prediction_trade_date=prediction_trade_date,
     )
-
-    # 数据回退：如果指定日期无数据但有更新的可用日期，自动回退
-    data_fallback = False
-    for item in items:
-        if item.get("key") == "market_data_ready" and not item.get("passed"):
-            latest = item.get("latest_available_date")
-            if latest and latest != data_trade_date:
-                data_trade_date = latest
-                prediction_trade_date = runner._resolve_prediction_trade_date(
-                    data_trade_date, market=model_market
-                )
-                items = _build_precheck_items(
-                    resolved_model_id=requested_model_id,
-                    model_dir=model_dir,
-                    model_file=str(resolved.model_file or ""),
-                    runner=runner,
-                    data_trade_date=data_trade_date,
-                    prediction_trade_date=prediction_trade_date,
-                )
-                data_fallback = True
-            break
 
     items.insert(
         0,
@@ -3655,33 +3700,21 @@ async def _execute_single_day_inference(
     prediction_trade_date = runner._resolve_prediction_trade_date(
         data_trade_date, market=model_market
     )
-    precheck_items = _build_precheck_items(
+    # 数据回退与 precheck 路由共用同一份多级回退实现。
+    (
+        data_trade_date,
+        prediction_trade_date,
+        precheck_items,
+        _data_fallback,
+    ) = _build_precheck_with_fallback(
         resolved_model_id=requested_model_id,
         model_dir=model_dir,
         model_file=str(resolved.model_file or ""),
         runner=runner,
+        model_market=model_market,
         data_trade_date=data_trade_date,
         prediction_trade_date=prediction_trade_date,
     )
-
-    # 数据回退：如果指定日期无数据但有更新的可用日期，自动回退
-    for item in precheck_items:
-        if item.get("key") == "market_data_ready" and not item.get("passed"):
-            latest = item.get("latest_available_date")
-            if latest and latest != data_trade_date:
-                data_trade_date = latest
-                prediction_trade_date = runner._resolve_prediction_trade_date(
-                    data_trade_date, market=model_market
-                )
-                precheck_items = _build_precheck_items(
-                    resolved_model_id=requested_model_id,
-                    model_dir=model_dir,
-                    model_file=str(resolved.model_file or ""),
-                    runner=runner,
-                    data_trade_date=data_trade_date,
-                    prediction_trade_date=prediction_trade_date,
-                )
-            break
 
     precheck_items.insert(
         0,
