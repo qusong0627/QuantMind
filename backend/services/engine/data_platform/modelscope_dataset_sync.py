@@ -42,6 +42,10 @@ DEFAULT_REVISION = "master"
 
 TREE_PAGE_SIZE = 1000
 TREE_WORKERS = 6
+# 魔搭 tree API 的 Recursive 全仓清单 TotalCount 最多返回 100000，
+# 且只提供前 100 页；超出部分静默丢失（表现为「初始化数据」缺整个数据集，
+# 例如第六大类 6_ml_datasets）。达到该值即视为被截断，改按顶层目录分片枚举。
+TREE_TOTAL_CAP = 100_000
 DEFAULT_WORKERS = 6
 DOWNLOAD_RETRIES = 3
 FILE_PROGRESS_STEP = 25
@@ -132,21 +136,30 @@ def _file_url(endpoint: str, repo_id: str, revision: str, rel_path: str) -> str:
 
 
 def _fetch_tree_page(
-    client: httpx.Client, url: str, revision: str, page: int
+    client: httpx.Client,
+    url: str,
+    revision: str,
+    page: int,
+    root: str | None = None,
+    recursive: bool = True,
 ) -> tuple[list[dict[str, Any]], int | None]:
-    """拉取单页 tree；失败重试，返回 (entries, TotalCount)。"""
+    """拉取单页 tree；失败重试，返回 (entries, TotalCount)。
+
+    root：限定枚举范围（仓库内相对目录，如 ``6_ml_datasets``）。按目录分片
+    枚举可绕开全仓 Recursive 的 100000 条上限。
+    """
+    params: dict[str, Any] = {
+        "Revision": revision,
+        "Recursive": "true" if recursive else "false",
+        "PageNumber": page,
+        "PageSize": TREE_PAGE_SIZE,
+    }
+    if root:
+        params["Root"] = root
     last_exc: Exception | None = None
     for attempt in range(DOWNLOAD_RETRIES):
         try:
-            resp = client.get(
-                url,
-                params={
-                    "Revision": revision,
-                    "Recursive": "true",
-                    "PageNumber": page,
-                    "PageSize": TREE_PAGE_SIZE,
-                },
-            )
+            resp = client.get(url, params=params)
             resp.raise_for_status()
             body = resp.json()
             if body.get("Code") != 200:
@@ -166,6 +179,112 @@ def _fetch_tree_page(
     raise last_exc if last_exc else RuntimeError("ModelScope tree API 失败")
 
 
+def _dataset_roots() -> list[str]:
+    """仓库顶层目录（1_kline_data ~ 6_ml_datasets），按 DATASETS 顺序去重。"""
+    from backend.shared.quantdb_datasets import DATASETS
+
+    roots: list[str] = []
+    for spec in DATASETS:
+        top = spec.rel_dir.split("/", 1)[0]
+        if top not in roots:
+            roots.append(top)
+    return roots
+
+
+def _list_child_dirs(
+    client: httpx.Client, url: str, revision: str, root: str
+) -> list[str]:
+    """非递归列举 root 下的直接子目录（全路径），用于分片继续枚举。"""
+    entries, total = _fetch_tree_page(
+        client, url, revision, 1, root=root, recursive=False
+    )
+    dirs = [
+        e["Path"] for e in entries if e.get("Type") == "tree" and e.get("Path")
+    ]
+    if total is not None:
+        last_page = (total + TREE_PAGE_SIZE - 1) // TREE_PAGE_SIZE
+        for page in range(2, last_page + 1):
+            more, _ = _fetch_tree_page(
+                client, url, revision, page, root=root, recursive=False
+            )
+            dirs.extend(
+                e["Path"] for e in more if e.get("Type") == "tree" and e.get("Path")
+            )
+    return dirs
+
+
+def _fetch_scope_entries(
+    client: httpx.Client,
+    url: str,
+    revision: str,
+    root: str,
+    should_cancel: Callable[[], bool] | None,
+    progress_cb: Callable[..., None] | None,
+) -> list[dict[str, Any]]:
+    """递归枚举单个 Root 子树的全部条目，必要时按子目录继续分片。
+
+    单个 scope 的 TotalCount 也触达上限时（实际取回条目数小于宣称总数），
+    改为对其直接子目录逐个递归，保证不漏数据集。
+    """
+    entries_all: list[dict[str, Any]] = []
+    page = 1
+    entries, total = _fetch_tree_page(client, url, revision, page, root=root)
+    entries_all.extend(entries)
+    if total is not None and total > TREE_PAGE_SIZE and entries:
+        last_page = (total + TREE_PAGE_SIZE - 1) // TREE_PAGE_SIZE
+        pages = list(range(2, last_page + 1))
+        with ThreadPoolExecutor(max_workers=min(_tree_workers(), len(pages))) as pool:
+            futures = {
+                pool.submit(_fetch_tree_page, client, url, revision, p, root): p
+                for p in pages
+            }
+            for fut in as_completed(futures):
+                if should_cancel is not None and should_cancel():
+                    for pending in futures:
+                        pending.cancel()
+                    break
+                batch, _ = fut.result()
+                entries_all.extend(batch)
+                if progress_cb:
+                    progress_cb("enumerate", done=len(entries_all), total=total)
+    else:
+        while entries and (total is None or len(entries_all) < total):
+            if should_cancel is not None and should_cancel():
+                break
+            page += 1
+            entries, page_total = _fetch_tree_page(
+                client, url, revision, page, root=root
+            )
+            if total is None:
+                total = page_total
+            entries_all.extend(entries)
+            if progress_cb:
+                progress_cb(
+                    "enumerate", done=len(entries_all), total=total or len(entries_all)
+                )
+
+    if total is not None and len(entries_all) < total:
+        child_dirs = _list_child_dirs(client, url, revision, root)
+        if child_dirs:
+            log.warning(
+                "[MODELSCOPE] %s 条目 %d/%d 被上限截断，改按 %d 个子目录枚举",
+                root,
+                len(entries_all),
+                total,
+                len(child_dirs),
+            )
+            entries_all = []
+            for child in child_dirs:
+                if should_cancel is not None and should_cancel():
+                    break
+                entries_all.extend(
+                    _fetch_scope_entries(
+                        client, url, revision, child, should_cancel, progress_cb
+                    )
+                )
+    return entries_all
+
+
 def list_remote_files(
     *,
     endpoint: str | None = None,
@@ -176,8 +295,9 @@ def list_remote_files(
 ) -> list[RemoteFile]:
     """分页枚举魔搭仓库全部 blob（递归），返回带 sha256/size 的清单。
 
-    首屏拿到 TotalCount 后，其余页并发拉取（默认 6 路）：远端 10 万条
-    清单约 106 页，串行按单页 0.2~0.6s 要 30~60s，并发后通常 5~10s。
+    首屏拿到 TotalCount 后，其余页并发拉取（默认 6 路）。注意魔搭全仓
+    Recursive 清单在 100000 条处截断（TREE_TOTAL_CAP），此时改按顶层
+    目录分片枚举，否则靠后的数据集（如第六大类 6_ml_datasets）会整类丢失。
     """
     ep = (endpoint or _endpoint()).rstrip("/")
     repo = repo_id or _repo_id()
@@ -216,7 +336,27 @@ def list_remote_files(
         if progress_cb:
             progress_cb("enumerate", done=seen_entries, total=total or seen_entries)
 
-        if total is not None and total > TREE_PAGE_SIZE and entries:
+        if total is not None and total >= TREE_TOTAL_CAP:
+            # 全仓清单被服务端截断：丢弃已取条目，按顶层目录分片重新枚举。
+            log.warning(
+                "[MODELSCOPE] 全仓 Recursive 清单 TotalCount=%s 触达上限 %s，"
+                "改按顶层目录分片枚举",
+                total,
+                TREE_TOTAL_CAP,
+            )
+            files.clear()
+            seen_entries = 0
+            page = 0
+            for root in _dataset_roots():
+                if should_cancel is not None and should_cancel():
+                    break
+                _absorb(
+                    _fetch_scope_entries(
+                        client, url, rev, root, should_cancel, progress_cb
+                    )
+                )
+                page += 1
+        elif total is not None and total > TREE_PAGE_SIZE and entries:
             # 已知总页数：其余页并发拉取。httpx.Client 线程安全。
             page = (total + TREE_PAGE_SIZE - 1) // TREE_PAGE_SIZE
             pages = list(range(2, page + 1))
@@ -250,7 +390,7 @@ def list_remote_files(
                         "enumerate", done=seen_entries, total=total or seen_entries
                     )
 
-    log.info("[MODELSCOPE] 枚举 %d 个文件（%d 页）", len(files), page)
+    log.info("[MODELSCOPE] 枚举 %d 个文件（%d 页/分片）", len(files), page)
     return list(files.values())
 
 

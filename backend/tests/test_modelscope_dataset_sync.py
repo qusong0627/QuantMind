@@ -287,6 +287,87 @@ def test_list_remote_files_fetches_remaining_pages_concurrently(monkeypatch):
     assert progress[-1] == (5, 5)
 
 
+def test_list_remote_files_splits_when_repo_total_hits_cap(monkeypatch):
+    """全仓 TotalCount 触达上限时按顶层目录分片，靠后数据集（第六大类）不丢。"""
+    monkeypatch.setattr(ms, "TREE_TOTAL_CAP", 3)
+    whole = {
+        "Code": 200,
+        "Data": {
+            "TotalCount": 3,
+            "Files": [
+                _blob("1_kline_data/daily_forward/dt=20260101/data.parquet", b"a")
+            ],
+        },
+    }
+    scoped = {
+        "1_kline_data": [
+            {
+                "Code": 200,
+                "Data": {
+                    "TotalCount": 1,
+                    "Files": [
+                        _blob(
+                            "1_kline_data/daily_forward/dt=20260101/data.parquet", b"a"
+                        )
+                    ],
+                },
+            }
+        ],
+        "2_base_sector": [
+            {
+                "Code": 200,
+                "Data": {
+                    "TotalCount": 1,
+                    "Files": [
+                        _blob("2_base_sector/trading_calendar/calendar.parquet", b"b")
+                    ],
+                },
+            }
+        ],
+        "6_ml_datasets": [
+            {
+                "Code": 200,
+                "Data": {
+                    "TotalCount": 1,
+                    "Files": [
+                        _blob("6_ml_datasets/l1_factors/dt=20260101/data.parquet", b"c")
+                    ],
+                },
+            }
+        ],
+    }
+
+    class _ScopedClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def get(self, url, params=None):
+            params = params or {}
+            root = params.get("Root")
+            page = int(params.get("PageNumber", 1))
+            if root is None:
+                return _JsonResp(whole)
+            pages = scoped.get(root) or []
+            if page - 1 >= len(pages):
+                return _JsonResp({"Code": 200, "Data": {"TotalCount": 0, "Files": []}})
+            return _JsonResp(pages[page - 1])
+
+    monkeypatch.setattr(ms.httpx, "Client", _ScopedClient)
+
+    files = ms.list_remote_files(endpoint="https://example.test", repo_id="ns/repo")
+    assert {f.dataset for f in files} == {
+        "daily_forward",
+        "trading_calendar",
+        "l1_factors",
+    }
+
+
 # ---------------------------------------------------------------------------
 # init_from_modelscope
 # ---------------------------------------------------------------------------
