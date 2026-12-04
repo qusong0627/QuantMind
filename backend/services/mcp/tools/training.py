@@ -3,6 +3,7 @@
 from ..config import config
 from ..errors import McpError
 from ..registry import arg, build_input_schema, register_tool
+from ..shaper import to_bool
 from ._helpers import ensure_capacity, first_str, submitted, to_int
 
 _TRAIN_FIELDS = (
@@ -119,6 +120,15 @@ async def qm_train_model(ctx, args):
         value = args.get(key)
         if value not in (None, "", []):
             body[key] = value
+    market = str(args.get("market") or "").strip()
+    if market:
+        # The training service resolves the market from payload.context.market
+        # (falling back to the benchmark), so a top-level market alone is silently
+        # ignored; mirror it into context so the argument actually takes effect.
+        context = body.get("context")
+        context = dict(context) if isinstance(context, dict) else {}
+        context["market"] = market
+        body["context"] = context
     if not body:
         raise McpError("INVALID_ARGUMENT", "至少提供 payload 或一个训练参数")
     ensure_capacity(ctx)
@@ -169,7 +179,7 @@ async def qm_model_registry(ctx, args):
             "api",
             "/api/v1/models",
             params={
-                "include_archived": bool(args.get("include_archived", False)),
+                "include_archived": to_bool(args.get("include_archived"), False),
                 "market": args.get("market") or "CN",
             },
         )
@@ -181,7 +191,7 @@ async def qm_model_registry(ctx, args):
         f"/api/v1/models/{model_id}",
     )
     payload = {"model": model}
-    if bool(args.get("include_quality", True)):
+    if to_bool(args.get("include_quality"), True):
         window = to_int(args.get("quality_window"), 60, minimum=5, maximum=500)
         payload["quality"] = await ctx.fetch(
             "model.quality",

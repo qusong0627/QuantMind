@@ -22,6 +22,7 @@ class Identity:
     user_id: str
     tenant_id: str
     scopes: list[str] = field(default_factory=list)
+    expires_at: str | None = None
 
     @property
     def owner(self) -> str:
@@ -131,6 +132,7 @@ class TokenExchange:
             user_id=user_id,
             tenant_id=tenant_id,
             scopes=scopes,
+            expires_at=str(data.get("expires_at") or "").strip() or None,
         )
 
     def invalidate(self, access_key: str) -> None:

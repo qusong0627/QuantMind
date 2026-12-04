@@ -100,7 +100,13 @@ def resolve_mcp_endpoint(
         # direct connections use the dedicated MCP port.
         mode = "path" if forwarded else "port"
 
-    port = os.getenv("MCP_PUBLIC_PORT", MCP_DEFAULT_PORT).strip() or MCP_DEFAULT_PORT
+    # Default to the port MCP actually listens on: a deployment that only
+    # changes MCP_PORT must not be shown a stale 8010 address.
+    port = (
+        os.getenv("MCP_PUBLIC_PORT", "").strip()
+        or os.getenv("MCP_PORT", "").strip()
+        or MCP_DEFAULT_PORT
+    )
     hostname, _ = _split_host(host_value)
 
     if mode == "path":

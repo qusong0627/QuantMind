@@ -80,7 +80,7 @@ async def qm_run_factor_mining(ctx, args):
             "include": arg(
                 "附加内容",
                 type="array",
-                items={"type": "string", "enum": ["stats", "categories", "universes"]},
+                items={"type": "string", "enum": ["categories", "universes"]},
             ),
         }
     ),
@@ -99,6 +99,9 @@ async def qm_factor_library(ctx, args):
     include = args.get("include") or []
     if isinstance(include, str):
         include = [part.strip() for part in include.split(",") if part.strip()]
+    unknown = [item for item in include if item not in ("categories", "universes")]
+    if unknown:
+        ctx.note(f"忽略不支持的 include 值: {', '.join(map(str, unknown))}")
     calls = [
         (
             "factors",
@@ -171,6 +174,8 @@ async def qm_factor_library(ctx, args):
 )
 async def qm_factor_job_submit(ctx, args):
     kind = str(args.get("kind") or "backtest").lower()
+    if kind not in {"backtest", "validate", "materialize", "batch"}:
+        raise McpError("INVALID_ARGUMENT", f"未知作业类型: {kind}")
     payload = {
         "kind": "validate" if kind == "validate" else "backtest",
         "universe": args.get("universe") or "csi300",
@@ -189,7 +194,10 @@ async def qm_factor_job_submit(ctx, args):
     elif kind == "materialize":
         if not args.get("factor_id"):
             raise McpError("INVALID_ARGUMENT", "materialize 需要 factor_id")
+        # FactorMaterializeRequest forbids extra fields and has no data_source;
+        # sending it fails the whole request with 422.
         payload.pop("kind", None)
+        payload.pop("data_source", None)
         payload["factor_id"] = args["factor_id"]
         path = "/api/v1/alpha-agent/factor-jobs/materialize"
     else:

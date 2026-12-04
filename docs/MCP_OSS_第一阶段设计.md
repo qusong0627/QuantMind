@@ -2,7 +2,7 @@
 
 > 范围：模型训练、推理、因子挖掘、策略回测 4 条链路。
 > 目标：让用户自带 Agent（Claude Desktop / Cursor / WorkBuddy 等）通过远程 MCP 调用 OSS 版自有算力，而不是把企业版 85 个工具整体搬过来。
-> 状态：设计稿 + 首批实现。已完成动态地址、MCP 服务骨架、15+ 核心工具与前端配置页；尚未做真实上游联调。
+> 状态：设计稿 + 首批实现。已完成动态地址、MCP 服务骨架、18 个核心工具与前端配置页；尚未做真实上游联调。
 >
 > 已落地（2026-12-03）：
 > - `GET /api/v1/system/mcp-endpoint` 动态地址推导（4.4 节）
@@ -10,6 +10,25 @@
 > - `backend/services/mcp/` 骨架、任务适配、18 个工具、`/health`
 > - `main_oss.py` 第 5 服务、compose 8010 端口与 MCP 环境变量
 > - 用户中心「MCP 配置」页签与 `McpSettings.tsx`
+>
+> 行为收敛（2026-12-04，代码为准）：
+> - **幂等只对「上游确定未受理」的错误释放收据**：`INVALID_ARGUMENT` / `CONCURRENCY_LIMITED` /
+>   `PRECONDITION_FAILED` / `RATE_LIMITED` / scope 类错误才 `drop`；超时、上游不可用、内部错误
+>   一律保留收据，重试返回 `CONFLICT` 并提示先 `qm_task_list` 核对，避免同一作业被提交两次（8.4 节）。
+> - **取消语义改为「受理即 true」**：`cancelled=true` 只代表上游受理了取消请求，是否停止看 `status`
+>   轮询；已终态 / 不存在 / 不可取消的任务返回 `cancelled=false` 与真实状态，不再伪造 `running`（8.3 节）。
+> - **任务归属前置于上游**：`qm_task_status` / `qm_task_cancel` 先查登记表 owner，跨用户直接
+>   `TASK_NOT_FOUND`；登记表缺失（重启/过期）仍放行，由上游按身份过滤兜底。
+> - **并发额度不再被未轮询任务占死**：`pending` 超过 `MCP_PENDING_STALE_S`（默认 1800s）不再计数。
+> - **`qm_factor_job_submit(kind=materialize)` 不再 422**：materialize 请求体已剔除上游
+>   `extra="forbid"` 不接受的 `kind` / `data_source`。
+> - **`qm_run_inference` 默认可用**：lookback 缺 `anchor_date` 时取今天（Asia/Shanghai），
+>   `range` 缺日期区间前置于 MCP 拦截。
+> - **参数不再被静默忽略**：`equity_curve_points` 真正采样资金/回撤曲线并置 `meta.truncated`；
+>   `symbol` 统一经 `StockCodeUtil` 归一；布尔参数兼容 `"false"` 等字符串；训练 `market` 同步进
+>   `context.market`。
+> - **`MCP_PUBLIC_PORT` 留空即跟随 `MCP_PORT`**，避免只改端口后页面仍显示 8010。
+
 
 ---
 
@@ -119,7 +138,7 @@ environment:
   - MCP_TASK_REGISTRY_TTL_S=${MCP_TASK_REGISTRY_TTL_S:-604800}
   # 可选：固定公网地址/域名；不填则按请求 Host 动态推导
   - MCP_PUBLIC_BASE_URL=${MCP_PUBLIC_BASE_URL:-}
-  - MCP_PUBLIC_PORT=${MCP_PUBLIC_PORT:-8010}
+  - MCP_PUBLIC_PORT=${MCP_PUBLIC_PORT:-}      # 留空跟随 MCP_PORT
   - MCP_PUBLIC_MODE=${MCP_PUBLIC_MODE:-auto}   # auto | port | path
 ```
 
@@ -349,7 +368,7 @@ backend/services/mcp/
 
 ## 7. 工具清单（P1 核心）
 
-共 15 个核心工具，按 4 条链路 + 元工具 + 任务工具组织。
+共 18 个核心工具，按 4 条链路 + 元工具 + 任务工具组织。
 
 ### 7.1 元工具
 
@@ -465,13 +484,17 @@ Redis 只保留：
 - `alpha_factor_mining`：`POST /alpha-agent/tasks/{id}/cancel`，可取消。
 - `factor_job`：`POST /alpha-agent/factor-jobs/{id}/cancel`，可取消。
 - `qlib_backtest`：`POST /qlib/task/{id}/stop`，可取消；但上游对不存在的任务也可能返回 200，**只对登记表/可解析 ID 且 owner 匹配的任务转发**。
-- `inference_batch` / `inference_single`：无取消端点，`cancellable=false`，返回原因。
-- 终态任务再取消：返回当前状态，不报假成功。
+- `inference_batch` / `inference_single`：无取消端点，`cancellable=false`，返回**上游真实状态**与原因（不再硬编码 `running`）。
+- 终态任务再取消：`cancelled=false` + 当前状态，不转发取消请求，不报假成功。
+- `cancelled=true` 只表示上游已受理取消请求；是否真正停止由 `qm_task_status` 轮询到 `cancelled` 终态确认。
 
 ### 8.4 幂等与并发
 
 - 任务型工具入参注入 `idempotency_key`。
-- Redis 收据：`sha256(tool + key + args)`；同键同参返回原回执；同键不同参返回 `CONFLICT`；提交结果不明时保持原键，提示查任务。
+- Redis 收据：`sha256(tool + key + args)`；同键同参返回原回执；同键不同参返回 `CONFLICT`。
+- 提交结果不明（超时 / 上游不可用 / 内部错误）时**保持原键**并提示查任务；只有「上游确定未受理」的错误
+  （`INVALID_ARGUMENT`、`CONCURRENCY_LIMITED`、`PRECONDITION_FAILED`、`RATE_LIMITED`、scope 类）
+  才释放收据，允许同键修正后重试。收据写失败不得覆盖已成功的 `task_id`。
 - 并发：`MCP_MAX_TASK_CONCURRENCY` 默认 3，按 `mcp:tasks:{owner}` 中 pending/running 计数；上游自身的回测名额/alpha 并发上限继续生效，MCP 不重复实现。
 - 提交防抖：同一 Key 同时在途提交最多 2 个。
 

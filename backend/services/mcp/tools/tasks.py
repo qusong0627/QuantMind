@@ -70,6 +70,21 @@ async def _fetch_status(ctx, kind: str, upstream_id: str) -> tuple[dict, str, An
     return data if isinstance(data, dict) else {}, status, raw_status
 
 
+def _ensure_owner(ctx, task_id: str) -> None:
+    """Reject a task_id that belongs to another owner.
+
+    The registry may legitimately miss a task (container restart, registry
+    expiry); upstream services still filter by the authenticated identity, so a
+    miss is allowed through and a known foreign owner is not.
+    """
+    record = task_store.get(task_id)
+    if not record:
+        return
+    owner = str(record.get("owner") or "")
+    if owner and owner != ctx.identity.owner:
+        raise McpError("TASK_NOT_FOUND", "任务不存在或无权访问")
+
+
 @register_tool(
     name="qm_task_status",
     description=(
@@ -89,6 +104,7 @@ async def qm_task_status(ctx, args):
     if parsed is None:
         raise McpError("TASK_NOT_FOUND", "task_id 格式无效，可用 qm_task_list 找回")
     spec, upstream_id = parsed
+    _ensure_owner(ctx, task_id)
     data, status, raw_status = await _fetch_status(ctx, spec.kind, upstream_id)
     task_store.update_status(task_id, status, raw_status)
     return _task_summary(
@@ -101,12 +117,23 @@ async def qm_task_status(ctx, args):
     )
 
 
+async def _peek_status(ctx, spec, upstream_id: str, *, fallback: str) -> tuple[str, Any]:
+    if not spec.status_path:
+        return "unknown", None
+    try:
+        _data, status, raw_status = await _fetch_status(ctx, spec.kind, upstream_id)
+    except McpError:
+        return fallback, None
+    return status, raw_status
+
+
 @register_tool(
     name="qm_task_cancel",
     description=(
-        "取消仍可取消的任务。传入提交工具返回的 task_id。"
-        "不可取消或已终态的任务返回 cancelled=false 与原因；"
-        "运行中可能先进入 stopping，需继续用 qm_task_status 轮询到 cancelled。"
+        "请求取消任务。传入提交工具返回的 task_id。"
+        "cancelled=true 只表示上游已受理取消请求，不等于已停止："
+        "用 qm_task_status 轮询到 cancelled 终态才算真正取消。"
+        "已终态、不可取消或不存在的任务返回 cancelled=false 与原因。"
     ),
     input_schema=build_input_schema(
         {"task_id": arg("任务 ID")}, required=["task_id"]
@@ -120,13 +147,40 @@ async def qm_task_cancel(ctx, args):
     if parsed is None:
         raise McpError("TASK_NOT_FOUND", "task_id 格式无效，可用 qm_task_list 找回")
     spec, upstream_id = parsed
+    _ensure_owner(ctx, task_id)
+
     if not spec.cancellable or not spec.cancel_path:
+        status, raw_status = await _peek_status(
+            ctx, spec, upstream_id, fallback="unknown"
+        )
         return {
             "task_id": task_id,
             "kind": spec.kind,
             "cancelled": False,
-            "status": "running",
+            "status": status,
+            "raw_status": raw_status,
             "reason": spec.note or "该任务不支持取消",
+        }
+
+    # Cancel of an already-terminal task is a silent no-op upstream; report the
+    # truth instead of pretending the request stopped something.
+    current, current_raw = await _peek_status(
+        ctx, spec, upstream_id, fallback="unknown"
+    )
+    if current in TERMINAL_STATES:
+        task_store.update_status(task_id, current, current_raw)
+        return {
+            "task_id": task_id,
+            "kind": spec.kind,
+            "cancelled": False,
+            "status": current,
+            "raw_status": current_raw,
+            "reason": (
+                "任务不存在或已过期"
+                if current == "not_found"
+                else "任务已处于终态，无需取消"
+            ),
+            "note": "cancelled=false 且 status 为终态时，不再发送取消请求。",
         }
 
     try:
@@ -148,12 +202,9 @@ async def qm_task_cancel(ctx, args):
             }
         raise
 
-    status = "cancelling"
-    raw_status = None
-    try:
-        _data, status, raw_status = await _fetch_status(ctx, spec.kind, upstream_id)
-    except McpError:
-        status = "cancelling"
+    status, raw_status = await _peek_status(
+        ctx, spec, upstream_id, fallback="cancelling"
+    )
     task_store.update_status(task_id, status, raw_status)
     return {
         "task_id": task_id,
@@ -162,7 +213,7 @@ async def qm_task_cancel(ctx, args):
         "status": status,
         "raw_status": raw_status,
         "upstream": data,
-        "note": "取消请求已发送；请继续轮询到 cancelled 或其他终态后再确认停止。",
+        "note": "上游已受理取消请求；请继续轮询到 cancelled 或其他终态后再确认停止。",
     }
 
 
@@ -198,26 +249,21 @@ async def qm_task_list(ctx, args):
     kind = str(args.get("kind") or "").strip()
     status_filter = str(args.get("status") or "").strip()
     limit = to_int(args.get("limit"), 20, minimum=1, maximum=100)
-    records = task_store.list(ctx.identity.owner, limit=limit)
-    items = []
-    for record in records:
-        record_kind = str(record.get("kind") or "")
-        record_status = normalize_state(record.get("status"))
-        if kind and record_kind != kind:
-            continue
-        if status_filter and record_status != status_filter:
-            continue
-        items.append(
-            {
-                "task_id": record.get("task_id"),
-                "kind": record_kind,
-                "status": record_status,
-                "raw_status": record.get("raw_status"),
-                "upstream_id": record.get("upstream_id"),
-                "created_at": record.get("created_at"),
-                "updated_at": record.get("updated_at"),
-            }
-        )
+    records = task_store.list(
+        ctx.identity.owner, limit=limit, kind=kind, status=status_filter
+    )
+    items = [
+        {
+            "task_id": record.get("task_id"),
+            "kind": str(record.get("kind") or ""),
+            "status": normalize_state(record.get("status")),
+            "raw_status": record.get("raw_status"),
+            "upstream_id": record.get("upstream_id"),
+            "created_at": record.get("created_at"),
+            "updated_at": record.get("updated_at"),
+        }
+        for record in records
+    ]
     return {
         "items": items,
         "total": len(items),

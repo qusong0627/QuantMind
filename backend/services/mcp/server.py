@@ -9,6 +9,7 @@ import logging
 import re
 import time
 import uuid
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -46,7 +47,32 @@ METHOD_NOT_FOUND = -32601
 INVALID_PARAMS = -32602
 INTERNAL_ERROR = -32603
 
-app = FastAPI(title="QuantMind MCP", version="0.1.0")
+# Errors that prove the upstream never accepted the submission. Only these
+# release the idempotency receipt; every other failure keeps it, because the
+# request may already have reached the upstream (timeout after accept) and a
+# retry must not start a second task.
+NOT_SUBMITTED_CODES = frozenset(
+    {
+        "AUTH_MISSING_CREDENTIAL",
+        "AUTH_INVALID_KEY",
+        "SCOPE_DENIED",
+        "TOOL_NOT_FOUND",
+        "INVALID_ARGUMENT",
+        "RATE_LIMITED",
+        "CONCURRENCY_LIMITED",
+        "PRECONDITION_FAILED",
+    }
+)
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    yield
+    await token_exchange.close()
+    await upstream_client.close()
+
+
+app = FastAPI(title="QuantMind MCP", version="0.1.0", lifespan=_lifespan)
 
 
 def _jsonrpc_error(req_id: Any, code: int, message: str, data: Any = None) -> dict:
@@ -122,10 +148,34 @@ def _success_envelope(ctx: ToolContext, data: Any) -> dict:
         degraded=bool(ctx.missing_sources),
         missing_sources=ctx.missing_sources,
         notes=ctx.warnings or None,
+        truncated=bool(extra.get("truncated")),
         poll_after_ms=extra.get("poll_after_ms"),
         task=extra.get("task"),
     )
     return {"ok": True, "data": data, "meta": meta}
+
+
+def _receipt_action(is_error: bool, code: str | None) -> str:
+    """Decide what to do with an idempotency receipt after a tool call."""
+    if not is_error:
+        return "finish"
+    if code in NOT_SUBMITTED_CODES:
+        return "drop"
+    return "keep"
+
+
+def _append_note(envelope: dict[str, Any], note: str) -> dict[str, Any]:
+    """Attach a bookkeeping warning without losing the tool's real result."""
+    if envelope.get("ok"):
+        meta = envelope.setdefault("meta", {})
+        notes = list(meta.get("notes") or [])
+        if note not in notes:
+            notes.append(note)
+        meta["notes"] = notes
+        meta["warnings"] = list(notes)
+    else:
+        envelope.setdefault("error", {})["note"] = note
+    return envelope
 
 
 @app.get("/health")
@@ -140,8 +190,14 @@ async def health():
 
 @app.post("/mcp")
 async def mcp_endpoint(request: Request):
+    raw_body = await request.body()
+    if config.max_request_bytes > 0 and len(raw_body) > config.max_request_bytes:
+        return JSONResponse(
+            _jsonrpc_error(None, INVALID_REQUEST, "请求体过大"),
+            status_code=413,
+        )
     try:
-        payload = json.loads(await request.body())
+        payload = json.loads(raw_body)
     except (ValueError, UnicodeDecodeError):
         return JSONResponse(_jsonrpc_error(None, PARSE_ERROR, "请求不是合法 JSON"))
 
@@ -200,6 +256,12 @@ async def mcp_endpoint(request: Request):
 async def _handle_tools_list(req_id: Any, request: Request):
     try:
         identity = await _resolve_identity(request)
+        if not config.enabled:
+            raise McpError(
+                "UPSTREAM_UNAVAILABLE",
+                "MCP 服务未启用（MCP_ENABLED=false）",
+                retryable=False,
+            )
     except McpError as exc:
         return _auth_failure(req_id, exc)
     return JSONResponse(
@@ -220,6 +282,7 @@ async def _handle_tools_call(req_id: Any, request: Request, params: dict):
     error_code = None
     ctx = None
     reservation = None
+    replayed = False
 
     try:
         identity = await _resolve_identity(request)
@@ -259,15 +322,18 @@ async def _handle_tools_call(req_id: Any, request: Request, params: dict):
                 identity.owner, spec.name, arguments
             )
             if cached is not None:
+                # Replay of a finished submission: serve the original receipt
+                # but keep it audited, otherwise duplicate submits are invisible.
                 envelope = cached
                 is_error = not envelope.get("ok", False)
                 error_code = envelope.get("error", {}).get("code")
-                return _tool_response(req_id, envelope, is_error, trace_id)
+                replayed = True
 
-        ctx = ToolContext(identity, upstream_client, trace_id=trace_id)
-        data = await spec.handler(ctx, arguments)  # type: ignore[misc]
-        envelope = _success_envelope(ctx, data)
-        is_error = False
+        if not replayed:
+            ctx = ToolContext(identity, upstream_client, trace_id=trace_id)
+            data = await spec.handler(ctx, arguments)  # type: ignore[misc]
+            envelope = _success_envelope(ctx, data)
+            is_error = False
     except McpError as exc:
         envelope = exc.to_envelope()
         is_error = True
@@ -281,16 +347,31 @@ async def _handle_tools_call(req_id: Any, request: Request, params: dict):
         mcp_trace_id.reset(trace_token)
 
     if reservation is not None:
-        retryable = bool(envelope.get("error", {}).get("retryable"))
-        if is_error and retryable:
-            submission_store.drop(reservation)
-        else:
-            try:
+        code = envelope.get("error", {}).get("code") if is_error else None
+        action = _receipt_action(is_error, code)
+        try:
+            if action == "drop":
+                # The upstream never accepted the submission: release the key so
+                # the caller can fix the request and retry with the same key.
+                submission_store.drop(reservation)
+            elif action == "keep":
+                # Outcome unknown (timeout / internal error after the request was
+                # sent). Keep the receipt: a retry must not create a second task.
+                submission_store.keep(reservation)
+            else:
                 submission_store.finish(reservation, envelope)
-            except McpError as exc:
-                envelope = exc.to_envelope()
-                is_error = True
-                error_code = exc.code
+        except McpError as exc:
+            # Bookkeeping failed, but the upstream task may well exist. Never
+            # replace a successful envelope, or the client loses its task_id.
+            logger.warning(
+                "idempotency receipt update failed for %s: %s", tool_name, exc.code
+            )
+            envelope = _append_note(
+                envelope,
+                f"提交回执保存失败（{exc.code}），请用 qm_task_list 核对该任务是否已创建",
+            )
+            is_error = not envelope.get("ok", False)
+            error_code = envelope.get("error", {}).get("code")
 
     elapsed_ms = (time.perf_counter() - started) * 1000
     if identity is not None:
@@ -306,6 +387,7 @@ async def _handle_tools_call(req_id: Any, request: Request, params: dict):
                 json.dumps(envelope, ensure_ascii=False).encode("utf-8")
             ),
             client_info=_client_info(request),
+            replayed=replayed,
         )
     return _tool_response(req_id, envelope, is_error, trace_id)
 

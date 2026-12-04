@@ -1,8 +1,11 @@
 """Strategy backtest tools."""
 
+from typing import Any
+
 from ..config import config
 from ..errors import McpError
-from ..registry import arg, build_input_schema, register_tool
+from ..registry import TOOL_META_KEY, arg, build_input_schema, register_tool
+from ..shaper import sample_points, to_bool
 from ._helpers import ensure_capacity, first_str, submitted, to_int
 
 _BACKTEST_FIELDS = (
@@ -114,11 +117,36 @@ async def qm_run_backtest(ctx, args):
     )
 
 
+def _shape_curves(report: Any, points: int) -> tuple[Any, bool]:
+    """Apply ``equity_curve_points`` to the curves returned by the engine.
+
+    The upstream has no sampling parameter, so the client control is honoured
+    here (evenly sampled, first/last preserved). ``points=0`` drops the curves.
+    """
+    if not isinstance(report, dict):
+        return report, False
+    out = dict(report)
+    truncated = False
+    for key in ("equity_curve", "drawdown_curve"):
+        curve = out.get(key)
+        if not isinstance(curve, list) or not curve:
+            continue
+        if points <= 0:
+            out.pop(key, None)
+            truncated = True
+        elif len(curve) > points:
+            out[key] = sample_points(curve, points)
+            truncated = True
+    return out, truncated
+
+
 @register_tool(
     name="qm_backtest_report",
     description=(
         "读取回测报告：业绩指标、成交统计、资金曲线、风险等。"
-        "默认不返回全量成交明细；需要时传 include_trades=true。收益率一律为小数口径。"
+        "默认不返回全量成交明细；需要时传 include_trades=true。"
+        "equity_curve_points 控制资金/回撤曲线采样点数（0 表示不返回曲线）。"
+        "收益率一律为小数口径。"
     ),
     input_schema=build_input_schema(
         {
@@ -137,17 +165,19 @@ async def qm_backtest_report(ctx, args):
     backtest_id = str(args.get("backtest_id") or "").strip()
     if not backtest_id:
         raise McpError("INVALID_ARGUMENT", "backtest_id 必填")
+    include_trades = to_bool(args.get("include_trades"), False)
+    points = to_int(args.get("equity_curve_points"), 250, minimum=0, maximum=5000)
     report = await ctx.fetch(
         "backtest.report",
         "engine",
         f"/api/v1/qlib/results/{backtest_id}",
-        params={
-            "exclude_trades": not bool(args.get("include_trades", False)),
-        },
+        params={"exclude_trades": not include_trades},
         heavy=True,
+        timeout_ms=config.report_timeout_ms,
     )
-    payload = {"backtest_id": backtest_id, "report": report}
-    if bool(args.get("include_trades", False)):
+    report, truncated = _shape_curves(report, points)
+    payload: dict[str, Any] = {"backtest_id": backtest_id, "report": report}
+    if include_trades:
         payload["trades"] = await ctx.fetch(
             "backtest.trades",
             "engine",
@@ -155,7 +185,11 @@ async def qm_backtest_report(ctx, args):
             critical=False,
             default=None,
             heavy=True,
+            timeout_ms=config.report_timeout_ms,
         )
+    if truncated:
+        payload[TOOL_META_KEY] = {"truncated": True}
+        ctx.note(f"资金/回撤曲线按 equity_curve_points={points} 采样，已截断")
     return payload
 
 

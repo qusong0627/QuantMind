@@ -105,6 +105,44 @@ def validate_required(arguments: dict[str, Any], schema: dict[str, Any]) -> None
         )
 
 
+_TRUE_TEXT = {"1", "true", "yes", "y", "on"}
+_FALSE_TEXT = {"0", "false", "no", "n", "off", ""}
+
+
+def to_bool(value: Any, default: bool = False) -> bool:
+    """Coerce JSON-ish booleans.
+
+    MCP clients frequently serialize ``false`` as the string ``"false"``;
+    ``bool("false")`` is ``True``, which silently inverts the control. Anything
+    unrecognised falls back to the schema default instead of guessing.
+    """
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return default
+    if isinstance(value, (int, float)):
+        return bool(value)
+    text = str(value).strip().lower()
+    if text in _TRUE_TEXT:
+        return True
+    if text in _FALSE_TEXT:
+        return False
+    return default
+
+
+def sample_points(items: list[Any], count: int) -> list[Any]:
+    """Evenly downsample a series, always keeping the first and last point."""
+    if count <= 0:
+        return []
+    if len(items) <= count:
+        return list(items)
+    if count == 1:
+        return [items[-1]]
+    step = (len(items) - 1) / (count - 1)
+    indexes = sorted({round(index * step) for index in range(count)})
+    return [items[index] for index in indexes]
+
+
 def _finite_number(value: Any) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
@@ -122,6 +160,7 @@ def build_meta(
     notes: list[str] | None = None,
     warnings: list[str] | None = None,
     row_count: int | None = None,
+    truncated: bool = False,
     poll_after_ms: int | None = None,
     task: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -136,7 +175,7 @@ def build_meta(
         "units": units or {},
         "degraded": degraded,
         "missing_sources": missing_sources or [],
-        "truncated": False,
+        "truncated": truncated,
     }
     if row_count is not None:
         meta["row_count"] = row_count

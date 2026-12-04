@@ -16,14 +16,18 @@ class RateLimiter:
     def __init__(self) -> None:
         self._client = None
         self._checked = False
+        self._retry_at = 0.0
         self._lock = threading.Lock()
         self._memory: dict[str, tuple[int, float]] = {}
 
     def _get_client(self):
-        if self._checked:
+        now = time.time()
+        if self._checked and (self._client is not None or now < self._retry_at):
             return self._client
         with self._lock:
-            if self._checked:
+            if self._checked and (
+                self._client is not None or time.time() < self._retry_at
+            ):
                 return self._client
             try:
                 import redis  # type: ignore
@@ -41,6 +45,7 @@ class RateLimiter:
             except Exception as exc:
                 logger.warning("MCP rate limiter falling back to memory: %s", exc)
                 self._client = None
+                self._retry_at = time.time() + config.redis_retry_s
             self._checked = True
         return self._client
 
@@ -92,6 +97,7 @@ def audit(
     upstream_calls: int,
     response_bytes: int,
     client_info: dict[str, Any] | None = None,
+    replayed: bool = False,
 ) -> None:
     logger.info(
         json.dumps(
@@ -107,6 +113,7 @@ def audit(
                 "elapsed_ms": int(elapsed_ms),
                 "upstream_calls": upstream_calls,
                 "response_bytes": response_bytes,
+                "replayed": replayed,
                 "client": client_info or {},
             },
             ensure_ascii=False,

@@ -14,6 +14,7 @@ QuantMind 是一个量化交易平台，后端为 Python（FastAPI），前端�
 | engine | 8001 | Qlib 回测、AI 策略生成、模型推理 |
 | trade | 8002 | 订单管理、持仓、风控 |
 | stream | 8003 | 实时行情、WebSocket 推送 |
+| mcp | 8010 | 远程 MCP（Streamable HTTP）：训练/推理/因子/回测的工具适配层，AK/SK 鉴权，业务真源仍在 api/engine |
 
 ## 常用命令
 

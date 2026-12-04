@@ -1,9 +1,16 @@
 """Inference tools."""
 
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 from ..config import config
 from ..errors import McpError
 from ..registry import arg, build_input_schema, register_tool
+from ..shaper import normalize_symbol_arg, to_bool
 from ._helpers import ensure_capacity, first_str, submitted, to_int
+
+BUSINESS_TZ = ZoneInfo("Asia/Shanghai")
+BATCH_MODES = {"lookback", "range"}
 
 
 async def _resolve_model_id(ctx, model_id) -> str:
@@ -44,7 +51,9 @@ async def _resolve_model_id(ctx, model_id) -> str:
             "inference_date": arg("单次推理日期", description="mode=single 使用，YYYY-MM-DD"),
             "pool_id": arg("股票池", description="如 pool:csi300 / csi300 / all"),
             "batch_mode": arg("批量模式", enum=["lookback", "range"], default="lookback"),
-            "anchor_date": arg("锚定日期", description="lookback 模式使用，YYYY-MM-DD"),
+            "anchor_date": arg(
+                "锚定日期", description="lookback 模式使用，YYYY-MM-DD；省略时取今天"
+            ),
             "window_days": arg("回溯交易日", type="integer", minimum=1, maximum=60),
             "start_date": arg("区间开始", description="range 模式使用，YYYY-MM-DD"),
             "end_date": arg("区间结束", description="range 模式使用，YYYY-MM-DD"),
@@ -84,16 +93,35 @@ async def qm_run_inference(ctx, args):
             "result": data,
         }
 
+    batch_mode = str(args.get("batch_mode") or "lookback").lower()
+    if batch_mode not in BATCH_MODES:
+        raise McpError(
+            "INVALID_ARGUMENT", f"batch_mode 只支持 {'/'.join(sorted(BATCH_MODES))}"
+        )
+
+    anchor_date = str(args.get("anchor_date") or "").strip()
+    if batch_mode == "range":
+        if not (args.get("start_date") and args.get("end_date")):
+            raise McpError(
+                "INVALID_ARGUMENT", "batch_mode=range 需要 start_date 与 end_date"
+            )
+    elif not anchor_date:
+        # The upstream rejects lookback without an anchor date (400). Defaulting
+        # to today turns the most common call into a working one instead of a
+        # guaranteed failure.
+        anchor_date = datetime.now(BUSINESS_TZ).date().isoformat()
+        ctx.note(f"未提供 anchor_date，已使用今天 {anchor_date} 作为锚定日")
+
     body = {
         "model_id": model_id,
-        "mode": str(args.get("batch_mode") or "lookback").lower(),
-        "anchor_date": args.get("anchor_date"),
+        "mode": batch_mode,
+        "anchor_date": anchor_date,
         "start_date": args.get("start_date"),
         "end_date": args.get("end_date"),
         "window_days": args.get("window_days"),
         "top_k": to_int(args.get("top_k"), 20, minimum=1, maximum=500),
         "side": args.get("side") or "both",
-        "reuse_existing": bool(args.get("reuse_existing", True)),
+        "reuse_existing": to_bool(args.get("reuse_existing"), True),
         "concurrency": to_int(args.get("concurrency"), 1, minimum=1, maximum=5),
     }
     body = {key: value for key, value in body.items() if value not in (None, "")}
@@ -147,10 +175,14 @@ async def qm_inference_signals(ctx, args):
             f"/api/v1/models/inference/runs/{run_id}",
         )
     if args.get("symbol"):
+        try:
+            symbol = normalize_symbol_arg(args["symbol"])
+        except ValueError as exc:
+            raise McpError("INVALID_ARGUMENT", str(exc)) from exc
         return await ctx.fetch(
             "inference.stock.history",
             "api",
-            f"/api/v1/models/inference/stock/{args['symbol']}/history",
+            f"/api/v1/models/inference/stock/{symbol}/history",
             params={
                 "days": to_int(args.get("days"), 180, minimum=7, maximum=7300),
             },

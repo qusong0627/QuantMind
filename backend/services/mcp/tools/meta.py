@@ -11,9 +11,11 @@ CONVENTIONS = {
     "async": {
         "submit": "任务型工具提交后立即返回 task_id，不等待完成。",
         "poll": "用 qm_task_status 轮询；按 meta.poll_after_ms 控制节奏。",
-        "cancel": "只有 qm_task_cancel 返回 cancelled=true 才算已取消；运行中可能先进入 stopping。",
+        "cancel": "cancelled=true 只表示上游已受理取消请求，不等于已停止；必须继续用 qm_task_status 轮询到 cancelled 终态。",
+        "idempotency": "重试请复用同一个 idempotency_key；结果未确认时会返回 CONFLICT，先用 qm_task_list 核对是否已创建。",
     },
-    "envelope": "所有工具返回 {ok, data, meta}；meta.degraded=true 表示部分数据源缺失。",
+    "scope": "查询类工具需要 quant.read；提交、轮询与取消需要 quant.read + task.run。tools/list 只返回当前 Key 可见的工具。",
+    "envelope": "所有工具返回 {ok, data, meta}；meta.degraded=true 表示部分数据源缺失，meta.truncated=true 表示出参已采样截断。",
 }
 
 TOPICS = {
@@ -143,7 +145,7 @@ async def qm_guide(ctx, args):
 
 @register_tool(
     name="qm_whoami",
-    description="返回当前身份、租户、授权 scope。收到 SCOPE_DENIED 时先用本工具自查。",
+    description="返回当前身份、租户、授权 scope 与 Key 过期时间。收到 SCOPE_DENIED 时先用本工具自查。",
     input_schema=build_input_schema({}),
     scopes=[],
     annotations={"readOnlyHint": True, "openWorldHint": False},
@@ -154,5 +156,6 @@ async def qm_whoami(ctx, args):
         "tenant_id": ctx.identity.tenant_id,
         "access_key": ctx.identity.access_key,
         "scopes": list(ctx.identity.scopes),
+        "key_expires_at": ctx.identity.expires_at,
         "tools_visible": len(registry.visible(ctx.identity.scopes)),
     }

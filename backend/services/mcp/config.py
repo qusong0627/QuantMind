@@ -43,6 +43,7 @@ class Config:
         # Timeouts (milliseconds).
         self.read_timeout_ms = _env_int("MCP_READ_TIMEOUT_MS", 15000)
         self.heavy_timeout_ms = _env_int("MCP_HEAVY_TIMEOUT_MS", 30000)
+        self.report_timeout_ms = _env_int("MCP_REPORT_TIMEOUT_MS", 60000)
         self.submit_timeout_ms = _env_int("MCP_SUBMIT_TIMEOUT_MS", 60000)
         self.inference_sync_timeout_ms = _env_int(
             "MCP_INFERENCE_SYNC_TIMEOUT_MS", 300000
@@ -54,9 +55,19 @@ class Config:
         self.poll_after_ms_fast = _env_int("MCP_POLL_AFTER_MS_FAST", 5000)
         self.poll_after_ms_slow = _env_int("MCP_POLL_AFTER_MS_SLOW", 30000)
         self.poll_fast_window_s = _env_int("MCP_POLL_FAST_WINDOW_S", 30)
+        # A task that is still "pending" long after submission was most likely
+        # never polled to its terminal state; stop counting it against the
+        # per-user concurrency quota so the quota cannot deadlock for 6h.
+        self.pending_stale_s = _env_int("MCP_PENDING_STALE_S", 1800)
+        self.active_task_max_age_s = _env_int("MCP_ACTIVE_TASK_MAX_AGE_S", 21600)
 
         # Governance.
         self.rate_limit_per_min = _env_int("MCP_RATE_LIMIT_PER_MIN", 60)
+        # Reconnect window after a failed Redis probe. Without it a single
+        # transient failure would pin the process to the in-memory fallback
+        # for its whole lifetime.
+        self.redis_retry_s = _env_int("MCP_REDIS_RETRY_S", 30)
+        self.max_request_bytes = _env_int("MCP_MAX_REQUEST_BYTES", 2 * 1024 * 1024)
 
         # Redis (task registry / idempotency / rate limit).
         self.redis_host = _env_str("REDIS_HOST", "127.0.0.1")

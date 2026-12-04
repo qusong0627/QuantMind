@@ -105,7 +105,7 @@ KINDS: dict[str, KindSpec] = {
         status_path=None,
         sync=True,
         cancellable=False,
-        note="单次推理同步执行，提交即结果",
+        note="单次推理同步执行，提交即结果；保留该类型以便解析历史的 task_is_* ID",
     ),
     "alpha_factor_mining": KindSpec(
         kind="alpha_factor_mining",
@@ -182,15 +182,19 @@ class _RedisTaskStore:
     def __init__(self) -> None:
         self._client = None
         self._checked = False
+        self._retry_at = 0.0
         self._lock = threading.Lock()
         self._memory: dict[str, tuple[str, float]] = {}
         self._indexes: dict[str, dict[str, float]] = {}
 
     def client(self):
-        if self._checked:
+        now = time.time()
+        if self._checked and (self._client is not None or now < self._retry_at):
             return self._client
         with self._lock:
-            if self._checked:
+            if self._checked and (
+                self._client is not None or time.time() < self._retry_at
+            ):
                 return self._client
             try:
                 import redis  # type: ignore
@@ -209,6 +213,10 @@ class _RedisTaskStore:
             except Exception as exc:
                 logger.warning("MCP task registry falling back to memory: %s", exc)
                 self._client = None
+                # Retry later instead of latching the in-memory fallback for the
+                # whole process lifetime; a single Redis blip must not turn task
+                # list / idempotency / rate limit process-local until restart.
+                self._retry_at = time.time() + config.redis_retry_s
             self._checked = True
         return self._client
 
@@ -268,31 +276,99 @@ class _RedisTaskStore:
         record["updated_at"] = time.time()
         self.save(record)
 
-    def list(self, owner: str, limit: int = 20) -> list[dict[str, Any]]:
+    def get_many(self, task_ids: list[str]) -> dict[str, dict[str, Any]]:
+        """Read several records in one round trip (list/active count hot path)."""
+        if not task_ids:
+            return {}
         client = self.client()
-        task_ids: list[str] = []
         if client is not None:
             try:
-                task_ids = client.zrevrange(
-                    self._index_key(owner), 0, max(0, limit - 1)
-                )
+                raw = client.mget([self._key(task_id) for task_id in task_ids])
             except Exception:
-                task_ids = []
-        else:
-            with self._lock:
-                index = self._indexes.get(owner, {})
-                task_ids = [
-                    task_id
-                    for task_id, _score in sorted(
-                        index.items(), key=lambda item: item[1], reverse=True
-                    )[:limit]
-                ]
-        records: list[dict[str, Any]] = []
-        for task_id in task_ids:
-            record = self.get(str(task_id))
-            if record:
-                records.append(record)
+                return {}
+            records: dict[str, dict[str, Any]] = {}
+            for task_id, payload in zip(task_ids, raw, strict=False):
+                if payload:
+                    try:
+                        records[task_id] = json.loads(payload)
+                    except ValueError:
+                        continue
+            return records
+        now = time.time()
+        records = {}
+        with self._lock:
+            for task_id in task_ids:
+                item = self._memory.get(task_id)
+                if item is None:
+                    continue
+                if item[1] <= now:
+                    self._memory.pop(task_id, None)
+                    continue
+                records[task_id] = json.loads(item[0])
         return records
+
+    def _scan_ids(self, owner: str, limit: int) -> list[str]:
+        client = self.client()
+        if client is not None:
+            try:
+                return [
+                    str(task_id)
+                    for task_id in client.zrevrange(
+                        self._index_key(owner), 0, max(0, limit - 1)
+                    )
+                ]
+            except Exception:
+                return []
+        with self._lock:
+            index = self._indexes.get(owner, {})
+            ordered = sorted(index.items(), key=lambda item: item[1], reverse=True)
+            return [task_id for task_id, _score in ordered[:limit]]
+
+    def _prune_memory(self) -> None:
+        """Drop expired records and their index entries (memory fallback only)."""
+        now = time.time()
+        with self._lock:
+            for task_id, (_payload, expires_at) in list(self._memory.items()):
+                if expires_at <= now:
+                    self._memory.pop(task_id, None)
+                    for index in self._indexes.values():
+                        index.pop(task_id, None)
+            for owner, index in list(self._indexes.items()):
+                for task_id in list(index):
+                    if task_id not in self._memory:
+                        index.pop(task_id, None)
+                if not index:
+                    self._indexes.pop(owner, None)
+
+    def list(
+        self,
+        owner: str,
+        limit: int = 20,
+        *,
+        kind: str = "",
+        status: str = "",
+    ) -> list[dict[str, Any]]:
+        if self.client() is None:
+            self._prune_memory()
+        # Filters are applied over an over-scanned window; filtering after a
+        # single page would return 0 rows even when matches exist deeper in the
+        # index. The scan cap bounds the cost on long-lived accounts.
+        scan = min(max(limit * 10, 100), 500) if (kind or status) else limit
+        task_ids = self._scan_ids(owner, scan)
+        records = self.get_many(task_ids)
+        out: list[dict[str, Any]] = []
+        for task_id in task_ids:
+            record = records.get(task_id)
+            if not record:
+                continue
+            if kind and str(record.get("kind") or "") != kind:
+                continue
+            if status and normalize_state(record.get("status")) != status:
+                continue
+            out.append(record)
+            if len(out) >= limit:
+                break
+        return out
 
     def active_count(self, owner: str) -> int:
         now = time.time()
@@ -300,8 +376,15 @@ class _RedisTaskStore:
         for record in self.list(owner, limit=200):
             status = str(record.get("status") or "pending")
             created_at = float(record.get("created_at") or 0)
-            if status in ACTIVE_STATES and now - created_at < 6 * 3600:
-                count += 1
+            age = now - created_at
+            if status == "running":
+                if age < config.active_task_max_age_s:
+                    count += 1
+            elif status in ACTIVE_STATES:
+                # Unpolled submissions stay "pending" forever; only count them
+                # while they are plausibly still queued.
+                if age < config.pending_stale_s:
+                    count += 1
         return count
 
 
@@ -388,7 +471,8 @@ class SubmissionStore:
             return None, existing["envelope"]
         raise McpError(
             "CONFLICT",
-            "该请求正在提交或结果尚待核对，请先查询任务历史，勿更换幂等键重复提交",
+            "该请求正在提交或结果尚待核对，请先用 qm_task_list 核对是否已创建任务，"
+            "不要更换或复用幂等键重复提交",
             details={"submission_state": "submitting_or_unknown"},
         )
 
@@ -419,6 +503,32 @@ class SubmissionStore:
                 json.dumps(record, ensure_ascii=False),
                 time.time() + config.task_registry_ttl_s,
             )
+
+    def keep(self, reservation: tuple[str, str] | None) -> None:
+        """Keep a receipt whose submission outcome is unknown.
+
+        The upstream may already have accepted the task (timeout after the
+        request reached it). Keeping the receipt makes a retry with the same
+        idempotency key fail with CONFLICT instead of starting a second task.
+        """
+        if reservation is None:
+            return
+        redis_key, _digest = reservation
+        client = task_store.client()
+        if client is not None:
+            try:
+                client.expire(redis_key, config.task_registry_ttl_s)
+                return
+            except Exception as exc:
+                logger.warning("MCP idempotency receipt keep failed: %s", exc)
+                return
+        with task_store._lock:
+            item = task_store._memory.get(redis_key)
+            if item is not None:
+                task_store._memory[redis_key] = (
+                    item[0],
+                    time.time() + config.task_registry_ttl_s,
+                )
 
     def drop(self, reservation: tuple[str, str] | None) -> None:
         if reservation is None:
