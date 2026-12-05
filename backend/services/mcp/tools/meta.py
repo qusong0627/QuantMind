@@ -23,21 +23,26 @@ TOPICS = {
         "label": "模型训练",
         "tools": [
             "qm_training_context",
+            "qm_factor_dictionary",
             "qm_train_model",
             "qm_model_registry",
+            "qm_model_attribution",
             "qm_task_status",
             "qm_task_cancel",
         ],
         "steps": [
-            "qm_training_context 读取可用因子、训练源与数据区间。",
+            "qm_training_context 读取可用因子、训练源与数据区间（默认前 50 个因子，用 category/keyword/offset 翻页）。",
+            "需要逐个因子核对中文名/释义/公式时用 qm_factor_dictionary 检索。",
             "确定 model_type、features、train/valid/test 日期和超参。",
             "qm_train_model 提交，保存返回的 task_id。",
             "qm_task_status 轮询；succeeded 后读取 result 指标。",
+            "用 qm_model_attribution 看 SHAP 归因，据此调整 features 或超参后重新训练。",
         ],
         "notes": [
             "features 不传时由服务端使用默认因子集；建议先用 training_context 查目录。",
             "valid_start/valid_end 或 test_start/test_end 应成对提供。",
             "训练任务支持取消；取消前先确认当前状态。",
+            "归因不可用时 shap.status 会给出 missing/disabled/failed，不要编造贡献度。",
         ],
     },
     "inference": {
@@ -63,6 +68,7 @@ TOPICS = {
         "tools": [
             "qm_run_factor_mining",
             "qm_factor_library",
+            "qm_factor_dictionary",
             "qm_factor_job_submit",
             "qm_factor_job_get",
             "qm_factor_job_cancel",
@@ -70,6 +76,7 @@ TOPICS = {
         ],
         "steps": [
             "先确认 universe、方向和 loop_n，并向用户说明 LLM token 费用。",
+            "qm_factor_dictionary 查可用因子、分类与释义；挖掘结果也按字典核对口径。",
             "qm_run_factor_mining 提交，保存 task_id。",
             "qm_task_status 轮询；完成后用 qm_factor_library 查看已落库因子。",
             "对单个因子做回测/验证时用 qm_factor_job_submit。",
@@ -77,6 +84,7 @@ TOPICS = {
         "notes": [
             "MCP 将 loop_n 限制在 1–3，默认 1；上游全站共用队列。",
             "因子挖掘可能消耗 LLM token；提交前必须取得用户明确同意。",
+            "qm_factor_dictionary 默认读已发布训练目录；未发布时回退到 L1 类别（仅分类与样本因子名）。",
         ],
     },
     "backtest": {

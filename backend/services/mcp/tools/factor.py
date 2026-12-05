@@ -2,7 +2,8 @@
 
 from ..config import config
 from ..errors import McpError
-from ..registry import arg, build_input_schema, register_tool
+from ..registry import TOOL_META_KEY, arg, build_input_schema, register_tool
+from ..shaper import to_bool
 from ._helpers import ensure_capacity, first_str, submitted, to_int
 
 
@@ -145,6 +146,123 @@ async def qm_factor_library(ctx, args):
             )
         )
     return await ctx.gather(calls)
+
+
+def _dictionary_params(args: dict) -> dict:
+    params: dict = {
+        "market": args.get("market") or "CN",
+        "limit": to_int(args.get("limit"), 50, minimum=1, maximum=200),
+        "offset": to_int(args.get("offset"), 0, minimum=0, maximum=100000),
+        "include_categories": to_bool(args.get("include_categories"), True),
+    }
+    for key in ("source_dataset", "category", "keyword"):
+        value = str(args.get(key) or "").strip()
+        if value:
+            params[key] = value
+    return params
+
+
+async def _dictionary_categories(ctx, market: str, note: str = "") -> dict:
+    """L1 类别视图（alpha-agent 本地 feature catalog 口径）。
+
+    只在训练目录未发布时兜底：它没有释义和公式，每类仅 5 个样本因子名，
+    必须让调用方知道这是降级结果，不能当成完整字典。
+    """
+    data = await ctx.fetch(
+        "factor.categories",
+        "engine",
+        "/api/v1/alpha-agent/factor-categories",
+        critical=False,
+        default=None,
+    )
+    if isinstance(data, dict):
+        categories = data.get("categories") or []
+    elif isinstance(data, list):
+        categories = data
+    else:
+        categories = []
+    if note:
+        ctx.note(note)
+    return {
+        "catalog_status": "categories_only",
+        "market": market,
+        "source": "alpha_factor_categories",
+        "categories": categories,
+        "factors": [],
+        "note": note or None,
+    }
+
+
+@register_tool(
+    name="qm_factor_dictionary",
+    description=(
+        "查询平台因子字典：可用因子的 key、中文名、分类、释义、公式与方向。"
+        "训练前先查字典再填 features，不要凭记忆猜字段名。"
+        "默认读已发布训练因子目录；该市场尚未发布目录时自动回退到 L1 因子类别"
+        "（只有分类与每类 5 个样本因子名，无释义）。"
+    ),
+    input_schema=build_input_schema(
+        {
+            "market": arg("市场", default="CN"),
+            "mode": arg(
+                "数据源",
+                enum=["auto", "catalog", "categories"],
+                default="auto",
+                description="auto=已发布目录优先、未发布回退类别；catalog=只读已发布目录；categories=只读 L1 类别",
+            ),
+            "source_dataset": arg(
+                "因子源",
+                description="如 l1_factors / l1_l2_factors / factor_dictionary；留空用市场默认",
+            ),
+            "category": arg("分类过滤", description="分类 ID 或中文名，精确匹配"),
+            "keyword": arg("关键词", description="匹配因子 key / 中文名 / 源列名"),
+            "limit": arg(
+                "返回条数", type="integer", minimum=1, maximum=200, default=50
+            ),
+            "offset": arg("跳过条数（翻页）", type="integer", minimum=0, default=0),
+            "include_categories": arg("附带分类汇总", type="boolean", default=True),
+        }
+    ),
+    scopes=["quant.read"],
+    annotations={"readOnlyHint": True, "openWorldHint": False},
+)
+async def qm_factor_dictionary(ctx, args):
+    market = str(args.get("market") or "CN").strip() or "CN"
+    mode = str(args.get("mode") or "auto").strip().lower()
+    if mode not in {"auto", "catalog", "categories"}:
+        raise McpError("INVALID_ARGUMENT", f"未知字典模式: {mode}")
+    if mode == "categories":
+        return await _dictionary_categories(ctx, market)
+
+    data = await ctx.fetch(
+        "factor.dictionary",
+        "api",
+        "/api/v1/models/factor-dictionary",
+        params=_dictionary_params(args),
+        heavy=True,
+    )
+    if not isinstance(data, dict):
+        return {"market": market, "factors": [], "categories": [], "result": data}
+
+    if mode == "auto" and data.get("catalog_status") == "unpublished":
+        return await _dictionary_categories(
+            ctx,
+            market,
+            note=(
+                "该市场/因子源尚未发布训练因子目录，已回退到 L1 因子类别"
+                "（仅分类与样本因子名，无释义和公式）。"
+            ),
+        )
+
+    total = int(data.get("total") or 0)
+    returned = int(data.get("returned") or 0)
+    offset = int(data.get("offset") or 0)
+    if total > offset + returned:
+        data[TOOL_META_KEY] = {"truncated": True}
+        ctx.note(
+            f"仅返回第 {offset + 1}-{offset + returned} 个因子（共 {total} 个），用 offset 翻页。"
+        )
+    return data
 
 
 @register_tool(

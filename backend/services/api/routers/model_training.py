@@ -29,8 +29,12 @@ from backend.services.api.routers.admin.model_management_utils import (
     unify_feature_catalog_categories,
 )
 from backend.services.api.routers.admin.quantdb_factor_catalog import (
+    load_factor_dictionary,
     load_quantdb_training_catalog,
     load_quantdb_training_sources,
+)
+from backend.services.engine.data_platform.quantdb_factor_dictionary import (
+    definition_for,
 )
 from backend.services.engine.data_platform.quantdb_factor_reader import (
     DEFAULT_FACTOR_SOURCE,
@@ -629,6 +633,36 @@ async def get_model_feature_catalog(
             catalog, market=market
         )
     return catalog
+
+
+@router.get(
+    "/factor-dictionary", summary="查询因子字典（按市场/因子源/分类/关键词分页过滤）"
+)
+async def get_factor_dictionary(
+    market: str = Query("CN", description="市场（CN/HK/US…）"),
+    source_dataset: str = Query(
+        "", description="因子源；留空使用市场默认（CN 为 l1_factors）"
+    ),
+    category: str = Query("", description="分类 ID 或中文名，精确匹配"),
+    keyword: str = Query("", description="关键词，匹配因子 key / 中文名 / 源列名"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    include_categories: bool = Query(True, description="是否附带分类汇总"),
+    include_disabled: bool = Query(False, description="是否包含已停用因子"),
+    current_user: dict[str, Any] = Depends(get_current_user),
+):
+    """已发布因子字典的分页视图，供训练页 / MCP 客户端按需检索。"""
+    _ = current_user
+    return await load_factor_dictionary(
+        market=market,
+        source_dataset=source_dataset or None,
+        category=category,
+        keyword=keyword,
+        limit=limit,
+        offset=offset,
+        include_categories=include_categories,
+        include_disabled=include_disabled,
+    )
 
 
 @router.get("/training-sources", summary="获取可选 QuantDB 训练数据源（用户态）")
@@ -1365,9 +1399,40 @@ async def get_user_model(
     return model
 
 
+def _enrich_shap_items_with_dictionary(
+    items: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Attach factor name / explanation / formula / direction to SHAP rows.
+
+    MCP clients read attribution to decide which features to keep, so a raw
+    field key is not actionable. Template fallback text ("具体计算口径") is a
+    placeholder, never a real description, so it is dropped.
+    """
+    enriched: list[dict[str, Any]] = []
+    for item in items:
+        feature = str(item.get("feature") or "")
+        definition = definition_for(feature)
+        explanation = str(definition.get("explanation") or "")
+        if "具体计算口径" in explanation:
+            explanation = ""
+        enriched.append(
+            {
+                **item,
+                "feature_name": str(definition.get("display_name") or feature),
+                "explanation": explanation,
+                "formula": str(definition.get("formula") or ""),
+                "direction": str(definition.get("direction") or ""),
+            }
+        )
+    return enriched
+
+
 @router.get("/{model_id}/shap-summary", summary="获取模型 SHAP 因子贡献列表（用户态）")
 async def get_model_shap_summary(
     model_id: str,
+    include_dictionary: bool = Query(
+        False, description="附带因子中文名/释义/公式/方向（来自因子字典）"
+    ),
     current_user: dict[str, Any] = Depends(get_current_user),
 ):
     tenant_id = str(current_user.get("tenant_id") or "default")
@@ -1426,6 +1491,9 @@ async def get_model_shap_summary(
         error_text = parse_error
     if not file_exists and not error_text and status not in {"disabled", "skipped"}:
         error_text = "shap_summary_not_found"
+
+    if include_dictionary and items:
+        items = _enrich_shap_items_with_dictionary(items)
 
     return {
         "model_id": model_id,

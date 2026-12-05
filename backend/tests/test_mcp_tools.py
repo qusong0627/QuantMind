@@ -10,7 +10,7 @@ from backend.services.mcp.errors import McpError
 from backend.services.mcp.registry import TOOL_META_KEY
 from backend.services.mcp.shaper import sample_points, to_bool, unwrap
 from backend.services.mcp.task import task_store
-from backend.services.mcp.tools import backtest, factor, inference, tasks
+from backend.services.mcp.tools import backtest, factor, inference, tasks, training
 
 
 @pytest.fixture(autouse=True)
@@ -327,6 +327,273 @@ def test_inference_range_mode_requires_date_span(monkeypatch):
                 FakeCtx(), {"model_id": "m1", "batch_mode": "range"}
             )
         )
+    assert exc.value.code == "INVALID_ARGUMENT"
+
+
+# ---------------------------------------------------------------------------
+# Factor dictionary
+# ---------------------------------------------------------------------------
+
+
+def test_factor_dictionary_normalizes_filters_and_flags_truncation():
+    seen = {}
+
+    class Ctx(FakeCtx):
+        async def fetch(self, source_id, *args, **kwargs):
+            seen[source_id] = kwargs.get("params")
+            return {
+                "catalog_status": "published",
+                "market": "CN",
+                "source_dataset": "l1_factors",
+                "total": 120,
+                "returned": 2,
+                "offset": 0,
+                "categories": [],
+                "factors": [{"key": "mom_ret_1d"}, {"key": "mom_ret_5d"}],
+            }
+
+    ctx = Ctx()
+    result = asyncio.run(
+        factor.qm_factor_dictionary(
+            ctx,
+            {
+                "market": "CN",
+                "category": " momentum ",
+                "keyword": " ret ",
+                "limit": 500,
+                "offset": -3,
+                "include_categories": "false",
+            },
+        )
+    )
+    params = seen["factor.dictionary"]
+    assert params["limit"] == 200  # clamped to the contract ceiling
+    assert params["offset"] == 0
+    assert params["category"] == "momentum"
+    assert params["keyword"] == "ret"
+    assert params["include_categories"] is False
+    assert result[TOOL_META_KEY]["truncated"] is True
+    assert any("翻页" in note for note in ctx.warnings)
+
+
+def test_factor_dictionary_falls_back_to_categories_when_unpublished():
+    class Ctx(FakeCtx):
+        async def fetch(self, source_id, *args, **kwargs):
+            if source_id == "factor.dictionary":
+                return {
+                    "catalog_status": "unpublished",
+                    "market": "CN",
+                    "total": 0,
+                    "returned": 0,
+                    "offset": 0,
+                    "factors": [],
+                    "categories": [],
+                }
+            return {
+                "categories": [
+                    {
+                        "id": "momentum",
+                        "name": "动量",
+                        "feature_count": 38,
+                        "sample_features": [],
+                    }
+                ]
+            }
+
+    ctx = Ctx()
+    result = asyncio.run(factor.qm_factor_dictionary(ctx, {"market": "CN"}))
+    assert result["catalog_status"] == "categories_only"
+    assert result["categories"][0]["id"] == "momentum"
+    assert any("回退" in note for note in ctx.warnings)
+
+
+def test_factor_dictionary_mode_categories_skips_catalog():
+    class Ctx(FakeCtx):
+        def __init__(self):
+            super().__init__()
+            self.sources = []
+
+        async def fetch(self, source_id, *args, **kwargs):
+            self.sources.append(source_id)
+            return {"categories": []}
+
+    ctx = Ctx()
+    result = asyncio.run(factor.qm_factor_dictionary(ctx, {"mode": "categories"}))
+    assert ctx.sources == ["factor.categories"]
+    assert result["catalog_status"] == "categories_only"
+
+
+def test_factor_dictionary_rejects_unknown_mode():
+    with pytest.raises(McpError) as exc:
+        asyncio.run(factor.qm_factor_dictionary(FakeCtx(), {"mode": "v5"}))
+    assert exc.value.code == "INVALID_ARGUMENT"
+
+
+# ---------------------------------------------------------------------------
+# Training context pagination / attribution
+# ---------------------------------------------------------------------------
+
+
+def _catalog_fixture() -> dict:
+    return {
+        "feature_count": 3,
+        "categories": [
+            {
+                "id": "momentum",
+                "name": "动量",
+                "order": 0,
+                "feature_count": 2,
+                "features": [
+                    {
+                        "key": "mom_ret_1d",
+                        "feature_name": "1日收益",
+                        "explanation": "当日收益",
+                    },
+                    {
+                        "key": "mom_rsi_14",
+                        "feature_name": "14日RSI",
+                        "explanation": "超买超卖",
+                    },
+                ],
+            },
+            {
+                "id": "volatility",
+                "name": "波动率",
+                "order": 1,
+                "feature_count": 1,
+                "features": [
+                    {
+                        "key": "vol_std_20",
+                        "feature_name": "20日波动",
+                        "explanation": "标准差",
+                    }
+                ],
+            },
+        ],
+    }
+
+
+def test_training_context_paginates_and_groups_catalog():
+    class Ctx(FakeCtx):
+        async def fetch(self, source_id, *args, **kwargs):
+            if source_id == "feature_catalog":
+                return _catalog_fixture()
+            return {}
+
+    ctx = Ctx()
+    result = asyncio.run(training.qm_training_context(ctx, {"limit": 2}))
+
+    catalog = result["feature_catalog"]
+    assert catalog["total"] == 3
+    assert catalog["returned"] == 2
+    assert catalog["limit"] == 2
+    assert [group["id"] for group in catalog["categories"]] == ["momentum"]
+    assert result[TOOL_META_KEY]["truncated"] is True
+    assert any("翻页" in note for note in ctx.warnings)
+
+
+def test_training_context_filters_by_category_and_keyword():
+    class Ctx(FakeCtx):
+        async def fetch(self, source_id, *args, **kwargs):
+            if source_id == "feature_catalog":
+                return _catalog_fixture()
+            return {}
+
+    result = asyncio.run(
+        training.qm_training_context(
+            Ctx(), {"category": "波动率", "keyword": "std", "limit": 50}
+        )
+    )
+
+    catalog = result["feature_catalog"]
+    assert catalog["total"] == 1
+    keys = [f["key"] for group in catalog["categories"] for f in group["features"]]
+    assert keys == ["vol_std_20"]
+    assert TOOL_META_KEY not in result
+
+
+def test_training_context_reports_unpublished_catalog():
+    class Ctx(FakeCtx):
+        async def fetch(self, source_id, *args, **kwargs):
+            if source_id == "feature_catalog":
+                return {"catalog_status": "unpublished", "categories": [], "feature_count": 0}
+            return {}
+
+    ctx = Ctx()
+    result = asyncio.run(training.qm_training_context(ctx, {}))
+    assert result["feature_catalog"]["total"] == 0
+    assert any("尚未发布" in note for note in ctx.warnings)
+
+
+def test_model_attribution_returns_top_n_and_flags_truncation():
+    items = [
+        {
+            "feature": f"f{i}",
+            "mean_abs_shap": 1.0 - i * 0.1,
+            "mean_shap": 0.01,
+            "positive_ratio": 0.6,
+            "rank": i + 1,
+        }
+        for i in range(5)
+    ]
+
+    class Ctx(FakeCtx):
+        async def fetch(self, source_id, *args, **kwargs):
+            if source_id == "model.detail":
+                return {
+                    "status": "completed",
+                    "is_default": True,
+                    "metadata_json": {
+                        "market": "CN",
+                        "model_type": "lightgbm",
+                        "features": ["f0", "f1"],
+                    },
+                    "metrics_json": {"ic": 0.05},
+                }
+            if source_id == "model.shap":
+                return {
+                    "status": "completed",
+                    "split": "valid",
+                    "rows_requested": 30000,
+                    "rows_used": 29000,
+                    "file_exists": True,
+                    "error": "",
+                    "total": len(items),
+                    "items": items,
+                }
+            return {}
+
+    ctx = Ctx()
+    result = asyncio.run(
+        training.qm_model_attribution(ctx, {"model_id": "m1", "top_n": 2})
+    )
+
+    assert result["model"]["model_type"] == "lightgbm"
+    assert result["model"]["metrics"] == {"ic": 0.05}
+    assert result["shap"]["total"] == 5
+    assert len(result["shap"]["items"]) == 2
+    assert result[TOOL_META_KEY]["truncated"] is True
+    assert any("前 2 个因子" in note for note in ctx.warnings)
+
+
+def test_model_attribution_explains_missing_shap():
+    class Ctx(FakeCtx):
+        async def fetch(self, source_id, *args, **kwargs):
+            if source_id == "model.detail":
+                return {"status": "completed", "metadata_json": {}, "metrics_json": {}}
+            if source_id == "model.shap":
+                return {"status": "missing", "error": "shap_summary_not_found", "items": []}
+            return {}
+
+    ctx = Ctx()
+    result = asyncio.run(training.qm_model_attribution(ctx, {"model_id": "m1"}))
+    assert result["shap"]["items"] == []
+    assert any("SHAP 归因不可用" in note for note in ctx.warnings)
+
+
+def test_model_attribution_requires_model_id():
+    with pytest.raises(McpError) as exc:
+        asyncio.run(training.qm_model_attribution(FakeCtx(), {}))
     assert exc.value.code == "INVALID_ARGUMENT"
 
 

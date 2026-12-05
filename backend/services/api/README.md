@@ -184,6 +184,13 @@
   - 字段：`min_date/max_date/suggested_periods(train/val/test)`，用于前端训练页动态推荐默认时间窗，避免请求落在无数据区间；
   - 结果会按 `FEATURE_COVERAGE_CACHE_TTL_SEC`（默认 300 秒）做内存缓存，降低重复扫描开销。
 - 兼容策略：原 `admin` 命名空间训练路由继续保留，内部复用同一训练逻辑，避免历史调用中断。
+- 因子字典检索（2026-12-05）：
+  - `GET /api/v1/models/factor-dictionary`：已发布因子目录的分页视图，支持 `market` / `source_dataset` / `category` / `keyword` / `limit<=200` / `offset` / `include_categories` / `include_disabled`；
+  - 每条返回 `key`、中文名、分类、释义、公式、方向、是否默认勾选，过滤与计数下推到 SQL，避免一次拉全量目录打爆客户端上下文；
+  - 未发布目录时返回 `catalog_status=unpublished`（不是 404），供 MCP `qm_factor_dictionary` 回退 `/api/v1/alpha-agent/factor-categories`。
+- 训练归因增强（2026-12-05）：
+  - `GET /api/v1/models/{model_id}/shap-summary?include_dictionary=true` 为每条 SHAP 行附带 `feature_name` / `explanation` / `formula` / `direction`，来源同因子字典；模板兜底文案（含「具体计算口径」）不透出。默认 `false`，前端行为不变。
+  - MCP `qm_training_context` 对 feature catalog 增加 `market/category/keyword/limit/offset` 过滤分页，默认前 50 条，超限置 `meta.truncated` 并提示翻页。
 - 训练任务查询已收敛为严格隔离：按 `tenant_id + user_id + run_id` 过滤；同租户不同用户不可互查任务日志与结果。
 - `run-training` 请求契约新增并落盘字段：
   - `target_horizon_days`、`target_mode`

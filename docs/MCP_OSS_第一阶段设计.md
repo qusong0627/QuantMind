@@ -2,12 +2,12 @@
 
 > 范围：模型训练、推理、因子挖掘、策略回测 4 条链路。
 > 目标：让用户自带 Agent（Claude Desktop / Cursor / WorkBuddy 等）通过远程 MCP 调用 OSS 版自有算力，而不是把企业版 85 个工具整体搬过来。
-> 状态：设计稿 + 首批实现。已完成动态地址、MCP 服务骨架、18 个核心工具与前端配置页；尚未做真实上游联调。
+> 状态：设计稿 + 首批实现。已完成动态地址、MCP 服务骨架、20 个核心工具与前端配置页；尚未做真实上游联调。
 >
 > 已落地（2026-12-03）：
 > - `GET /api/v1/system/mcp-endpoint` 动态地址推导（4.4 节）
 > - `POST /api/v1/open/auth/introspect` 与 `quant.read` / `task.run` scope
-> - `backend/services/mcp/` 骨架、任务适配、18 个工具、`/health`
+> - `backend/services/mcp/` 骨架、任务适配、20 个工具、`/health`
 > - `main_oss.py` 第 5 服务、compose 8010 端口与 MCP 环境变量
 > - 用户中心「MCP 配置」页签与 `McpSettings.tsx`
 >
@@ -358,7 +358,7 @@ backend/services/mcp/
     ├── tasks.py         # qm_task_status / cancel / list
     ├── training.py      # qm_training_context / qm_train_model / qm_model_registry
     ├── inference.py     # qm_run_inference / qm_inference_signals
-    ├── factor.py        # qm_run_factor_mining / qm_factor_library / qm_factor_job_*
+    ├── factor.py        # qm_run_factor_mining / qm_factor_library / qm_factor_dictionary / qm_factor_job_*
     └── backtest.py      # qm_run_backtest / qm_backtest_report / qm_backtest_history
 ```
 
@@ -368,7 +368,7 @@ backend/services/mcp/
 
 ## 7. 工具清单（P1 核心）
 
-共 18 个核心工具，按 4 条链路 + 元工具 + 任务工具组织。
+共 20 个核心工具，按 4 条链路 + 元工具 + 任务工具组织。
 
 ### 7.1 元工具
 
@@ -389,9 +389,10 @@ backend/services/mcp/
 
 | 工具 | scope | 上游 | 说明 |
 |---|---|---|---|
-| `qm_training_context` | quant.read | `GET /api/v1/models/feature-catalog`、`/training-sources`、`/qlib-data-range` 并发 | 返回可用因子、数据区间、训练源 |
+| `qm_training_context` | quant.read | `GET /api/v1/models/feature-catalog`、`/training-sources`、`/qlib-data-range` 并发 | 可用因子（默认前 50 条，`market/category/keyword/limit/offset` 过滤分页，超限 `meta.truncated`）、数据区间、训练源 |
 | `qm_train_model` | quant.read + task.run | `POST /api/v1/models/run-training` | 异步提交，返回 `task_id`；描述里要求先读 context |
 | `qm_model_registry` | quant.read | `GET /api/v1/models`、`GET /models/{id}/quality`、`GET /models/default` | 模型列表/详情/质量；带 `model_id` 时校验归属 |
+| `qm_model_attribution` | quant.read | `GET /models/{id}`、`GET /models/{id}/shap-summary?include_dictionary=true` | 训练完成后的 SHAP 归因：贡献度前 N（默认 30，上限 200）、方向稳定性、模型指标与中文名/公式；`shap.status` 非 completed 时给出原因，不编造数据 |
 
 ### 7.4 推理
 
@@ -406,6 +407,7 @@ backend/services/mcp/
 |---|---|---|---|
 | `qm_run_factor_mining` | quant.read + task.run | `POST /api/v1/alpha-agent/evolve` | `loop_n` 默认 1、上限 3；提交前要求用户确认 LLM 费用 |
 | `qm_factor_library` | quant.read | `GET /alpha-agent/factors`、`/factors/{id}`、`/factor-categories`、`/universes` | 因子列表/详情/类别/股票池 |
+| `qm_factor_dictionary` | quant.read | `GET /api/v1/models/factor-dictionary`（已发布目录）、`/alpha-agent/factor-categories`（兜底） | 因子字典分页检索：key/中文名/分类/释义/公式/方向；未发布目录时回退 L1 类别 |
 | `qm_factor_job_submit` | quant.read + task.run | `POST /alpha-agent/factor-jobs` | durable 回测/验证/物化/批量；返回 `job_id` |
 | `qm_factor_job_get` | quant.read | `GET /alpha-agent/factor-jobs/{job_id}` | 轮询作业状态 |
 | `qm_factor_job_cancel` | quant.read + task.run | `POST /alpha-agent/factor-jobs/{job_id}/cancel` | 终态返回现状，不报假成功 |
@@ -422,7 +424,10 @@ backend/services/mcp/
 
 - `qm_inference_precheck`：`GET /models/inference/precheck`
 - `qm_factor_job_list`：`GET /alpha-agent/factor-jobs`
-- `qm_factor_dictionary`：本地静态因子字典（OSS 有 `config/features` / feature catalog）
+- `qm_factor_dictionary`：~~本地静态因子字典（OSS 有 `config/features` / feature catalog）~~
+  已落地（2026-12-05）：读已发布 QuantDB 训练目录 `/api/v1/models/factor-dictionary`，
+  支持 market / source_dataset / category / keyword / limit+offset，返回 key、中文名、分类、
+  释义、公式、方向；市场或因子源未发布目录时回退 `/alpha-agent/factor-categories`（仅分类与样本因子名）。
 - `qm_optimize_strategy`：`POST /qlib/optimize`
 - `qm_optimize_get`：`GET /qlib/optimization/{id}`
 
@@ -612,7 +617,7 @@ Redis 只保留：
 
 ## 13. 验收标准
 
-1. `tools/list` 在仅有 `quant.read` 的 Key 下只返回读工具；有 `quant.read + task.run` 时返回全部 15 个。
+1. `tools/list` 在仅有 `quant.read` 的 Key 下只返回读工具；有 `quant.read + task.run` 时返回全部 20 个。
 2. 无效/停用/过期 Key 返回 401；scope 不足返回 403。
 3. 训练、推理、因子挖掘、回测各成功提交一次，`qm_task_status` 轮询到 `succeeded` 并取回结果摘要。
 4. 取消：训练、挖掘、因子作业、回测可取消；推理返回 `cancellable=false` + 原因。

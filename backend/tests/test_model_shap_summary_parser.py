@@ -41,3 +41,20 @@ def test_read_shap_summary_rows_ignores_blank_feature(tmp_path: Path) -> None:
     assert len(rows) == 1
     assert rows[0]["feature"] == "alpha_x"
     assert rows[0]["mean_abs_shap"] == 0.0
+
+
+def test_enrich_shap_items_with_factor_dictionary() -> None:
+    from backend.services.api.routers.model_training import (
+        _enrich_shap_items_with_dictionary,
+    )
+
+    enriched = _enrich_shap_items_with_dictionary(
+        [{"feature": "mom_ret_1d", "mean_abs_shap": 0.8, "rank": 1}]
+    )
+
+    item = enriched[0]
+    assert item["feature"] == "mom_ret_1d"
+    assert item["mean_abs_shap"] == 0.8
+    assert item["feature_name"]  # V5 dictionary supplies the Chinese name
+    assert item["formula"]  # ... and the formula
+    assert "具体计算口径" not in item["explanation"]

@@ -540,6 +540,216 @@ async def load_quantdb_training_catalog(
         return catalog
 
 
+def _like_pattern(value: str) -> str:
+    """Escape LIKE metacharacters so a keyword searches literally."""
+    escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def _dictionary_entry(
+    feature_key: str,
+    source_column: str,
+    stored_display_name: str,
+    b_explanations: dict[str, str],
+) -> tuple[str, str, str, str]:
+    """Return (display_name, explanation, formula, direction) for one mapping row.
+
+    Same precedence as the catalog payload: admin-edited B description first,
+    then the V5 code dictionary. Template fallback text ("具体计算口径") is a
+    placeholder, never a real description, so it is not exposed.
+    """
+    dictionary = definition_for(source_column)
+    display_name = str(stored_display_name)
+    if "具体计算口径" in display_name:
+        display_name = str(dictionary["display_name"])
+    doc_explanation = str(dictionary.get("explanation") or "")
+    if "具体计算口径" in doc_explanation:
+        doc_explanation = ""
+    explanation = b_explanations.get(feature_key) or doc_explanation
+    return (
+        display_name,
+        explanation,
+        str(dictionary.get("formula") or ""),
+        str(dictionary.get("direction") or ""),
+    )
+
+
+async def load_factor_dictionary(
+    *,
+    market: str = "CN",
+    source_dataset: str | None = None,
+    category: str | None = None,
+    keyword: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+    include_categories: bool = True,
+    include_disabled: bool = False,
+) -> dict[str, Any]:
+    """Filtered, paginated view of the published factor dictionary.
+
+    The training page consumes the whole catalog at once. MCP clients need a
+    bounded slice they can page through without blowing up their context, so
+    filtering happens in SQL instead of shipping everything and cutting it
+    downstream.
+    """
+    market = normalize_market(market)
+    source = _validate_source(source_dataset or default_source_for(market))
+    if source not in sources_for_market(market):
+        raise HTTPException(
+            status_code=422,
+            detail=f"因子源 {source} 不属于市场 {market}",
+        )
+    limit = max(1, min(int(limit or 50), 200))
+    offset = max(0, int(offset or 0))
+    category = (category or "").strip() or None
+    keyword = (keyword or "").strip() or None
+
+    async with get_session() as session:
+        await _ensure_schema(session)
+        version = await _active_version(session, source, market)
+        if not version:
+            return {
+                "catalog_status": "unpublished",
+                "market": market,
+                "source_dataset": source,
+                "version_id": "",
+                "version_name": "",
+                "total": 0,
+                "returned": 0,
+                "offset": offset,
+                "limit": limit,
+                "categories": [],
+                "factors": [],
+                "message": "尚未发布因子目录",
+            }
+
+        base_filters = [
+            "version_id = :version_id",
+            "source_dataset = :source_dataset",
+        ]
+        base_params: dict[str, Any] = {
+            "version_id": str(version["version_id"]),
+            "source_dataset": source,
+        }
+        if not include_disabled:
+            base_filters.append("enabled = TRUE")
+        if keyword:
+            base_filters.append(
+                "(feature_key ILIKE :kw ESCAPE '\\'"
+                " OR display_name ILIKE :kw ESCAPE '\\'"
+                " OR source_column ILIKE :kw ESCAPE '\\')"
+            )
+            base_params["kw"] = _like_pattern(keyword)
+        base_sql = " AND ".join(base_filters)
+
+        list_filters = list(base_filters)
+        list_params = dict(base_params)
+        if category:
+            list_filters.append(
+                "(category_id = :category OR category_name = :category)"
+            )
+            list_params["category"] = category
+        list_sql = " AND ".join(list_filters)
+
+        total = int(
+            (
+                await session.execute(
+                    text(
+                        "SELECT COUNT(*) FROM qm_training_factor_mapping"
+                        f" WHERE {list_sql}"
+                    ),
+                    list_params,
+                )
+            ).scalar()
+            or 0
+        )
+
+        categories: list[dict[str, Any]] = []
+        if include_categories:
+            rows = (
+                (
+                    await session.execute(
+                        text(
+                            "SELECT category_id, category_name, COUNT(*) AS feature_count,"
+                            " MIN(sort_order) AS order_no"
+                            " FROM qm_training_factor_mapping"
+                            f" WHERE {base_sql}"
+                            " GROUP BY category_id, category_name"
+                            " ORDER BY order_no, category_id"
+                        ),
+                        base_params,
+                    )
+                )
+                .mappings()
+                .all()
+            )
+            categories = [
+                {
+                    "id": str(row["category_id"]),
+                    "name": str(row["category_name"]),
+                    "feature_count": int(row["feature_count"] or 0),
+                }
+                for row in rows
+            ]
+
+        rows = (
+            (
+                await session.execute(
+                    text(
+                        "SELECT feature_key, source_column, display_name, category_id,"
+                        " category_name, enabled, default_selected, required"
+                        " FROM qm_training_factor_mapping"
+                        f" WHERE {list_sql}"
+                        " ORDER BY category_name, sort_order, feature_key"
+                        " LIMIT :limit OFFSET :offset"
+                    ),
+                    {**list_params, "limit": limit, "offset": offset},
+                )
+            )
+            .mappings()
+            .all()
+        )
+
+    b_explanations = _feature_explanations()
+    factors: list[dict[str, Any]] = []
+    for row in rows:
+        feature_key = str(row["feature_key"])
+        source_column = str(row["source_column"])
+        display_name, explanation, formula, direction = _dictionary_entry(
+            feature_key, source_column, str(row["display_name"]), b_explanations
+        )
+        factors.append(
+            {
+                "key": feature_key,
+                "feature_name": display_name,
+                "category_id": str(row["category_id"]),
+                "category_name": str(row["category_name"]),
+                "explanation": explanation,
+                "formula": formula,
+                "direction": direction,
+                "default_selected": bool(row["default_selected"]),
+                "enabled": bool(row["enabled"]),
+                "required": bool(row["required"]),
+                "source_column": source_column,
+            }
+        )
+
+    return {
+        "catalog_status": "published",
+        "market": market,
+        "source_dataset": source,
+        "version_id": str(version["version_id"]),
+        "version_name": str(version["version_name"]),
+        "total": total,
+        "returned": len(factors),
+        "offset": offset,
+        "limit": limit,
+        "categories": categories,
+        "factors": factors,
+        "message": None,
+    }
+
+
 @router.get("/sources")
 async def get_factor_sources(
     market: str = Query("CN"),
