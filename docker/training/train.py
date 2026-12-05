@@ -301,6 +301,20 @@ def _maybe_build_sample_weights(cfg: dict, train_df, val_df):
     return (w_train, w_val)
 
 
+def _maybe_run_seed_audit(cfg: dict, features: list[str], train_df, val_df):
+    """P3.2 多种子稳定性审计（可选、非致命）；只读验证集，不读测试集。"""
+    raw = cfg.get("seed_audit")
+    if not isinstance(raw, dict) or not raw.get("enabled"):
+        return None
+    try:
+        from diagnostics.seed_stability import run_seed_audit
+        logger.info("=== Seed stability audit ===")
+        return run_seed_audit(cfg, features, train_df, val_df)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Seed stability audit failed (non-fatal): %s", exc, exc_info=True)
+        return {"enabled": True, "supported": False, "error": str(exc)[:500]}
+
+
 def _apply_label_formula_overrides(cfg: dict) -> None:
     """兼容旧 API 编排器：新标签字段也可能写在 label_formula 里。
 
@@ -2000,6 +2014,9 @@ def main() -> int:
                     logger.info("base pred %s 已按反向模型取负", mt)
 
             # 构造 metadata
+            cfg["_seed_stability"] = _maybe_run_seed_audit(
+                cfg, valid_features, train_df, val_df
+            )
             metadata = {
                 "run_id": run_id, "job_name": job_name,
                 "is_multi_model": True,
@@ -2053,6 +2070,7 @@ def main() -> int:
                 **_target_metadata(cfg),
                 "preprocessing": (cfg.get("preprocessing") or {}) if (cfg.get("preprocessing") or {}).get("enabled") else None,
                 "sample_weight": cfg.get("_sample_weight_stats"),
+                "seed_stability": cfg.get("_seed_stability"),
                 # 滚动训练溯源（P1）：campaign 关联（config.yaml 透传；缺失为 None）
                 "rolling_meta": cfg.get("rolling_meta") if isinstance(cfg.get("rolling_meta"), dict) else None,
                 # 数据指纹（P1 · §4.5）：可复现三件套的数据面——实况区间/行数、
@@ -2303,6 +2321,9 @@ def main() -> int:
                 logger.warning("SHAP summary failed: %s", shap_info.get("error") or "unknown")
 
             # 构造 metadata
+            cfg["_seed_stability"] = _maybe_run_seed_audit(
+                cfg, valid_features, train_df, val_df
+            )
             metadata = {
                 "run_id": run_id, "job_name": job_name,
                 "framework": _get_model_framework(actual_model_type),
@@ -2342,6 +2363,7 @@ def main() -> int:
                 "prediction_mode": "quantile" if quantile_result else "point",
                 "preprocessing": (cfg.get("preprocessing") or {}) if (cfg.get("preprocessing") or {}).get("enabled") else None,
                 "sample_weight": cfg.get("_sample_weight_stats"),
+                "seed_stability": cfg.get("_seed_stability"),
                 # 滚动训练溯源（P1）：campaign 关联（config.yaml 透传；缺失为 None）
                 "rolling_meta": cfg.get("rolling_meta") if isinstance(cfg.get("rolling_meta"), dict) else None,
                 # 数据指纹（P1 · §4.5）：可复现三件套的数据面——实况区间/行数、

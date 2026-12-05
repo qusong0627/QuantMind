@@ -144,6 +144,11 @@ describe('集合训练提交载荷 buildBackendTrainingPayload', () => {
     expect(payload.dl_params).toMatchObject({ loss: 'rank_ic', amp: true });
   });
 
+  it('P3.2 多种子稳定性审计进入载荷', () => {
+    const payload = buildPayload({ seedAuditEnabled: true, seedAuditSeeds: 4 });
+    expect(payload.seed_audit).toEqual({ enabled: true, n_seeds: 4 });
+  });
+
   it('A股专业模式：预处理精细字段 + 样本卫生完整进入载荷', () => {
     const payload = buildPayload({
       preprocessingEnabled: true,

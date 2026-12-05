@@ -172,6 +172,16 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
       dealPrice: 'open',
     });
     onPoolPreset?.();
+    if (['lightgbm', 'xgboost', 'catboost', 'linear'].includes(params.model_type)) {
+      onWfaChange?.({
+        enabled: true,
+        strategy: 'rolling',
+        nWindows: 4,
+        trainYears: 3,
+        valMonths: 12,
+        stepMonths: 12,
+      });
+    }
   };
 
   return (
@@ -1018,7 +1028,7 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
                   <Tag color="gold" className="!m-0">CN</Tag>
                 </div>
                 <div className="text-[11px] text-amber-800 leading-relaxed">
-                  T+1 开盘成交 · 全部A股池 · 可交易/剔除 ST · 剔除上市不足 120 天新股 · 2 年衰减 · 按日等权 · 截面 rank/缩尾 · 佣金 2.5bp+滑点 5bp
+                  T+1 开盘成交 · 全部A股池 · 可交易/剔除 ST · 剔除上市不足 120 天新股 · 2 年衰减 · 按日等权 · 截面 rank/缩尾 · 佣金 2.5bp+滑点 5bp · 树/线性自动开 WFA
                 </div>
                 <div className="text-[10px] text-amber-700/80">
                   一键覆盖当前预处理 / 样本卫生 / 目标成交价；模型与特征不变。仅 A 股可用。DL 模型不支持样本权重，选择 DL 时只应用预处理与 T+1 开盘。
@@ -1236,6 +1246,44 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
               )}
             </div>
           )}
+
+          {/* ── P3.2 多种子稳定性审计 ── */}
+          <div className="rounded-2xl border border-emerald-100 bg-white px-3 py-2">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="text-xs font-semibold text-slate-700">多种子稳定性审计</div>
+                <div className="text-[11px] text-slate-400 leading-relaxed">
+                  同一训练集重训 N 个随机种子，观察验证集 IC 的均值/标准差/最差种子；只读验证集，不读测试集，不产出模型。
+                </div>
+              </div>
+              <Switch
+                checked={!!params.seedAuditEnabled}
+                disabled={!wfaSupported}
+                onChange={(checked) => onParamsChange({ ...params, seedAuditEnabled: checked })}
+              />
+            </div>
+            {!wfaSupported && (
+              <div className="mt-2 text-[11px] text-amber-600">仅支持树模型与线性模型（LightGBM / XGBoost / CatBoost / Ridge）。</div>
+            )}
+            {params.seedAuditEnabled && wfaSupported && (
+              <div className="mt-3 flex flex-wrap items-end gap-3">
+                <div className="w-36">
+                  <div className="mb-1 text-xs text-slate-500">种子数</div>
+                  <InputNumber
+                    min={2}
+                    max={5}
+                    step={1}
+                    value={params.seedAuditSeeds ?? 3}
+                    onChange={(v) => onParamsChange({ ...params, seedAuditSeeds: Number(v ?? 3) })}
+                    className="w-full"
+                  />
+                </div>
+                <div className="text-[10px] text-slate-400">
+                  IC 标准差 ≤ 0.02 且最差种子 IC ≥ 0 → stable；额外 N 次训练。
+                </div>
+              </div>
+            )}
+          </div>
 
           <Alert
             type="warning"

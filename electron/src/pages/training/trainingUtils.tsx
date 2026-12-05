@@ -234,6 +234,9 @@ export interface TrainingParams {
   sampleDateEqual?: boolean;
   /** WP3 样本权重：剔除上市不足 N 天的新股（0=不过滤，CN 可用） */
   sampleNewListingDays?: number;
+  /** P3.2 多种子稳定性审计（仅树/线性；验证集 IC 离散度） */
+  seedAuditEnabled?: boolean;
+  seedAuditSeeds?: number;
   /** NativeTFT 训练损失：mse（默认）/ ic（批内 Pearson）/ rank_ic（批内 Spearman） */
   dl_loss?: 'mse' | 'ic' | 'rank_ic';
   /** NativeTFT 混合精度（仅 CUDA） */
@@ -512,6 +515,23 @@ export interface TrainingResult {
       config?: Record<string, boolean | number>;
       train?: { rows?: number; zero_rows?: number; zero_pct?: number; mean?: number; date_count?: number };
       val?: { rows?: number; zero_rows?: number; zero_pct?: number; mean?: number };
+    };
+    /** P3.2 多种子稳定性审计（验证集 IC 离散度；不读测试集） */
+    seed_stability?: {
+      enabled?: boolean;
+      supported?: boolean;
+      model_type?: string;
+      reason?: string;
+      trials?: { seed?: number; ic?: number; rank_ic?: number }[];
+      summary?: {
+        n?: number;
+        ic_mean?: number | null;
+        ic_std?: number | null;
+        ic_min?: number | null;
+        ic_max?: number | null;
+        positive_rate?: number | null;
+        stable?: boolean;
+      };
     };
     generated_at: string;
     // 因子筛选报告（train.py select_top_factors 产出）：漏斗 + 每特征 IC/ICIR/覆盖/PFS/原因
@@ -912,6 +932,8 @@ export const DEFAULT_PARAMS: TrainingParams = {
   sampleDecayHalfLifeDays: 0,
   sampleDateEqual: false,
   sampleNewListingDays: 0,
+  seedAuditEnabled: false,
+  seedAuditSeeds: 3,
   dl_loss: 'mse',
   dl_amp: false,
   // XGBoost（与后端 DEFAULT_XGB_PARAMS 对齐；min_child_weight 与 LGB
@@ -2035,6 +2057,12 @@ export const buildBackendTrainingPayload = (
     sampleWeight.new_listing_days > 0
   ) {
     payload.sample_weight = sampleWeight;
+  }
+  if (request.params.seedAuditEnabled) {
+    payload.seed_audit = {
+      enabled: true,
+      n_seeds: Math.max(2, Math.min(5, Number(request.params.seedAuditSeeds || 3))),
+    };
   }
 
   // 训练节点（local=本机 Docker，autodl-xxx=AutoDL 远程 GPU）

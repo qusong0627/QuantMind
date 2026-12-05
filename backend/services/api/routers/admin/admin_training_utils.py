@@ -415,6 +415,22 @@ def _normalize_payload(payload: dict[str, Any], allowed_features: list[str]) -> 
             "max_train_end": str(raw_wfa.get("max_train_end") or "").strip(),
         }
 
+    # ── P3.2 多种子稳定性审计（可选；只读验证集） ──
+    seed_audit_config = None
+    raw_seed_audit = req.seed_audit
+    if raw_seed_audit:
+        if not isinstance(raw_seed_audit, dict):
+            raise HTTPException(status_code=422, detail="seed_audit must be an object")
+        seed_audit_enabled = bool(raw_seed_audit.get("enabled", True))
+        seed_audit_config = {
+            "enabled": seed_audit_enabled,
+            "n_seeds": _clamp_int(raw_seed_audit.get("n_seeds"), 3, 2, 5),
+            "seeds": raw_seed_audit.get("seeds") if isinstance(raw_seed_audit.get("seeds"), list) else None,
+            "std_threshold": raw_seed_audit.get("std_threshold", 0.02),
+            "min_ic": raw_seed_audit.get("min_ic", 0.0),
+            "max_seconds": raw_seed_audit.get("max_seconds", 1800),
+        }
+
     # display/日期/数值/特征/params 校验已收敛进 TrainingRequest。
 
     # ── Target Contract：解析结果由 submit_training_job 注入 _target_meta ──
@@ -720,6 +736,8 @@ def _normalize_payload(payload: dict[str, Any], allowed_features: list[str]) -> 
     normalized["max_time_minutes"] = _clamp_int(payload.get("max_time_minutes"), 120, 10, 1440)
     if wfa_config:
         normalized["wfa"] = wfa_config
+    if seed_audit_config:
+        normalized["seed_audit"] = seed_audit_config
     if model_types and len(model_types) > 1:
         normalized["model_types"] = model_types
     if payload.get("factor_source"):

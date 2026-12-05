@@ -185,6 +185,7 @@ class TrainingRequest(BaseModel):
     model_types: list[str] | None = None
     ensemble: str = "none"
     wfa: dict | None = None
+    seed_audit: dict | None = None
     display_name: str = "unnamed"
     job_name: str = "unnamed"
     train_start: str = "2023-01-11"
@@ -259,6 +260,13 @@ class TrainingRequest(BaseModel):
                     detail="wfa.strategy must be one of: rolling, expanding",
                 )
             wfa = raw_wfa
+
+        raw_seed_audit = payload.get("seed_audit")
+        seed_audit: dict | None = None
+        if raw_seed_audit:
+            if not isinstance(raw_seed_audit, dict):
+                raise HTTPException(status_code=422, detail="seed_audit must be an object")
+            seed_audit = raw_seed_audit
 
         display_name = (
             str(
@@ -508,6 +516,7 @@ class TrainingRequest(BaseModel):
                 model_types=model_types,
                 ensemble=ensemble,
                 wfa=wfa,
+                seed_audit=seed_audit,
                 display_name=display_name,
                 job_name=job_name,
                 train_start=train_start,

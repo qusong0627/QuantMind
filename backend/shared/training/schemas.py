@@ -188,6 +188,7 @@ class TrainingConfig(BaseModel):
     cache: dict | None = None
     split: SplitCfg | None = None
     wfa: dict | None = None
+    seed_audit: dict | None = None
     # 滚动训练溯源（P1）：campaign_id/window_index/anchor_date/recipe_hash/
     # purge_days/dispatched_by。与 wfa 同族——现状缺失时不发射（CONDITIONAL_KEYS）。
     rolling_meta: dict | None = None
@@ -218,6 +219,7 @@ class TrainingConfig(BaseModel):
 CONDITIONAL_KEYS = (
     "split",
     "wfa",
+    "seed_audit",
     "rolling_meta",
     "factor_selection",
     "preprocessing",

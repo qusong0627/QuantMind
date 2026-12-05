@@ -106,6 +106,7 @@ export function buildRetrainTrainingConfig(payload: RetrainConfigPayload): Built
   const label = asRecord(cfg.label);
   const preprocessing = asRecord(cfg.preprocessing);
   const sampleWeight = asRecord(cfg.sample_weight);
+  const seedAudit = asRecord(cfg.seed_audit);
   const dlParams = asRecord(model.dl_params);
   const rawContext = asRecord(cfg.context);
   const split = asRecord(cfg.split);
@@ -224,6 +225,8 @@ export function buildRetrainTrainingConfig(payload: RetrainConfigPayload): Built
     dl_loss:
       dlParams.loss === 'ic' || dlParams.loss === 'rank_ic' ? dlParams.loss : 'mse',
     dl_amp: dlParams.amp === true,
+    seedAuditEnabled: seedAudit.enabled === true,
+    seedAuditSeeds: asNumber(seedAudit.n_seeds) ?? 3,
   };
 
   const modelParams = asRecord(model.params);

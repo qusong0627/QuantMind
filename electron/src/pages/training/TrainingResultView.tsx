@@ -972,6 +972,27 @@ export const TrainingResultView: React.FC<TrainingResultViewProps> = ({
             { zh: '时间窗口', en: 'training_window', value: <Text code className="text-[11px] break-all">{result.metadata.training_window}</Text> },
             { zh: '目标函数', en: 'objective_metric', value: <span>{getObjectiveMetricDescription(result.metadata.objective, result.metadata.metric)}</span> },
             {
+              zh: '多种子稳定性',
+              en: 'seed_stability',
+              value: (() => {
+                const ss = result.metadata.seed_stability;
+                if (!ss?.enabled) return <span>—</span>;
+                if (!ss.supported) return <span>{ss.reason || '不支持'}</span>;
+                const sm = ss.summary || {};
+                return (
+                  <span>
+                    <Text className={sm.stable ? 'text-emerald-600' : 'text-amber-600'} strong>
+                      {sm.stable ? '稳定' : '不稳定'}
+                    </Text>
+                    {sm.n != null ? ` · ${sm.n} seeds` : ''}
+                    {sm.ic_mean != null ? ` · IC ${sm.ic_mean}` : ''}
+                    {sm.ic_std != null ? ` ± ${sm.ic_std}` : ''}
+                    {sm.ic_min != null ? ` · 最差 ${sm.ic_min}` : ''}
+                  </span>
+                );
+              })(),
+            },
+            {
               zh: '样本权重',
               en: 'sample_weight',
               value: (() => {

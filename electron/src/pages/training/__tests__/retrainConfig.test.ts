@@ -99,6 +99,18 @@ describe('buildRetrainTrainingConfig', () => {
     expect(config.configuration.displayName).toBe('CN 79特征全量(不筛选) T+10');
   });
 
+  it('重训保留多种子稳定性审计配置', () => {
+    const { config } = buildRetrainTrainingConfig({
+      model_id: 'm-seed',
+      display_name: 'seed audit',
+      market: 'CN',
+      config: { ...CONFIG_PAYLOAD, seed_audit: { enabled: true, n_seeds: 4 } },
+      metadata: { model_type: 'lightgbm', market: 'CN' },
+    });
+    expect(config.configuration.params.seedAuditEnabled).toBe(true);
+    expect(config.configuration.params.seedAuditSeeds).toBe(4);
+  });
+
   it('重训保留 NativeTFT IC 损失与 AMP', () => {
     const { config } = buildRetrainTrainingConfig({
       model_id: 'm-tft',
