@@ -56,27 +56,29 @@ from backend.shared.trading_calendar import trading_days_xcal  # noqa: E402
 logger = logging.getLogger("news_event_build")
 
 _LOCK_KEY = "qm:news:event:build:lock"
-_LOCK_TTL = 900
+#: 长窗口回溯专用锁：整条分块链只持有一次，避免 beat 在块间抢锁导致部分块静默跳过
+_BACKFILL_LOCK_KEY = "qm:news:event:build:backfill:lock"
+_LOCK_TTL = 7200
 
 
-def _acquire_lock(token: str) -> bool:
+def _acquire_lock(token: str, key: str = _LOCK_KEY) -> bool:
     try:
         from backend.shared.redis_sentinel_client import get_redis_sentinel_client
 
         client = get_redis_sentinel_client()
-        return bool(client.set(_LOCK_KEY, token.encode(), ex=_LOCK_TTL, nx=True))
+        return bool(client.set(key, token.encode(), ex=_LOCK_TTL, nx=True))
     except Exception as exc:  # noqa: BLE001
         logger.warning("Redis 不可用，本轮无锁运行: %s", exc)
         return True
 
 
-def _release_lock(token: str) -> None:
+def _release_lock(token: str, key: str = _LOCK_KEY) -> None:
     try:
         from backend.shared.redis_sentinel_client import get_redis_sentinel_client
 
         client = get_redis_sentinel_client()
-        if client.get(_LOCK_KEY, use_slave=False) == token.encode():
-            client.delete(_LOCK_KEY)
+        if client.get(key, use_slave=False) == token.encode():
+            client.delete(key)
     except Exception as exc:  # noqa: BLE001
         logger.warning("锁释放失败（TTL 兜底）: %s", exc)
 
@@ -99,10 +101,11 @@ def run(
     dry_run: bool = False,
     sync_publish: bool = True,
     quiet: bool = False,
+    lock_key: str | None = _LOCK_KEY,
 ) -> int:
     mk = validate_market(market)
     token = uuid.uuid4().hex
-    if not _acquire_lock(token):
+    if lock_key is not None and not _acquire_lock(token, lock_key):
         logger.warning("[%s] 已有事件构建在跑，跳过", mk)
         return 0
     t0 = time.time()
@@ -170,7 +173,8 @@ def run(
             )
         return 0
     finally:
-        _release_lock(token)
+        if lock_key is not None:
+            _release_lock(token, lock_key)
 
 
 def run_all(
@@ -198,29 +202,41 @@ def run_chunked(
     sync_publish: bool = True,
     quiet: bool = False,
 ) -> int:
-    """长窗口按自然日分块：避免 180 天 180 万行一次进内存。"""
-    if sync_publish:
-        _sync_publish_index()
-    now = datetime.now(timezone.utc)
-    code = 0
-    for market in markets:
-        cursor = now - timedelta(days=max(1, int(days)))
-        while cursor < now:
-            chunk_end = min(now, cursor + timedelta(days=max(1, int(chunk_days))))
-            try:
-                code |= run(
-                    market,
-                    start=cursor,
-                    end=chunk_end,
-                    dry_run=dry_run,
-                    sync_publish=False,
-                    quiet=quiet,
-                )
-            except Exception:  # noqa: BLE001
-                logger.exception("[%s] 事件分块异常", market)
-                code |= 1
-            cursor = chunk_end
-    return code
+    """长窗口按自然日分块：避免 180 天 180 万行一次进内存。
+
+    整条链持有**独立回填锁**：beat 的 7 天任务用默认锁，不会在块间抢锁；
+    块内调用 ``run(lock_key=None)``，不再逐块抢/放。
+    """
+    token = uuid.uuid4().hex
+    if not _acquire_lock(token, _BACKFILL_LOCK_KEY):
+        logger.warning("已有长窗口事件回填在跑，跳过")
+        return 0
+    try:
+        if sync_publish:
+            _sync_publish_index()
+        now = datetime.now(timezone.utc)
+        code = 0
+        for market in markets:
+            cursor = now - timedelta(days=max(1, int(days)))
+            while cursor < now:
+                chunk_end = min(now, cursor + timedelta(days=max(1, int(chunk_days))))
+                try:
+                    code |= run(
+                        market,
+                        start=cursor,
+                        end=chunk_end,
+                        dry_run=dry_run,
+                        sync_publish=False,
+                        quiet=quiet,
+                        lock_key=None,
+                    )
+                except Exception:  # noqa: BLE001
+                    logger.exception("[%s] 事件分块异常", market)
+                    code |= 1
+                cursor = chunk_end
+        return code
+    finally:
+        _release_lock(token, _BACKFILL_LOCK_KEY)
 
 
 def main(argv: list[str] | None = None) -> int:

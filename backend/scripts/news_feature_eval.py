@@ -44,6 +44,13 @@ logger = logging.getLogger("news_feature_eval")
 COST_ROUND_TRIP = 0.002
 MIN_CROSS_SECTION = 30
 MIN_DATES = 20
+#: 正交化基准（l1_factors 里的价量/换手，避免新闻特征只是换皮）
+BASELINE_FACTORS: tuple[str, ...] = (
+    "mom_ret_5d",
+    "mom_ret_20d",
+    "vol_std_20",
+    "turn_20",
+)
 
 
 def _parse_day(value: str | None) -> date | None:
@@ -71,6 +78,74 @@ def load_feature_panel(market: str, start: date, end: date) -> pd.DataFrame:
             f"{market} news_factors 在 {start}~{end} 无分区: {root}"
         )
     return pd.concat(frames, ignore_index=True)
+
+
+def load_baseline_panel(
+    market: str, start: date, end: date
+) -> dict[str, pd.DataFrame]:
+    """读 l1_factors 的价量基准 → {factor: 宽表(交易日 × symbol)}。"""
+    root = resolve_market_root(market) / "6_ml_datasets" / "l1_factors"
+    frames: list[pd.DataFrame] = []
+    for f in sorted(root.glob("dt=*/data.parquet")):
+        dt_text = f.parent.name.split("=", 1)[-1]
+        try:
+            dt = datetime.strptime(dt_text, "%Y%m%d").date()
+        except ValueError:
+            continue
+        if not (start <= dt <= end):
+            continue
+        try:
+            import pyarrow.parquet as pq
+
+            names = set(pq.ParquetFile(f).schema_arrow.names)
+            use = [c for c in ("symbol", *BASELINE_FACTORS) if c in names]
+            if "symbol" not in use:
+                continue
+            df = pd.read_parquet(f, columns=use)
+        except Exception:  # noqa: BLE001 - 坏分区跳过
+            continue
+        df["trade_date"] = pd.Timestamp(dt)
+        frames.append(df)
+    if not frames:
+        return {}
+    long = pd.concat(frames, ignore_index=True)
+    out: dict[str, pd.DataFrame] = {}
+    for factor in BASELINE_FACTORS:
+        if factor not in long.columns:
+            continue
+        out[factor] = long.pivot(
+            index="trade_date", columns="symbol", values=factor
+        )
+    return out
+
+
+def _orthogonalize(
+    score: pd.DataFrame, baselines: dict[str, pd.DataFrame]
+) -> pd.DataFrame:
+    """逐日截面：score 对基准因子回归，返回残差宽表（可解释的增量部分）。"""
+    if not baselines:
+        return score
+    out = pd.DataFrame(index=score.index, columns=score.columns, dtype=float)
+    for day in score.index:
+        y = score.loc[day]
+        xs = []
+        for df in baselines.values():
+            if day in df.index:
+                xs.append(df.loc[day].reindex(score.columns))
+        if not xs or len(xs) < 1:
+            continue
+        X = pd.concat(xs, axis=1)
+        valid = y.notna() & X.notna().any(axis=1)
+        if valid.sum() < MIN_CROSS_SECTION:
+            continue
+        Xv = X.loc[valid].apply(lambda col: col.fillna(col.median()), axis=0)
+        Xv = Xv.fillna(0.0)
+        mat = np.column_stack([np.ones(len(Xv)), Xv.to_numpy(dtype=float)])
+        idx = y.loc[valid].index
+        coef, *_ = np.linalg.lstsq(mat, y.loc[idx].to_numpy(dtype=float), rcond=None)
+        resid = y.loc[idx].to_numpy(dtype=float) - mat @ coef
+        out.loc[day, idx] = resid
+    return out
 
 
 def _forward_returns(
@@ -196,9 +271,11 @@ def evaluate(
     horizons: list[int],
     features: list[str],
     industry_neutral: bool,
+    orthogonalize: bool = True,
 ) -> dict[str, Any]:
     panel = load_feature_panel(market, start, end)
     fwd_all = _forward_returns(market, start, end, horizons)
+    baselines = load_baseline_panel(market, start, end) if orthogonalize else {}
     results: dict[str, Any] = {
         "market": market,
         "start": str(start),
@@ -223,6 +300,8 @@ def evaluate(
                 "ic": _ic_stats(score, fwd),
                 "decile": _decile_long_short(score, fwd),
             }
+            if baselines:
+                item["orth_ic"] = _ic_stats(_orthogonalize(score, baselines), fwd)
             if feature in {"risk_t1", "opp_t1", "risk_t5", "opp_t5"}:
                 item["event_study"] = _event_study(panel, fwd, feature)
             results["features"].setdefault(feature, {})[f"T+{horizon}"] = item
@@ -243,17 +322,18 @@ def _md(report: dict[str, Any]) -> str:
         )
     lines += [
         "",
-        "| 特征 | 周期 | 交易日 | mean IC | t | IC>0 | 多空(净) | 胜率 |",
-        "|---|---|---:|---:|---:|---:|---:|---:|",
+        "| 特征 | 周期 | 交易日 | mean IC | t | 正交 IC | 正交 t | 多空(净) | 胜率 |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for feature, by_h in report["features"].items():
         for horizon, item in by_h.items():
             ic = item["ic"]
+            orth = item.get("orth_ic") or {}
             dec = item["decile"]
             lines.append(
                 f"| {feature} | {horizon} | {ic.get('n_dates', 0)} | "
                 f"{ic.get('mean_ic', '-')} | {ic.get('t_stat', '-')} | "
-                f"{ic.get('positive_ratio', '-')} | "
+                f"{orth.get('mean_ic', '-')} | {orth.get('t_stat', '-')} | "
                 f"{dec.get('net_spread', '-')} | {dec.get('win_ratio', '-')} |"
             )
     return "\n".join(lines)
@@ -267,6 +347,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--horizons", default="1,5,20")
     parser.add_argument("--features", default="", help="逗号分隔；默认全部")
     parser.add_argument("--no-industry-neutral", action="store_true")
+    parser.add_argument(
+        "--no-orthogonalize", action="store_true", help="不跑价量基准正交化"
+    )
     parser.add_argument("--out", default="data/news_eval/features")
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args(argv)
@@ -289,6 +372,7 @@ def main(argv: list[str] | None = None) -> int:
         horizons=horizons,
         features=features,
         industry_neutral=not args.no_industry_neutral,
+        orthogonalize=not args.no_orthogonalize,
     )
     out = Path(args.out) / datetime.now().strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True, exist_ok=True)
