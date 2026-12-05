@@ -212,12 +212,47 @@ qm_build_minibt_runner_if_needed() {
 # 局域网 IP 访问 QuantBot 被 trusted-host 围栏拦截。本函数只做「检测 + 备份 + 补默认」，
 # 绝不整体覆盖 .env。
 
+# 0) 宿主机项目绝对路径：Docker-out-of-Docker 的训练/脚本子容器用它做 bind mount
+#    source。.env 模板里的 "." 会被容器内 cwd 解析成 /app，宿主机 daemon 找不到
+#    /app/docker/training/*.py 就会自动建目录，训练容器启动报 "not a directory"。
+qm_ensure_host_project_path() {
+    local project_dir="$1"
+    local env_file="$project_dir/.env"
+    [[ -f "$env_file" ]] || return 0
+
+    local project_abs current
+    project_abs="$(cd "$project_dir" && pwd -P)"
+    current="$(grep -E '^[[:space:]]*HOST_PROJECT_PATH=' "$env_file" 2>/dev/null \
+        | tail -1 | cut -d= -f2- | tr -d "\"' " || true)"
+
+    # 绝对路径且真实存在：尊重用户自定义（软链/数据盘挂载），仅在指向别处时提示。
+    if [[ "$current" == /* && "$current" != "/app" && "$current" != /app/* && -d "$current" ]]; then
+        local current_abs
+        current_abs="$(readlink -f "$current" 2>/dev/null || echo "$current")"
+        if [[ "$current_abs" != "$project_abs" ]]; then
+            printf '[qm-release] 提示: HOST_PROJECT_PATH=%s 与当前项目目录 %s 不一致（保留用户配置）\n' \
+                "$current" "$project_abs" >&2
+        fi
+        return 0
+    fi
+
+    sed -i '/^[[:space:]]*HOST_PROJECT_PATH=/d' "$env_file"
+    {
+        printf '\n# 宿主机项目绝对路径（训练容器 bind mount source；部署脚本自动维护）\n'
+        printf 'HOST_PROJECT_PATH=%s\n' "$project_abs"
+    } >> "$env_file"
+    printf '[qm-release] HOST_PROJECT_PATH 已修正为 %s（原值: %s）\n' \
+        "$project_abs" "${current:-未设置}" >&2
+}
+
 # 1) .env 防覆盖提示 + DSH_TRUSTED_HOSTS 自动补齐。
 qm_env_guard() {
     local project_dir="$1"
     local env_file="$project_dir/.env"
     local example="$project_dir/.env.example"
     [[ -f "$env_file" ]] || return 0
+
+    qm_ensure_host_project_path "$project_dir"
 
     if [[ -f "$example" ]] && cmp -s "$env_file" "$example"; then
         # 每天最多备份一次，避免定时升级反复堆积 .template-copy.*

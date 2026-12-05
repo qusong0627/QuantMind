@@ -148,6 +148,14 @@ verify_trainer_cuda() {
 main() {
     require_root
     require_project
+    if [[ -f "$PROJECT_DIR/deploy/release_lib.sh" ]]; then
+        # shellcheck source=/dev/null
+        source "$PROJECT_DIR/deploy/release_lib.sh"
+        # 本地训练容器 bind mount 需要宿主机绝对路径；模板里的 "." 会让训练起不来。
+        qm_ensure_host_project_path "$PROJECT_DIR"
+    else
+        log '警告: 未找到 deploy/release_lib.sh，跳过 HOST_PROJECT_PATH 自动修正'
+    fi
     prepare_env "$TORCH_DEVICE"
     rebuild_image
     if [[ "$TORCH_DEVICE" == gpu ]]; then

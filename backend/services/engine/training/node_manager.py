@@ -754,7 +754,11 @@ awk '{print $1}' /proc/loadavg 2>/dev/null
                 if not status.get("image_installed"):
                     status["readiness"] = "warning"
                     status["readiness_label"] = "待安装训练镜像"
-                    status["status_desc"] = f"未安装独立训练镜像 {status.get('training_image', 'quantmind-trainer:latest')} (需先构建/拉取)"
+                    status["status_desc"] = (
+                        f"未安装独立训练镜像 {status.get('training_image', 'quantmind-trainer:latest')}；"
+                        "GPU 训练请执行 sudo bash deploy/install-model-deps.sh --gpu"
+                        "（详见 docs/部署指南.md 第十节）"
+                    )
                     return status
 
         # 检查是否训练中

@@ -31,6 +31,7 @@ from backend.services.engine.data_platform.quantdb_factor_reader import (
 )
 from backend.shared.database_manager_v2 import get_session
 from backend.shared.model_registry import model_registry_service
+from backend.shared.host_path_guard import validate_host_project_path
 from backend.shared.training.request import (
     ALLOWED_TARGET_MODE as _ALLOWED_TARGET_MODE,
     clamp_int as _clamp_int,
@@ -1421,11 +1422,23 @@ def _new_training_run_id() -> str:
     return f"train_{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}_{uuid.uuid4().hex[:8]}"
 
 
+def _validate_local_training_host_path(payload: dict[str, Any]) -> None:
+    """本地 Docker 训练前校验宿主机项目路径（见 host_path_guard）。"""
+    node_id = str(payload.get("node_id") or "local").strip()
+    if node_id != "local":
+        return
+    error = validate_host_project_path(os.getenv("HOST_PROJECT_PATH"))
+    if error:
+        raise HTTPException(status_code=422, detail=error)
+
+
 async def submit_training_job(
     payload: dict[str, Any],
     background_tasks: BackgroundTasks,
     current_user: dict[str, Any],
 ) -> dict[str, Any]:
+    _validate_local_training_host_path(payload)
+
     # 先解析目标市场（显式字段或 benchmark 推断），再按市场过滤可用特征
     context_raw = payload.get("context", {})
     context = context_raw if isinstance(context_raw, dict) else {}
