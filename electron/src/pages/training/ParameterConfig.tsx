@@ -55,6 +55,8 @@ interface ParameterConfigProps {
   market?: AppMarket | 'CUSTOM';
   target: TrainingTarget;
   onTargetChange: (target: TrainingTarget) => void;
+  /** 一键切到「全部A股」池（A股专业模式用；页面负责 dispatch SET_POOL）。 */
+  onPoolPreset?: () => void;
   wfa?: WfaConfig;
   onWfaChange?: (wfa: WfaConfig) => void;
 }
@@ -87,6 +89,7 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
   market = 'CN',
   target,
   onTargetChange,
+  onPoolPreset,
   wfa,
   onWfaChange,
 }) => {
@@ -162,6 +165,13 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
       executionPrice: 'open',
       ...(target.mode === 'return' ? { labelTransform: 'rank' as const } : {}),
     });
+    onContextChange({
+      ...context,
+      commissionRate: 0.00025,
+      slippage: 0.0005,
+      dealPrice: 'open',
+    });
+    onPoolPreset?.();
   };
 
   return (
@@ -976,7 +986,7 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
                   <Tag color="gold" className="!m-0">CN</Tag>
                 </div>
                 <div className="text-[11px] text-amber-800 leading-relaxed">
-                  T+1 开盘成交 · 可交易/剔除 ST · 剔除上市不足 120 天新股 · 2 年时间衰减 · 按日等权 · 截面 rank + 2.5%/97.5% 缩尾
+                  T+1 开盘成交 · 全部A股池 · 可交易/剔除 ST · 剔除上市不足 120 天新股 · 2 年衰减 · 按日等权 · 截面 rank/缩尾 · 佣金 2.5bp+滑点 5bp
                 </div>
                 <div className="text-[10px] text-amber-700/80">
                   一键覆盖当前预处理 / 样本卫生 / 目标成交价；模型与特征不变。仅 A 股可用。DL 模型不支持样本权重，选择 DL 时只应用预处理与 T+1 开盘。
