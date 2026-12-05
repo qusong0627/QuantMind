@@ -1621,6 +1621,9 @@ def main() -> int:
             factor_field_sources=(cfg.get("data", {}) or {}).get("factor_field_sources") or None,
             # 全局股票池（P3）：编排器已把池解析成代码列表随 config.yaml 传入
             pool_symbols=(cfg.get("data", {}) or {}).get("pool_symbols") or None,
+            # P1：PIT universe（含退市股/流动性）；与池名单同时生效
+            pit_universe_path=(cfg.get("data", {}) or {}).get("pit_universe_path") or None,
+            pit_universe_mode=str((cfg.get("data", {}) or {}).get("pit_universe_mode") or "all_a"),
         )
         _trim_memory("after load")
 

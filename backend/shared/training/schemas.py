@@ -91,6 +91,9 @@ class DataCfg(BaseModel):
     pool_id: str | None = None
     pool_symbols: list[str] | None = None
     pool_checksum: str | None = None
+    # P1：PIT universe 文件 + 过滤模式（all_a/liquid_a）；训练容器只读该文件
+    pit_universe_path: str | None = None
+    pit_universe_mode: str | None = None
 
 
 class LabelCfg(BaseModel):
@@ -108,6 +111,8 @@ class LabelCfg(BaseModel):
         "top_tail",
         "size_excess_rank",
         "size_excess_zscore",
+        "industry_excess_rank",
+        "industry_excess_zscore",
     ] = "rank"
     # top_tail：只保留当日最强 top_pct 的排序，其余置 0（长多标签）
     label_top_pct: float = 0.2

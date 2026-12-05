@@ -1046,7 +1046,7 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
                   <Tag color="gold" className="!m-0">CN</Tag>
                 </div>
                 <div className="text-[11px] text-amber-800 leading-relaxed">
-                  T+1 开盘成交 · 全部A股池 · 可交易/剔除 ST · 剔除上市不足 120 天新股 · 2 年衰减 · 按日等权 · 截面 rank/缩尾 · 佣金 2.5bp+滑点 5bp · 树/线性自动开 WFA
+                  T+1 开盘成交 · 全部A股 PIT 池 · 可交易/剔除 ST · 剔除上市不足 120 天新股 · 2 年衰减 · 按日等权 · 截面 rank/缩尾 · 佣金 2.5bp+滑点 5bp · 树/线性自动开 WFA
                 </div>
                 <div className="text-[10px] text-amber-700/80">
                   一键覆盖当前预处理 / 样本卫生 / 目标成交价；模型与特征不变。仅 A 股可用。DL 模型不支持样本权重，选择 DL 时只应用预处理与 T+1 开盘。

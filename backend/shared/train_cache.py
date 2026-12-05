@@ -134,6 +134,8 @@ def build_cache_key(
     features: list[str] | None = None,
     factor_field_sources: dict[str, str] | None = None,
     pool_symbols: list[str] | None = None,
+    pit_universe_path: str | None = None,
+    pit_universe_mode: str | None = None,
     industry_as_feature: bool = False,
     code_version: str = "",
 ) -> str:
@@ -162,6 +164,8 @@ def build_cache_key(
             feat_hash,
             _sha(ffs),
             pool_hash,
+            str(pit_universe_path or ""),
+            str(pit_universe_mode or ""),
             str(bool(industry_as_feature)),
         ]
     )

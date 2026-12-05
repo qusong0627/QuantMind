@@ -8,7 +8,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
+import os
+from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -27,6 +30,52 @@ def resolve_training_pool(payload: dict[str, Any] | None) -> dict[str, Any]:
     pool_ref = str(data.get("pool_id") or "").strip()
     if not pool_ref:
         return {}
+
+    _pit_modes = {
+        "pool:all_a_pit": "all_a",
+        "all_a_pit": "all_a",
+        "pool:liquid_a_pit": "liquid_a",
+        "liquid_a_pit": "liquid_a",
+    }
+    _pit_mode = _pit_modes.get(pool_ref)
+    if _pit_mode:
+        import duckdb
+
+        quantdb_dir = (
+            str(data.get("quantdb_dir") or "").strip()
+            or os.getenv("QM_QUANTDB_DATA_DIR")
+            or "/data/quantdb"
+        )
+        path = (
+            str(data.get("pit_universe_path") or "").strip()
+            or str(Path(quantdb_dir) / "5_technical_derived" / "pit_universe" / "pit_universe.parquet")
+        )
+        if not Path(path).is_file():
+            raise RuntimeError(
+                f"PIT universe 不存在: {path}；先运行 backend/scripts/build_pit_universe.py"
+            )
+        with duckdb.connect() as con:
+            symbols = [
+                str(row[0])
+                for row in con.execute(
+                    "SELECT DISTINCT symbol FROM read_parquet(?) ORDER BY symbol", [path]
+                ).fetchall()
+            ]
+            _rows = con.execute("SELECT count(*) FROM read_parquet(?)", [path]).fetchone()[0]
+        if not symbols:
+            raise RuntimeError(f"PIT universe 为空: {path}")
+        checksum = hashlib.sha256("\n".join(symbols).encode()).hexdigest()
+        logger.info(
+            "训练池解析为 PIT universe: mode=%s symbols=%d rows=%s checksum=%s",
+            _pit_mode, len(symbols), _rows, checksum[:12],
+        )
+        return {
+            "pool_id": pool_ref,
+            "pool_symbols": symbols,
+            "pool_checksum": checksum,
+            "pit_universe_path": path,
+            "pit_universe_mode": _pit_mode,
+        }
 
     from backend.shared.stock_pool.resolver import resolve_pool_sync
 

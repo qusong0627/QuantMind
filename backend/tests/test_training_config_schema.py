@@ -36,6 +36,8 @@ def _full_legacy_config() -> dict:
             "pool_id": None,
             "pool_symbols": None,
             "pool_checksum": None,
+            "pit_universe_path": None,
+            "pit_universe_mode": None,
         },
         "model": {
             "type": "xgboost",
@@ -139,6 +141,8 @@ def test_empty_config_key_surface_snapshot():
         "pool_id",
         "pool_symbols",
         "pool_checksum",
+        "pit_universe_path",
+        "pit_universe_mode",
     }
     assert set(out["model"].keys()) == {
         "type",

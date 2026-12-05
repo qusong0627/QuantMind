@@ -206,6 +206,8 @@ def load_data(
     quantdb_dir: str | None = None,
     factor_field_sources: dict[str, str] | None = None,
     pool_symbols: list[str] | None = None,
+    pit_universe_path: str | None = None,
+    pit_universe_mode: str = "all_a",
 ) -> tuple:
     local_root = Path(local_dir).expanduser() if local_dir else None
     if local_root is None:
@@ -324,6 +326,8 @@ def load_data(
                     features=features,
                     factor_field_sources=factor_field_sources,
                     pool_symbols=pool_symbols,
+                    pit_universe_path=pit_universe_path,
+                    pit_universe_mode=pit_universe_mode,
                     industry_as_feature=industry_as_feature,
                     code_version=TRAIN_CACHE_CODE_VERSION,
                 )
@@ -972,6 +976,35 @@ def load_data(
     else:
         df = df.loc[valid_index, keep_cols].reset_index(drop=True)
     logger.info(f"After date range clip ({train_start} to {_clip_end}): {len(df)} rows")
+
+    # P1：PIT universe（含退市股、流动性/新股/ST/不可买）在标签计算前过滤，
+    # 保证截面 rank/top_tail 的分母是历史当日真实 universe。
+    if pit_universe_path:
+        try:
+            from backend.shared.training.pit_universe import (
+                apply_pit_universe,
+                load_pit_universe,
+            )
+            _uni = load_pit_universe(
+                pit_universe_path,
+                start=str(pd.to_datetime(df["trade_date"]).min().date()),
+                end=str(pd.to_datetime(df["trade_date"]).max().date()),
+                columns=["symbol", "trade_date", "in_all_a", "in_liquid_a"],
+            )
+            _before_pit = len(df)
+            df = apply_pit_universe(
+                df.reset_index(drop=True), _uni, mode=pit_universe_mode or "all_a"
+            )
+            logger.info(
+                "After PIT universe (%s): %d rows (before=%d, date range=%s..%s)",
+                pit_universe_mode, len(df), _before_pit,
+                _uni["trade_date"].min() if len(_uni) else "—",
+                _uni["trade_date"].max() if len(_uni) else "—",
+            )
+            if df.empty:
+                raise RuntimeError("PIT universe filter removed all rows")
+        except ImportError as exc:
+            raise RuntimeError(f"PIT universe unavailable: {exc}") from exc
 
     # 保留原始收益标签：label 随后会被截面 rank（回归）或二值化（分类）改写，
     # 评估报告的分层收益 / 多空净值需要真实收益口径（train 端按需读取）。
