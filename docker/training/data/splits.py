@@ -348,10 +348,51 @@ def preprocess_frame(
     # 否则第二次会把已 zscore 的帧再 zscore 一遍（训练特征被二次标准化）。
     if frame.attrs.get("qm_prep_sig") == prep_sig:
         return frame
+
+    # 第二级缓存：原始训练缓存键 + 特征集 + 预处理配置相同 → 直接复用预处理
+    # 结果。串行多模型训练（同一套特征/配置）只需真正预处理一次。
+    source_key = str(frame.attrs.get("qm_train_cache_key") or "")
+    cache_dir = str(frame.attrs.get("qm_train_cache_dir") or "")
+    prep_key = ""
+    if source_key and cache_dir:
+        try:
+            from data.prep_cache import build_prep_cache_key, read_prep_cache
+
+            prep_key = build_prep_cache_key(source_key, prep_feats, prep_kw)
+            cached = read_prep_cache(
+                cache_dir, prep_key, expected_rows=len(frame), features=prep_feats
+            )
+            if cached is not None:
+                cached.attrs["qm_prep_sig"] = prep_sig
+                cached.attrs["qm_train_cache_key"] = source_key
+                cached.attrs["qm_train_cache_dir"] = cache_dir
+                logger.info(
+                    "Prep cache hit: key=%s rows=%d features=%d",
+                    prep_key[:12], len(cached), len(prep_feats),
+                )
+                return cached
+        except Exception as exc:  # noqa: BLE001 - 缓存失败不阻断训练
+            logger.warning("预处理缓存检查失败（忽略）: %s", exc)
+            prep_key = ""
+
     from preprocessing import cross_sectional_preprocess
 
     out = cross_sectional_preprocess(frame, prep_feats, **prep_kw)
     out.attrs["qm_prep_sig"] = prep_sig
+    if source_key:
+        out.attrs["qm_train_cache_key"] = source_key
+    if cache_dir:
+        out.attrs["qm_train_cache_dir"] = cache_dir
+    if prep_key:
+        try:
+            from data.prep_cache import write_prep_cache
+
+            write_prep_cache(
+                cache_dir, prep_key, out,
+                source_key=source_key, features=prep_feats, prep_kw=prep_kw,
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("预处理缓存写入失败（忽略）: %s", exc)
     return out
 
 

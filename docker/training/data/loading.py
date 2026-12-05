@@ -330,6 +330,9 @@ def load_data(
                 _cached = read_cache(cache_dir, _train_cache_key)
                 if _cached is not None:
                     _cached_df, _cached_features = _cached
+                    # 供 preprocessing 二级缓存（同一源键+特征+配置）使用。
+                    _cached_df.attrs["qm_train_cache_key"] = str(_train_cache_key)
+                    _cached_df.attrs["qm_train_cache_dir"] = str(cache_dir)
                     logger.info(
                         "Train cache hit: source=%s key=%s rows=%d features=%d",
                         direct_factor_source,
@@ -1036,4 +1039,8 @@ def load_data(
         except Exception as exc:  # noqa: BLE001
             logger.warning("训练缓存写入失败（忽略）: %s", exc)
 
+    # 供 preprocessing 二级缓存（同一源键+特征+配置）使用；缓存禁用时为空。
+    if _train_cache_key and cache_dir:
+        df.attrs["qm_train_cache_key"] = str(_train_cache_key)
+        df.attrs["qm_train_cache_dir"] = str(cache_dir)
     return df, features
