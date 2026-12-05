@@ -301,7 +301,9 @@ def evaluate(
                 "decile": _decile_long_short(score, fwd),
             }
             if baselines:
-                item["orth_ic"] = _ic_stats(_orthogonalize(score, baselines), fwd)
+                resid = _orthogonalize(score, baselines)
+                item["orth_ic"] = _ic_stats(resid, fwd)
+                item["orth_decile"] = _decile_long_short(resid, fwd)
             if feature in {"risk_t1", "opp_t1", "risk_t5", "opp_t5"}:
                 item["event_study"] = _event_study(panel, fwd, feature)
             results["features"].setdefault(feature, {})[f"T+{horizon}"] = item
@@ -322,7 +324,7 @@ def _md(report: dict[str, Any]) -> str:
         )
     lines += [
         "",
-        "| 特征 | 周期 | 交易日 | mean IC | t | 正交 IC | 正交 t | 多空(净) | 胜率 |",
+        "| 特征 | 周期 | 交易日 | mean IC | t | 正交 IC | 正交 t | 多空(净) | 正交多空(净) |",
         "|---|---|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for feature, by_h in report["features"].items():
@@ -330,11 +332,12 @@ def _md(report: dict[str, Any]) -> str:
             ic = item["ic"]
             orth = item.get("orth_ic") or {}
             dec = item["decile"]
+            orth_dec = item.get("orth_decile") or {}
             lines.append(
                 f"| {feature} | {horizon} | {ic.get('n_dates', 0)} | "
                 f"{ic.get('mean_ic', '-')} | {ic.get('t_stat', '-')} | "
                 f"{orth.get('mean_ic', '-')} | {orth.get('t_stat', '-')} | "
-                f"{dec.get('net_spread', '-')} | {dec.get('win_ratio', '-')} |"
+                f"{dec.get('net_spread', '-')} | {orth_dec.get('net_spread', '-')} |"
             )
     return "\n".join(lines)
 
