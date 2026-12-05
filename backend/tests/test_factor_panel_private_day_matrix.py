@@ -108,3 +108,17 @@ def test_all_columns_missing_returns_all_nan(tmp_path: Path) -> None:
 
     assert out.shape == (2, 2)
     assert np.isnan(out).all()
+
+
+def test_stock_code_alias_is_mapped_to_symbol(tmp_path: Path) -> None:
+    """ccass_participant_flows 用 stock_code 作标的列，必须能按 symbol 对齐。"""
+    d = tmp_path / "dt=20160104"
+    d.mkdir(parents=True, exist_ok=True)
+    f = d / "data.parquet"
+    pq.write_table(
+        pa.table({"stock_code": ["000001.SZ", "600000.SH"], "f1": [1.0, 2.0]}), f
+    )
+
+    out = bfpp._day_matrix(f, ["f1"], SYMBOLS)
+
+    np.testing.assert_allclose(out[0], [1.0, 2.0])

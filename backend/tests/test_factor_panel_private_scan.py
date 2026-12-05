@@ -128,6 +128,42 @@ def test_main_has_no_bare_lib_labels_subscript():
     assert "LIB_LABELS[" not in src, "请统一走 _lib_label()，不要直接下标 LIB_LABELS"
 
 
+def test_scan_skips_ccass_participant_flows(qroot: Path):
+    """参与方级原始流水不是股票级因子库：同日同股多行，按 symbol 对齐会崩。
+
+    港股 6_ml_datasets 下存在 ``ccass_participant_flows``（标的列还是
+    ``stock_code`` 而非 ``symbol``）。它属于「原始流水」，不是股票级因子；
+    ``AUTO_SKIP`` 必须排除，否则 auto 构建在读取它时抛 ``ArrowInvalid``/
+    重复标签，整座港股快照构建失败。派生后的股票级因子在 ccass_factors。
+    """
+    root = qroot / "6_ml_datasets"
+    _write_ds(root, "alpha_library", ["f1", "f2", "f3", "f4", "f5"])
+    _write_ds(root, "ccass_participant_flows", ["p1", "p2", "p3", "p4", "p5"])
+
+    external, _ = bfpp._load_auto(qroot)
+
+    assert "ccass_participant_flows" not in external, "参与方流水库不应进入因子轴"
+    assert "alpha_library" in external, "对照库丢了，说明扫描整段没跑"
+
+
+def test_scan_skips_futures_labels(qroot: Path):
+    """期货标签集（fwd_ret_*/fwd_xs_*）不是因子：进因子轴就是前视泄漏。
+
+    ``futures_factors_labels`` 的数值列 ≥ 5，不显式跳过会被 auto 扫描当成
+    因子库收进私人快照 —— 未来收益被当成预测变量，回测/IC 全部虚高。
+    """
+    root = qroot / "6_ml_datasets"
+    _write_ds(root, "alpha_library", ["f1", "f2", "f3", "f4", "f5"])
+    _write_ds(
+        root, "futures_factors_labels", ["fwd_ret_5d", "fwd_xs_5d", "a", "b", "c"]
+    )
+
+    external, _ = bfpp._load_auto(qroot)
+
+    assert "futures_factors_labels" not in external, "标签集不应进入因子轴"
+    assert "alpha_library" in external, "对照库丢了，说明扫描整段没跑"
+
+
 def test_scan_skips_dirs_below_factor_column_threshold(qroot: Path):
     """数值因子列 < 5 的目录视为记录/元数据目录，跳过。"""
     root = qroot / "6_ml_datasets"

@@ -20,7 +20,7 @@
 
 扫描语义（``auto``）：
 - 遍历 ``6_ml_datasets`` 下**含 ``dt=*/data.parquet`` 分区**的目录；
-- 跳过 ``AUTO_SKIP``（标签集 / 冗余并集）与 ``.``/``_`` 前缀目录
+- 跳过 ``AUTO_SKIP``（标签集 / 冗余并集 / 参与方级原始流水）与 ``.``/``_`` 前缀目录
   （``_`` 是试跑目录的约定，且它的字典序在字母前，会抢在正式库前面赢下去重
   优先级，把正式库的长窗口数据换成短窗口 —— 见 test_factor_panel_private_scan）；
 - 取每个库**最新分区**的数值列（只读 parquet schema，不读数据，故秒级）；
@@ -47,8 +47,19 @@ AUTO_PRIORITY = (
     "tdxgs",
     "features_daily",
 )
-# auto 模式跳过的目录：标签集（非因子）与 L1∪L2 冗余并集
-AUTO_SKIP = {"alpha_library_labels", "l1_l2_factors"}
+# auto 模式跳过的目录：标签集（非因子）、L1∪L2 冗余并集，以及
+# ccass_participant_flows —— 它是**参与方级原始流水**（同一股票同日多行），
+# 不是股票级因子库；auto 扫描按 symbol 对齐会因重复标签直接崩，且把参与方
+# 列当股票因子没有语义。派生的股票级因子在 ccass_factors / ccass_factor_lab。
+# futures_factors_labels 同理是**标签集**（fwd_ret_*/fwd_xs_*），不是因子：
+# 它的数值列 ≥ MIN_FACTOR_COLUMNS，不显式跳过就会被当成因子选进因子轴，
+# 等于把未来收益当预测变量（前视泄漏）。
+AUTO_SKIP = {
+    "alpha_library_labels",
+    "l1_l2_factors",
+    "ccass_participant_flows",
+    "futures_factors_labels",
+}
 LIB_LABELS = {
     "l1_factors": "L1 因子",
     "l2_factors": "L2 因子",

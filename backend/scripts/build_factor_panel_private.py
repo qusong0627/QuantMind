@@ -25,7 +25,9 @@ CN/HK/US/FUTURES 各自构建快照，产物写 ``<市场根>/factor_research_pr
 - ``l1l2``：仅 L1+L2 两个数据集（约 321 个）；
 - ``kept``：多库联合筛选的最终保留清单（``screening/factor_selection.json`` 的 kept）。
 
-跳过规则：``alpha_library_labels``（标签非因子）、``l1_l2_factors``（L1∪L2 冗余并集）；
+跳过规则：``alpha_library_labels`` / ``futures_factors_labels``（标签非因子）、
+``l1_l2_factors``（L1∪L2 冗余并集）、``ccass_participant_flows``（参与方级原始流水，
+非股票级因子；派生的股票级因子在 ``ccass_factors``）；
 跨数据集重名列按优先级（l1 → l2 → 各因子库 → features_daily）保留首次出现。
 
 产物（<市场根>/factor_research_private/）:
@@ -247,9 +249,19 @@ def _day_matrix(f: Path, names: list[str], symbols: pd.Index) -> np.ndarray:
     have = set(pq.ParquetFile(f).schema_arrow.names)
     pos = [i for i, c in enumerate(names) if c in have]
     out = np.full((len(names), len(symbols)), np.nan, dtype=np.float32)
-    if pos:
+    # 少数库（ccass_participant_flows）的标的列叫 stock_code；不识别它会让
+    # 整座港股快照在读取该库时 ArrowInvalid（2026-12-05 实测）。统一映射到 symbol。
+    if "symbol" in have:
+        sym_col = "symbol"
+    elif "stock_code" in have:
+        sym_col = "stock_code"
+    else:
+        sym_col = None
+    if pos and sym_col:
         use = [names[i] for i in pos]
-        df = pd.read_parquet(f, columns=["symbol", *use])
+        df = pd.read_parquet(f, columns=[sym_col, *use])
+        if sym_col != "symbol":
+            df = df.rename(columns={sym_col: "symbol"})
         df = df.set_index("symbol").reindex(symbols)
         out[pos] = df[use].to_numpy(dtype=np.float32).T
     return out
