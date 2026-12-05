@@ -16,13 +16,25 @@ from model_trainers.registry import register_trainer
 logger = logging.getLogger("quantmind.train")
 
 def _default_train_threads() -> int:
+    """默认物理核心数（不是超线程逻辑核心），避免线程竞争拖慢训练。
+
+    ``TRAIN_NTHREADS`` 显式覆盖；``-1`` 保留“用满逻辑核心”的旧语义。
+    """
     raw = (os.getenv("TRAIN_NTHREADS") or "").strip()
     if raw:
         try:
             return int(raw)
         except ValueError:
-            logger.warning("Invalid TRAIN_NTHREADS=%r, fallback to -1", raw)
-    return -1
+            logger.warning("Invalid TRAIN_NTHREADS=%r, fallback to physical cores", raw)
+    try:
+        import psutil
+        physical = psutil.cpu_count(logical=False)
+        if physical:
+            return max(1, int(physical))
+    except Exception:  # noqa: BLE001
+        pass
+    logical = os.cpu_count() or 1
+    return max(1, logical // 2) if logical > 1 else 1
 
 _TRAIN_NTHREAD = _default_train_threads()
 

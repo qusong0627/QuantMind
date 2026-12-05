@@ -39,7 +39,7 @@ IC/ICIR 初筛 → 自适应回填 → 相关性 + 多样性剪枝 → 稳定性
 | 环境变量 | 默认 | 说明 |
 |----------|------|------|
 | `TRAIN_IC_WORKERS` | min(CPU 核数, 特征数, 交易日数) | 因子筛选（日频 Rank IC 计算）的并行进程数；设 `0` 或 `1` 退化为串行 |
-| `TRAIN_NTHREADS` | `-1`（全部核心） | 各树模型框架（LightGBM/XGBoost/CatBoost/RandomForest）的线程数 |
+| `TRAIN_NTHREADS` | 物理核心数（默认；避免超线程竞争） | 各树模型框架（LightGBM/XGBoost/CatBoost/RandomForest）的线程数；`-1` 表示用满逻辑核心 |
 
 - 因子筛选原为单核嵌套循环（2026 单年快照实测 79 秒，全量多年训练集估约 15-20 分钟），现改为多进程并行
   （`parallel_utils.py`，fork 共享内存零拷贝），**数值与串行版逐日 spearmanr 完全一致**。

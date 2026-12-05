@@ -365,7 +365,100 @@ def run(
                     ),
                 }
             metrics["costs"][ckey][f"Top{N}"] = row
+    metrics["rigor"] = rigor_summary(records, topns, costs, horizon)
     return metrics
+
+
+def rigor_summary(
+    records: dict[int, pd.DataFrame],
+    topns: list[int],
+    costs: list[float],
+    horizon: int = HORIZON,
+) -> dict:
+    """P4 机构闸门：PBO(CSCV) + DSR + HAC + 高成本净收益 + 容量/换手。
+
+    只评估已生成的 TopN 周期收益；不重训、不改模型。结论是**晋级建议**，
+    最终 action 仍由 eval_governance 审批链决定。
+    """
+    try:
+        from backend.scripts.eval.stat_tools import deflated_sharpe_ratio, pbo_cscv
+    except Exception as exc:  # noqa: BLE001
+        return {"sufficient": False, "reason": f"stat_tools unavailable: {exc}"}
+
+    if not records or not topns or not costs:
+        return {"sufficient": False, "reason": "无 TopN/成本网格"}
+
+    cycle_step = max(2, int(horizon) + 1)
+    ref_cost = float(sorted(costs)[len(costs) // 2])
+    high_cost = float(max(costs))
+    series: dict[int, pd.Series] = {}
+    high_mean: dict[int, float] = {}
+    for n in topns:
+        d = records.get(n)
+        if d is None or d.empty:
+            continue
+        dd = d.copy()
+        dd["net"] = dd["ret"] - ref_cost
+        coh = dd.groupby("date", as_index=True)["net"].mean().sort_index()
+        cyc = coh.iloc[::cycle_step]
+        if len(cyc) >= 2:
+            series[int(n)] = cyc
+        high_mean[int(n)] = float((dd["ret"] - high_cost).mean())
+    if len(series) < 2:
+        return {"sufficient": False, "reason": f"参数组合不足（{len(series)} < 2）"}
+
+    matrix = pd.concat(series, axis=1).dropna()
+    if matrix.shape[1] < 2 or matrix.shape[0] < 20:
+        return {
+            "sufficient": False,
+            "reason": f"PBO 矩阵不足（T={matrix.shape[0]}，N={matrix.shape[1]}）",
+            "n_periods": int(matrix.shape[0]),
+            "n_params": int(matrix.shape[1]),
+        }
+
+    def _sharpe(x: pd.Series) -> float:
+        sd = float(x.std(ddof=1))
+        return float(x.mean() / sd) if sd > 0 else float("nan")
+
+    sharpes = {int(c): _sharpe(matrix[c]) for c in matrix.columns}
+    best_n = max(sharpes, key=lambda k: sharpes[k] if np.isfinite(sharpes[k]) else -1e9)
+    best_series = matrix[best_n]
+    n_trials = max(1, len(topns) * len(costs))
+    pbo = pbo_cscv(matrix.to_numpy(dtype=float), n_splits=10)
+    dsr = deflated_sharpe_ratio(best_series.to_numpy(dtype=float), n_trials=n_trials)
+    best_t = float(nw_t(best_series.to_numpy(dtype=float), lag=horizon))
+    high_net = high_mean.get(best_n, float("nan"))
+    checks = {
+        "pbo_low": bool(pbo.get("sufficient") and float(pbo.get("pbo")) <= 0.25),
+        "dsr_095": bool(dsr.get("sufficient") and float(dsr.get("dsr")) >= 0.95),
+        "hac_t_ge_2": bool(np.isfinite(best_t) and best_t >= 2.0),
+        "net_positive_high_cost": bool(np.isfinite(high_net) and high_net > 0),
+    }
+    if all(checks.values()):
+        action = "promote"
+    elif pbo.get("sufficient") and float(pbo.get("pbo")) >= 0.5:
+        action = "block"
+    elif sum(checks.values()) >= 2:
+        action = "hold"
+    else:
+        action = "watch"
+    return {
+        "sufficient": True,
+        "action": action,
+        "checks": checks,
+        "best_topn": int(best_n),
+        "reference_cost": ref_cost,
+        "high_cost": high_cost,
+        "n_trials": n_trials,
+        "n_periods": int(matrix.shape[0]),
+        "n_params": int(matrix.shape[1]),
+        "pbo": pbo,
+        "dsr": dsr,
+        "hac_t": round(best_t, 3) if np.isfinite(best_t) else None,
+        "best_sharpe_per_cycle": round(float(sharpes[best_n]), 4),
+        "high_cost_net_5d_pct": round(float(high_net) * 100, 4),
+        "note": "晋级建议；最终 action 由 eval_governance 审批链决定",
+    }
 
 
 def render_report(model_id: str, metrics: dict, horizon: int = HORIZON) -> str:
@@ -415,6 +508,20 @@ def render_report(model_id: str, metrics: dict, horizon: int = HORIZON) -> str:
                     f"单票 {c['pos_per_stock_wan']:.1f}万，参与率中位 {c['participation_med_pct']:.3f}%"
                 )
         lines.append("")
+    rigor = metrics.get("rigor") or {}
+    if rigor.get("sufficient"):
+        lines += [
+            "",
+            "## P4 机构闸门",
+            "",
+            f"- 晋级建议：**{rigor.get('action')}**（最终由治理审批链决定）",
+            f"- 最佳 TopN：{rigor.get('best_topn')}；PBO={rigor.get('pbo', {}).get('pbo')}；"
+            f"DSR={rigor.get('dsr', {}).get('dsr')}；HAC t={rigor.get('hac_t')}",
+            f"- 高成本（{rigor.get('high_cost')}）净 5 日：{rigor.get('high_cost_net_5d_pct')}%",
+            f"- 检查：{rigor.get('checks')}",
+        ]
+    elif rigor:
+        lines += ["", "## P4 机构闸门", "", f"- 不可评：{rigor.get('reason')}（不得按 A 晋级）"]
     return "\n".join(lines)
 
 
