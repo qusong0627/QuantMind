@@ -66,6 +66,25 @@ FEATURE_COLUMNS: tuple[str, ...] = (
     "n_pre_open_pos",
 )
 
+#: P1 事件特征列（物化时从 news_signal 并入 news_factors；不在 PG 日表里）
+EVENT_FEATURE_COLUMNS: tuple[str, ...] = (
+    "risk_t1",
+    "opp_t1",
+    "risk_t5",
+    "opp_t5",
+    "signal_conf",
+    "n_events",
+    "novelty_mean",
+    "novelty_max",
+    "n_independent_sources",
+)
+
+#: 模型实际读取的完整特征列
+ALL_FEATURE_COLUMNS: tuple[str, ...] = (*FEATURE_COLUMNS, *EVENT_FEATURE_COLUMNS)
+
+#: 因子物化版本（PG 日表仍用 FEATURE_VERSION；parquet 含事件列）
+PANEL_VERSION = "news_factors.v2"
+
 #: 计数列（物化时写 int32；其余写 float32）
 COUNT_COLUMNS: frozenset[str] = frozenset(
     {
@@ -83,6 +102,8 @@ COUNT_COLUMNS: frozenset[str] = frozenset(
         "n_sources",
         "n_pre_open_risk",
         "n_pre_open_pos",
+        "n_events",
+        "n_independent_sources",
     }
 )
 

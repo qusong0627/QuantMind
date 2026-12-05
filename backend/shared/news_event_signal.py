@@ -97,7 +97,9 @@ def score_event(
     if category in RISK_CATEGORIES:
         risk = _clamp(base * risk_expectation_multiplier(pre5, volume_ratio))
     elif category in OPPORTUNITY_CATEGORIES:
-        opportunity = _clamp(base * opportunity_expectation_multiplier(pre5, volume_ratio))
+        opportunity = _clamp(
+            base * opportunity_expectation_multiplier(pre5, volume_ratio)
+        )
 
     confidence = _event_confidence(
         n_independent=n_independent,
@@ -110,10 +112,14 @@ def score_event(
         "opportunity": round(opportunity, 6),
         "confidence": round(confidence, 4),
         "severity": round(severity, 4),
+        "novelty": round(float(novelty), 4),
+        "n_independent": int(n_independent),
         "factors": factors.to_dict(),
         "expectation": {
             "pre5": None if pre5 is None else round(float(pre5), 6),
-            "volume_ratio": None if volume_ratio is None else round(float(volume_ratio), 4),
+            "volume_ratio": None
+            if volume_ratio is None
+            else round(float(volume_ratio), 4),
         },
     }
 
@@ -189,7 +195,9 @@ def build_signal(
             "n_events": len(scored),
             "events": scored,
             "pre5": None if pre5 is None else round(float(pre5), 6),
-            "volume_ratio": None if volume_ratio is None else round(float(volume_ratio), 4),
+            "volume_ratio": None
+            if volume_ratio is None
+            else round(float(volume_ratio), 4),
         },
         model_versions={
             "signal": "news_event_signal.v1",

@@ -36,15 +36,16 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from backend.shared.feature_source import resolve_market_root, validate_market  # noqa: E402
+from backend.shared.news_event_store import load_signals_for_dates  # noqa: E402
 from backend.shared.news_feature_store import (  # noqa: E402
     load_daily,
     recent_trade_dates,
 )
 from backend.shared.news_features import (  # noqa: E402
+    ALL_FEATURE_COLUMNS,
     COUNT_COLUMNS,
     CUTOFF_POLICY,
-    FEATURE_COLUMNS,
-    FEATURE_VERSION,
+    PANEL_VERSION,
 )
 
 logger = logging.getLogger("news_feature_materialize")
@@ -62,7 +63,7 @@ def _write_partition(rows: list[dict[str, Any]], out_dir: Path, market: str) -> 
 
     symbols = [str(r["symbol"]) for r in rows]
     columns: dict[str, Any] = {"symbol": pa.array(symbols, type=pa.string())}
-    for col in FEATURE_COLUMNS:
+    for col in ALL_FEATURE_COLUMNS:
         if col in COUNT_COLUMNS:
             values = [None if r.get(col) is None else int(r[col]) for r in rows]
             columns[col] = pa.array(values, type=pa.int32())
@@ -79,20 +80,65 @@ def _write_partition(rows: list[dict[str, Any]], out_dir: Path, market: str) -> 
     finally:
         tmp.unlink(missing_ok=True)
     meta = {
-        "feature_version": FEATURE_VERSION,
+        "feature_version": PANEL_VERSION,
         "cutoff_policy": CUTOFF_POLICY,
         "market": market,
         "trade_date": str(rows[0]["trade_date"]),
         "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "rows": len(rows),
-        "columns": ["symbol", *FEATURE_COLUMNS],
-        "source": "news_stock_daily",
+        "columns": ["symbol", *ALL_FEATURE_COLUMNS],
+        "source": "news_stock_daily+news_signal",
     }
     meta_tmp = out_dir / ".tmp-feature-meta.json"
     meta_tmp.write_text(
         json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8"
     )
     os.replace(meta_tmp, out_dir / "_feature_meta.json")
+
+
+def attach_event_features(
+    rows: list[dict[str, Any]], signals: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """把 ``news_signal`` 的 T+1/T+5 与事件分解并入日频行（原地更新）。
+
+    无信号的行：``n_events=0``（“没事件”是有效信息），其余事件列 None；
+    有信号但 components 缺 events 的旧行：同样记 0，不造数。
+    """
+    by_key: dict[tuple[str, Any], dict[str, dict[str, Any]]] = {}
+    for sig in signals:
+        key = (str(sig.get("instrument") or ""), sig.get("trade_date"))
+        by_key.setdefault(key, {})[str(sig.get("horizon") or "")] = sig
+    for row in rows:
+        key = (str(row.get("symbol") or ""), row.get("trade_date"))
+        sigs = by_key.get(key, {})
+        t1, t5 = sigs.get("T+1"), sigs.get("T+5")
+        row["risk_t1"] = t1.get("risk_score") if t1 else None
+        row["opp_t1"] = t1.get("opp_score") if t1 else None
+        row["risk_t5"] = t5.get("risk_score") if t5 else None
+        row["opp_t5"] = t5.get("opp_score") if t5 else None
+        confs = [
+            float(s.get("confidence"))
+            for s in (t1, t5)
+            if s and s.get("confidence") is not None
+        ]
+        row["signal_conf"] = max(confs) if confs else None
+        comps = (t1 or t5 or {}).get("components") or {}
+        events = comps.get("events") or []
+        row["n_events"] = len(events)
+        novelties = [
+            float(e["novelty"]) for e in events if e.get("novelty") is not None
+        ]
+        row["novelty_mean"] = (
+            round(sum(novelties) / len(novelties), 6) if novelties else None
+        )
+        row["novelty_max"] = round(max(novelties), 6) if novelties else None
+        indep = [
+            int(e["n_independent"])
+            for e in events
+            if e.get("n_independent") is not None
+        ]
+        row["n_independent_sources"] = max(indep) if indep else None
+    return rows
 
 
 def materialize(
@@ -112,6 +158,8 @@ def materialize(
     rows = load_daily(mk, start, end)
     if not rows:
         return {"market": mk, "dates": 0, "rows": 0, "status": "no_data"}
+    dates = sorted({row["trade_date"] for row in rows})
+    attach_event_features(rows, load_signals_for_dates(dates))
     by_day: dict[date, list[dict[str, Any]]] = defaultdict(list)
     for row in rows:
         by_day[row["trade_date"]].append(row)

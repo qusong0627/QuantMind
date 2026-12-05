@@ -10,11 +10,11 @@ from __future__ import annotations
 import logging
 import os
 from collections.abc import Mapping, Sequence
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 import psycopg2
-from psycopg2.extras import Json, execute_batch
+from psycopg2.extras import Json, RealDictCursor, execute_batch
 
 logger = logging.getLogger("news.event_store")
 
@@ -192,6 +192,24 @@ def upsert_signals(signals: Sequence[Mapping[str, Any]]) -> int:
     finally:
         conn.close()
     return len(rows)
+
+
+def load_signals_for_dates(dates: Sequence[date]) -> list[dict[str, Any]]:
+    """按交易日取双轨信号（物化时并入 news_factors）。"""
+    if not dates:
+        return []
+    conn = _conn()
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(
+                "SELECT instrument, trade_date, horizon, risk_score, opp_score, "
+                "confidence, components FROM news_signal "
+                "WHERE trade_date = ANY(%s)",
+                (list(dates),),
+            )
+            return [dict(r) for r in cur.fetchall()]
+    finally:
+        conn.close()
 
 
 def load_recent_simhashes(market: str, *, days: int = 90) -> list[int]:
