@@ -642,8 +642,8 @@ def predict_with_model(model, meta: dict, day_df: pd.DataFrame) -> dict[str, flo
     elif hasattr(model, "get_dump") or str(type(model).__name__) == "Booster":
         # LightGBM Booster 支持 num_iteration；XGBoost 3.x Booster 需要 DMatrix
         if str(type(model).__module__).startswith("xgboost"):
-            dmat = xgb.DMatrix(X_values, feature_names=list(feature_cols)) if xgb else None
-            scores = model.predict(dmat)
+            from backend.shared.xgb_features import xgb_predict
+            scores = xgb_predict(model, X_values, list(feature_cols))
         else:
             scores = model.predict(X_values, num_iteration=best_iter)
     else:
