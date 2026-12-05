@@ -49,6 +49,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from backend.shared.feature_source import validate_market  # noqa: E402
 from backend.shared.news_feature_store import (  # noqa: E402
     get_state,
+    load_articles,
     record_run,
     set_state,
     upsert_daily,
@@ -127,23 +128,7 @@ def _trading_days(market: str, start: date, end: date) -> list[date] | None:
 
 def _fetch_articles(start_utc: datetime, end_utc: datetime) -> list[dict[str, Any]]:
     """取区间内 enrichment 行（join 发布时间）；缺发布时间/标题的行不进入。"""
-    sql = """
-        SELECT e.huntly_page_id AS page_id, e.title, e.tickers, e.event_tags,
-               e.industries, e.sentiment_score, e.sentiment_label,
-               e.sentiment_confidence, e.enriched_at, p.published_at,
-               p.source_domain
-        FROM news_article_enrichment e
-        JOIN huntly_publish_index p ON p.huntly_page_id = e.huntly_page_id
-        WHERE p.published_at >= %s AND p.published_at < %s
-        ORDER BY p.published_at
-    """
-    conn = _conn()
-    try:
-        with conn.cursor(cursor_factory=RealDictCursor) as cur:
-            cur.execute(sql, (start_utc, end_utc))
-            return [dict(r) for r in cur.fetchall()]
-    finally:
-        conn.close()
+    return load_articles(start_utc, end_utc)
 
 
 def _fetch_late_rows(
