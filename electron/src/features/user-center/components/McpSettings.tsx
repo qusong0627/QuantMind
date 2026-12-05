@@ -126,6 +126,17 @@ const McpSettings: React.FC = () => {
     }
   }, []);
 
+  const [refreshing, setRefreshing] = useState(false);
+
+  const refreshAll = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([loadEndpoint(), loadKeys()]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [loadEndpoint, loadKeys]);
+
   useEffect(() => {
     void loadEndpoint();
     void loadKeys();
@@ -229,14 +240,24 @@ const McpSettings: React.FC = () => {
   return (
     <div className="space-y-6">
       <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="p-6 border-b border-gray-100 bg-slate-50/50 flex items-center gap-3">
-          <Plug className="w-5 h-5 text-indigo-500" />
-          <div>
-            <h2 className="text-base font-black text-slate-800 uppercase tracking-widest">MCP 客户端接入</h2>
-            <p className="text-xs text-slate-400 font-medium mt-0.5">
-              让 Claude Desktop / Cursor 等 AI 客户端调用模型训练、推理、因子挖掘与回测。
-            </p>
+        <div className="p-6 border-b border-gray-100 bg-slate-50/50 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Plug className="w-5 h-5 text-indigo-500" />
+            <div>
+              <h2 className="text-base font-black text-slate-800 uppercase tracking-widest">MCP 客户端接入</h2>
+              <p className="text-xs text-slate-400 font-medium mt-0.5">
+                让 Claude Desktop / Cursor 等 AI 客户端调用模型训练、推理、因子挖掘与回测。
+              </p>
+            </div>
           </div>
+          <Button
+            size="small"
+            icon={<RefreshCw className="w-3.5 h-3.5" />}
+            onClick={refreshAll}
+            loading={refreshing}
+          >
+            刷新
+          </Button>
         </div>
 
         <div className="p-6 space-y-5">
@@ -251,9 +272,6 @@ const McpSettings: React.FC = () => {
                   <Tag color="green">动态推导</Tag>
                 )}
               </div>
-              <Button size="small" icon={<RefreshCw className="w-3.5 h-3.5" />} onClick={loadEndpoint} loading={endpointLoading}>
-                刷新
-              </Button>
             </div>
 
             {endpointLoading ? (
@@ -294,9 +312,6 @@ const McpSettings: React.FC = () => {
                 MCP 访问 Key
               </div>
               <div className="flex items-center gap-2">
-                <Button size="small" icon={<RefreshCw className="w-3.5 h-3.5" />} onClick={loadKeys} loading={keysLoading}>
-                  刷新
-                </Button>
                 <Button size="small" type="primary" icon={<Plus className="w-3.5 h-3.5" />} onClick={createKey} loading={creating}>
                   新建 MCP Key
                 </Button>
