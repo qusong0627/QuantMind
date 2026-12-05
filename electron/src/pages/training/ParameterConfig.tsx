@@ -55,8 +55,8 @@ interface ParameterConfigProps {
   market?: AppMarket | 'CUSTOM';
   target: TrainingTarget;
   onTargetChange: (target: TrainingTarget) => void;
-  /** 一键切到「全部A股」池（A股专业模式用；页面负责 dispatch SET_POOL）。 */
-  onPoolPreset?: () => void;
+  /** 一键切到 PIT 股票池（all_a/liquid_a）；页面负责 dispatch SET_POOL。 */
+  onPoolPreset?: (ref: string, name: string, id: string) => void;
   wfa?: WfaConfig;
   onWfaChange?: (wfa: WfaConfig) => void;
 }
@@ -171,7 +171,7 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
       slippage: 0.0005,
       dealPrice: 'open',
     });
-    onPoolPreset?.();
+    onPoolPreset?.('pool:all_a_pit', '全部A股(PIT)', 'sys_all_a_pit');
     if (['lightgbm', 'xgboost', 'catboost', 'linear'].includes(params.model_type)) {
       onWfaChange?.({
         enabled: true,
@@ -1047,6 +1047,14 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
                 </div>
                 <div className="text-[11px] text-amber-800 leading-relaxed">
                   T+1 开盘成交 · 全部A股 PIT 池 · 可交易/剔除 ST · 剔除上市不足 120 天新股 · 2 年衰减 · 按日等权 · 截面 rank/缩尾 · 佣金 2.5bp+滑点 5bp · 树/线性自动开 WFA
+                  <div className="mt-2">
+                    <Button
+                      size="small"
+                      onClick={() => onPoolPreset?.('pool:liquid_a_pit', '流动性A股(PIT)', 'sys_liquid_a_pit')}
+                    >
+                      改用流动性 PIT 池
+                    </Button>
+                  </div>
                 </div>
                 <div className="text-[10px] text-amber-700/80">
                   一键覆盖当前预处理 / 样本卫生 / 目标成交价；模型与特征不变。仅 A 股可用。DL 模型不支持样本权重，选择 DL 时只应用预处理与 T+1 开盘。
