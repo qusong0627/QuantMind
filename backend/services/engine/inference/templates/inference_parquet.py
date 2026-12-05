@@ -655,7 +655,12 @@ def _merge_industry_codes(df: pd.DataFrame, needed: list[str]) -> pd.DataFrame:
             logger.warning("行业映射表缺失，%s 将填 0", needed)
             return df
         ind_df = pd.read_parquet(_detail, engine="pyarrow")
-        sym_col = "symbol" if "symbol" in ind_df.columns else ("wind_code" if "wind_code" in ind_df.columns else None)
+        sym_col = (
+            "symbol" if "symbol" in ind_df.columns
+            else "Symbol" if "Symbol" in ind_df.columns
+            else "wind_code" if "wind_code" in ind_df.columns
+            else None
+        )
         if not sym_col or "rs_hycode_sim" not in ind_df.columns:
             logger.warning("行业映射表缺列，%s 将填 0", needed)
             return df
@@ -680,42 +685,14 @@ def _merge_industry_codes(df: pd.DataFrame, needed: list[str]) -> pd.DataFrame:
 
 
 def _cross_sectional_preprocess_inline(X_df: pd.DataFrame, meta: dict) -> pd.DataFrame:
-    """截面预处理（与 train.py _prepare_arrays 的 prep_cfg 逻辑一致）。
-
-    单日数据 = 一个截面：对每列分位缩尾 → 截面 Z-score。
-    类别特征（ind_code_l1/l2）不参与变换。推理端无法复现中性化（无行业列），已略。
-    """
+    """截面预处理（共享实现，支持 median fill / sentinel / rank / robust / winsor）。"""
     prep = meta.get("preprocessing")
     if not isinstance(prep, dict) or not prep.get("enabled"):
         return X_df
     _exclude = {"ind_code_l1", "ind_code_l2"}
     feats = [c for c in X_df.columns if c not in _exclude and c != "symbol"]
-    _sentinels = [float(v) for v in (prep.get("missing_sentinels") or []) if np.isfinite(float(v))]
-    for c in feats:
-        col = pd.to_numeric(X_df[c], errors="coerce").to_numpy(dtype=np.float64)
-        if _sentinels:
-            col[np.isin(col, _sentinels)] = np.nan
-        # ±inf 与 NaN 同口径视作缺失（训练端 _fill 的同一约定）：
-        # 否则缩尾分位数会取到 inf，Z-score 得 NaN/inf 再喂给模型。
-        valid = np.isfinite(col)
-        if valid.sum() == 0:
-            X_df[c] = 0.0
-            continue
-        # 分位缩尾
-        if prep.get("winsor", True) and valid.sum() >= 10:
-            lo = float(np.quantile(col[valid], 0.01))
-            hi = float(np.quantile(col[valid], 0.99))
-            if np.isfinite(lo) and np.isfinite(hi) and lo < hi:
-                col = np.where(valid, np.clip(col, lo, hi), col)
-        # 截面 Z-score
-        mu = col[valid].mean()
-        sd = col[valid].std()
-        if sd == 0 or not np.isfinite(sd):
-            X_df[c] = np.where(valid, 0.0, np.nan)
-        else:
-            X_df[c] = np.where(valid, (col - mu) / sd, np.nan)
-    logger.info("Cross-sectional preprocessing applied (%d features)", len(feats))
-    return X_df
+    from backend.services.engine.inference.preprocessing import preprocess_features
+    return preprocess_features(X_df, feats, meta)
 
 
 def _cross_sectional_preprocess_window(
@@ -949,7 +926,7 @@ def main():
         # 类别模型必须按 Booster 的 qm_feature_types 构造 DMatrix；
         # xgboost>=3.2 不接受 iteration_range=None。
         from backend.shared.xgb_features import xgb_predict
-        _range = (0, int(best_iter)) if best_iter else None
+        _range = (0, int(best_iter) + 1) if best_iter is not None else None
         scores = xgb_predict(model, X_values, list(X_df.columns), iteration_range=_range)
     elif model_type == "catboost":
         # 分类模型必须输出正类概率而非 predict() 的硬标签，保证线上排序与

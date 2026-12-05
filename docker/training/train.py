@@ -306,7 +306,10 @@ def _maybe_build_sample_weights(cfg: dict, train_df, val_df):
     return (w_train, w_val)
 
 
-def _maybe_run_seed_audit(cfg: dict, features: list[str], train_df, val_df):
+def _maybe_run_seed_audit(
+    cfg: dict, features: list[str], train_df, val_df,
+    *, prep_already_done: bool = False, clip_value: float | None = None,
+):
     """P3.2 多种子稳定性审计（可选、非致命）；只读验证集，不读测试集。"""
     raw = cfg.get("seed_audit")
     if not isinstance(raw, dict) or not raw.get("enabled"):
@@ -314,7 +317,10 @@ def _maybe_run_seed_audit(cfg: dict, features: list[str], train_df, val_df):
     try:
         from diagnostics.seed_stability import run_seed_audit
         logger.info("=== Seed stability audit ===")
-        return run_seed_audit(cfg, features, train_df, val_df)
+        return run_seed_audit(
+            cfg, features, train_df, val_df,
+            prep_already_done=prep_already_done, clip_value=clip_value,
+        )
     except Exception as exc:  # noqa: BLE001
         logger.warning("Seed stability audit failed (non-fatal): %s", exc, exc_info=True)
         return {"enabled": True, "supported": False, "error": str(exc)[:500]}
@@ -1956,7 +1962,9 @@ def main() -> int:
             _seed_train = (split_frames or {}).get("train")
             _seed_valid = (split_frames or {}).get("valid")
             cfg["_seed_stability"] = _maybe_run_seed_audit(
-                cfg, valid_features, _seed_train, _seed_valid
+                cfg, valid_features, _seed_train, _seed_valid,
+                prep_already_done=bool(_prep_before_split),
+                clip_value=feature_clip_for(actual_model_type),
             )
             metadata = {
                 "run_id": run_id, "job_name": job_name,
@@ -2267,7 +2275,9 @@ def main() -> int:
             _seed_train = (split_frames or {}).get("train")
             _seed_valid = (split_frames or {}).get("valid")
             cfg["_seed_stability"] = _maybe_run_seed_audit(
-                cfg, valid_features, _seed_train, _seed_valid
+                cfg, valid_features, _seed_train, _seed_valid,
+                prep_already_done=bool(_prep_before_split),
+                clip_value=feature_clip_for(actual_model_type),
             )
             metadata = {
                 "run_id": run_id, "job_name": job_name,

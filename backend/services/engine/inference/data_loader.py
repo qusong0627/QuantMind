@@ -489,6 +489,9 @@ def preprocess(
     for col, val in fill_values.items():
         if col in X_df.columns:
             X_df[col] = X_df[col].fillna(val)
+    if isinstance(meta.get("preprocessing"), dict) and meta["preprocessing"].get("enabled"):
+        from backend.services.engine.inference.preprocessing import preprocess_features
+        X_df = preprocess_features(X_df, feature_cols, meta)
     X_df = X_df.fillna(0.0)
 
     symbols = df["symbol"].tolist()

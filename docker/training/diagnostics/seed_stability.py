@@ -133,6 +133,9 @@ def run_seed_audit(
     features: list[str],
     train_df: pd.DataFrame,
     val_df: pd.DataFrame,
+    *,
+    prep_already_done: bool = False,
+    clip_value: float | None = None,
 ) -> dict:
     """训练 N 个种子并汇总验证集 IC；无测试集参与。"""
     audit = normalize_seed_audit(cfg.get("seed_audit"))
@@ -146,7 +149,9 @@ def run_seed_audit(
         return {"enabled": True, "supported": False, "model_type": model_type, "reason": reason}
 
     fill_values, X_train, y_train, X_val, y_val, _fill = _prepare_arrays(
-        train_df, val_df, features, prep_cfg=cfg.get("preprocessing") or {}
+        train_df, val_df, features,
+        prep_cfg={} if prep_already_done else (cfg.get("preprocessing") or {}),
+        clip_value=clip_value,
     )
     if X_train.shape[0] < 100 or X_val.shape[0] < 10:
         return {

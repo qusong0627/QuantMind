@@ -30,7 +30,12 @@ def _predict_with_model(model: Any, X: np.ndarray, model_type: str, features: li
         _iter_range = (0, (n_iter + 1) if n_iter is not None else 0)
         if isinstance(_types, list) and features and "c" in _types and len(_types) == len(features):
             import xgboost as xgb
+            import numpy as _np
 
+            _X = _np.asarray(X, dtype=_np.float64).copy()
+            for _i, _t in enumerate(_types):
+                if _t == "c":
+                    _X[_X[:, _i] < 0, _i] = _np.nan
             _dmat = xgb.DMatrix(
                 X,
                 feature_names=list(features),

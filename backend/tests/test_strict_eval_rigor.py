@@ -91,8 +91,28 @@ def test_strict_data_includes_delisted(tmp_path):
     main = tmp_path / "main"; delisted = tmp_path / "delisted"
     for root, sym in ((main, "000001.SZ"), (delisted, "000004.SZ")):
         d = root / "dt=20240102"; d.mkdir(parents=True)
-        pd.DataFrame({"symbol": [sym], "open": [10.0], "close": [11.0], "amount": [1e4]}).to_parquet(d / "data.parquet")
+        pd.DataFrame({"symbol": [sym], "open": [10.0], "close": [11.0], "amount": [1e4], "volume": [1000.0]}).to_parquet(d / "data.parquet")
     data = se.StrictEvalData(kline_dir=main, delisted_kline_dir=delisted, index_dir=tmp_path / "idx")
     assert data.calendar("20240101", "20240103") == ["20240102"]
     prices = data.prices("20240102")
     assert set(prices["symbol"]) == {"000001.SZ", "000004.SZ"}
+
+
+class _FakeLoader:
+    def prices(self, day):
+        data = {
+            "20240103": {"symbol": ["A"], "close": [11.0], "volume": [1000.0]},
+            "20240104": {"symbol": ["A"], "close": [12.0], "volume": [1000.0]},
+        }
+        return pd.DataFrame(data[day])
+
+
+def test_strict_delayed_exit_skips_blocked_short_day():
+    price, day, extra = se._delayed_exit_price(
+        _FakeLoader(), ["20240102", "20240103", "20240104"],
+        0, "A", horizon=0, max_delay=2,
+        blocked_short={("20240103", "A")},
+    )
+    assert price == 12.0
+    assert day == "20240104"
+    assert extra == 1

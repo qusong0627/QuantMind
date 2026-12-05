@@ -70,6 +70,23 @@ def segments_from_config(run_id: str) -> dict[str, tuple[str, str]] | None:
         return None
 
 
+def label_params_from_config(run_id: str) -> tuple[int | None, str | None]:
+    """从 run config 读真实 label horizon/entry，避免所有模型都按 T+10/open 评估。"""
+    cfg_path = DATA_ROOT / "training_jobs" / run_id / "config.yaml"
+    if not cfg_path.exists():
+        return None, None
+    try:
+        import yaml
+
+        cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+        label = cfg.get("label") or {}
+        horizon = int(label.get("target_horizon_days") or 0) or None
+        entry = str(label.get("execution_price") or "").strip().lower() or None
+        return horizon, entry if entry in {"open", "close"} else None
+    except Exception:  # noqa: BLE001
+        return None, None
+
+
 def _compute_sync(
     run_id: str,
     *,
@@ -78,6 +95,11 @@ def _compute_sync(
     entry_price: str = "open",
     segments: dict[str, tuple[str, str]] | None = None,
 ) -> dict[str, Any]:
+    cfg_horizon, cfg_entry = label_params_from_config(run_id)
+    if cfg_horizon:
+        horizon = cfg_horizon
+    if cfg_entry:
+        entry_price = cfg_entry
     return evaluate_run(
         run_id=run_id,
         market=market,

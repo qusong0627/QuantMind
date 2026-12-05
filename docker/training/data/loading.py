@@ -57,7 +57,7 @@ atexit.register(_spill_cleanup)
 
 
 def _clip_rows_via_spill(
-    df: pd.DataFrame, pos, features: list[str]
+    df: pd.DataFrame, pos, features: list[str], extra_cols: list[str] | None = None
 ) -> pd.DataFrame | None:
     """按位置取行并把特征列落 memmap；任何不可行情形返回 None（调用方回退）。
 
@@ -95,6 +95,9 @@ def _clip_rows_via_spill(
         out.insert(0, "label", df["label"].take(pos).to_numpy())
         out.insert(0, "trade_date", df["trade_date"].take(pos).to_numpy())
         out.insert(0, "symbol", df["symbol"].take(pos).to_numpy())
+        for _extra in (extra_cols or []):
+            if _extra in df.columns and _extra not in out.columns:
+                out[_extra] = df[_extra].take(pos).to_numpy()
         _SPILL_REFS.append(mat)
         logger.info(
             "[mem] 特征溢出到 memmap: %d 行 × %d 列 → %s（%.2fG，页缓存可回收）",
@@ -316,9 +319,10 @@ def load_data(
     )
 
     # 给标签构建预留边界，避免裁剪过早影响 shift/rolling
-    range_start = pd.Timestamp(train_start) - pd.Timedelta(days=max(7, horizon + 3))
+    _label_buffer = max(7, horizon + 3 + max(0, int(execution_exit_max_delay)))
+    range_start = pd.Timestamp(train_start) - pd.Timedelta(days=_label_buffer)
     upper_bound = test_end or valid_end or train_end
-    range_end = pd.Timestamp(upper_bound) + pd.Timedelta(days=max(7, horizon + 3))
+    range_end = pd.Timestamp(upper_bound) + pd.Timedelta(days=_label_buffer)
 
     direct_factor_source = str(factor_source or "").strip()
     _train_cache_key = None
@@ -684,10 +688,9 @@ def load_data(
                 if ind_detail_path is not None:
                     ind_df = pd.read_parquet(ind_detail_path, engine="pyarrow")
                     sym_col = (
-                        "symbol"
-                        if "symbol" in ind_df.columns
-                        else "wind_code"
-                        if "wind_code" in ind_df.columns
+                        "symbol" if "symbol" in ind_df.columns
+                        else "Symbol" if "Symbol" in ind_df.columns
+                        else "wind_code" if "wind_code" in ind_df.columns
                         else None
                     )
                     if sym_col and "rs_hycode_sim" in ind_df.columns:
@@ -861,8 +864,13 @@ def load_data(
     if _label_panel is not None:
         narrow["trade_date"] = pd.to_datetime(narrow["trade_date"])
         _before_label_merge = len(narrow)
+        narrow["_orig_index"] = narrow.index
         narrow = narrow.merge(_label_panel, on=["symbol", "trade_date"], how="left")
         narrow = narrow[narrow["_qfq_close"].notna()].copy()
+        # merge 会重置 index；df["label"] 必须按原 df 行索引对齐，否则节假日/
+        # 停牌过滤后会整体错位到别的 symbol/date。
+        narrow.index = narrow["_orig_index"].to_numpy()
+        narrow = narrow.drop(columns=["_orig_index"])
         logger.info(
             "QFQ 标签面板: %d -> %d 行（剔除无当日 bar 的停牌/无数据行）",
             _before_label_merge,
@@ -1065,7 +1073,7 @@ def load_data(
                 "Feature spill: get_indexer failed, falling back", exc_info=True
             )
         if _pos is not None and (_pos >= 0).all():
-            _spilled = _clip_rows_via_spill(df, _pos, features)
+            _spilled = _clip_rows_via_spill(df, _pos, features, _label_extra_cols)
     if _spilled is not None:
         df = _spilled
     else:

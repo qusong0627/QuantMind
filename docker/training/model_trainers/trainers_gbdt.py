@@ -210,6 +210,17 @@ def _train_xgb(cfg: dict, features: list[str], X_train: np.ndarray, y_train: np.
     feature_types = ["c" if f in cat_names else "q" for f in features] if native_cat and cat_names else None
     if feature_types:
         params.setdefault("max_cat_to_onehot", 16)
+        # 行业码缺失常编码为 -1；XGBoost categorical 只接受非负编码
+        X_train = X_train.copy()
+        X_val = X_val.copy()
+        for _i, _t in enumerate(feature_types):
+            if _t == "c":
+                _col = X_train[:, _i].astype(np.float64)
+                _col[_col < 0] = np.nan
+                X_train[:, _i] = _col.astype(X_train.dtype)
+                _col = X_val[:, _i].astype(np.float64)
+                _col[_col < 0] = np.nan
+                X_val[:, _i] = _col.astype(X_val.dtype)
     if str((cfg.get("label", {}) or {}).get("target_mode") or "return").lower() == "classification":
         params["objective"] = "binary:logistic"
         params["eval_metric"] = "auc"

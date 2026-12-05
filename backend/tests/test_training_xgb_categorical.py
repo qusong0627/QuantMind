@@ -25,6 +25,7 @@ def _data(seed: int = 1):
     rng = np.random.default_rng(seed)
     n = 240
     ind = rng.integers(0, 6, size=n).astype(np.float32)
+    ind[0] = -1.0  # 缺失行业码（update_feature_parquet 的 -1 口径）
     f1 = rng.normal(size=n).astype(np.float32)
     f2 = rng.normal(size=n).astype(np.float32)
     X = np.column_stack([ind, f1, f2]).astype(np.float32)

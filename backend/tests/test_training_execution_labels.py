@@ -98,3 +98,10 @@ def test_net_of_cost_preserves_nan():
     assert abs(float(out[0]) - (0.01 - 0.0025)) < 1e-12
     assert np.isnan(out[1])
     assert abs(float(out[2]) - (-0.02 - 0.0025)) < 1e-12
+
+
+def test_max_delay_zero_does_not_sell_one_day_late():
+    entry, close, vol, bl, bs = _arrays()
+    bs[3] = True
+    out = executable_forward_return(entry, close, vol, bl, bs, lag=1, horizon=2, max_delay=0)
+    assert np.isnan(out[0])

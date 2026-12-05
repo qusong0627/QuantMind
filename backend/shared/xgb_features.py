@@ -48,6 +48,31 @@ def has_categorical(feature_types: Sequence[str] | None) -> bool:
     return bool(feature_types) and "c" in feature_types
 
 
+def sanitize_categorical(x: Any, feature_types: Sequence[str]):
+    """XGBoost categorical 不接受负数编码；统一转 NaN（缺失）。"""
+    if "c" not in feature_types:
+        return x
+    try:
+        out = x.copy()
+    except Exception:
+        import numpy as np
+        out = np.array(x, copy=True)
+    for i, t in enumerate(feature_types):
+        if t != "c":
+            continue
+        try:
+            if hasattr(out, "iloc"):
+                out.iloc[:, i] = out.iloc[:, i].where(out.iloc[:, i] >= 0)
+            else:
+                import numpy as np
+                col = np.asarray(out[:, i], dtype=float)
+                col[col < 0] = np.nan
+                out[:, i] = col
+        except Exception:
+            continue
+    return out
+
+
 def xgb_dmatrix(x: Any, feature_names: Sequence[str] | None, model: Any):
     """按 Booster 属性构建 DMatrix；无类别列返回普通 DMatrix。"""
     import xgboost as xgb
@@ -55,6 +80,8 @@ def xgb_dmatrix(x: Any, feature_names: Sequence[str] | None, model: Any):
     if not feature_names:
         feature_names = list(getattr(model, "feature_names", None) or [])
     types = resolve_feature_types(model, feature_names)
+    if "c" in types:
+        x = sanitize_categorical(x, types)
     if has_categorical(types):
         return xgb.DMatrix(
             x,

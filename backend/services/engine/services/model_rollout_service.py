@@ -166,7 +166,7 @@ def strict_report_gate(
         if rigor.get("action") != "promote":
             warnings.append(f"严格评估 P4 闸门建议={rigor.get('action')}（非 promote）")
     elif isinstance(rigor, dict):
-        warnings.append(f"严格评估 P4 闸门不可评：{rigor.get('reason') or '证据不足'}")
+        return True, f"严格评估 P4 闸门不可评：{rigor.get('reason') or '证据不足'}，禁止晋级", warnings
     else:
         warnings.append("严格评估缺少 P4 rigor（旧报告）；建议重跑严格评估")
 

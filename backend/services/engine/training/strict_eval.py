@@ -37,6 +37,7 @@ ST_CACHE = QDB / "factor_research" / "st_pit_cache"
 SNAPSHOT = QDB / "factor_research" / "stock_snapshot.parquet"
 
 DEFAULT_HORIZON = 10
+DEFAULT_EXIT_MAX_DELAY = 10
 DEFAULT_TOP_NS = (20, 50, 100, 200, 500)
 DEFAULT_COST_BPS = (15.0, 25.0, 40.0)
 TRADING_DAYS = 242
@@ -337,6 +338,7 @@ class StrictEvalData:
     _idx_day_cache: dict[str, dict[str, float]] = field(default_factory=dict)
     _st_sets: dict[str, set[str]] = field(default_factory=dict)
     _blocked: set[tuple[str, str]] | None = None
+    _blocked_short: set[tuple[str, str]] | None = None
     _st_names: set[str] | None = None
     _snapshot_names: dict[str, str] | None = None
 
@@ -353,7 +355,7 @@ class StrictEvalData:
                     days.add(day)
         return sorted(days)
 
-    def prices(self, day: str, columns: tuple[str, ...] = ("open", "close", "amount")) -> pd.DataFrame:
+    def prices(self, day: str, columns: tuple[str, ...] = ("open", "close", "amount", "volume")) -> pd.DataFrame:
         if day not in self._price_cache:
             frames = []
             for root in (self.kline_dir, self.delisted_kline_dir):
@@ -395,6 +397,15 @@ class StrictEvalData:
             )
         return self._blocked
 
+    def blocked_short_pairs(self) -> set[tuple[str, str]]:
+        if self._blocked_short is None:
+            frame = pd.read_parquet(TRADE_MASK, columns=["dt", "symbol", "blocked_short"])
+            frame["dt"] = frame["dt"].astype(str)
+            self._blocked_short = set(
+                zip(frame.loc[frame["blocked_short"], "dt"], frame.loc[frame["blocked_short"], "symbol"], strict=True)
+            )
+        return self._blocked_short
+
     def st_name_set(self) -> set[str]:
         if self._st_names is None:
             frame = pd.read_parquet(SNAPSHOT, columns=["symbol", "name"])
@@ -419,6 +430,38 @@ class StrictEvalData:
 # ─────────────────────────────────────────────────────────────── runner
 
 
+def _delayed_exit_price(
+    loader: StrictEvalData,
+    cal: list[str],
+    idx: int,
+    symbol: str,
+    horizon: int,
+    max_delay: int,
+    blocked_short: set[tuple[str, str]],
+) -> tuple[float, str | None, int]:
+    """t+1+H 收盘卖出；跌停/停牌/无价顺延，最多 max_delay。"""
+    for extra in range(0, max(0, int(max_delay)) + 1):
+        j = idx + 1 + int(horizon) + extra
+        if j >= len(cal):
+            break
+        day = cal[j]
+        if (day, symbol) in blocked_short:
+            continue
+        try:
+            frame = loader.prices(day).set_index("symbol")
+        except FileNotFoundError:
+            continue
+        if symbol not in frame.index:
+            continue
+        row = frame.loc[symbol]
+        close = float(row.get("close"))
+        vol = float(row.get("volume", 0.0) or 0.0)
+        if not np.isfinite(close) or close <= 0 or not np.isfinite(vol) or vol <= 0:
+            continue
+        return close, day, extra
+    return float("nan"), None, -1
+
+
 def evaluate_run(
     *,
     run_id: str,
@@ -430,6 +473,7 @@ def evaluate_run(
     cost_bps: tuple[float, ...] = DEFAULT_COST_BPS,
     entry_price: str = "open",
     capital_per_name: float = 50_000.0,
+    exit_max_delay: int = DEFAULT_EXIT_MAX_DELAY,
     data: StrictEvalData | None = None,
 ) -> dict[str, Any]:
     """计算一个 run 的严格评估报告（JSON 可序列化）。"""
@@ -476,6 +520,7 @@ def evaluate_run(
         raise ValueError("empty trading calendar")
 
     blocked = loader.blocked_pairs()
+    blocked_short = loader.blocked_short_pairs()
     st_names = loader.st_name_set()
 
     for seg_name, (lo, hi) in segments.items():
@@ -492,7 +537,6 @@ def evaluate_run(
             if day_scores.empty:
                 continue
             entry_px = loader.prices(entry).set_index("symbol")
-            exit_px = loader.prices(exit_).set_index("symbol")
             for n in top_ns:
                 excluded: set[str] = set()
                 for symbol in day_scores.index:
@@ -502,18 +546,23 @@ def evaluate_run(
                     if (entry, symbol) in blocked:
                         excluded.add(symbol)
                         continue
-                    if symbol not in entry_px.index or symbol not in exit_px.index:
+                    if symbol not in entry_px.index:
                         excluded.add(symbol)
                         continue
                 sel = pick_top_n(day_scores, n, excluded)
                 if not sel:
                     continue
                 entry_col = "open" if entry_price == "open" else "close"
-                r = (
-                    exit_px.reindex(sel)["close"].to_numpy()
-                    / entry_px.reindex(sel)[entry_col].to_numpy()
-                    - 1.0
-                )
+                entry_vals = entry_px.reindex(sel)[entry_col].to_numpy(dtype=float)
+                _rets: list[float] = []
+                _exit_days: list[str | None] = []
+                for _sym, _entry in zip(sel, entry_vals, strict=True):
+                    _close, _day, _extra = _delayed_exit_price(
+                        loader, cal, i, _sym, horizon, exit_max_delay, blocked_short
+                    )
+                    _rets.append(_close / float(_entry) - 1.0 if np.isfinite(_entry) and _entry > 0 else np.nan)
+                    _exit_days.append(_day)
+                r = np.asarray(_rets, dtype=float)
                 ok = np.isfinite(r)
                 if ok.sum() < max(5, n // 3):
                     continue
@@ -533,6 +582,7 @@ def evaluate_run(
                         "signal": sig,
                         "entry": entry,
                         "exit": exit_,
+                        "exit_delayed": int(sum(d != exit_ for d in _exit_days)),
                         "gross": gross,
                         "bench": bench,
                         "bench_zz": bench_zz,

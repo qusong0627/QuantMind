@@ -173,48 +173,64 @@ def apply_cross_sectional_prep(
     preprocessing: dict[str, Any] | None,
     feature_names: list[str] | None = None,
 ) -> np.ndarray:
-    """逐帧截面预处理（批量模板 ``_cross_sectional_preprocess_window`` 的实时镜像）。
-
-    训练端每个交易日做 winsor(1%/99%) + 截面 Z-score（总体标准差），``feat_norm``
-    又在**标准化后**的数据上统计。实时链只做 ``feat_norm`` 时，原始尺度因子
-    （成交额 1e8~1e10）会把输入整片推到 OOD —— 2026-10-23 默认模型实时 ledger
-    实测 ``x_mean=1.0e+32``、``scores_mean=0.244``（训练期约 0.095 / 0.01）。
-
-    ``x`` 形如 ``[n_symbols, seq_len, d_feat]``：逐帧（历史日）在热集截面上做变换，
-    与批量「逐日截面」同口径。NaN/±inf 视作缺失：不参与统计，输出置 NaN，随后
-    :func:`apply_feat_norm` 统一归零。``preprocessing.enabled`` 为假时原样返回。
-    """
+    """逐帧截面预处理：填充/哨兵/缩尾/标准化，与训练主路径对齐。"""
     if not isinstance(preprocessing, dict) or not preprocessing.get("enabled"):
         return x
     winsor = preprocessing.get("winsor", True)
-    _sentinels = [
+    fill_mode = str(preprocessing.get("fill") or "median").strip().lower()
+    mode = str(preprocessing.get("standardize") or "zscore").strip().lower()
+    raw_q = preprocessing.get("winsor_quantiles")
+    lo_q, hi_q = 0.01, 0.99
+    if isinstance(raw_q, (list, tuple)) and len(raw_q) == 2:
+        try:
+            lo_q, hi_q = float(raw_q[0]), float(raw_q[1])
+        except (TypeError, ValueError):
+            lo_q, hi_q = 0.01, 0.99
+    sentinels = [
         float(v) for v in (preprocessing.get("missing_sentinels") or [])
         if isinstance(v, (int, float)) and np.isfinite(float(v))
     ]
     arr = np.asarray(x, dtype=np.float64)
     frames = arr if arr.ndim == 3 else arr.reshape(arr.shape[0], 1, arr.shape[1])
     out = np.empty_like(frames)
-    _cat_names = {"ind_code_l1", "ind_code_l2"}
+    cat_names = {"ind_code_l1", "ind_code_l2"}
     for j in range(frames.shape[1]):
         for k in range(frames.shape[2]):
             col = frames[:, j, k].copy()
-            if _sentinels and not (feature_names and feature_names[k] in _cat_names):
-                col[np.isin(col, _sentinels)] = np.nan
+            if sentinels and not (feature_names and feature_names[k] in cat_names):
+                col[np.isin(col, sentinels)] = np.nan
             valid = np.isfinite(col)
             if not valid.any():
                 out[:, j, k] = np.nan
                 continue
+            if feature_names and feature_names[k] in cat_names:
+                out[:, j, k] = col
+                continue
+            if fill_mode == "median":
+                col[~valid] = float(np.median(col[valid]))
+            elif fill_mode == "zero":
+                col[~valid] = 0.0
+            valid = np.isfinite(col)
             vals = col[valid]
-            if winsor and valid.sum() >= 10:
-                lo = float(np.quantile(vals, 0.01))
-                hi = float(np.quantile(vals, 0.99))
+            if winsor and mode != "rank" and valid.sum() >= 10:
+                lo = float(np.quantile(vals, lo_q))
+                hi = float(np.quantile(vals, hi_q))
                 if np.isfinite(lo) and np.isfinite(hi) and lo < hi:
                     vals = np.clip(vals, lo, hi)
-            mu = float(vals.mean())
-            sd = float(vals.std())
-            z = np.zeros_like(vals) if (sd == 0 or not np.isfinite(sd)) else (vals - mu) / sd
-            col[valid] = z
-            col[~valid] = np.nan
+            if mode == "rank":
+                ranks = pd.Series(vals).rank(pct=True).to_numpy() - 0.5
+                col[valid] = ranks
+            elif mode == "robust":
+                med = float(np.median(vals))
+                q25, q75 = np.quantile(vals, [0.25, 0.75])
+                scale = (q75 - q25) / 1.349
+                if not np.isfinite(scale) or scale <= 0:
+                    scale = float(np.std(vals))
+                col[valid] = (vals - med) / scale if scale > 0 else 0.0
+            else:
+                mu = float(vals.mean())
+                sd = float(vals.std())
+                col[valid] = (vals - mu) / sd if sd > 0 and np.isfinite(sd) else 0.0
             out[:, j, k] = col
     restored = out.reshape(arr.shape)
     return restored.astype(x.dtype, copy=False)

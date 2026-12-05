@@ -632,6 +632,9 @@ def predict_with_model(model, meta: dict, day_df: pd.DataFrame) -> dict[str, flo
     for col, val in fill_values.items():
         if col in X.columns:
             X[col] = X[col].fillna(val)
+    if isinstance(meta.get("preprocessing"), dict) and meta["preprocessing"].get("enabled"):
+        from backend.services.engine.inference.preprocessing import preprocess_features
+        X = preprocess_features(X, feature_cols, meta)
     X = X.fillna(0.0)
     X_values = X.values.astype(np.float32)
     symbols = day_df["symbol"].tolist()
@@ -643,7 +646,8 @@ def predict_with_model(model, meta: dict, day_df: pd.DataFrame) -> dict[str, flo
         # LightGBM Booster 支持 num_iteration；XGBoost 3.x Booster 需要 DMatrix
         if str(type(model).__module__).startswith("xgboost"):
             from backend.shared.xgb_features import xgb_predict
-            scores = xgb_predict(model, X_values, list(feature_cols))
+            _ir = (0, int(best_iter) + 1) if best_iter is not None else None
+            scores = xgb_predict(model, X_values, list(feature_cols), iteration_range=_ir)
         else:
             scores = model.predict(X_values, num_iteration=best_iter)
     else:

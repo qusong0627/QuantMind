@@ -66,6 +66,9 @@ class InferenceService:
                 df = df[_pd.to_numeric(df["is_st"], errors="coerce") != 1]
             feature_columns = self._resolve_feature_columns(model, metadata)
             features = self.data_adapter.prepare_features(df, feature_columns)
+            if isinstance(metadata.get("preprocessing"), dict) and metadata["preprocessing"].get("enabled"):
+                from backend.services.engine.inference.preprocessing import preprocess_features
+                features = preprocess_features(features, feature_columns, metadata)
 
             # --- ARCHITECTURE UPGRADE: Apply Neutralization ---
             is_neutralized = metadata.get("is_neutralized", False)
@@ -138,12 +141,16 @@ class InferenceService:
             if model is None:
                 raise ValueError(f"Model {model_id} could not be loaded")
 
-            # 2. 校验特征列 (Optional but recommended)
-            # metadata = self.model_loader.get_model_metadata(model_id)
-            # feature_columns = self._resolve_feature_columns(model, metadata)
-            # missing = set(feature_columns) - set(features_df.columns)
-            # if missing:
-            #     logger.warning(f"Batch prediction input missing columns: {missing}")
+            # 2. 校验特征列 + 复现训练预处理（曾经注释掉，LightGBM 会静默接受错序）
+            metadata = self.model_loader.get_model_metadata(model_id, model_dir=model_dir) or {}
+            feature_columns = self._resolve_feature_columns(model, metadata)
+            missing = set(feature_columns) - set(features_df.columns)
+            if missing:
+                raise ValueError(f"Batch prediction input missing columns: {sorted(missing)[:8]}")
+            features_df = features_df[list(feature_columns)].copy()
+            if isinstance(metadata.get("preprocessing"), dict) and metadata["preprocessing"].get("enabled"):
+                from backend.services.engine.inference.preprocessing import preprocess_features
+                features_df = preprocess_features(features_df, feature_columns, metadata)
 
             # 3. 直接推理 (高效批量)
             # Ensure input is compatible with model expectations (e.g. float32)

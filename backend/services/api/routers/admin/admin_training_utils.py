@@ -526,6 +526,14 @@ def _normalize_payload(payload: dict[str, Any], allowed_features: list[str]) -> 
             "execution_cost_bps": req.execution_cost_bps,
         }
     label_fields["execution_cost_bps"] = float(req.execution_cost_bps or 0.0)
+    if target_meta_in.get("source") == "registry" and float(req.execution_cost_bps or 0.0) > 0:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "execution_cost_bps 不支持 registry target：成本未进入 Target Contract hash；"
+                "请用 legacy 目标或等 spec 支持"
+            ),
+        )
     # 重训/滚动派发携带原模型的 target_hash：覆盖后必须逐字节复现，否则拒绝。
     expected_target_hash = str(payload.get("expected_target_hash") or "").strip()
     if expected_target_hash and expected_target_hash != effective_spec.spec_hash():

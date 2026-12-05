@@ -46,7 +46,9 @@ def executable_forward_return(
     )
     target = entry_idx + int(horizon)
     exit_idx = target.copy()
-    # 顺延：从原定卖出日开始找第一个可卖日（跌停/停牌/无价都不行）
+    max_exit = np.minimum(target + max(0, int(max_delay)), n - 1)
+    # 顺延：从原定卖出日开始找第一个可卖日（跌停/停牌/无价都不行），
+    # 硬上限 target+max_delay，不能用「循环次数」导致多顺延一天。
     for _ in range(max(0, int(max_delay)) + 1):
         exit_idx_c = np.clip(exit_idx, 0, n - 1)
         can_exit = (
@@ -57,7 +59,7 @@ def executable_forward_return(
             & (volume[exit_idx_c] > 0)
             & ~blocked_short[exit_idx_c].astype(bool)
         )
-        need = entry_ok & (~can_exit) & (exit_idx < n - 1)
+        need = entry_ok & (~can_exit) & (exit_idx < max_exit)
         if not need.any():
             break
         exit_idx[need] += 1
