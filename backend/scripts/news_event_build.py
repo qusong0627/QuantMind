@@ -94,6 +94,8 @@ def run(
     market: str,
     *,
     days: int = 7,
+    start: datetime | None = None,
+    end: datetime | None = None,
     dry_run: bool = False,
     sync_publish: bool = True,
     quiet: bool = False,
@@ -108,8 +110,9 @@ def run(
         if sync_publish:
             _sync_publish_index()
         now = datetime.now(timezone.utc)
-        start = now - timedelta(days=max(1, int(days)))
-        rows = load_articles(start, now + timedelta(hours=2))
+        win_start = start or (now - timedelta(days=max(1, int(days))))
+        win_end = end or (now + timedelta(hours=2))
+        rows = load_articles(win_start, win_end)
         # 事件证据是标题原文：主体/标签必须在标题里命中（精度优先，见 producer 注释）。
         from backend.services.api.news.matcher import get_matcher
 
@@ -135,8 +138,8 @@ def run(
         profile = get_market_profile(mk)
         trading_days = trading_days_xcal(
             profile.calendar_market,
-            (start - timedelta(days=10)).date(),
-            (now + timedelta(days=10)).date(),
+            (win_start - timedelta(days=10)).date(),
+            (win_end + timedelta(days=10)).date(),
         )
         prior = load_recent_simhashes(mk, days=90) if not dry_run else []
         events = build_events(
@@ -186,10 +189,45 @@ def run_all(
     return code
 
 
+def run_chunked(
+    markets: list[str],
+    *,
+    days: int,
+    chunk_days: int,
+    dry_run: bool = False,
+    sync_publish: bool = True,
+    quiet: bool = False,
+) -> int:
+    """长窗口按自然日分块：避免 180 天 180 万行一次进内存。"""
+    if sync_publish:
+        _sync_publish_index()
+    now = datetime.now(timezone.utc)
+    code = 0
+    for market in markets:
+        cursor = now - timedelta(days=max(1, int(days)))
+        while cursor < now:
+            chunk_end = min(now, cursor + timedelta(days=max(1, int(chunk_days))))
+            try:
+                code |= run(
+                    market,
+                    start=cursor,
+                    end=chunk_end,
+                    dry_run=dry_run,
+                    sync_publish=False,
+                    quiet=quiet,
+                )
+            except Exception:  # noqa: BLE001
+                logger.exception("[%s] 事件分块异常", market)
+                code |= 1
+            cursor = chunk_end
+    return code
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="新闻事件/信号 producer（影子）")
     parser.add_argument("--market", default="CN", help="CN/HK/US/FUTURES 或 ALL")
     parser.add_argument("--days", type=int, default=7, help="回看自然日")
+    parser.add_argument("--chunk-days", type=int, default=7, help="长窗口分块自然日")
     parser.add_argument("--dry-run", action="store_true", help="只算不落库")
     parser.add_argument("--no-publish-sync", action="store_true")
     parser.add_argument("--verbose", action="store_true")
@@ -199,9 +237,20 @@ def main(argv: list[str] | None = None) -> int:
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
-    if str(args.market).strip().upper() == "ALL":
+    all_mode = str(args.market).strip().upper() == "ALL"
+    markets = ["CN", "HK", "US", "FUTURES"] if all_mode else [args.market]
+    if args.days > args.chunk_days:
+        return run_chunked(
+            markets,
+            days=args.days,
+            chunk_days=args.chunk_days,
+            dry_run=args.dry_run,
+            sync_publish=not args.no_publish_sync,
+            quiet=args.quiet,
+        )
+    if all_mode:
         return run_all(
-            ["CN", "HK", "US", "FUTURES"],
+            markets,
             days=args.days,
             dry_run=args.dry_run,
             quiet=args.quiet,

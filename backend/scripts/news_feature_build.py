@@ -381,6 +381,35 @@ def run(
         _release_lock(token)
 
 
+def run_since(
+    market: str,
+    start: date,
+    end: date,
+    *,
+    chunk_days: int = 30,
+    dry_run: bool = False,
+    sync_publish: bool = True,
+    quiet: bool = False,
+) -> int:
+    """按自然日分块回溯（每块单独取数，避免半年 180 万行一次进内存）。"""
+    code = 0
+    first = True
+    cursor = start
+    while cursor <= end:
+        chunk_end = min(end, cursor + timedelta(days=max(1, int(chunk_days)) - 1))
+        code |= run(
+            market,
+            since=cursor,
+            end=chunk_end,
+            dry_run=dry_run,
+            sync_publish=sync_publish and first,
+            quiet=quiet,
+        )
+        cursor = chunk_end + timedelta(days=1)
+        first = False
+    return code
+
+
 def run_all(
     markets: list[str],
     *,
@@ -417,6 +446,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--date", default=None, help="只重建某交易日（YYYYMMDD）")
     parser.add_argument("--since", default=None, help="回填起点（YYYY-MM-DD）")
     parser.add_argument("--end", default=None, help="回填终点（默认今天）")
+    parser.add_argument(
+        "--chunk-days", type=int, default=30, help="--since 回溯时每块自然日"
+    )
     parser.add_argument("--dry-run", action="store_true", help="只算不落库")
     parser.add_argument(
         "--no-publish-sync", action="store_true", help="跳过发布时间索引同步"
@@ -429,6 +461,28 @@ def main(argv: list[str] | None = None) -> int:
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
+    since, end = _parse_day(args.since), _parse_day(args.end)
+    if since is not None:
+        all_mode = str(args.market).strip().upper() == "ALL"
+        markets = ["CN", "HK", "US", "FUTURES"] if all_mode else [args.market]
+        if not args.no_publish_sync:
+            _sync_publish_index()
+        code = 0
+        for market in markets:
+            try:
+                code |= run_since(
+                    market,
+                    since,
+                    end or _local_today(market),
+                    chunk_days=args.chunk_days,
+                    dry_run=args.dry_run,
+                    sync_publish=False,
+                    quiet=args.quiet,
+                )
+            except Exception:  # noqa: BLE001 - 单市场失败不阻断其他
+                logger.exception("[%s] 分块回溯异常", market)
+                code |= 1
+        return code
     if str(args.market).strip().upper() == "ALL":
         markets = ["CN", "HK", "US", "FUTURES"]
         return run_all(markets, days=args.days, dry_run=args.dry_run, quiet=args.quiet)
@@ -436,8 +490,8 @@ def main(argv: list[str] | None = None) -> int:
         args.market,
         days=args.days,
         date_arg=_parse_day(args.date),
-        since=_parse_day(args.since),
-        end=_parse_day(args.end),
+        since=None,
+        end=end,
         dry_run=args.dry_run,
         sync_publish=not args.no_publish_sync,
         quiet=args.quiet,
