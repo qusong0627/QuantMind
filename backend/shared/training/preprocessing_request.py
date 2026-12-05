@@ -36,4 +36,16 @@ def normalize_preprocessing_cfg(raw: Any) -> dict[str, Any] | None:
     fill = str(raw.get("fill") or "").strip().lower()
     if fill in _ALLOWED_FILL:
         out["fill"] = fill
+    raw_sentinels = raw.get("missing_sentinels")
+    if isinstance(raw_sentinels, (list, tuple)):
+        sentinels: list[float] = []
+        for value in raw_sentinels[:10]:
+            try:
+                num = float(value)
+            except (TypeError, ValueError):
+                continue
+            if num == num and abs(num) < 1e300 and num not in sentinels:
+                sentinels.append(num)
+        if sentinels:
+            out["missing_sentinels"] = sentinels
     return out

@@ -169,7 +169,9 @@ def apply_feat_norm(x: np.ndarray, feat_norm: dict[str, Any] | None) -> np.ndarr
 
 
 def apply_cross_sectional_prep(
-    x: np.ndarray, preprocessing: dict[str, Any] | None
+    x: np.ndarray,
+    preprocessing: dict[str, Any] | None,
+    feature_names: list[str] | None = None,
 ) -> np.ndarray:
     """逐帧截面预处理（批量模板 ``_cross_sectional_preprocess_window`` 的实时镜像）。
 
@@ -185,12 +187,19 @@ def apply_cross_sectional_prep(
     if not isinstance(preprocessing, dict) or not preprocessing.get("enabled"):
         return x
     winsor = preprocessing.get("winsor", True)
+    _sentinels = [
+        float(v) for v in (preprocessing.get("missing_sentinels") or [])
+        if isinstance(v, (int, float)) and np.isfinite(float(v))
+    ]
     arr = np.asarray(x, dtype=np.float64)
     frames = arr if arr.ndim == 3 else arr.reshape(arr.shape[0], 1, arr.shape[1])
     out = np.empty_like(frames)
+    _cat_names = {"ind_code_l1", "ind_code_l2"}
     for j in range(frames.shape[1]):
         for k in range(frames.shape[2]):
             col = frames[:, j, k].copy()
+            if _sentinels and not (feature_names and feature_names[k] in _cat_names):
+                col[np.isin(col, _sentinels)] = np.nan
             valid = np.isfinite(col)
             if not valid.any():
                 out[:, j, k] = np.nan
@@ -412,7 +421,7 @@ def compute_cycle(
             ready += 1
     if seq > 1:
         # 顺序与训练/批量一致：先逐日截面 winsor+Z-score，再 feat_norm。
-        x = apply_cross_sectional_prep(x, preprocessing)
+        x = apply_cross_sectional_prep(x, preprocessing, feature_names=cols)
         x = apply_feat_norm(x, feat_norm)
     out = session.run(None, {input_name: x})[0]
     scores = np.asarray(out, dtype=float).reshape(-1)

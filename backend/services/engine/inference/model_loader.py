@@ -137,8 +137,8 @@ class StackingEnsemble:
             if mt == "lightgbm":
                 pred = model.predict(X, **kwargs)
             elif mt == "xgboost":
-                import xgboost as xgb
-                pred = model.predict(xgb.DMatrix(X))
+                from backend.shared.xgb_features import xgb_predict
+                pred = xgb_predict(model, X, self.features)
             elif mt == "catboost":
                 from catboost import Pool
                 pred = model.predict(Pool(X))[0].flatten()

@@ -144,6 +144,14 @@ describe('集合训练提交载荷 buildBackendTrainingPayload', () => {
     expect(payload.dl_params).toMatchObject({ loss: 'rank_ic', amp: true });
   });
 
+  it('缺失哨兵进入 preprocessing 载荷', () => {
+    const payload = buildPayload({
+      preprocessingEnabled: true,
+      preprocessingMissingSentinels: [0, -1],
+    });
+    expect(payload.preprocessing).toMatchObject({ missing_sentinels: [0, -1] });
+  });
+
   it('P3.3 Optuna purged CV 配置进入载荷', () => {
     const payload = buildPayload({
       optunaEnabled: true,

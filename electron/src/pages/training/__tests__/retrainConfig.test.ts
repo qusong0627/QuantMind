@@ -99,6 +99,20 @@ describe('buildRetrainTrainingConfig', () => {
     expect(config.configuration.displayName).toBe('CN 79特征全量(不筛选) T+10');
   });
 
+  it('重训保留缺失哨兵配置', () => {
+    const { config } = buildRetrainTrainingConfig({
+      model_id: 'm-sentinel',
+      display_name: 'sentinel',
+      market: 'CN',
+      config: {
+        ...CONFIG_PAYLOAD,
+        preprocessing: { enabled: true, winsor: true, missing_sentinels: [0, -1] },
+      },
+      metadata: { model_type: 'xgboost', market: 'CN' },
+    });
+    expect(config.configuration.params.preprocessingMissingSentinels).toEqual([0, -1]);
+  });
+
   it('重训保留 Optuna purged CV 配置', () => {
     const { config } = buildRetrainTrainingConfig({
       model_id: 'm-hpo',

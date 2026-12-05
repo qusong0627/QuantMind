@@ -316,6 +316,18 @@ def build_preprocessing_plan(
     }
     if quantiles is not None:
         kw["quantiles"] = quantiles
+    _raw_sentinels = prep_cfg.get("missing_sentinels")
+    if isinstance(_raw_sentinels, (list, tuple)):
+        _sent = []
+        for _v in _raw_sentinels[:10]:
+            try:
+                _f = float(_v)
+            except (TypeError, ValueError):
+                continue
+            if np.isfinite(_f) and _f not in _sent:
+                _sent.append(_f)
+        if _sent:
+            kw["missing_sentinels"] = _sent
     return prep_feats, kw
 
 

@@ -334,3 +334,17 @@ def test_binarize_top_tail_is_cross_sectional_and_preserves_nan():
     assert 1 <= float(np.nansum(out[:6])) <= 2
     assert 1 <= float(np.nansum(out[6:])) <= 2
     assert np.isnan(out[5])  # 原始 label 缺失保持 NaN，由下游 drop
+
+
+def test_missing_sentinels_become_missing_before_fill():
+    df = pd.DataFrame({
+        "trade_date": pd.to_datetime(["2024-01-02"] * 5),
+        "f1": [-1.0, 2.0, 3.0, 4.0, 5.0],
+    })
+    out = cross_sectional_preprocess(
+        df, ["f1"], enabled=True, winsor=False, missing_sentinels=[-1.0]
+    )
+    assert np.isfinite(out["f1"]).all()
+    assert out["f1"].tolist() != df["f1"].tolist()
+    # 哨兵 -1 先置 NaN，再用其余 4 个值的中位数填充，然后 zscore
+    assert float(out["f1"].mean()) == pytest.approx(0.0, abs=1e-6)

@@ -328,12 +328,10 @@ class InferenceService:
 
         # XGBoost Booster 需要 DMatrix
         if type(model).__module__.startswith("xgboost"):
-            import xgboost as xgb
+            from backend.shared.xgb_features import xgb_predict
             if isinstance(features, pd.DataFrame):
-                dmat = xgb.DMatrix(features.values, feature_names=list(features.columns))
-            else:
-                dmat = xgb.DMatrix(features)
-            return model.predict(dmat)
+                return xgb_predict(model, features.values, list(features.columns))
+            return xgb_predict(model, features, None)
 
         # sklearn/CatBoost 分类器：线上选股需要连续概率分数，而非 predict()
         # 返回的硬标签。回归器通常不具备 predict_proba，不受此分支影响。

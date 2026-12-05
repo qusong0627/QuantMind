@@ -33,3 +33,10 @@ def test_drops_invalid_and_keeps_defaults() -> None:
 def test_non_dict_returns_none() -> None:
     assert normalize_preprocessing_cfg(None) is None
     assert normalize_preprocessing_cfg("rank") is None
+
+
+def test_missing_sentinels_survive_normalization():
+    out = normalize_preprocessing_cfg({
+        "enabled": True, "winsor": True, "missing_sentinels": [0, "-1", "bad", 0],
+    })
+    assert out["missing_sentinels"] == [0.0, -1.0]

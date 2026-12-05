@@ -541,9 +541,8 @@ class BacktestService:
 
             # XGBoost Booster
             if type(model).__module__.startswith("xgboost"):
-                import xgboost as xgb
-                dmat = xgb.DMatrix(X_df.values, feature_names=list(X_df.columns))
-                return model.predict(dmat)
+                from backend.shared.xgb_features import xgb_predict
+                return xgb_predict(model, X_df.values, list(X_df.columns))
 
             # CatBoost
             if hasattr(model, "predict") and type(model).__name__ == "CatBoost":

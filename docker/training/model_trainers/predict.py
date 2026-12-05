@@ -15,13 +15,33 @@ def _predict_with_model(model: Any, X: np.ndarray, model_type: str, features: li
     if model_type == "lightgbm":
         return model.predict(X, num_iteration=model.best_iteration)
     elif model_type == "xgboost":
+        # 原生类别模型必须用同 feature_types 的 DMatrix；inplace_predict 不接受
+        # 类别类型，混用会把类别码当数值序数。
+        _types = None
+        try:
+            _raw = model.attr("qm_feature_types")
+            if _raw:
+                import json as _json
+
+                _types = _json.loads(_raw)
+        except Exception:  # noqa: BLE001
+            _types = None
+        n_iter = model.best_iteration
+        _iter_range = (0, (n_iter + 1) if n_iter is not None else 0)
+        if isinstance(_types, list) and features and "c" in _types and len(_types) == len(features):
+            import xgboost as xgb
+
+            _dmat = xgb.DMatrix(
+                X,
+                feature_names=list(features),
+                feature_types=_types,
+                enable_categorical=True,
+            )
+            return model.predict(_dmat, iteration_range=_iter_range)
         # inplace_predict：直接从 numpy 预测，避免为每次预测构建整份 DMatrix
         # （train/val/test/全窗口共 4 次调用、每次整表复制 7~14GB——2016 直读
         # 窗口下是预测阶段瞬时击中 48G 容器限额的放大器，OOMKilled 实证）。
-        n_iter = model.best_iteration
-        return model.inplace_predict(
-            X, iteration_range=(0, (n_iter + 1) if n_iter is not None else 0)
-        )
+        return model.inplace_predict(X, iteration_range=_iter_range)
     elif model_type == "catboost":
         pred = model.predict_proba(X) if hasattr(model, "predict_proba") else model.predict(X)
     else:

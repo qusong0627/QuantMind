@@ -218,6 +218,12 @@ export function buildRetrainTrainingConfig(payload: RetrainConfigPayload): Built
       preprocessing.standardize === 'rank' ? 'rank' : 'zscore',
     preprocessingFill:
       preprocessing.fill === 'zero' ? 'zero' : 'median',
+    preprocessingMissingSentinels: Array.isArray(preprocessing.missing_sentinels)
+      ? preprocessing.missing_sentinels
+          .map((v) => asNumber(v))
+          .filter((v): v is number => v != null)
+          .slice(0, 10)
+      : [],
     sampleTradeableMask: sampleWeightsSupported && sampleWeight.tradeable_mask === true,
     sampleExcludeST: sampleWeightsSupported && sampleWeight.st === true,
     sampleDecayHalfLifeDays: asNumber(sampleWeight.time_decay_half_life_days) ?? 0,

@@ -690,8 +690,11 @@ def _cross_sectional_preprocess_inline(X_df: pd.DataFrame, meta: dict) -> pd.Dat
         return X_df
     _exclude = {"ind_code_l1", "ind_code_l2"}
     feats = [c for c in X_df.columns if c not in _exclude and c != "symbol"]
+    _sentinels = [float(v) for v in (prep.get("missing_sentinels") or []) if np.isfinite(float(v))]
     for c in feats:
         col = pd.to_numeric(X_df[c], errors="coerce").to_numpy(dtype=np.float64)
+        if _sentinels:
+            col[np.isin(col, _sentinels)] = np.nan
         # ±inf 与 NaN 同口径视作缺失（训练端 _fill 的同一约定）：
         # 否则缩尾分位数会取到 inf，Z-score 得 NaN/inf 再喂给模型。
         valid = np.isfinite(col)
@@ -943,14 +946,11 @@ def main():
         quantile_values = np.sort(raw, axis=1)
         scores = quantile_values[:, 1]
     elif model_type == "xgb":
-        dmat = xgb.DMatrix(X_values, feature_names=list(X_df.columns))
-        # xgboost>=3.2 不接受 iteration_range=None（TypeError: 'NoneType' not
-        # subscriptable）。best_iteration 缺失（未启用早停的模型）时用不传参
-        # 预测全部树；有值时行为与原先完全一致。
-        if best_iter:
-            scores = model.predict(dmat, iteration_range=(0, int(best_iter)))
-        else:
-            scores = model.predict(dmat)
+        # 类别模型必须按 Booster 的 qm_feature_types 构造 DMatrix；
+        # xgboost>=3.2 不接受 iteration_range=None。
+        from backend.shared.xgb_features import xgb_predict
+        _range = (0, int(best_iter)) if best_iter else None
+        scores = xgb_predict(model, X_values, list(X_df.columns), iteration_range=_range)
     elif model_type == "catboost":
         # 分类模型必须输出正类概率而非 predict() 的硬标签，保证线上排序与
         # 训练期 AUC/选股信号口径一致。

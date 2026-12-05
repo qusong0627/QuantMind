@@ -966,7 +966,7 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
               </Tooltip>
             </div>
             {!!params.preprocessingEnabled && (
-              <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-indigo-50 pt-2.5">
+              <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-indigo-50 pt-2.5 md:grid-cols-4">
                 <div className="space-y-1">
                   <div className="text-[11px] text-slate-500">缩尾分位</div>
                   <Select
@@ -1012,6 +1012,24 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
                     options={[
                       { value: 'median', label: '截面中位数（默认）' },
                       { value: 'zero', label: '填 0' },
+                    ]}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <div className="text-[11px] text-slate-500">缺失哨兵</div>
+                  <Select
+                    size="small"
+                    className="w-full"
+                    value={(params.preprocessingMissingSentinels || []).join(',') || 'none'}
+                    onChange={(v) => onParamsChange({
+                      ...params,
+                      preprocessingMissingSentinels: v === 'none' ? [] : String(v).split(',').map(Number),
+                    })}
+                    options={[
+                      { value: 'none', label: '不启用（默认）' },
+                      { value: '0', label: '0 视为缺失' },
+                      { value: '-1', label: '-1 视为缺失' },
+                      { value: '0,-1', label: '0 与 -1 视为缺失' },
                     ]}
                   />
                 </div>

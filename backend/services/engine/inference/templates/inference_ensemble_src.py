@@ -548,10 +548,8 @@ class _StackingEnsemble:
             if mt == "lightgbm":
                 pred = model.predict(X)
             elif mt == "xgboost":
-                # XGBoost Booster 需要特征名匹配训练时的顺序
-                names = model.feature_names
-                dmat = xgb.DMatrix(X, feature_names=names) if names else xgb.DMatrix(X)
-                pred = model.predict(dmat)
+                from backend.shared.xgb_features import xgb_predict
+                pred = xgb_predict(model, X, self.features)
             elif mt == "catboost":
                 pred = np.asarray(model.predict(Pool(X))).flatten()
             else:

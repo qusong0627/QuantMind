@@ -121,11 +121,8 @@ def _predict_original(framework: str, model: Any, x: np.ndarray) -> np.ndarray:
         import xgboost as xgb
 
         names = getattr(model, "feature_names", None)
-        if names:
-            import pandas as pd
-
-            return np.asarray(model.predict(xgb.DMatrix(pd.DataFrame(x, columns=names)))).reshape(-1)
-        return np.asarray(model.predict(xgb.DMatrix(x))).reshape(-1)
+        from backend.shared.xgb_features import xgb_predict
+        return np.asarray(xgb_predict(model, x, names)).reshape(-1)
     return np.asarray(model.predict(x)).reshape(-1)
 
 

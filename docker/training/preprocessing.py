@@ -607,6 +607,7 @@ def cross_sectional_preprocess(
     exclude: set[str] | None = None,
     fill_value: str = "median",
     standardize: str = "zscore",
+    missing_sentinels: list[float] | None = None,
 ) -> pd.DataFrame:
     """主入口：按配置做截面预处理。
 
@@ -622,7 +623,14 @@ def cross_sectional_preprocess(
         return df
     excl = exclude or set()
     feats = [f for f in features if f not in excl]
-    out = cross_sectional_median_fill(df, feats, fill_value=fill_value)
+    # sentinel 先置 NaN，再做截面中位数/零填充；opt-in，默认不改变旧口径
+    _sentinels = [float(v) for v in (missing_sentinels or []) if pd.notna(v)]
+    if _sentinels:
+        out = df.copy()
+        out[feats] = out[feats].mask(out[feats].isin(_sentinels))
+    else:
+        out = df
+    out = cross_sectional_median_fill(out, feats, fill_value=fill_value)
     mode = str(standardize or "zscore").strip().lower()
     if mode == "rank":
         out = cross_sectional_rank(out, feats)

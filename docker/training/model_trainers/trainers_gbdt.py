@@ -3,6 +3,7 @@
 注册副作用：import 本模块即完成 6 条 @register_trainer 注册。
 """
 from __future__ import annotations
+import json
 import logging
 import numpy as np
 import os
@@ -203,6 +204,12 @@ def _train_xgb(cfg: dict, features: list[str], X_train: np.ndarray, y_train: np.
     import xgboost as xgb
     model_cfg = cfg.get("model", {})
     params = {**DEFAULT_XGB_PARAMS, **model_cfg.get("xgb_params", {})}
+    native_cat = bool(model_cfg.get("xgb_params", {}).get("native_categorical", True))
+    params.pop("native_categorical", None)
+    cat_names = categorical_feature_names(features)
+    feature_types = ["c" if f in cat_names else "q" for f in features] if native_cat and cat_names else None
+    if feature_types:
+        params.setdefault("max_cat_to_onehot", 16)
     if str((cfg.get("label", {}) or {}).get("target_mode") or "return").lower() == "classification":
         params["objective"] = "binary:logistic"
         params["eval_metric"] = "auc"
@@ -236,8 +243,9 @@ def _train_xgb(cfg: dict, features: list[str], X_train: np.ndarray, y_train: np.
         # 也要求整数标签（XGBoost 实测报 label_is_integer），分 10 档损失极小。
         y_tr = _bin_rank_labels(y_train, gtr)
         y_va = _bin_rank_labels(y_val, gva)
-        dtrain = xgb.QuantileDMatrix(X_train, label=y_tr, weight=w_train, feature_names=features)
-        dval = xgb.QuantileDMatrix(X_val, label=y_va, weight=w_val, feature_names=features, ref=dtrain)
+        _cat_kw = {"feature_types": feature_types, "enable_categorical": True} if feature_types else {}
+        dtrain = xgb.QuantileDMatrix(X_train, label=y_tr, weight=w_train, feature_names=features, **_cat_kw)
+        dval = xgb.QuantileDMatrix(X_val, label=y_va, weight=w_val, feature_names=features, ref=dtrain, **_cat_kw)
         dtrain.set_group(_group_counts(gtr))
         dval.set_group(_group_counts(gva))
         logger.info(
@@ -245,9 +253,10 @@ def _train_xgb(cfg: dict, features: list[str], X_train: np.ndarray, y_train: np.
             _objective, len(np.unique(np.asarray(gtr))), len(np.unique(np.asarray(gva))),
         )
     else:
-        dtrain = xgb.QuantileDMatrix(X_train, label=y_train, weight=w_train, feature_names=features)
+        _cat_kw = {"feature_types": feature_types, "enable_categorical": True} if feature_types else {}
+        dtrain = xgb.QuantileDMatrix(X_train, label=y_train, weight=w_train, feature_names=features, **_cat_kw)
         dval = xgb.QuantileDMatrix(
-            X_val, label=y_val, weight=w_val, feature_names=features, ref=dtrain
+            X_val, label=y_val, weight=w_val, feature_names=features, ref=dtrain, **_cat_kw
         )
 
 
@@ -260,6 +269,9 @@ def _train_xgb(cfg: dict, features: list[str], X_train: np.ndarray, y_train: np.
         early_stopping_rounds=early_stopping_rounds,
         verbose_eval=100,
     )
+    if feature_types:
+        model.set_attr(qm_feature_types=json.dumps(feature_types))
+        logger.info("XGBoost native categorical: %s (max_cat_to_onehot=%s)", cat_names, params.get("max_cat_to_onehot"))
     return model
 
 @register_trainer("catboost", framework="catboost")

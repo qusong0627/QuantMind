@@ -224,6 +224,8 @@ export interface TrainingParams {
   preprocessingStandardize?: 'zscore' | 'rank';
   /** 缺失填充：median（默认，截面中位数）| zero（直接填 0） */
   preprocessingFill?: 'median' | 'zero';
+  /** 缺失哨兵：把这些数值视为缺失（如 0/-1）；默认空，opt-in */
+  preprocessingMissingSentinels?: number[];
   /** WP3 样本权重：不可交易（涨停/停牌）样本权重置 0 */
   sampleTradeableMask?: boolean;
   /** WP3 样本权重：ST 样本权重置 0（PIT） */
@@ -945,6 +947,7 @@ export const DEFAULT_PARAMS: TrainingParams = {
   preprocessingWinsorQ: [0.01, 0.99],
   preprocessingStandardize: 'zscore',
   preprocessingFill: 'median',
+  preprocessingMissingSentinels: [],
   // 样本卫生（WP3）：默认关闭，显式开启才进载荷
   sampleTradeableMask: false,
   sampleExcludeST: false,
@@ -2061,6 +2064,10 @@ export const buildBackendTrainingPayload = (
     }
     if (request.params.preprocessingFill === 'zero') {
       preprocessing.fill = 'zero';
+    }
+    const sentinels = request.params.preprocessingMissingSentinels;
+    if (Array.isArray(sentinels) && sentinels.length > 0) {
+      preprocessing.missing_sentinels = sentinels;
     }
     payload.preprocessing = preprocessing;
   }
