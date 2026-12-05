@@ -634,6 +634,36 @@ def _train_dl(
 
     return model_obj, train_m, val_m, dl_metadata
 
+def _ic_loss(pred, label, *, rank: bool = False):
+    """批次内 IC 损失：1 - Pearson；rank=True 时用批内秩相关（Spearman）。
+
+    常数预测/标签或 batch<2 时返回 0（不产生梯度），避免 NaN。
+    """
+    import torch
+
+    if pred.numel() < 2:
+        return pred.sum() * 0.0
+    p = pred.float()
+    y = label.float()
+    if rank:
+        p = p.argsort().argsort().float()
+        y = y.argsort().argsort().float()
+    p = p - p.mean()
+    y = y - y.mean()
+    denom = p.norm() * y.norm()
+    if not torch.isfinite(denom) or float(denom) <= 1e-12:
+        return pred.sum() * 0.0
+    corr = (p * y).sum() / denom
+    return 1.0 - corr.clamp(-1.0, 1.0)
+
+
+def _native_tft_batch_loss(loss_type: str, pred, label, mse_loss):
+    """NativeTFT 批次损失选择（生产/测试共用一套口径）。"""
+    if loss_type in ("ic", "rank_ic"):
+        return _ic_loss(pred, label, rank=loss_type == "rank_ic")
+    return mse_loss(pred, label)
+
+
 def _train_nativetft(
     model_type: str,
     train_df: pd.DataFrame,
@@ -668,6 +698,10 @@ def _train_nativetft(
     batch_size = int(dl_params.get("dl_batch_size", dl_params.get("batch_size", 4000)))
     lr = float(dl_params.get("dl_lr", dl_params.get("lr", 0.0005)))
     early_stop = int(dl_params.get("early_stopping_rounds", dl_params.get("early_stop", 20)))
+    loss_type = str(dl_params.get("loss") or "mse").strip().lower()
+    if loss_type not in ("mse", "ic", "rank_ic"):
+        loss_type = "mse"
+    amp_enabled = bool(dl_params.get("amp", False)) and bool(hardware and hardware.get("gpu_available"))
 
     device = torch.device("cpu")
     if hardware and hardware.get("gpu_available"):
@@ -727,6 +761,8 @@ def _train_nativetft(
 
     optimizer = torch.optim.Adam(model.parameters(), lr=lr)
     loss_fn = nn.MSELoss()
+    scaler = torch.amp.GradScaler("cuda", enabled=amp_enabled) if amp_enabled else None
+    logger.info("NativeTFT loss=%s amp=%s", loss_type, amp_enabled)
 
     # ── 训练循环 ──
     best_score = -np.inf
@@ -750,11 +786,22 @@ def _train_nativetft(
             label = data[:, -1, -1].float().to(device)
 
             optimizer.zero_grad()
-            pred = model(feature)
-            loss = loss_fn(pred, label)
-            loss.backward()
-            optimizer.step()
-            epoch_loss += loss.item()
+            if amp_enabled:
+                with torch.amp.autocast("cuda"):
+                    pred = model(feature)
+                    loss = _native_tft_batch_loss(loss_type, pred, label, loss_fn)
+                scaler.scale(loss).backward()
+                scaler.unscale_(optimizer)
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                scaler.step(optimizer)
+                scaler.update()
+            else:
+                pred = model(feature)
+                loss = _native_tft_batch_loss(loss_type, pred, label, loss_fn)
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                optimizer.step()
+            epoch_loss += float(loss.item())
             n_batches += 1
 
         # Evaluate
@@ -821,6 +868,11 @@ def _train_nativetft(
             "hidden_dim": hidden_dim,
             "num_heads": num_heads,
             "dropout": dropout,
+        },
+        "training_objective": {
+            "loss": loss_type,
+            "amp": amp_enabled,
+            "early_stopping_rounds": early_stop,
         },
         "is_sequence_model": True,
         "input_spec": {

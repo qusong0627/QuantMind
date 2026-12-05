@@ -134,6 +134,16 @@ describe('集合训练提交载荷 buildBackendTrainingPayload', () => {
     expect(payload.ensemble).toBe('none');
   });
 
+  it('NativeTFT P3：IC 损失与 AMP 进入 dl_params', () => {
+    const payload = buildPayload({
+      model_type: 'nativetft',
+      model_types: ['nativetft'],
+      dl_loss: 'rank_ic',
+      dl_amp: true,
+    });
+    expect(payload.dl_params).toMatchObject({ loss: 'rank_ic', amp: true });
+  });
+
   it('A股专业模式：预处理精细字段 + 样本卫生完整进入载荷', () => {
     const payload = buildPayload({
       preprocessingEnabled: true,

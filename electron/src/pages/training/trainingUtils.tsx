@@ -234,6 +234,10 @@ export interface TrainingParams {
   sampleDateEqual?: boolean;
   /** WP3 样本权重：剔除上市不足 N 天的新股（0=不过滤，CN 可用） */
   sampleNewListingDays?: number;
+  /** NativeTFT 训练损失：mse（默认）/ ic（批内 Pearson）/ rank_ic（批内 Spearman） */
+  dl_loss?: 'mse' | 'ic' | 'rank_ic';
+  /** NativeTFT 混合精度（仅 CUDA） */
+  dl_amp?: boolean;
   /** Stacking 集成参数 */
   n_folds?: number;
   meta_alpha?: number;
@@ -908,6 +912,8 @@ export const DEFAULT_PARAMS: TrainingParams = {
   sampleDecayHalfLifeDays: 0,
   sampleDateEqual: false,
   sampleNewListingDays: 0,
+  dl_loss: 'mse',
+  dl_amp: false,
   // XGBoost（与后端 DEFAULT_XGB_PARAMS 对齐；min_child_weight 与 LGB
   // min_data_in_leaf=500 同口径：平方损失下 hessian≈1/样本）
   xgb_max_depth: 5,
@@ -1931,6 +1937,8 @@ export const buildBackendTrainingPayload = (
       dl_step_len: request.params.dl_step_len ?? 20,
       kernel_size: request.params.tcn_kernel_size ?? 5,
       num_heads: request.params.tft_num_heads ?? 4,
+      loss: request.params.dl_loss ?? 'mse',
+      amp: !!request.params.dl_amp,
       // alpha 是 Ridge 线性模型的正则槽位；MLP/RF/DL 各有自己的默认值，
       // 常驻透传会把 linear 的 3.0 串味过去（如 MLP 本应 1e-3），故仅 linear 发送。
       ...(modelType === 'linear' ? { alpha: request.params.linear_alpha ?? 3.0 } : {}),

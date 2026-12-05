@@ -106,6 +106,7 @@ export function buildRetrainTrainingConfig(payload: RetrainConfigPayload): Built
   const label = asRecord(cfg.label);
   const preprocessing = asRecord(cfg.preprocessing);
   const sampleWeight = asRecord(cfg.sample_weight);
+  const dlParams = asRecord(model.dl_params);
   const rawContext = asRecord(cfg.context);
   const split = asRecord(cfg.split);
 
@@ -220,12 +221,14 @@ export function buildRetrainTrainingConfig(payload: RetrainConfigPayload): Built
     sampleDecayHalfLifeDays: asNumber(sampleWeight.time_decay_half_life_days) ?? 0,
     sampleDateEqual: sampleWeight.date_equal === true,
     sampleNewListingDays: asNumber(sampleWeight.new_listing_days) ?? 0,
+    dl_loss:
+      dlParams.loss === 'ic' || dlParams.loss === 'rank_ic' ? dlParams.loss : 'mse',
+    dl_amp: dlParams.amp === true,
   };
 
   const modelParams = asRecord(model.params);
   const xgbParams = asRecord(model.xgb_params);
   const catParams = asRecord(model.catboost_params);
-  const dlParams = asRecord(model.dl_params);
 
   const applyShared = (source: Dict) => {
     params.learning_rate = asNumber(source.learning_rate) ?? params.learning_rate;

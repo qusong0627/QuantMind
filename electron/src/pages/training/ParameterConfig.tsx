@@ -810,6 +810,38 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
                         </div>
                       </Col>
                     )}
+                    {params.model_type === 'nativetft' && (
+                      <>
+                        <Col span={12}>
+                          <div className="space-y-1">
+                            <div className="text-xs text-slate-500">训练损失 (loss)</div>
+                            <Select
+                              value={params.dl_loss ?? 'mse'}
+                              className="w-full"
+                              onChange={(v) => onParamsChange({ ...params, dl_loss: v })}
+                              options={[
+                                { label: 'MSE（默认，回归）', value: 'mse' },
+                                { label: 'IC（批内 Pearson）', value: 'ic' },
+                                { label: 'Rank IC（批内 Spearman）', value: 'rank_ic' },
+                              ]}
+                            />
+                            <div className="text-[10px] text-slate-400">IC/RankIC 直接优化截面排序，适合选股</div>
+                          </div>
+                        </Col>
+                        <Col span={12}>
+                          <div className="space-y-1">
+                            <div className="text-xs text-slate-500">混合精度 (AMP)</div>
+                            <div className="flex h-8 items-center gap-2">
+                              <Switch
+                                checked={!!params.dl_amp}
+                                onChange={(v) => onParamsChange({ ...params, dl_amp: v })}
+                              />
+                              <span className="text-[10px] text-slate-400">仅 CUDA 生效，降低显存、提速</span>
+                            </div>
+                          </div>
+                        </Col>
+                      </>
+                    )}
                   </Row>
                 </>
               )}

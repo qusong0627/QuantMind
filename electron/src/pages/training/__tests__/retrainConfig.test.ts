@@ -99,6 +99,25 @@ describe('buildRetrainTrainingConfig', () => {
     expect(config.configuration.displayName).toBe('CN 79特征全量(不筛选) T+10');
   });
 
+  it('重训保留 NativeTFT IC 损失与 AMP', () => {
+    const { config } = buildRetrainTrainingConfig({
+      model_id: 'm-tft',
+      display_name: 'TFT IC',
+      market: 'CN',
+      config: {
+        ...CONFIG_PAYLOAD,
+        model: {
+          ...CONFIG_PAYLOAD.model,
+          type: 'nativetft',
+          dl_params: { loss: 'ic', amp: true },
+        },
+      },
+      metadata: { model_type: 'nativetft', market: 'CN' },
+    });
+    expect(config.configuration.params.dl_loss).toBe('ic');
+    expect(config.configuration.params.dl_amp).toBe(true);
+  });
+
   it('重训保留 preprocessing 精细字段与样本权重（含日等权/新股）', () => {
     const { config } = buildRetrainTrainingConfig({
       model_id: 'm-ashare',
