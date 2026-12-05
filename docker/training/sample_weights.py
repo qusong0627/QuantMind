@@ -46,26 +46,22 @@ def build_weights(
     if n == 0:
         return weights
 
-    half_life = float(cfg.get("time_decay_half_life_days") or 0)
-    if with_decay and half_life > 0 and "trade_date" in frame.columns:
-        dates = pd.to_datetime(frame["trade_date"])
-        age_days = (dates.max() - dates).dt.days.to_numpy(dtype=float)
-        weights *= np.power(0.5, age_days / half_life).astype(np.float32)
+    tradeable = bool(cfg.get("tradeable_mask"))
+    exclude_st = bool(cfg.get("st"))
+    if tradeable or exclude_st:
+        if market.upper() != "CN":
+            raise RuntimeError(
+                f"sample_weight.tradeable_mask/st 仅支持 CN（当前 market={market}）"
+            )
+        root = Path(quantdb_dir or "")
+        if not str(root) or not root.exists():
+            raise RuntimeError(f"sample_weight 需要 quantdb_dir，当前为 {quantdb_dir!r}")
+        keys = _key(frame["symbol"], frame["trade_date"])
+    else:
+        root = None
+        keys = None
 
-    if not bool(cfg.get("tradeable_mask")) and not bool(cfg.get("st")):
-        return weights
-
-    if market.upper() != "CN":
-        raise RuntimeError(
-            f"sample_weight.tradeable_mask/st 仅支持 CN（当前 market={market}）"
-        )
-    root = Path(quantdb_dir or "")
-    if not str(root) or not root.exists():
-        raise RuntimeError(f"sample_weight 需要 quantdb_dir，当前为 {quantdb_dir!r}")
-
-    keys = _key(frame["symbol"], frame["trade_date"])
-
-    if bool(cfg.get("tradeable_mask")):
+    if tradeable:
         mask_path = root / "5_technical_derived" / "trade_mask" / "trade_mask.parquet"
         if not mask_path.exists():
             raise RuntimeError(f"trade_mask.parquet 不存在：{mask_path}")
@@ -75,6 +71,7 @@ def build_weights(
             for day, sym in zip(
                 mask.loc[mask["blocked_long"], "dt"].astype(str),
                 mask.loc[mask["blocked_long"], "symbol"].astype(str),
+                strict=True,
             )
         }
         if blocked:
@@ -85,7 +82,7 @@ def build_weights(
                 int(hit.sum()), n, 100.0 * hit.sum() / max(1, n),
             )
 
-    if bool(cfg.get("st")):
+    if exclude_st:
         cache = root / "factor_research" / "st_pit_cache"
         if not cache.exists():
             raise RuntimeError(f"st_pit_cache 不存在：{cache}")
@@ -111,5 +108,25 @@ def build_weights(
                 "sample_weight: ST zeroed %d/%d rows (%.2f%%)",
                 int(hit.sum()), n, 100.0 * hit.sum() / max(1, n),
             )
+
+    # 按交易日等权：每个交易日总权重相同，避免后期股票多的日期主导（仅 train）。
+    if with_decay and bool(cfg.get("date_equal")) and "trade_date" in frame.columns:
+        dates = pd.to_datetime(frame["trade_date"])
+        s = pd.Series(weights.astype(np.float64), index=frame.index)
+        sums = s.groupby(dates).transform("sum").to_numpy()
+        mean_total = len(frame) / max(1, int(dates.nunique()))
+        weights = np.where(
+            sums > 0, weights.astype(np.float64) * (mean_total / sums), 0.0
+        ).astype(np.float32)
+        logger.info(
+            "sample_weight: date_equal normalized %d dates", int(dates.nunique())
+        )
+
+    # 时间衰减（仅 train；在等权之后应用，保留日期层面的近期偏好）。
+    half_life = float(cfg.get("time_decay_half_life_days") or 0)
+    if with_decay and half_life > 0 and "trade_date" in frame.columns:
+        dates = pd.to_datetime(frame["trade_date"])
+        age_days = (dates.max() - dates).dt.days.to_numpy(dtype=float)
+        weights *= np.power(0.5, age_days / half_life).astype(np.float32)
 
     return weights

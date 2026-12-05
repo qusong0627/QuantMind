@@ -138,6 +138,31 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
         { label: 'NDCG（排序）', value: 'ndcg', disabled: !isTreeModel },
         { label: 'MAP（排序）', value: 'map', disabled: !isTreeModel },
       ];
+
+  /** A股专业模式：T+1 开盘 + 可交易/ST + 2年衰减 + 按日等权 + 截面 rank 缩尾。 */
+  const sampleWeightSupported = params.model_types.every((mt) =>
+    ['lightgbm', 'xgboost', 'catboost', 'linear', 'random_forest'].includes(mt)
+  );
+  const applyAProfPreset = () => {
+    if (market !== 'CN') return;
+    onParamsChange({
+      ...params,
+      preprocessingEnabled: true,
+      preprocessingWinsorQ: [0.025, 0.975] as [number, number],
+      preprocessingStandardize: 'rank',
+      preprocessingFill: 'median',
+      sampleTradeableMask: sampleWeightSupported,
+      sampleExcludeST: sampleWeightSupported,
+      sampleDecayHalfLifeDays: sampleWeightSupported ? 730 : 0,
+      sampleDateEqual: sampleWeightSupported,
+    });
+    onTargetChange({
+      ...target,
+      executionPrice: 'open',
+      ...(target.mode === 'return' ? { labelTransform: 'rank' as const } : {}),
+    });
+  };
+
   return (
     <div className="grid gap-4 xl:grid-cols-[1fr_0.9fr]">
       <Card className="rounded-3xl border-slate-200 shadow-sm" styles={{ body: { padding: 20 } }}>
@@ -941,12 +966,38 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
             )}
           </div>
 
+          {/* ── A股专业模式 ── */}
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/60 px-3 py-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold text-amber-900">A股专业模式</span>
+                  <Tag color="gold" className="!m-0">CN</Tag>
+                </div>
+                <div className="text-[11px] text-amber-800 leading-relaxed">
+                  T+1 开盘成交 · 可交易/剔除 ST · 2 年时间衰减 · 按日等权 · 截面 rank + 2.5%/97.5% 缩尾
+                </div>
+                <div className="text-[10px] text-amber-700/80">
+                  一键覆盖当前预处理 / 样本卫生 / 目标成交价；模型与特征不变。仅 A 股可用。DL 模型不支持样本权重，选择 DL 时只应用预处理与 T+1 开盘。
+                </div>
+              </div>
+              <Button
+                size="small"
+                type="primary"
+                disabled={market !== 'CN'}
+                onClick={applyAProfPreset}
+              >
+                一键应用
+              </Button>
+            </div>
+          </div>
+
           {/* ── 样本卫生（WP3） ── */}
           <div className="rounded-2xl border border-emerald-100 bg-white px-3 py-2">
             <div className="space-y-0.5">
-              <div className="text-xs font-semibold text-slate-700">样本卫生（可交易 / ST / 时间衰减）</div>
+              <div className="text-xs font-semibold text-slate-700">样本卫生（可交易 / ST / 时间衰减 / 日等权）</div>
               <div className="text-[11px] text-slate-400 leading-relaxed">
-                不可交易样本权重置 0（标签仍按全市场截面计算，不改变目标分布）；时间衰减让近期样本权重更高。仅 CN 可用，缺数据时训练端会直接报错。
+                不可交易样本权重置 0（标签仍按全市场截面计算，不改变目标分布）；时间衰减让近期样本权重更高；按日等权让每个交易日总权重相同，避免后期股票数多的日期主导。可交易/ST 仅 CN 可用，缺数据时训练端会直接报错。
               </div>
               {market !== 'CN' ? (
                 <div className="text-[10px] font-semibold text-amber-600">
@@ -954,7 +1005,7 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
                 </div>
               ) : null}
             </div>
-            <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-emerald-50 pt-2.5">
+            <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-emerald-50 pt-2.5">
               <div className="flex items-center justify-between gap-1">
                 <span className="text-[11px] text-slate-500">可交易过滤</span>
                 <Switch
@@ -992,6 +1043,18 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
                   ]}
                 />
               </div>
+              <Tooltip title="每个交易日总权重相同；与时间衰减叠加时先等权、再按日期衰减">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[11px] text-slate-500">按日等权</span>
+                  <Switch
+                    size="small"
+                    checked={!!params.sampleDateEqual}
+                    onChange={(checked) =>
+                      onParamsChange({ ...params, sampleDateEqual: checked })
+                    }
+                  />
+                </div>
+              </Tooltip>
             </div>
           </div>
 

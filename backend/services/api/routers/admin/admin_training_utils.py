@@ -32,6 +32,7 @@ from backend.services.engine.data_platform.quantdb_factor_reader import (
 from backend.shared.database_manager_v2 import get_session
 from backend.shared.model_registry import model_registry_service
 from backend.shared.host_path_guard import validate_host_project_path
+from backend.shared.training.preprocessing_request import normalize_preprocessing_cfg
 from backend.shared.training.request import (
     ALLOWED_TARGET_MODE as _ALLOWED_TARGET_MODE,
     clamp_int as _clamp_int,
@@ -348,11 +349,12 @@ def _sample_weight_requested(payload: dict[str, Any]) -> bool:
         return False
     tradeable = str(sw.get("tradeable_mask", "")).strip().lower() in ("1", "true", "yes", "on")
     st = str(sw.get("st", "")).strip().lower() in ("1", "true", "yes", "on")
+    date_equal = str(sw.get("date_equal", "")).strip().lower() in ("1", "true", "yes", "on")
     try:
         half_life = float(sw.get("time_decay_half_life_days") or 0)
     except (TypeError, ValueError):
         half_life = 0.0
-    return bool(tradeable or st or half_life > 0)
+    return bool(tradeable or st or date_equal or half_life > 0)
 
 
 def _target_gate_mode(env_key: str) -> str:
@@ -639,11 +641,9 @@ def _normalize_payload(payload: dict[str, Any], allowed_features: list[str]) -> 
     # 此前未透传，orchestrator 收到 None 回落到环境变量默认 true，导致开关无效。
     if "pause_others" in payload:
         normalized["pause_others"] = bool(payload["pause_others"])
-    if isinstance(payload.get("preprocessing"), dict):
-        normalized["preprocessing"] = {
-            "enabled": bool(payload["preprocessing"].get("enabled", False)),
-            "winsor": bool(payload["preprocessing"].get("winsor", True)),
-        }
+    preprocessing_cfg = normalize_preprocessing_cfg(payload.get("preprocessing"))
+    if preprocessing_cfg is not None:
+        normalized["preprocessing"] = preprocessing_cfg
     # WP3 样本权重：可交易 mask / ST / 时间衰减（缺数据时训练端 fail-closed）
     if isinstance(payload.get("sample_weight"), dict):
         raw_sw = payload["sample_weight"]
@@ -655,6 +655,7 @@ def _normalize_payload(payload: dict[str, Any], allowed_features: list[str]) -> 
             "tradeable_mask": _coerce_flag(raw_sw.get("tradeable_mask"), False),
             "st": _coerce_flag(raw_sw.get("st"), False),
             "time_decay_half_life_days": half_life,
+            "date_equal": _coerce_flag(raw_sw.get("date_equal"), False),
         }
         # 提交期即拦截：tradeable_mask/st 只有 CN 有行情/ST 数据，
         # 非 CN 市场必须让任务在**启动前**失败，而不是加载完 30 分钟数据后

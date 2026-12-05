@@ -226,6 +226,8 @@ export interface TrainingParams {
   sampleExcludeST?: boolean;
   /** WP3 样本权重：时间衰减半衰期（天），0=不衰减 */
   sampleDecayHalfLifeDays?: number;
+  /** WP3 样本权重：按交易日等权（每个交易日总权重相同，避免后期股票数主导） */
+  sampleDateEqual?: boolean;
   /** Stacking 集成参数 */
   n_folds?: number;
   meta_alpha?: number;
@@ -891,6 +893,7 @@ export const DEFAULT_PARAMS: TrainingParams = {
   sampleTradeableMask: false,
   sampleExcludeST: false,
   sampleDecayHalfLifeDays: 0,
+  sampleDateEqual: false,
   // XGBoost（与后端 DEFAULT_XGB_PARAMS 对齐；min_child_weight 与 LGB
   // min_data_in_leaf=500 同口径：平方损失下 hessian≈1/样本）
   xgb_max_depth: 5,
@@ -1995,11 +1998,13 @@ export const buildBackendTrainingPayload = (
     tradeable_mask: !!request.params.sampleTradeableMask,
     st: !!request.params.sampleExcludeST,
     time_decay_half_life_days: Number(request.params.sampleDecayHalfLifeDays || 0),
+    date_equal: !!request.params.sampleDateEqual,
   };
   if (
     sampleWeight.tradeable_mask ||
     sampleWeight.st ||
-    sampleWeight.time_decay_half_life_days > 0
+    sampleWeight.time_decay_half_life_days > 0 ||
+    sampleWeight.date_equal
   ) {
     payload.sample_weight = sampleWeight;
   }

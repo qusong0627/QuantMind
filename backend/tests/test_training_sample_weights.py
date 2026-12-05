@@ -93,3 +93,24 @@ def test_non_cn_rejected(tmp_path: Path):
             market="HK",
             with_decay=False,
         )
+
+
+def test_date_equal_equalizes_date_totals():
+    frame = pd.DataFrame({
+        "symbol": ["SH600000", "SH600001", "SH600002", "SZ000001"],
+        "trade_date": pd.to_datetime(
+            ["2024-01-02", "2024-01-02", "2024-01-02", "2024-06-03"]
+        ),
+    })
+    w = sw.build_weights(
+        frame, quantdb_dir=None, config={"date_equal": True}, with_decay=True
+    )
+    d = pd.Series(w).groupby(frame["trade_date"]).sum()
+    assert d.iloc[0] == pytest.approx(d.iloc[1])
+    assert sum(w) == pytest.approx(len(frame))
+
+    # 验证集不应用日等权（with_decay=False）
+    w_val = sw.build_weights(
+        frame, quantdb_dir=None, config={"date_equal": True}, with_decay=False
+    )
+    assert list(w_val) == [1.0, 1.0, 1.0, 1.0]

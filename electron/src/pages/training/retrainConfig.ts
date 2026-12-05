@@ -202,9 +202,23 @@ export function buildRetrainTrainingConfig(payload: RetrainConfigPayload): Built
       typeof preprocessing.enabled === 'boolean'
         ? preprocessing.enabled
         : DEFAULT_PARAMS.preprocessingEnabled,
+    preprocessingWinsorQ: (() => {
+      const q = preprocessing.winsor_quantiles;
+      if (Array.isArray(q) && q.length === 2) {
+        const lo = asNumber(q[0]);
+        const hi = asNumber(q[1]);
+        if (lo != null && hi != null && 0 <= lo && lo < hi && hi <= 1) return [lo, hi] as [number, number];
+      }
+      return DEFAULT_PARAMS.preprocessingWinsorQ;
+    })(),
+    preprocessingStandardize:
+      preprocessing.standardize === 'rank' ? 'rank' : 'zscore',
+    preprocessingFill:
+      preprocessing.fill === 'zero' ? 'zero' : 'median',
     sampleTradeableMask: sampleWeightsSupported && sampleWeight.tradeable_mask === true,
     sampleExcludeST: sampleWeightsSupported && sampleWeight.st === true,
     sampleDecayHalfLifeDays: asNumber(sampleWeight.time_decay_half_life_days) ?? 0,
+    sampleDateEqual: sampleWeight.date_equal === true,
   };
 
   const modelParams = asRecord(model.params);
