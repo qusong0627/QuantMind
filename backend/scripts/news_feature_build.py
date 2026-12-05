@@ -283,6 +283,9 @@ def run(
             else []
         )
         targets = sorted(set(targets) | set(late))
+        # P0 不写未来交易日分区：周末/盘后新闻归下一交易日，但等那个交易日的
+        # build 再落库（beat 每 30 分钟，开盘前足够），避免因子页 latest_dt 跑到未来。
+        targets = [d for d in targets if d <= today]
         if not targets:
             if not quiet:
                 print(f"[{mk}] 无可重建交易日")
