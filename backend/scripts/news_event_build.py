@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""新闻事件/信号 producer（P1，影子）。
+
+链路::
+
+    news_article_enrichment + huntly_publish_index
+        → prepare_articles（守卫/标归一/事件分类）
+        → cluster_articles（SimHash + 实体 + 时间窗）
+        → news_event / news_event_article / news_event_entity
+        → build_signal（T+1/T+5）→ news_signal
+
+纪律：
+- 只写事件/信号表；**不写** ``news_decision_log`` / ``news_brief`` / 决策轮；
+- 空市场允许 0 事件；不阻断其他市场；
+- 事件合同走 ``validate_event``；证据用标题原文（P2 再由 LLM 抽正文引文）。
+
+用法（容器内）::
+
+    python backend/scripts/news_event_build.py --market CN --days 7 --dry-run
+    python backend/scripts/news_event_build.py --market CN --days 7
+    python backend/scripts/news_event_build.py --market ALL --days 7
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import logging
+import os
+import re
+import sys
+import time
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from backend.shared.feature_source import validate_market  # noqa: E402
+from backend.shared.news_event_producer import (  # noqa: E402
+    build_events,
+    build_signals,
+    prepare_articles,
+)
+from backend.shared.news_event_store import (  # noqa: E402
+    load_recent_simhashes,
+    upsert_events,
+    upsert_signals,
+)
+from backend.shared.news_feature_store import load_articles  # noqa: E402
+from backend.shared.news_features import get_market_profile, market_targets  # noqa: E402
+from backend.shared.trading_calendar import trading_days_xcal  # noqa: E402
+
+logger = logging.getLogger("news_event_build")
+
+_LOCK_KEY = "qm:news:event:build:lock"
+_LOCK_TTL = 900
+
+
+def _acquire_lock(token: str) -> bool:
+    try:
+        from backend.shared.redis_sentinel_client import get_redis_sentinel_client
+
+        client = get_redis_sentinel_client()
+        return bool(client.set(_LOCK_KEY, token.encode(), ex=_LOCK_TTL, nx=True))
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Redis 不可用，本轮无锁运行: %s", exc)
+        return True
+
+
+def _release_lock(token: str) -> None:
+    try:
+        from backend.shared.redis_sentinel_client import get_redis_sentinel_client
+
+        client = get_redis_sentinel_client()
+        if client.get(_LOCK_KEY, use_slave=False) == token.encode():
+            client.delete(_LOCK_KEY)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("锁释放失败（TTL 兜底）: %s", exc)
+
+
+def _sync_publish_index() -> None:
+    try:
+        from backend.scripts.news_tag_rollup import sync_publish_index
+
+        asyncio.run(sync_publish_index())
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("发布时间索引同步失败（继续用已有索引）: %s", exc)
+
+
+def run(
+    market: str,
+    *,
+    days: int = 7,
+    dry_run: bool = False,
+    sync_publish: bool = True,
+    quiet: bool = False,
+) -> int:
+    mk = validate_market(market)
+    token = uuid.uuid4().hex
+    if not _acquire_lock(token):
+        logger.warning("[%s] 已有事件构建在跑，跳过", mk)
+        return 0
+    t0 = time.time()
+    try:
+        if sync_publish:
+            _sync_publish_index()
+        now = datetime.now(timezone.utc)
+        start = now - timedelta(days=max(1, int(days)))
+        rows = load_articles(start, now + timedelta(hours=2))
+        # 事件证据是标题原文：主体/标签必须在标题里命中（精度优先，见 producer 注释）。
+        from backend.services.api.news.matcher import get_matcher
+
+        matcher = get_matcher()
+        clause_re = re.compile(r"[，。；！？|｜:：\s]+")
+        for row in rows:
+            title = str(row.get("title") or "")
+            title_tickers, _inds, title_tags, _score, _stats = matcher.match(title)
+            row["title_symbols"] = list(title_tickers)
+            row["title_event_tags"] = list(title_tags)
+            sym_tags: dict[str, list[str]] = {}
+            for clause in clause_re.split(title):
+                clause = clause.strip()
+                if not clause:
+                    continue
+                c_tickers, _ci, c_tags, _cs, _cst = matcher.match(clause)
+                for symbol in market_targets(c_tickers, mk):
+                    sym_tags.setdefault(symbol, []).extend(c_tags)
+            row["title_symbol_tags"] = {
+                symbol: sorted(set(tags)) for symbol, tags in sym_tags.items()
+            }
+        articles, guards = prepare_articles(rows, mk)
+        profile = get_market_profile(mk)
+        trading_days = trading_days_xcal(
+            profile.calendar_market,
+            (start - timedelta(days=10)).date(),
+            (now + timedelta(days=10)).date(),
+        )
+        prior = load_recent_simhashes(mk, days=90) if not dry_run else []
+        events = build_events(
+            articles,
+            mk,
+            prior_simhashes=prior,
+            as_of=now,
+        )
+        signals = (
+            build_signals(events, mk, trading_days, as_of=now) if trading_days else []
+        )
+        if not quiet:
+            print(
+                f"[{mk}] {len(rows)} 篇 → 可聚类 {len(articles)} · guards={guards} · "
+                f"事件 {len(events)} · 信号 {len(signals)}"
+            )
+        if dry_run:
+            if not quiet:
+                print(f"[{mk}] dry-run 未写事件/信号")
+            return 0
+        n_events = upsert_events(events)
+        n_signals = upsert_signals(signals)
+        logger.info("[%s] 写入事件 %d / 信号 %d", mk, n_events, n_signals)
+        if not quiet:
+            print(
+                f"[{mk}] 完成：事件 {n_events} · 信号 {n_signals} · "
+                f"{time.time() - t0:.1f}s"
+            )
+        return 0
+    finally:
+        _release_lock(token)
+
+
+def run_all(
+    markets: list[str], *, days: int = 7, dry_run: bool = False, quiet: bool = False
+) -> int:
+    _sync_publish_index()
+    code = 0
+    for market in markets:
+        try:
+            code |= run(
+                market, days=days, dry_run=dry_run, sync_publish=False, quiet=quiet
+            )
+        except Exception:  # noqa: BLE001
+            logger.exception("[%s] 事件构建异常", market)
+            code |= 1
+    return code
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="新闻事件/信号 producer（影子）")
+    parser.add_argument("--market", default="CN", help="CN/HK/US/FUTURES 或 ALL")
+    parser.add_argument("--days", type=int, default=7, help="回看自然日")
+    parser.add_argument("--dry-run", action="store_true", help="只算不落库")
+    parser.add_argument("--no-publish-sync", action="store_true")
+    parser.add_argument("--verbose", action="store_true")
+    parser.add_argument("--quiet", action="store_true")
+    args = parser.parse_args(argv)
+    logging.basicConfig(
+        level=logging.DEBUG if args.verbose else logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
+    if str(args.market).strip().upper() == "ALL":
+        return run_all(
+            ["CN", "HK", "US", "FUTURES"],
+            days=args.days,
+            dry_run=args.dry_run,
+            quiet=args.quiet,
+        )
+    return run(
+        args.market,
+        days=args.days,
+        dry_run=args.dry_run,
+        sync_publish=not args.no_publish_sync,
+        quiet=args.quiet,
+    )
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

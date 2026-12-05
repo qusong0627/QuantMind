@@ -141,6 +141,8 @@ SUBJECT_NAME_REQUIRED: dict[str, str] = {
 #: 汽车评测稿挂到券商头上（实测 pcauto 源 153 条）。
 SUBJECT_NAME_CONFLICT: dict[str, re.Pattern[str]] = {
     "601099.SH": re.compile(r"太平洋(?:汽车|汽车网|财险|保险|人寿)"),
+    # 「农产品批发价格/指数」是农业农村部的宏观稿，不是 000061.SZ 公司新闻
+    "000061.SZ": re.compile(r"农产品(?:批发|价格|指数|期货|市场|电商|供需)"),
 }
 
 #: 标题尾部的来源署名（`… - 新华网` / `…__金十数据`）。主体确认要把这段剥掉再看，
@@ -165,7 +167,9 @@ def normalize_title(title: object) -> str:
     return _TITLE_NOISE.sub("", text)
 
 
-_TITLE_NOISE = re.compile(r"[\s，。！？：；、“”‘’（）()《》〈〉【】\[\]…\.\,\!\?\"\'\-—_|｜/\\]+")
+_TITLE_NOISE = re.compile(
+    r"[\s，。！？：；、“”‘’（）()《》〈〉【】\[\]…\.\,\!\?\"\'\-—_|｜/\\]+"
+)
 
 
 def _name_as_subject(title: str, name: str) -> bool:

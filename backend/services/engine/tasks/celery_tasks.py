@@ -938,6 +938,33 @@ def news_feature_build_task(
         return {"status": "failed", "error": str(e)}
 
 
+@celery_app.task(name="engine.tasks.news_event_build", ignore_result=True)
+def news_event_build_task(
+    markets: str = "CN", days: int = 7
+) -> dict[str, Any]:
+    """新闻事件/信号 producer（P1 影子）。
+
+    只写 ``news_event`` / ``news_event_article`` / ``news_event_entity`` /
+    ``news_signal``；不写决策日志、不影响 ``news_brief`` / 决策轮。
+    """
+    from backend.shared.scheduler_registry import heartbeat as _sched_heartbeat
+
+    _sched_heartbeat("news_event_build")
+    try:
+        from backend.scripts.news_event_build import run_all
+
+        market_list = [m.strip().upper() for m in str(markets).split(",") if m.strip()]
+        code = run_all(market_list, days=int(days), quiet=True)
+        return {
+            "status": "success" if code == 0 else "failed",
+            "exit_code": code,
+            "markets": market_list,
+        }
+    except Exception as e:  # noqa: BLE001
+        logger.exception("[NewsEventBuild] 失败: %s", e)
+        return {"status": "failed", "error": str(e)}
+
+
 @celery_app.task(name="engine.tasks.daily_data_sync", max_retries=0, bind=True)
 def daily_data_sync_task(
     self,

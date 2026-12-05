@@ -451,6 +451,18 @@ JOBS: tuple[JobSpec, ...] = (
         "新闻 → 个股日频特征（news_stock_daily + news_factors），P0 旁路，不影响决策",
     ),
     JobSpec(
+        "news_event_build",
+        "新闻事件构建",
+        "celery_beat",
+        "celery",
+        "每 30 分钟",
+        "NEWS_EVENT_SHADOW_ENABLED",
+        True,
+        5400,
+        None,
+        "新闻事件/信号 producer（news_event/news_signal，影子），不写决策链",
+    ),
+    JobSpec(
         "strategy_lab_scan",
         "策略实验室日扫",
         "celery_beat",

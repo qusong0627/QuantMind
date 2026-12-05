@@ -140,6 +140,13 @@ NEWS_FEATURE_BUILD_ENABLED = (
 )
 NEWS_FEATURE_MARKETS = os.getenv("NEWS_FEATURE_MARKETS", "CN,HK,US,FUTURES")
 NEWS_FEATURE_WINDOW_DAYS = int(os.getenv("NEWS_FEATURE_WINDOW_DAYS", "5"))
+# 事件 producer（P1，影子）：只写 news_event/news_signal，不碰决策链。
+# 默认 CN 先行（港美事件口径/日历 P1 后续扩展）；默认开是为了积累影子样本。
+NEWS_EVENT_SHADOW_ENABLED = (
+    os.getenv("NEWS_EVENT_SHADOW_ENABLED", "true").lower() == "true"
+)
+NEWS_EVENT_MARKETS = os.getenv("NEWS_EVENT_MARKETS", "CN")
+NEWS_EVENT_WINDOW_DAYS = int(os.getenv("NEWS_EVENT_WINDOW_DAYS", "7"))
 
 # 执行损耗 TCA 日读数（P1.6）。开关独立于其它新闻/推理任务——理由同
 # NEWS_TAG_ROLLUP_ENABLED：注册表按 switch_env 判「关闭」还是「停摆」，
@@ -291,6 +298,14 @@ if NEWS_FEATURE_BUILD_ENABLED:
             "markets": NEWS_FEATURE_MARKETS,
             "days": NEWS_FEATURE_WINDOW_DAYS,
         },
+    }
+
+# 事件 producer（影子）：特征构建之后跑（15/45），只写事件/信号表。
+if NEWS_EVENT_SHADOW_ENABLED:
+    beat_schedule["news-event-build"] = {
+        "task": "engine.tasks.news_event_build",
+        "schedule": crontab(minute="15,45"),
+        "kwargs": {"markets": NEWS_EVENT_MARKETS, "days": NEWS_EVENT_WINDOW_DAYS},
     }
 
 # 每日自动同步上游数据建议设置到次日 00:00 以后，按需错峰触发，避免集中请求。
