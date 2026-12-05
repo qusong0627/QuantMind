@@ -185,6 +185,70 @@ _MARKET_DATA_DIR_ENV: dict[str, str] = {
 }
 
 
+def _apply_executable_labels(
+    narrow: pd.DataFrame,
+    *,
+    entry_col: str,
+    close_col: str,
+    lag: int,
+    horizon: int,
+    max_delay: int,
+    quantdb_dir: str | None,
+) -> pd.DataFrame:
+    """P2.1：把简单远期收益替换为「买入可成交 + 卖出可成交/顺延」标签。"""
+    if "volume" not in narrow.columns or not entry_col or not close_col:
+        logger.warning("Executable labels skipped: volume/entry/close missing")
+        return narrow
+    if not quantdb_dir:
+        raise RuntimeError("execution_exit_filter 需要 quantdb_dir 读取 trade_mask")
+    mask_path = Path(quantdb_dir) / "5_technical_derived" / "trade_mask" / "trade_mask.parquet"
+    if not mask_path.is_file():
+        raise RuntimeError(f"execution_exit_filter 缺少 trade_mask: {mask_path}")
+    from backend.shared.training.execution import executable_forward_return
+
+    mask = pd.read_parquet(mask_path, columns=["dt", "symbol", "blocked_long", "blocked_short"])
+    mask["_dt"] = mask["dt"].astype(str).str.zfill(8)
+    mask["_sym"] = mask["symbol"].astype(str)
+    mask = mask[["_sym", "_dt", "blocked_long", "blocked_short"]].drop_duplicates(
+        ["_sym", "_dt"], keep="last"
+    )
+    work = narrow.copy()
+    work["_orig_index"] = work.index
+    work["_sym"] = work["symbol"].astype(str).map(
+        lambda raw: raw if "." in raw else (
+            f"{raw[2:]}.{raw[:2]}" if raw[:2] in ("SH", "SZ", "BJ") else raw
+        )
+    )
+    work["_dt"] = pd.to_datetime(work["trade_date"]).dt.strftime("%Y%m%d")
+    work = work.merge(mask, on=["_sym", "_dt"], how="left", sort=False)
+    work["blocked_long"] = work["blocked_long"].fillna(False).astype(bool)
+    work["blocked_short"] = work["blocked_short"].fillna(False).astype(bool)
+    work = work.sort_values(["symbol", "trade_date"], kind="stable")
+    labels = pd.Series(np.nan, index=work.index, dtype=np.float64)
+    for _symbol, g in work.groupby("symbol", sort=False):
+        if len(g) == 0:
+            continue
+        _labels = executable_forward_return(
+            g[entry_col].to_numpy(dtype=np.float64),
+            g[close_col].to_numpy(dtype=np.float64),
+            g["volume"].to_numpy(dtype=np.float64),
+            g["blocked_long"].to_numpy(dtype=bool),
+            g["blocked_short"].to_numpy(dtype=bool),
+            lag=lag,
+            horizon=horizon,
+            max_delay=max_delay,
+        )
+        labels.loc[g.index] = _labels
+    work["label"] = labels
+    work.index = work["_orig_index"].to_numpy()
+    work = work.drop(columns=["_orig_index", "_sym", "_dt", "blocked_long", "blocked_short"])
+    logger.info(
+        "Executable labels applied: rows=%d valid=%d (lag=%d horizon=%d max_delay=%d)",
+        len(work), int(work["label"].notna().sum()), lag, horizon, max_delay,
+    )
+    return work
+
+
 def load_data(
     train_start: str,
     train_end: str,
@@ -210,6 +274,8 @@ def load_data(
     pit_universe_mode: str = "all_a",
     pit_min_coverage: float = 0.80,
     pit_warn_coverage: float = 0.95,
+    execution_exit_filter: bool = False,
+    execution_exit_max_delay: int = 10,
 ) -> tuple:
     local_root = Path(local_dir).expanduser() if local_dir else None
     if local_root is None:
@@ -324,6 +390,8 @@ def load_data(
                     label_top_pct=label_top_pct,
                     execution_price=execution_price,
                     execution_lag_days=_EXECUTION_LAG_DAYS,
+                    execution_exit_filter=bool(execution_exit_filter or str(execution_price).lower() == "open"),
+                    execution_exit_max_delay=int(execution_exit_max_delay),
                     target_hash=target_hash,
                     features=features,
                     factor_field_sources=factor_field_sources,
@@ -860,6 +928,20 @@ def load_data(
             narrow.groupby("symbol")["mom_ret_1d"]
             .transform(lambda s: (1 + s).rolling(_horizon).apply(np.prod, raw=True) - 1)
             .shift(-(_horizon + _EXECUTION_LAG_DAYS))
+        )
+
+    # P2.1：open 执行口径默认启用双侧可执行标签；close 旧口径保持旧行为。
+    if execution_exit_filter or _exec_price == "open":
+        _entry_col_exec = _entry_col if "_entry_col" in locals() else _exec_price
+        _close_col_exec = "_qfq_close" if "_qfq_close" in narrow.columns else "close"
+        narrow = _apply_executable_labels(
+            narrow,
+            entry_col=_entry_col_exec,
+            close_col=_close_col_exec,
+            lag=_EXECUTION_LAG_DAYS,
+            horizon=_horizon,
+            max_delay=max(0, int(execution_exit_max_delay)),
+            quantdb_dir=quantdb_dir,
         )
 
     # ── 风险/多周期评估标签（不参与主训练目标）────────────────────────────
