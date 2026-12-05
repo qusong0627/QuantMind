@@ -75,3 +75,10 @@ def test_xgb_categorical_can_be_disabled():
         cfg, ["ind_code_l1", "f1", "f2"], Xtr, ytr, Xva, yva
     )
     assert model.attr("qm_feature_types") is None
+
+
+def test_old_xgb_model_without_attr_stays_numeric():
+    class Old:
+        def attr(self, name):
+            return None
+    assert resolve_feature_types(Old(), ["ind_code_l1", "f1"]) == ["q", "q"]

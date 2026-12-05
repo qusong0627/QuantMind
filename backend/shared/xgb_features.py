@@ -39,7 +39,8 @@ def stored_feature_types(model: Any, feature_names: Sequence[str]) -> list[str] 
 
 
 def resolve_feature_types(model: Any, feature_names: Sequence[str]) -> list[str]:
-    return stored_feature_types(model, feature_names) or infer_feature_types(feature_names)
+    """只用 Booster 属性；旧模型无属性时全部按连续特征（保持旧推理口径）。"""
+    return stored_feature_types(model, feature_names) or ["q"] * len(feature_names)
 
 
 def has_categorical(feature_types: Sequence[str] | None) -> bool:
