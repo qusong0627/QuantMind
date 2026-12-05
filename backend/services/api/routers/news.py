@@ -1847,13 +1847,44 @@ async def enrichment_run_now(limit: int = Query(200, ge=1, le=5000), _admin: dic
 
 
 @router.post("/enrichment/rebuild-all")
-async def enrichment_rebuild_all(force: bool = Query(False, description="true=覆盖已 enrich 的文章"), _admin: dict = Depends(require_admin)):
-    """一键全量重建标签 — 直接读 Huntly SQLite, 后台线程跑, 立即返回."""
+async def enrichment_rebuild_all(
+    force: bool = Query(False, description="true=覆盖已 enrich 的文章"),
+    max_pages: int | None = Query(
+        None, ge=1, le=200000, description="最多扫描页数（按 connected_at desc，先新后旧）"
+    ),
+    since_days: int | None = Query(
+        None, ge=1, le=3650, description="只扫最近 N 天；防止误触发全库 194 万页"
+    ),
+    only_existing: bool = Query(
+        False, description="true=只重算已有 enrichment 行（修标签/换模型用）"
+    ),
+    _admin: dict = Depends(require_admin),
+):
+    """一键重建标签 — 直接读 Huntly SQLite, 后台线程跑, 立即返回.
+
+    **安全闸**：默认仍保留旧的全量行为，但调用方应显式带 ``since_days`` 或
+    ``max_pages``；只修存量标签时用 ``only_existing=true``。
+    """
     try:
         from backend.services.api.news import start_full_rebuild_async
-        return start_full_rebuild_async(force=force)
+        return start_full_rebuild_async(
+            force=force,
+            max_pages=max_pages,
+            since_days=since_days,
+            only_existing=only_existing,
+        )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"rebuild failed: {e}")
+        raise HTTPException(status_code=500, detail=f"rebuild failed: {e}") from e
+
+
+@router.post("/enrichment/rebuild-cancel")
+async def enrichment_rebuild_cancel(_admin: dict = Depends(require_admin)):
+    """停止正在跑的重建；线程在下一次循环检查时退出。"""
+    try:
+        from backend.services.api.news import cancel_full_rebuild
+        return cancel_full_rebuild()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"cancel failed: {e}") from e
 
 
 @router.get("/enrichment/finbert-status")

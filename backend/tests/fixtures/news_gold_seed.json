@@ -1,0 +1,92 @@
+[
+  {
+    "name": "立案调查",
+    "source_text": "公司今晚公告：证监会决定对公司立案调查，后续将积极配合。",
+    "payload": {
+      "event_type": "立案调查",
+      "category": "硬利空",
+      "direction": "利空",
+      "certainty": "official",
+      "horizon": "T+1",
+      "severity_prior": 0.85,
+      "entities": [
+        {"instrument": "600519.SH", "role": "subject", "match_level": "L1"}
+      ],
+      "evidence": [
+        {"article_id": "g1", "quote": "证监会决定对公司立案调查"}
+      ]
+    }
+  },
+  {
+    "name": "业绩预增",
+    "source_text": "公司发布业绩预告，预计净利润同比增长60%，超出市场预期。",
+    "payload": {
+      "event_type": "业绩预增",
+      "category": "硬利好",
+      "direction": "利好",
+      "certainty": "official",
+      "horizon": "T+5",
+      "severity_prior": 0.70,
+      "entities": [
+        {"instrument": "000001.SZ", "role": "subject", "match_level": "L1"}
+      ],
+      "evidence": [
+        {"article_id": "g2", "quote": "预计净利润同比增长60%"}
+      ]
+    }
+  },
+  {
+    "name": "回购",
+    "source_text": "董事会审议通过回购议案，公司拟回购股份用于员工持股计划。",
+    "payload": {
+      "event_type": "buyback",
+      "category": "硬利好",
+      "direction": "利好",
+      "certainty": "official",
+      "horizon": "T+1",
+      "severity_prior": 0.60,
+      "entities": [
+        {"instrument": "600000.SH", "role": "subject", "match_level": "L2"}
+      ],
+      "evidence": [
+        {"article_id": "g3", "quote": "公司拟回购股份"}
+      ]
+    }
+  },
+  {
+    "name": "减持",
+    "source_text": "持股5%以上股东计划减持不超过2%股份，减持原因为自身资金需求。",
+    "payload": {
+      "event_type": "share_reduction",
+      "category": "软利空",
+      "direction": "利空",
+      "certainty": "reported",
+      "horizon": "T+1",
+      "severity_prior": 0.50,
+      "entities": [
+        {"instrument": "300750.SZ", "role": "subject", "match_level": "L2"}
+      ],
+      "evidence": [
+        {"article_id": "g4", "quote": "计划减持不超过2%股份"}
+      ]
+    }
+  },
+  {
+    "name": "实体清单",
+    "source_text": "美国商务部将该公司列入实体清单，公司称正在评估影响。",
+    "payload": {
+      "event_type": "制裁关税",
+      "category": "硬利空",
+      "direction": "利空",
+      "certainty": "reported",
+      "horizon": "T+5",
+      "severity_prior": 0.75,
+      "entities": [
+        {"instrument": "002415.SZ", "role": "subject", "match_level": "L1"}
+      ],
+      "evidence": [
+        {"article_id": "g5", "quote": "将该公司列入实体清单"}
+      ]
+    }
+  }
+]

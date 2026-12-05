@@ -19,6 +19,8 @@ import threading
 import time
 from typing import Tuple
 
+from backend.shared.news_text import build_finbert_input  # noqa: F401  (re-export)
+
 logger = logging.getLogger("news.sentiment")
 
 # 优先离线，不下载就跳过
@@ -210,7 +212,9 @@ def _auto_rewrite_worker() -> None:
         # 此处的反向引用只发生在调用链运行时
         from backend.services.api.news import start_full_rebuild_async
 
-        res = start_full_rebuild_async(force=False)
+        # 只重算已有 enrichment 行：FinBERT 开关不应把 Huntly 全库
+        # （百万级、从未 enrich 的历史页）拉进重建。
+        res = start_full_rebuild_async(force=False, only_existing=True)
         logger.info("FinBERT 就绪，自动历史重写已触发: started=%s", res.get("started"))
     except Exception as e:
         logger.warning("FinBERT 自动历史重写触发失败: %s", str(e)[:200])
@@ -221,7 +225,7 @@ def get_finbert_status() -> dict:
     return {
         "enabled": is_finbert_enabled(),
         "env_enabled": USE_FINBERT,
-        "device": DEVICE,
+        "device": _ACTIVE_DEVICE,
         "model": DEFAULT_MODEL,
         "installed": is_model_installed(),
         "framework_ok": is_framework_available(),
@@ -242,6 +246,7 @@ _model_ready = False
 _model_failed = False
 _last_fail_at = 0.0
 _pipeline = None  # transformers Pipeline 实例
+_ACTIVE_DEVICE: int = DEVICE  # 实际生效设备（GPU 配置不可用时回退 -1）
 
 # label 映射（不同模型 label 命名不一样）
 _LABEL_MAP = {
@@ -261,10 +266,24 @@ _LABEL_MAP = {
 
 def _try_load() -> None:
     """同步加载模型（仅 _load_worker 线程内调用，持有 _model_lock）。"""
-    global _pipeline, _model_ready, _model_failed, _last_fail_at
+    global _pipeline, _model_ready, _model_failed, _last_fail_at, _ACTIVE_DEVICE
     try:
         from transformers import pipeline  # type: ignore
-        if DEVICE < 0:
+        device = DEVICE
+        if device >= 0:
+            # GPU 配置但镜像/驱动不可用（CPU 版 torch 或 NVML 不匹配）时回退 CPU，
+            # 不让一次配置错误把 FinBERT 永久锁在失败态。
+            try:
+                import torch  # type: ignore
+
+                if not torch.cuda.is_available():
+                    logger.warning(
+                        "FINBERT_DEVICE=%s 但 CUDA 不可用，回退 CPU", DEVICE
+                    )
+                    device = -1
+            except Exception:
+                device = -1
+        if device < 0:
             # 限制 CPU 推理线程数：pipeline 创建会触发 torch 初始化，
             # 必须在此之前设置，否则线程池按全核创建
             try:
@@ -273,15 +292,16 @@ def _try_load() -> None:
                 torch.set_num_threads(cpu_inference_threads())
             except Exception:
                 pass
-        logger.info("加载 FinBERT 模型: %s ...", DEFAULT_MODEL)
+        logger.info("加载 FinBERT 模型: %s (device=%s) ...", DEFAULT_MODEL, device)
         _pipeline = pipeline(
             "sentiment-analysis",
             model=DEFAULT_MODEL,
             tokenizer=DEFAULT_MODEL,
-            device=DEVICE,
+            device=device,
             truncation=True,
             max_length=256,
         )
+        _ACTIVE_DEVICE = device
         _model_ready = True
         _model_failed = False
         logger.info("FinBERT 加载完成")

@@ -20,6 +20,7 @@ import sqlite3
 import threading
 import time
 from collections.abc import Iterable
+from datetime import datetime, timedelta, timezone
 
 import httpx
 import psycopg2
@@ -28,6 +29,7 @@ from .matcher import get_matcher, MODEL_VERSION
 from . import sentiment as sentiment_mod
 
 logger = logging.getLogger("news.enricher")
+CN_TZ = timezone(timedelta(hours=8))
 
 HUNTLY_BASE_URL = os.getenv("HUNTLY_BASE_URL", "http://quantmind-huntly").rstrip("/")
 HUNTLY_USERNAME = os.getenv("HUNTLY_USERNAME", "")
@@ -152,7 +154,9 @@ def enrich_article(
     finbert_label, finbert_conf = (
         finbert_precomputed
         if finbert_precomputed is not None
-        else sentiment_mod.score(title or "")
+        else sentiment_mod.score(
+            sentiment_mod.build_finbert_input(title, content)
+        )
     )
     if finbert_label and finbert_conf and finbert_conf >= 0.55:
         # 将 finbert label 折算成 [-1,1] 然后与字典法加权融合
@@ -446,6 +450,7 @@ def run_enrichment_batch(limit: int = 200) -> int:
 # ---------- 一键全量重建 (直接读 Huntly SQLite, 不走 REST) ----------
 
 _REBUILD_LOCK = threading.Lock()
+_REBUILD_CANCEL = threading.Event()
 _REBUILD_STATE: dict = {
     "running": False,
     "total": 0,
@@ -456,6 +461,10 @@ _REBUILD_STATE: dict = {
     "finished_at": None,
     "error": None,
     "force": False,
+    "max_pages": None,
+    "since_days": None,
+    "only_existing": False,
+    "cancel_requested": False,
 }
 
 
@@ -474,6 +483,7 @@ def get_rebuild_progress() -> dict:
             eta = remaining / rate if rate > 0 else None
     s["elapsed_seconds"] = round(elapsed, 1)
     s["eta_seconds"] = round(eta, 1) if eta is not None else None
+    s["cancel_requested"] = _REBUILD_CANCEL.is_set()
     return s
 
 
@@ -505,11 +515,16 @@ def _snapshot_huntly_db(dest_dir: str = "/tmp") -> str:
     return dest
 
 
-def _iter_all_huntly_pages(batch_size: int = 1000, db_path: str | None = None):
+def _iter_all_huntly_pages(
+    batch_size: int = 1000,
+    db_path: str | None = None,
+    since_days: int | None = None,
+):
     """以游标方式分批从 Huntly SQLite 读 (id, title, description, content, page_article_content.content).
 
-    使用 connected_at desc 顺序, 优先处理新文章.
-    db_path 给定时读私有快照（rebuild 用），否则直连线上库。
+    使用 connected_at desc 顺序, 优先处理新文章。
+    ``since_days`` 限制只扫最近 N 天（防止误触发全量 194 万页）；
+    ``db_path`` 给定时读私有快照（rebuild 用），否则直连线上库。
     """
     if db_path:
         conn = sqlite3.connect(db_path, check_same_thread=False)
@@ -517,20 +532,32 @@ def _iter_all_huntly_pages(batch_size: int = 1000, db_path: str | None = None):
     else:
         conn = _huntly_sqlite_ro()
     try:
-        yield from _iter_pages_from_conn(conn, batch_size)
+        yield from _iter_pages_from_conn(conn, batch_size, since_days=since_days)
     finally:
         conn.close()
 
 
-def _iter_pages_from_conn(conn: sqlite3.Connection, batch_size: int):
+def _iter_pages_from_conn(
+    conn: sqlite3.Connection,
+    batch_size: int,
+    since_days: int | None = None,
+):
         cur = conn.cursor()
-        cur.execute(
+        sql = (
             "SELECT p.id, p.title, p.description, p.content, "
             "       (SELECT pac.content FROM page_article_content pac "
             "        WHERE pac.page_id = p.id ORDER BY pac.id DESC LIMIT 1) AS full_content "
             "FROM page p "
-            "ORDER BY p.connected_at DESC"
         )
+        params: tuple = ()
+        if since_days:
+            cutoff = (
+                datetime.now(CN_TZ) - timedelta(days=max(1, int(since_days)))
+            ).strftime("%Y-%m-%d %H:%M:%S")
+            sql += "WHERE p.connected_at >= ? "
+            params = (cutoff,)
+        sql += "ORDER BY p.connected_at DESC"
+        cur.execute(sql, params)
         while True:
             rows = cur.fetchmany(batch_size)
             if not rows:
@@ -554,17 +581,30 @@ def _pick_text(row: dict) -> str:
     return (row.get("description") or row.get("content") or "").strip()
 
 
-def run_full_rebuild(force: bool = False) -> int:
+def run_full_rebuild(
+    force: bool = False,
+    *,
+    max_pages: int | None = None,
+    since_days: int | None = None,
+    only_existing: bool = False,
+) -> int:
     """一次全量重建 — 同步函数, 调用方应放到后台线程.
 
     force=True 时不跳过已有 enrichment, 全部重跑.
     force=False 时只跑 pending (未 enrich 或 model_version 旧).
+
+    安全闸：
+    - ``max_pages``：最多扫描 N 页（按 connected_at desc，先新后旧）；
+    - ``since_days``：只扫最近 N 天，避免误触发 194 万页全库；
+    - ``only_existing``：只重算已有 enrichment 行（修标签/换 FinBERT 用），
+      不把从未 enrich 的历史页拉进来。
     """
     global _REBUILD_STATE
     t0 = time.time()
     with _REBUILD_LOCK:
         if _REBUILD_STATE.get("running"):
             return -1
+        _REBUILD_CANCEL.clear()
         _REBUILD_STATE.update({
             "running": True,
             "total": 0,
@@ -575,21 +615,43 @@ def run_full_rebuild(force: bool = False) -> int:
             "finished_at": None,
             "error": None,
             "force": bool(force),
+            "max_pages": int(max_pages) if max_pages else None,
+            "since_days": int(since_days) if since_days else None,
+            "only_existing": bool(only_existing),
+            "cancel_requested": False,
         })
 
     try:
         with _huntly_sqlite_ro() as sconn:
             scur = sconn.cursor()
-            scur.execute("SELECT COUNT(*) FROM page")
+            if since_days:
+                cutoff = (
+                    datetime.now(CN_TZ) - timedelta(days=max(1, int(since_days)))
+                ).strftime("%Y-%m-%d %H:%M:%S")
+                scur.execute(
+                    "SELECT COUNT(*) FROM page WHERE connected_at >= ?", (cutoff,)
+                )
+            else:
+                scur.execute("SELECT COUNT(*) FROM page")
             total = int(scur.fetchone()[0])
+            if max_pages:
+                total = min(total, int(max_pages))
             scan_db = None
         with _REBUILD_LOCK:
             _REBUILD_STATE["total"] = total
-        logger.info("full rebuild start: total=%d force=%s", total, force)
+        logger.info(
+            "full rebuild start: total=%d force=%s since_days=%s max_pages=%s "
+            "only_existing=%s",
+            total,
+            force,
+            since_days,
+            max_pages,
+            only_existing,
+        )
 
         # 一次性把所有 enriched id 拉进内存做 set 比较, 比每篇 SELECT 快几个量级
         existing_versions: dict[int, str] = {}
-        if not force:
+        if not force or only_existing:
             with _db_conn() as pg:
                 with pg.cursor() as cur:
                     cur.execute(
@@ -643,7 +705,12 @@ def run_full_rebuild(force: bool = False) -> int:
             def _flush(chunk_items):
                 nonlocal n_ok, n_fail
                 t_fb = time.time()
-                finberts = sentiment_mod.score_batch([it[1] or "" for it in chunk_items])
+                finberts = sentiment_mod.score_batch(
+                    [
+                        sentiment_mod.build_finbert_input(it[1], it[2])
+                        for it in chunk_items
+                    ]
+                )
                 logger.info("rebuild flush: %d items, finbert %.2fs", len(chunk_items), time.time() - t_fb)
                 for (pid, title, text), finbert in zip(chunk_items, finberts, strict=True):
                     try:
@@ -661,13 +728,27 @@ def run_full_rebuild(force: bool = False) -> int:
                 # 快照失败（如磁盘紧张）降级为直读线上库，行为等同旧版
                 logger.warning("Huntly 快照失败，降级直读: %s", e)
             target_version = current_target_version()
-            for row in _iter_all_huntly_pages(batch_size=2000, db_path=scan_db):
+            for row in _iter_all_huntly_pages(
+                batch_size=2000, db_path=scan_db, since_days=since_days
+            ):
+                if _REBUILD_CANCEL.is_set():
+                    logger.warning("full rebuild 已取消: scanned=%d", n_done)
+                    break
+                if max_pages is not None and n_done >= int(max_pages):
+                    logger.info("full rebuild 达到 max_pages=%s，提前停止", max_pages)
+                    break
                 pid = row["id"]
                 n_done += 1
 
+                mv = existing_versions.get(pid)
+                # only_existing：只重算已 enrich 行，不把历史全库拉进来
+                if only_existing and pid not in existing_versions:
+                    with _REBUILD_LOCK:
+                        _REBUILD_STATE["processed"] = n_done
+                    continue
+
                 # 目标版本（含 finbert 后缀）已算清的行一律跳过：
                 # 不论 force 与否都断点续跑，重复执行退化为幂等空扫描
-                mv = existing_versions.get(pid)
                 if not is_row_outdated(mv, target_version):
                     with _REBUILD_LOCK:
                         _REBUILD_STATE["processed"] = n_done
@@ -736,7 +817,13 @@ def run_full_rebuild(force: bool = False) -> int:
         return -1
 
 
-def start_full_rebuild_async(force: bool = False) -> dict:
+def start_full_rebuild_async(
+    force: bool = False,
+    *,
+    max_pages: int | None = None,
+    since_days: int | None = None,
+    only_existing: bool = False,
+) -> dict:
     """启动后台全量重建. 已在跑则直接返回当前进度."""
     with _REBUILD_LOCK:
         if _REBUILD_STATE.get("running"):
@@ -744,7 +831,12 @@ def start_full_rebuild_async(force: bool = False) -> dict:
 
     t = threading.Thread(
         target=run_full_rebuild,
-        kwargs={"force": force},
+        kwargs={
+            "force": force,
+            "max_pages": max_pages,
+            "since_days": since_days,
+            "only_existing": only_existing,
+        },
         name="news-full-rebuild",
         daemon=True,
     )
@@ -752,3 +844,13 @@ def start_full_rebuild_async(force: bool = False) -> dict:
     # 给线程一点时间初始化 state
     time.sleep(0.05)
     return {"started": True, **get_rebuild_progress()}
+
+
+def cancel_full_rebuild() -> dict:
+    """请求停止正在跑的全量重建（线程在下一次循环检查时退出）。"""
+    with _REBUILD_LOCK:
+        running = bool(_REBUILD_STATE.get("running"))
+        if running:
+            _REBUILD_CANCEL.set()
+            _REBUILD_STATE["cancel_requested"] = True
+    return {"cancelled": running, **get_rebuild_progress()}

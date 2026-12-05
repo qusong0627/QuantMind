@@ -102,6 +102,23 @@ def _write_redis(items: list[NewsDecision]) -> None:
             return
 
 
+def _log_decisions(items: list[NewsDecision], day: str) -> None:
+    """P0 影子：append-only 决策日志（默认开；失败降级 JSONL，不阻断快车道）。"""
+    if str(os.getenv("NEWS_DECISION_LOG", "1")).lower() in ("0", "false", "off", "no"):
+        return
+    try:
+        from backend.shared.news_decision_log import log_decisions_sync
+
+        written = log_decisions_sync(
+            items,
+            fallback_path=NB / "decision_log" / f"{day}.jsonl",
+        )
+        if written:
+            print(f"决策日志 +{written} → news_decision_log / {NB / 'decision_log'}")
+    except Exception as exc:  # noqa: BLE001 - 日志失败不影响交易信号
+        print(f"⚠️ 决策日志写入失败：{str(exc)[:120]}")
+
+
 def _alert_p0(items: list[NewsDecision], state: dict) -> None:
     if str(os.getenv("NEWS_P0_ALERT_ENABLED", "false")).lower() not in ("true", "1"):
         return
@@ -221,6 +238,7 @@ def run_once(*, since: str | None, until: str | None, dry: bool) -> int:
             focus = set()
         _alert_p0([d for d in items if not focus or d.code in focus], state)
         _write_redis(items)
+        _log_decisions(items, day)
         _write(STATE, state)
     print(f"快速通道决策 {counts} → {OUT}")
     return 0 if not fails else 2

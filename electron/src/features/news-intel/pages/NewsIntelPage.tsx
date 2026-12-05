@@ -257,6 +257,10 @@ export function NewsIntelPage() {
         market={market}
         code={article?.code || null}
         onClose={() => setArticle(null)}
+        onOpenStock={(stockCode) => {
+          setArticle(null);
+          openStock(stockCode);
+        }}
       />
 
       <MethodologyDrawer open={methodOpen} onClose={() => setMethodOpen(false)} />

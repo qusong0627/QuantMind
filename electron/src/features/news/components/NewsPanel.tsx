@@ -76,6 +76,7 @@ import {
 import '../styles/news-panel.css';
 import { sanitizeHtml } from '../../../utils/sanitizeHtml';
 import { htmlToPlainText, isPlaceholderSummary } from '../utils/articleDisplay';
+import { highlightText } from '../utils/highlightText';
 
 const { Text, Title, Paragraph } = Typography;
 const { RangePicker } = DatePicker;
@@ -253,7 +254,11 @@ export const NewsPanel: React.FC<NewsPanelProps> = ({ embedded = false, tabsSlot
   // —— persisted filter state ——
   const [f, setF] = useState<FilterState>(loadFilters);
   const [debouncedKeyword] = useDebounce(f.keyword, 300);
-  const [leftTab, setLeftTab] = useState<'sources' | 'filters'>('sources');
+  // 嵌入资讯中心时默认打开「筛选」页签：事件分类 / 高级筛选是资讯中心的主动线，
+  // 默认落在「订阅源」会让用户误以为这些筛选功能不存在。
+  const [leftTab, setLeftTab] = useState<'sources' | 'filters'>(
+    embedded ? 'filters' : 'sources',
+  );
 
   const updateF = useCallback((patch: Partial<FilterState>) => {
     const next = { ...f, ...patch };
@@ -1498,37 +1503,6 @@ export const NewsPanel: React.FC<NewsPanelProps> = ({ embedded = false, tabsSlot
 // —— Tiny helper components ——
 
 /** 正文关键词高亮：把 enrichment 命中的股票/事件/关键词标黄（返回 JSX，安全转义） */
-function highlightText(text: string, enrichment: any): React.ReactNode {
-  if (!text || !enrichment) return text;
-  const words: string[] = [];
-  (enrichment.tickers || []).forEach((t: string) => words.push(t.split('.')[0]));  // 600519.SH → 600519
-  (enrichment.event_tags || []).forEach((t: string) => words.push(t));
-  (enrichment.key_terms || []).forEach((t: string) => words.push(t));
-  (enrichment.industries || []).forEach((t: string) => words.push(t));
-  const uniq = Array.from(new Set(words.filter((w) => w && w.length >= 2))).sort((a, b) => b.length - a.length);
-  if (uniq.length === 0) return text;
-  // 按长度降序替换，避免短词被长词覆盖；用文本节点拼接避免 XSS
-  const parts: React.ReactNode[] = [];
-  let remaining = text;
-  let key = 0;
-  while (remaining.length > 0) {
-    let best = -1;
-    let bestWord = '';
-    for (const w of uniq) {
-      const idx = remaining.indexOf(w);
-      if (idx !== -1 && (best === -1 || idx < best)) {
-        best = idx;
-        bestWord = w;
-      }
-    }
-    if (best === -1) { parts.push(remaining); break; }
-    if (best > 0) parts.push(remaining.slice(0, best));
-    parts.push(<mark key={key++} style={{ background: '#fef08a', padding: '0 1px', borderRadius: 2 }}>{bestWord}</mark>);
-    remaining = remaining.slice(best + bestWord.length);
-  }
-  return parts;
-}
-
 const FilterSelect: React.FC<{
   label: string;
   value: string[];

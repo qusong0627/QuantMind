@@ -14,6 +14,7 @@ from .enricher import (
     EnrichmentResult,
     start_full_rebuild_async,
     get_rebuild_progress,
+    cancel_full_rebuild,
 )
 
 __all__ = [
@@ -25,4 +26,5 @@ __all__ = [
     "EnrichmentResult",
     "start_full_rebuild_async",
     "get_rebuild_progress",
+    "cancel_full_rebuild",
 ]

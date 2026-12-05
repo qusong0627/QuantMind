@@ -61,6 +61,11 @@ def main() -> int:
     ap.add_argument("--date", required=True, help="YYYYMMDD")
     ap.add_argument("--decisions", default=str(DEFAULT_DECISIONS))
     ap.add_argument("--out-dir", default=str(DEFAULT_OUT))
+    ap.add_argument(
+        "--write-db",
+        action="store_true",
+        help="把 T+1/T+5 结果写入 news_outcome（P0 决策日志闭环）",
+    )
     a = ap.parse_args()
 
     items = _load_items(Path(a.decisions), a.date)
@@ -111,6 +116,15 @@ def main() -> int:
     path = out_dir / f"{a.date}.json"
     path.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     print(pd.DataFrame(summary).to_string(index=False))
+    if a.write_db:
+        from backend.shared.news_outcome import (
+            build_outcome_records,
+            upsert_outcomes_sync,
+        )
+
+        records = build_outcome_records(rows, a.date)
+        n = upsert_outcomes_sync(records)
+        print(f"news_outcome upsert: {n}")
     print(f"wrote {path}")
     return 0
 

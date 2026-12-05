@@ -952,6 +952,92 @@
 .ni-reader-content blockquote { margin: 10px 0; padding: 6px 12px; border-left: 3px solid var(--ni-line-strong); color: var(--ni-muted); }
 .ni-reader-foot { border-top: 1px solid var(--ni-line); margin-top: 18px; padding-top: 10px; display: flex; justify-content: space-between; gap: 12px; font-size: 10.5px; color: var(--ni-faint); }
 .ni-reader-foot a { color: var(--ni-accent); display: inline-flex; align-items: center; gap: 4px; }
+
+/* 阅读器：匹配标签 / 实体情绪 / 相关推荐 / 正文高亮 */
+.ni-reader-tagrows { display: flex; flex-direction: column; gap: 6px; }
+.ni-reader-tagrow { display: flex; align-items: flex-start; gap: 6px; flex-wrap: wrap; }
+.ni-reader-tagrow-label {
+  flex: 0 0 48px;
+  font-size: 10.5px;
+  color: var(--ni-faint);
+  line-height: 20px;
+}
+.ni-reader-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 10.5px;
+  line-height: 18px;
+}
+.ni-reader-tag.is-stock {
+  appearance: none;
+  border: 0;
+  background: var(--ni-accent-soft);
+  color: var(--ni-accent);
+  cursor: pointer;
+  font-weight: 600;
+}
+.ni-reader-tag.is-stock:hover { background: #e0e7ff; }
+.ni-reader-entity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.ni-entity-sent {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #f8fafc;
+  color: var(--ni-muted);
+}
+.ni-entity-sent.is-up { color: var(--ni-up); background: #fff5f5; }
+.ni-entity-sent.is-down { color: var(--ni-down); background: #f2fbf5; }
+.ni-related-loading { display: flex; justify-content: center; padding: 8px 0; }
+.ni-related-list { display: flex; flex-direction: column; gap: 4px; }
+.ni-related-item {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.ni-related-item:hover { background: #f8fafc; }
+.ni-related-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: 0 0 6px;
+  background: #cbd5e1;
+}
+.ni-related-dot.is-up { background: var(--ni-up); }
+.ni-related-dot.is-down { background: var(--ni-down); }
+.ni-related-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #1e293b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.ni-related-time { flex: 0 0 auto; font-size: 10px; color: var(--ni-faint); white-space: nowrap; }
+.ni-reader-plain { white-space: pre-wrap; }
+.ni-reader-empty { color: var(--ni-faint); font-size: 12px; }
+.ni-body-mark { background: #fef08a; padding: 0 1px; border-radius: 2px; }
 .ni-reasons.is-open { margin-top: 0; }
 
 /* 事件后走势 */
