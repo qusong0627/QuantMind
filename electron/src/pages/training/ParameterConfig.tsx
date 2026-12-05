@@ -164,12 +164,15 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
       sampleMaxParticipationPct: 10,
       sampleMinLot: 100,
     });
+    const _registryTarget = !!target.targetRef || !!target.targetSpec;
     onTargetChange({
       ...target,
-      executionPrice: 'open',
-      // rank 变换对常数成本不敏感；A股预设的成本在严格评估/组合层承担
-      executionCostBps: 0,
-      ...(target.mode === 'return' ? { labelTransform: 'rank' as const } : {}),
+      ...(_registryTarget ? {} : {
+        executionPrice: 'open' as const,
+        // rank 变换对常数成本不敏感；A股预设的成本在严格评估/组合层承担
+        executionCostBps: 0,
+        ...(target.mode === 'return' ? { labelTransform: 'rank' as const } : {}),
+      }),
     });
     onContextChange({
       ...context,
@@ -177,7 +180,7 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
       slippage: 0.0005,
       dealPrice: 'open',
     });
-    onPoolPreset?.('pool:all_a_pit', '全部A股(PIT)', 'sys_all_a_pit');
+    onPoolPreset?.('pool:all_a_pit', '全部A股(PIT)', 'pool:all_a_pit');
     if (['lightgbm', 'xgboost', 'catboost', 'linear'].includes(params.model_type)) {
       onWfaChange?.({
         enabled: true,
@@ -1056,7 +1059,8 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
                   <div className="mt-2">
                     <Button
                       size="small"
-                      onClick={() => onPoolPreset?.('pool:liquid_a_pit', '流动性A股(PIT)', 'sys_liquid_a_pit')}
+                      disabled={market !== 'CN'}
+                      onClick={() => onPoolPreset?.('pool:liquid_a_pit', '流动性A股(PIT)', 'pool:liquid_a_pit')}
                     >
                       改用流动性 PIT 池
                     </Button>
