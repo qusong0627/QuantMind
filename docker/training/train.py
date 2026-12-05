@@ -266,6 +266,7 @@ def _maybe_build_sample_weights(cfg: dict, train_df, val_df):
         or bool(sw.get("date_equal"))
         or float(sw.get("time_decay_half_life_days") or 0) > 0
         or int(float(sw.get("new_listing_days") or 0)) > 0
+        or bool(sw.get("capacity"))
     )
     if not enabled:
         return None
@@ -293,6 +294,10 @@ def _maybe_build_sample_weights(cfg: dict, train_df, val_df):
             "st": bool(sw.get("st")),
             "date_equal": bool(sw.get("date_equal")),
             "new_listing_days": int(float(sw.get("new_listing_days") or 0)),
+            "capacity": bool(sw.get("capacity")),
+            "capital_per_name": float(sw.get("capital_per_name") or 0),
+            "max_participation": float(sw.get("max_participation") or 0),
+            "min_lot": int(float(sw.get("min_lot") or 0)),
             "time_decay_half_life_days": int(float(sw.get("time_decay_half_life_days") or 0)),
         },
         "train": summarize_weights(w_train, train_df),

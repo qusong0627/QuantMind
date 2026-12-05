@@ -122,13 +122,14 @@ def _coerce_sample_weight_for_market(
         return []
     disabled = [
         label
-        for key, label in (("tradeable_mask", "可交易掩码"), ("st", "剔除 ST"))
+        for key, label in (("tradeable_mask", "可交易掩码"), ("st", "剔除 ST"), ("capacity", "容量/手数"))
         if sample_weight.get(key)
     ]
     if not disabled:
         return []
     sample_weight["tradeable_mask"] = False
     sample_weight["st"] = False
+    sample_weight["capacity"] = False
     return [
         f"样本权重「{'/'.join(disabled)}」仅支持 CN 市场（当前 market={market_key}），已自动关闭"
     ]
@@ -358,7 +359,8 @@ def _sample_weight_requested(payload: dict[str, Any]) -> bool:
         new_listing_days = int(float(sw.get("new_listing_days") or 0))
     except (TypeError, ValueError):
         new_listing_days = 0
-    return bool(tradeable or st or date_equal or half_life > 0 or new_listing_days > 0)
+    capacity = str(sw.get("capacity", "")).strip().lower() in ("1", "true", "yes", "on")
+    return bool(tradeable or st or date_equal or half_life > 0 or new_listing_days > 0 or capacity)
 
 
 def _target_gate_mode(env_key: str) -> str:
@@ -717,6 +719,10 @@ def _normalize_payload(payload: dict[str, Any], allowed_features: list[str]) -> 
             "time_decay_half_life_days": half_life,
             "date_equal": _coerce_flag(raw_sw.get("date_equal"), False),
             "new_listing_days": new_listing_days,
+            "capacity": _coerce_flag(raw_sw.get("capacity"), False),
+            "capital_per_name": _clamp_int(raw_sw.get("capital_per_name"), 50_000, 1_000, 1_000_000_000),
+            "max_participation": max(0.001, min(1.0, float(raw_sw.get("max_participation") or 0.10))),
+            "min_lot": _clamp_int(raw_sw.get("min_lot"), 100, 1, 10_000),
         }
         # 提交期即拦截：tradeable_mask/st 只有 CN 有行情/ST 数据，
         # 非 CN 市场必须让任务在**启动前**失败，而不是加载完 30 分钟数据后

@@ -197,4 +197,8 @@ def test_sample_weight_normalized():
         "time_decay_half_life_days": 730,
         "date_equal": False,
         "new_listing_days": 0,
+        "capacity": False,
+        "capital_per_name": 50000,
+        "max_participation": 0.1,
+        "min_lot": 100,
     }

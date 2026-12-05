@@ -239,6 +239,11 @@ export interface TrainingParams {
   sampleDateEqual?: boolean;
   /** WP3 样本权重：剔除上市不足 N 天的新股（0=不过滤，CN 可用） */
   sampleNewListingDays?: number;
+  /** P2.3 容量/手数：单票资金、最大参与率、最小手数 */
+  sampleCapacity?: boolean;
+  sampleCapitalPerName?: number;
+  sampleMaxParticipationPct?: number;
+  sampleMinLot?: number;
   /** P3.2 多种子稳定性审计（仅树/线性；验证集 IC 离散度） */
   seedAuditEnabled?: boolean;
   seedAuditSeeds?: number;
@@ -959,6 +964,10 @@ export const DEFAULT_PARAMS: TrainingParams = {
   sampleDecayHalfLifeDays: 0,
   sampleDateEqual: false,
   sampleNewListingDays: 0,
+  sampleCapacity: false,
+  sampleCapitalPerName: 50000,
+  sampleMaxParticipationPct: 10,
+  sampleMinLot: 100,
   seedAuditEnabled: false,
   seedAuditSeeds: 3,
   gbdtGpu: false,
@@ -2089,13 +2098,18 @@ export const buildBackendTrainingPayload = (
     time_decay_half_life_days: Number(request.params.sampleDecayHalfLifeDays || 0),
     date_equal: !!request.params.sampleDateEqual,
     new_listing_days: Number(request.params.sampleNewListingDays || 0),
+    capacity: !!request.params.sampleCapacity,
+    capital_per_name: Number(request.params.sampleCapitalPerName || 50000),
+    max_participation: Number(request.params.sampleMaxParticipationPct || 10) / 100,
+    min_lot: Number(request.params.sampleMinLot || 100),
   };
   if (
     sampleWeight.tradeable_mask ||
     sampleWeight.st ||
     sampleWeight.time_decay_half_life_days > 0 ||
     sampleWeight.date_equal ||
-    sampleWeight.new_listing_days > 0
+    sampleWeight.new_listing_days > 0 ||
+    sampleWeight.capacity
   ) {
     payload.sample_weight = sampleWeight;
   }

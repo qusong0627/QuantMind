@@ -231,6 +231,10 @@ export function buildRetrainTrainingConfig(payload: RetrainConfigPayload): Built
     sampleDecayHalfLifeDays: asNumber(sampleWeight.time_decay_half_life_days) ?? 0,
     sampleDateEqual: sampleWeight.date_equal === true,
     sampleNewListingDays: asNumber(sampleWeight.new_listing_days) ?? 0,
+    sampleCapacity: sampleWeight.capacity === true,
+    sampleCapitalPerName: asNumber(sampleWeight.capital_per_name) ?? 50000,
+    sampleMaxParticipationPct: (asNumber(sampleWeight.max_participation) ?? 0.10) * 100,
+    sampleMinLot: asNumber(sampleWeight.min_lot) ?? 100,
     gbdtGpu:
       asString(xgbParams.device) === 'cuda' || asString(catParams.task_type) === 'GPU',
     dl_loss:

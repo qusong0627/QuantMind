@@ -133,6 +133,52 @@ def build_weights(
             new_listing_days, int(hit.sum()), n, 100.0 * hit.sum() / max(1, n),
         )
 
+    # P2.3：容量/参与率 + 手数。capital_per_name / ADV20 > max_participation
+    # 或一手（min_lot）都买不起 → 权重置 0。
+    if bool(cfg.get("capacity")):
+        import duckdb
+
+        if market.upper() != "CN":
+            raise RuntimeError("sample_weight.capacity 仅支持 CN")
+        capital = float(cfg.get("capital_per_name") or 50_000.0)
+        max_participation = float(cfg.get("max_participation") or 0.10)
+        min_lot = max(1, int(float(cfg.get("min_lot") or 100)))
+        if capital <= 0 or max_participation <= 0:
+            raise RuntimeError("sample_weight.capacity 参数必须为正")
+        if root is None:
+            root = Path(quantdb_dir or "")
+        pit = root / "5_technical_derived" / "pit_universe" / "pit_universe.parquet"
+        if not pit.is_file():
+            raise RuntimeError(f"PIT universe 不存在，无法做容量权重：{pit}")
+        syms = sorted(set(to_suffix(frame["symbol"]).astype(str)))
+        lo = pd.to_datetime(frame["trade_date"]).min().strftime("%Y-%m-%d")
+        hi = pd.to_datetime(frame["trade_date"]).max().strftime("%Y-%m-%d")
+        with duckdb.connect() as con:
+            uni = con.execute(
+                "SELECT symbol, CAST(trade_date AS DATE) AS d, amount20 "
+                "FROM read_parquet(?) WHERE trade_date BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) "
+                "AND symbol IN (SELECT unnest(?))",
+                [str(pit), lo, hi, syms],
+            ).df()
+        uni["_k"] = uni["symbol"].astype(str) + "|" + pd.to_datetime(uni["d"]).dt.strftime("%Y%m%d")
+        amount_map = dict(zip(uni["_k"], uni["amount20"], strict=True))
+        keys_cap = _key(frame["symbol"], frame["trade_date"]).to_numpy()
+        amounts = np.array([amount_map.get(k, np.nan) for k in keys_cap], dtype=np.float64)
+        close = (
+            frame["close"].to_numpy(dtype=np.float64)
+            if "close" in frame.columns
+            else np.full(n, np.nan)
+        )
+        # amount20 单位万元；一手市值 = close * min_lot 元
+        participation = capital / (amounts * 1e4)
+        bad = (~np.isfinite(participation)) | (participation > max_participation)
+        bad |= (~np.isfinite(close)) | (close * min_lot > capital)
+        weights[bad] = 0.0
+        logger.info(
+            "sample_weight: capacity zeroed %d/%d rows (missing/over participation or <1 lot)",
+            int(bad.sum()), n,
+        )
+
     # 按交易日等权：每个交易日总权重相同，避免后期股票多的日期主导（仅 train）。
     if with_decay and bool(cfg.get("date_equal")) and "trade_date" in frame.columns:
         dates = pd.to_datetime(frame["trade_date"])

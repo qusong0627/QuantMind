@@ -99,6 +99,27 @@ describe('buildRetrainTrainingConfig', () => {
     expect(config.configuration.displayName).toBe('CN 79特征全量(不筛选) T+10');
   });
 
+  it('重训保留容量/手数样本权重', () => {
+    const { config } = buildRetrainTrainingConfig({
+      model_id: 'm-cap',
+      display_name: 'cap',
+      market: 'CN',
+      config: {
+        ...CONFIG_PAYLOAD,
+        sample_weight: {
+          capacity: true, capital_per_name: 80000,
+          max_participation: 0.05, min_lot: 200,
+        },
+      },
+      metadata: { model_type: 'lightgbm', market: 'CN' },
+    });
+    const p = config.configuration.params;
+    expect(p.sampleCapacity).toBe(true);
+    expect(p.sampleCapitalPerName).toBe(80000);
+    expect(p.sampleMaxParticipationPct).toBe(5);
+    expect(p.sampleMinLot).toBe(200);
+  });
+
   it('重训保留标签往返成本', () => {
     const { config } = buildRetrainTrainingConfig({
       model_id: 'm-cost',

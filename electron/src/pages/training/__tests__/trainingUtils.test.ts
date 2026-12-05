@@ -144,6 +144,21 @@ describe('集合训练提交载荷 buildBackendTrainingPayload', () => {
     expect(payload.dl_params).toMatchObject({ loss: 'rank_ic', amp: true });
   });
 
+  it('容量/手数进入样本权重载荷', () => {
+    const payload = buildPayload({
+      sampleCapacity: true,
+      sampleCapitalPerName: 80000,
+      sampleMaxParticipationPct: 5,
+      sampleMinLot: 200,
+    });
+    expect(payload.sample_weight).toMatchObject({
+      capacity: true,
+      capital_per_name: 80000,
+      max_participation: 0.05,
+      min_lot: 200,
+    });
+  });
+
   it('标签往返成本进入载荷', () => {
     const request = buildTrainingRequest(
       ['VOLUME48'],
@@ -219,6 +234,10 @@ describe('集合训练提交载荷 buildBackendTrainingPayload', () => {
       time_decay_half_life_days: 730,
       date_equal: true,
       new_listing_days: 120,
+      capacity: false,
+      capital_per_name: 50000,
+      max_participation: 0.1,
+      min_lot: 100,
     });
   });
 

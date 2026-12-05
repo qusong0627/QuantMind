@@ -154,3 +154,31 @@ def test_summarize_weights_audit():
     assert out["zero_pct"] == 25.0
     assert out["mean"] == 1.0
     assert out["date_count"] == 2
+
+
+def test_capacity_and_lot_zero_weights(tmp_path):
+    pit_dir = tmp_path / "5_technical_derived" / "pit_universe"
+    pit_dir.mkdir(parents=True)
+    pd.DataFrame({
+        "symbol": ["000001.SZ", "000002.SZ", "000003.SZ"],
+        "trade_date": pd.to_datetime(["2024-01-02"] * 3),
+        "amount20": [1000.0, 1.0, 1000.0],
+    }).to_parquet(pit_dir / "pit_universe.parquet")
+    frame = pd.DataFrame({
+        "symbol": ["000001.SZ", "000002.SZ", "000003.SZ"],
+        "trade_date": pd.to_datetime(["2024-01-02"] * 3),
+        "close": [10.0, 10.0, 1000.0],
+    })
+    w = sw.build_weights(
+        frame,
+        quantdb_dir=tmp_path,
+        config={
+            "capacity": True,
+            "capital_per_name": 50_000,
+            "max_participation": 0.10,
+            "min_lot": 100,
+        },
+        market="CN",
+        with_decay=False,
+    )
+    assert w.tolist() == [1.0, 0.0, 0.0]

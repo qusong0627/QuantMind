@@ -159,6 +159,10 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
       sampleDecayHalfLifeDays: sampleWeightSupported ? 730 : 0,
       sampleDateEqual: sampleWeightSupported,
       sampleNewListingDays: sampleWeightSupported ? 120 : 0,
+      sampleCapacity: sampleWeightSupported,
+      sampleCapitalPerName: 50000,
+      sampleMaxParticipationPct: 10,
+      sampleMinLot: 100,
     });
     onTargetChange({
       ...target,
@@ -1153,6 +1157,58 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
                   ]}
                 />
               </div>
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[11px] text-slate-500">容量/手数过滤</span>
+                <Switch
+                  size="small"
+                  disabled={market !== 'CN'}
+                  checked={!!params.sampleCapacity}
+                  onChange={(checked) => onParamsChange({ ...params, sampleCapacity: checked })}
+                />
+              </div>
+              {!!params.sampleCapacity && (
+                <>
+                  <div className="space-y-1">
+                    <div className="text-[11px] text-slate-500">单票资金</div>
+                    <InputNumber
+                      size="small"
+                      min={1000}
+                      max={1000000000}
+                      step={10000}
+                      value={params.sampleCapitalPerName ?? 50000}
+                      onChange={(v) => onParamsChange({ ...params, sampleCapitalPerName: Number(v ?? 50000) })}
+                      addonAfter="元"
+                      className="w-full"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="text-[11px] text-slate-500">最大参与率</div>
+                    <InputNumber
+                      size="small"
+                      min={0.1}
+                      max={100}
+                      step={1}
+                      value={params.sampleMaxParticipationPct ?? 10}
+                      onChange={(v) => onParamsChange({ ...params, sampleMaxParticipationPct: Number(v ?? 10) })}
+                      addonAfter="%"
+                      className="w-full"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="text-[11px] text-slate-500">最小手数</div>
+                    <InputNumber
+                      size="small"
+                      min={1}
+                      max={10000}
+                      step={100}
+                      value={params.sampleMinLot ?? 100}
+                      onChange={(v) => onParamsChange({ ...params, sampleMinLot: Number(v ?? 100) })}
+                      addonAfter="股"
+                      className="w-full"
+                    />
+                  </div>
+                </>
+              )}
             </div>
           </div>
 
