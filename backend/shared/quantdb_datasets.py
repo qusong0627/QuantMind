@@ -81,6 +81,7 @@ DATASETS: tuple[DatasetSpec, ...] = (
     DatasetSpec("l2_factors", "L2 因子", "6", "ml", "6_ml_datasets/l2_factors", "partition", "高频微观因子", sync="v2"),
     DatasetSpec("l1_l2_factors", "L1+L2 合并", "6", "ml", "6_ml_datasets/l1_l2_factors", "partition", "L1 与 L2 因子合并集", sync="v2"),
     DatasetSpec("factor_dictionary", "V5 因子宽表", "6", "ml", "6_ml_datasets/factor_dictionary", "partition", "571 列（2 键 + 6 OHLCV + 563 因子），2018 起，约 32GB；2026-11-16 起默认同步（首次约 27GB，后续增量）", sync="v2"),
+    DatasetSpec("news_factors", "新闻因子（日频）", "6", "ml", "6_ml_datasets/news_factors", "partition", "新闻 → 个股日频特征（短历史，2026-12 起；本地物化，不参与云端同步）"),
 )
 
 _BY_NAME: dict[str, DatasetSpec] = {ds.dataset: ds for ds in DATASETS}

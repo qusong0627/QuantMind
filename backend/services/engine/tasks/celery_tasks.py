@@ -901,6 +901,34 @@ def news_tag_rollup_task(days: int = 20) -> dict[str, Any]:
         return {"status": "failed", "error": str(e)}
 
 
+@celery_app.task(name="engine.tasks.news_feature_build", ignore_result=True)
+def news_feature_build_task(
+    markets: str = "CN,HK,US,FUTURES", days: int = 5
+) -> dict[str, Any]:
+    """新闻 → 个股日频特征（P0 旁路）。
+
+    只写 ``news_stock_daily`` / ``6_ml_datasets/news_factors``，不碰
+    ``news_brief`` / ``news_fast_risk`` / 决策轮；空市场（HK/FUTURES 常见）
+    允许 0 行，返回 success 而不是 failed。
+    """
+    from backend.shared.scheduler_registry import heartbeat as _sched_heartbeat
+
+    _sched_heartbeat("news_feature_build")
+    try:
+        from backend.scripts.news_feature_build import run_all
+
+        market_list = [m.strip().upper() for m in str(markets).split(",") if m.strip()]
+        code = run_all(market_list, days=int(days), quiet=True)
+        return {
+            "status": "success" if code == 0 else "failed",
+            "exit_code": code,
+            "markets": market_list,
+        }
+    except Exception as e:  # noqa: BLE001 - 任务边界，记录后返回失败
+        logger.exception("[NewsFeatureBuild] 失败: %s", e)
+        return {"status": "failed", "error": str(e)}
+
+
 @celery_app.task(name="engine.tasks.daily_data_sync", max_retries=0, bind=True)
 def daily_data_sync_task(
     self,

@@ -133,6 +133,13 @@ NEWS_MATCHER_RELOAD_SEC = int(os.getenv("NEWS_MATCHER_RELOAD_SEC", "600"))
 # 借用 NEWS_ENRICH_ENABLED 的话，关掉富化会把汇总报成停摆（体检假阳性）。
 NEWS_TAG_ROLLUP_ENABLED = os.getenv("NEWS_TAG_ROLLUP_ENABLED", "true").lower() == "true"
 NEWS_TAG_WINDOW_DAYS = int(os.getenv("NEWS_TAG_WINDOW_DAYS", "20"))
+# 新闻 → 个股日频特征（P0 旁路：只写 news_stock_daily / news_factors，不改决策链）。
+# 四市场默认全开；HK/FUTURES 允许 0 行（空面板不是失败）。
+NEWS_FEATURE_BUILD_ENABLED = (
+    os.getenv("NEWS_FEATURE_BUILD_ENABLED", "true").lower() == "true"
+)
+NEWS_FEATURE_MARKETS = os.getenv("NEWS_FEATURE_MARKETS", "CN,HK,US,FUTURES")
+NEWS_FEATURE_WINDOW_DAYS = int(os.getenv("NEWS_FEATURE_WINDOW_DAYS", "5"))
 
 # 执行损耗 TCA 日读数（P1.6）。开关独立于其它新闻/推理任务——理由同
 # NEWS_TAG_ROLLUP_ENABLED：注册表按 switch_env 判「关闭」还是「停摆」，
@@ -272,6 +279,18 @@ if NEWS_TAG_ROLLUP_ENABLED:
         "task": "engine.tasks.news_tag_rollup",
         "schedule": crontab(minute="*/30"),
         "kwargs": {"days": NEWS_TAG_WINDOW_DAYS},
+    }
+
+# 新闻日频特征：在 tag rollup 之后跑（分钟 5/35），只写特征表/parquet。
+# 与决策链完全隔离；关掉它不影响任何现有新闻任务。
+if NEWS_FEATURE_BUILD_ENABLED:
+    beat_schedule["news-feature-build"] = {
+        "task": "engine.tasks.news_feature_build",
+        "schedule": crontab(minute="5,35"),
+        "kwargs": {
+            "markets": NEWS_FEATURE_MARKETS,
+            "days": NEWS_FEATURE_WINDOW_DAYS,
+        },
     }
 
 # 每日自动同步上游数据建议设置到次日 00:00 以后，按需错峰触发，避免集中请求。

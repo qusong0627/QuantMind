@@ -439,6 +439,18 @@ JOBS: tuple[JobSpec, ...] = (
         "近 20 天新闻标签（利空/利好）→ news_stock_tags，供候选列表与推送前风险排除",
     ),
     JobSpec(
+        "news_feature_build",
+        "新闻特征构建",
+        "celery_beat",
+        "celery",
+        "每 30 分钟",
+        "NEWS_FEATURE_BUILD_ENABLED",
+        True,
+        5400,
+        None,
+        "新闻 → 个股日频特征（news_stock_daily + news_factors），P0 旁路，不影响决策",
+    ),
+    JobSpec(
         "strategy_lab_scan",
         "策略实验室日扫",
         "celery_beat",

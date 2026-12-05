@@ -78,6 +78,7 @@ LIB_LABELS = {
     "cand_factors": "候选因子池",
     "fused189": "融合189 快照",
     "fused146": "融合146 快照",
+    "news_factors": "新闻因子（日频，短历史）",
 }
 
 #: CUSTOM 市场的 fused* 派生快照前缀（训练时物化，不作为挖掘源）。
