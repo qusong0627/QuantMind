@@ -107,6 +107,7 @@ export function buildRetrainTrainingConfig(payload: RetrainConfigPayload): Built
   const preprocessing = asRecord(cfg.preprocessing);
   const sampleWeight = asRecord(cfg.sample_weight);
   const seedAudit = asRecord(cfg.seed_audit);
+  const optuna = asRecord(cfg.optuna);
   const dlParams = asRecord(model.dl_params);
   const rawContext = asRecord(cfg.context);
   const split = asRecord(cfg.split);
@@ -227,6 +228,12 @@ export function buildRetrainTrainingConfig(payload: RetrainConfigPayload): Built
     dl_amp: dlParams.amp === true,
     seedAuditEnabled: seedAudit.enabled === true,
     seedAuditSeeds: asNumber(seedAudit.n_seeds) ?? 3,
+    optunaEnabled: optuna.enabled === true,
+    optunaTrials: asNumber(optuna.n_trials) ?? 20,
+    optunaFolds: asNumber(optuna.cv_folds) ?? 3,
+    optunaMetric:
+      optuna.metric === 'ic' || optuna.metric === 'rank_icir' || optuna.metric === 'auc' ? optuna.metric : 'rank_ic',
+    optunaTimeoutSeconds: asNumber(optuna.timeout_seconds) ?? 1800,
   };
 
   const modelParams = asRecord(model.params);

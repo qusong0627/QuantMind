@@ -192,7 +192,7 @@ def test_split_shape_guarded_val_ratio_none_allowed():
     TrainingConfig.from_dict(ok)
 
 
-def test_dead_configs_accepted_but_not_emitted():
+def test_optuna_emitted_but_other_dead_configs_not():
     raw = _full_legacy_config()
     raw["optuna"] = {"enabled": True, "n_trials": 20}
     raw["drift"] = {"enabled": False}
@@ -202,7 +202,9 @@ def test_dead_configs_accepted_but_not_emitted():
     raw["model"]["monitor_rank_ic"] = False
     raw["seed"] = 7
     out = dump_contract_dict(TrainingConfig.from_dict(raw))
-    assert "optuna" not in out and "drift" not in out and "seed" not in out
+    # P3.3 起 optuna 是活配置；drift/seed 仍是死配置
+    assert out["optuna"] == {"enabled": True, "n_trials": 20}
+    assert "drift" not in out and "seed" not in out
     assert "n_folds" not in out["model"] and "meta_alpha" not in out["model"]
     assert "monitor_rank_ic" not in out["model"]
 

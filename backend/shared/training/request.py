@@ -186,6 +186,7 @@ class TrainingRequest(BaseModel):
     ensemble: str = "none"
     wfa: dict | None = None
     seed_audit: dict | None = None
+    optuna: dict | None = None
     display_name: str = "unnamed"
     job_name: str = "unnamed"
     train_start: str = "2023-01-11"
@@ -267,6 +268,13 @@ class TrainingRequest(BaseModel):
             if not isinstance(raw_seed_audit, dict):
                 raise HTTPException(status_code=422, detail="seed_audit must be an object")
             seed_audit = raw_seed_audit
+
+        raw_optuna = payload.get("optuna")
+        optuna: dict | None = None
+        if raw_optuna:
+            if not isinstance(raw_optuna, dict):
+                raise HTTPException(status_code=422, detail="optuna must be an object")
+            optuna = raw_optuna
 
         display_name = (
             str(
@@ -517,6 +525,7 @@ class TrainingRequest(BaseModel):
                 ensemble=ensemble,
                 wfa=wfa,
                 seed_audit=seed_audit,
+                optuna=optuna,
                 display_name=display_name,
                 job_name=job_name,
                 train_start=train_start,

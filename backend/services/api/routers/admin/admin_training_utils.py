@@ -431,6 +431,31 @@ def _normalize_payload(payload: dict[str, Any], allowed_features: list[str]) -> 
             "max_seconds": raw_seed_audit.get("max_seconds", 1800),
         }
 
+    # ── P3.3 Optuna 自动调参（训练段 purged CV；不碰 val/test） ──
+    optuna_config = None
+    raw_optuna = req.optuna
+    if raw_optuna:
+        if not isinstance(raw_optuna, dict):
+            raise HTTPException(status_code=422, detail="optuna must be an object")
+        optuna_metric = str(raw_optuna.get("metric") or "rank_ic").strip().lower()
+        if optuna_metric not in ("rank_ic", "ic", "rank_icir", "auc"):
+            optuna_metric = "rank_ic"
+        optuna_config = {
+            "enabled": bool(raw_optuna.get("enabled", True)),
+            "n_trials": _clamp_int(raw_optuna.get("n_trials"), 20, 5, 100),
+            "cv_folds": _clamp_int(raw_optuna.get("cv_folds"), 3, 2, 6),
+            "timeout_seconds": _clamp_int(raw_optuna.get("timeout_seconds"), 1800, 60, 7200),
+            "metric": optuna_metric,
+            "sampler_seed": _clamp_int(raw_optuna.get("sampler_seed"), 42, 0, 2**31 - 1),
+        }
+        if optuna_config["enabled"]:
+            _lgb_objective = str((getattr(req, "lgb_params", {}) or {}).get("objective") or "").strip().lower()
+            if _lgb_objective in ("lambdarank", "rank_xendcg") or _lgb_objective.startswith("rank:"):
+                raise HTTPException(
+                    status_code=422,
+                    detail="optuna 与排序损失互斥（rank loss 不支持自动调参）",
+                )
+
     # display/日期/数值/特征/params 校验已收敛进 TrainingRequest。
 
     # ── Target Contract：解析结果由 submit_training_job 注入 _target_meta ──
@@ -738,6 +763,8 @@ def _normalize_payload(payload: dict[str, Any], allowed_features: list[str]) -> 
         normalized["wfa"] = wfa_config
     if seed_audit_config:
         normalized["seed_audit"] = seed_audit_config
+    if optuna_config:
+        normalized["optuna"] = optuna_config
     if model_types and len(model_types) > 1:
         normalized["model_types"] = model_types
     if payload.get("factor_source"):

@@ -159,6 +159,25 @@ def test_rank_loss_rejects_quantile_and_optuna():
         atu._normalize_payload({**base, "optuna": {"enabled": True}}, [])
 
 
+def test_optuna_normalized_and_rank_guard():
+    out = atu._normalize_payload(
+        {
+            "job_name": "hpo",
+            "features": [],
+            "optuna": {"enabled": True, "n_trials": 30, "cv_folds": 4, "metric": "rank_icir"},
+        },
+        [],
+    )
+    assert out["optuna"] == {
+        "enabled": True,
+        "n_trials": 30,
+        "cv_folds": 4,
+        "timeout_seconds": 1800,
+        "metric": "rank_icir",
+        "sampler_seed": 42,
+    }
+
+
 def test_sample_weight_normalized():
     out = atu._normalize_payload(
         {
@@ -176,4 +195,6 @@ def test_sample_weight_normalized():
         "tradeable_mask": True,
         "st": True,
         "time_decay_half_life_days": 730,
+        "date_equal": False,
+        "new_listing_days": 0,
     }

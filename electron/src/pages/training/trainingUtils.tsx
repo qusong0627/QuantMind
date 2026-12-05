@@ -237,6 +237,12 @@ export interface TrainingParams {
   /** P3.2 多种子稳定性审计（仅树/线性；验证集 IC 离散度） */
   seedAuditEnabled?: boolean;
   seedAuditSeeds?: number;
+  /** P3.3 Optuna 自动调参（训练段 purged CV；不碰 val/test） */
+  optunaEnabled?: boolean;
+  optunaTrials?: number;
+  optunaFolds?: number;
+  optunaMetric?: 'rank_ic' | 'ic' | 'rank_icir' | 'auc';
+  optunaTimeoutSeconds?: number;
   /** NativeTFT 训练损失：mse（默认）/ ic（批内 Pearson）/ rank_ic（批内 Spearman） */
   dl_loss?: 'mse' | 'ic' | 'rank_ic';
   /** NativeTFT 混合精度（仅 CUDA） */
@@ -515,6 +521,19 @@ export interface TrainingResult {
       config?: Record<string, boolean | number>;
       train?: { rows?: number; zero_rows?: number; zero_pct?: number; mean?: number; date_count?: number };
       val?: { rows?: number; zero_rows?: number; zero_pct?: number; mean?: number };
+    };
+    /** P3.3 Optuna purged CV 搜索报告 */
+    optuna?: {
+      enabled?: boolean;
+      supported?: boolean;
+      objective?: string;
+      cv_folds?: number;
+      n_trials?: number;
+      completed_trials?: number;
+      best_trial?: number;
+      best_value?: number;
+      best_params?: Record<string, number>;
+      reason?: string;
     };
     /** P3.2 多种子稳定性审计（验证集 IC 离散度；不读测试集） */
     seed_stability?: {
@@ -934,6 +953,11 @@ export const DEFAULT_PARAMS: TrainingParams = {
   sampleNewListingDays: 0,
   seedAuditEnabled: false,
   seedAuditSeeds: 3,
+  optunaEnabled: false,
+  optunaTrials: 20,
+  optunaFolds: 3,
+  optunaMetric: 'rank_ic',
+  optunaTimeoutSeconds: 1800,
   dl_loss: 'mse',
   dl_amp: false,
   // XGBoost（与后端 DEFAULT_XGB_PARAMS 对齐；min_child_weight 与 LGB
@@ -2062,6 +2086,15 @@ export const buildBackendTrainingPayload = (
     payload.seed_audit = {
       enabled: true,
       n_seeds: Math.max(2, Math.min(5, Number(request.params.seedAuditSeeds || 3))),
+    };
+  }
+  if (request.params.optunaEnabled) {
+    payload.optuna = {
+      enabled: true,
+      n_trials: Math.max(5, Math.min(100, Number(request.params.optunaTrials || 20))),
+      cv_folds: Math.max(2, Math.min(6, Number(request.params.optunaFolds || 3))),
+      timeout_seconds: Math.max(60, Math.min(7200, Number(request.params.optunaTimeoutSeconds || 1800))),
+      metric: request.params.optunaMetric || 'rank_ic',
     };
   }
 

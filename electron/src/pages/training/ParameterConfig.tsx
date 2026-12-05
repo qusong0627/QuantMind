@@ -1247,6 +1247,71 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
             </div>
           )}
 
+          {/* ── P3.3 Optuna 自动调参（purged CV） ── */}
+          <div className="rounded-2xl border border-violet-100 bg-white px-3 py-2">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="text-xs font-semibold text-slate-700">Optuna 自动调参</div>
+                <div className="text-[11px] text-slate-400 leading-relaxed">
+                  在**训练段内部**做 purged walk-forward CV，以 CV RankIC 为目标搜索树模型超参；验证集/测试集不参与搜索。
+                </div>
+              </div>
+              <Switch
+                checked={!!params.optunaEnabled}
+                disabled={!['lightgbm', 'xgboost', 'catboost'].includes(params.model_type)}
+                onChange={(checked) => onParamsChange({ ...params, optunaEnabled: checked })}
+              />
+            </div>
+            {!['lightgbm', 'xgboost', 'catboost'].includes(params.model_type) && (
+              <div className="mt-2 text-[11px] text-amber-600">仅支持 LightGBM / XGBoost / CatBoost；DL 搜索成本过高不开放。</div>
+            )}
+            {params.optunaEnabled && ['lightgbm', 'xgboost', 'catboost'].includes(params.model_type) && (
+              <>
+                <div className="mt-3 grid gap-3 md:grid-cols-3">
+                  <div>
+                    <div className="mb-1 text-xs text-slate-500">搜索 trials</div>
+                    <InputNumber
+                      min={5}
+                      max={100}
+                      step={5}
+                      value={params.optunaTrials ?? 20}
+                      onChange={(v) => onParamsChange({ ...params, optunaTrials: Number(v ?? 20) })}
+                      className="w-full"
+                    />
+                  </div>
+                  <div>
+                    <div className="mb-1 text-xs text-slate-500">CV 折数</div>
+                    <InputNumber
+                      min={2}
+                      max={6}
+                      step={1}
+                      value={params.optunaFolds ?? 3}
+                      onChange={(v) => onParamsChange({ ...params, optunaFolds: Number(v ?? 3) })}
+                      className="w-full"
+                    />
+                  </div>
+                  <div>
+                    <div className="mb-1 text-xs text-slate-500">CV 目标</div>
+                    <Select
+                      value={params.optunaMetric ?? 'rank_ic'}
+                      onChange={(v) => onParamsChange({ ...params, optunaMetric: v })}
+                      className="w-full"
+                      options={[
+                        { label: 'RankIC 均值', value: 'rank_ic' },
+                        { label: 'IC 均值', value: 'ic' },
+                        { label: 'RankICIR 均值', value: 'rank_icir' },
+                        { label: 'AUC（分类）', value: 'auc' },
+                      ]}
+                    />
+                  </div>
+                </div>
+                <div className="mt-2 text-[10px] text-slate-400">
+                  搜索成本 ≈ trials × folds 次训练；embargo = horizon + T+1，训练只用验证块之前的日期。最终模型仍按原 train/val 训练，测试集只报告一次。
+                </div>
+              </>
+            )}
+          </div>
+
           {/* ── P3.2 多种子稳定性审计 ── */}
           <div className="rounded-2xl border border-emerald-100 bg-white px-3 py-2">
             <div className="flex items-start justify-between gap-3">

@@ -197,8 +197,9 @@ class TrainingConfig(BaseModel):
     preprocessing: dict | None = None
     # WP3 样本权重：{tradeable_mask, st, time_decay_half_life_days}
     sample_weight: dict | None = None
+    # P3.3：Optuna 自动调参（训练段 purged CV，目标不碰 val/test）
+    optuna: dict | None = None
     # ── 死配置：只建类型，不发射 ──
-    optuna: dict | None = Field(default=None, exclude=True)
     drift: dict | None = Field(default=None, exclude=True)
 
     @field_validator("max_time_minutes", mode="before")
@@ -220,6 +221,7 @@ CONDITIONAL_KEYS = (
     "split",
     "wfa",
     "seed_audit",
+    "optuna",
     "rolling_meta",
     "factor_selection",
     "preprocessing",

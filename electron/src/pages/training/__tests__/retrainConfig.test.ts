@@ -99,6 +99,23 @@ describe('buildRetrainTrainingConfig', () => {
     expect(config.configuration.displayName).toBe('CN 79特征全量(不筛选) T+10');
   });
 
+  it('重训保留 Optuna purged CV 配置', () => {
+    const { config } = buildRetrainTrainingConfig({
+      model_id: 'm-hpo',
+      display_name: 'hpo',
+      market: 'CN',
+      config: {
+        ...CONFIG_PAYLOAD,
+        optuna: { enabled: true, n_trials: 30, cv_folds: 4, metric: 'rank_icir' },
+      },
+      metadata: { model_type: 'lightgbm', market: 'CN' },
+    });
+    expect(config.configuration.params.optunaEnabled).toBe(true);
+    expect(config.configuration.params.optunaTrials).toBe(30);
+    expect(config.configuration.params.optunaFolds).toBe(4);
+    expect(config.configuration.params.optunaMetric).toBe('rank_icir');
+  });
+
   it('重训保留多种子稳定性审计配置', () => {
     const { config } = buildRetrainTrainingConfig({
       model_id: 'm-seed',

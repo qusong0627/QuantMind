@@ -972,6 +972,23 @@ export const TrainingResultView: React.FC<TrainingResultViewProps> = ({
             { zh: '时间窗口', en: 'training_window', value: <Text code className="text-[11px] break-all">{result.metadata.training_window}</Text> },
             { zh: '目标函数', en: 'objective_metric', value: <span>{getObjectiveMetricDescription(result.metadata.objective, result.metadata.metric)}</span> },
             {
+              zh: '自动调参',
+              en: 'optuna',
+              value: (() => {
+                const hpo = result.metadata.optuna;
+                if (!hpo?.enabled) return <span>—</span>;
+                if (!hpo.supported) return <span>{hpo.reason || '未执行'}</span>;
+                return (
+                  <span>
+                    {hpo.objective || 'purged CV'}
+                    {hpo.best_value != null ? ` · best ${hpo.best_value}` : ''}
+                    {hpo.completed_trials != null ? ` · ${hpo.completed_trials}/${hpo.n_trials ?? '—'} trials` : ''}
+                    {hpo.cv_folds != null ? ` · ${hpo.cv_folds} folds` : ''}
+                  </span>
+                );
+              })(),
+            },
+            {
               zh: '多种子稳定性',
               en: 'seed_stability',
               value: (() => {

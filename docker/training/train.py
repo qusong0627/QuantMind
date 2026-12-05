@@ -717,7 +717,7 @@ def train_model(df: pd.DataFrame, features: list[str], cfg: dict, hardware: dict
         _optuna_cfg = cfg.get("optuna", {}) or {}
         if _optuna_cfg.get("enabled") and need_full_pred:
             _optuna_result = _tune_tree_hyperparams(
-                cfg, model_type, features, X_train, y_train, X_val, y_val, val_df
+                cfg, model_type, features, train_df, prep_already_done=_prep_before_split
             )
             if _optuna_result and _optuna_result.get("best_params"):
                 # 将最优参数合并进模型参数后重新训练
@@ -853,87 +853,16 @@ def _tune_tree_hyperparams(
     cfg: dict,
     model_type: str,
     features: list[str],
-    X_train: np.ndarray,
-    y_train: np.ndarray,
-    X_val: np.ndarray,
-    y_val: np.ndarray,
-    val_df: pd.DataFrame,
+    train_df: pd.DataFrame,
+    *,
+    prep_already_done: bool = False,
 ) -> dict | None:
-    """Optuna 自动搜索树模型超参，以验证集 Rank ICIR 为目标。
-
-    返回最优参数 dict（合并进模型参数）；未安装 optuna 时返回 None（优雅降级）。
-    搜索空间面向 A 股选股场景（截面 rank 收益标签、防过拟合优先）。
-    """
+    """P3.3：训练段内 purged walk-forward CV 的 Optuna 搜索（不碰 val/test）。"""
     if _is_rank_loss(cfg, model_type):
-        logger.warning(
-            "Optuna + rank loss 未支持（搜索内部不传 group），跳过超参搜索"
-        )
+        logger.warning("Optuna + rank loss 未支持（搜索内部不传 group），跳过超参搜索")
         return None
-    try:
-        import optuna
-    except ImportError:
-        logger.warning("optuna 未安装，跳过超参搜索（pip install optuna 可启用）")
-        return None
-
-    optuna_cfg = cfg.get("optuna", {}) or {}
-    n_trials = max(5, int(optuna_cfg.get("n_trials", 20)))
-    seed = int((cfg.get("seed") or 42))
-    optuna.logging.set_verbosity(optuna.logging.WARNING)
-
-    def _objective(trial) -> float:
-        params: dict[str, Any] = {}
-        if model_type == "lightgbm":
-            params.update({
-                "learning_rate": trial.suggest_float("learning_rate", 0.005, 0.1, log=True),
-                "num_leaves": trial.suggest_int("num_leaves", 15, 127),
-                # 机构基线 min_data_in_leaf=500：搜索区间必须覆盖其上方，
-                # 20–500 只会把模型推向更细的叶子（8M 行面板过拟合）。
-                "min_child_samples": trial.suggest_int("min_child_samples", 200, 2000),
-                # 高维因子库（1000+ 列）需要 0.15–0.3 的低采样率，旧区间 0.4 起搜不到。
-                "feature_fraction": trial.suggest_float("feature_fraction", 0.15, 0.9),
-                "bagging_fraction": trial.suggest_float("bagging_fraction", 0.4, 0.9),
-                "lambda_l1": trial.suggest_float("lambda_l1", 0.0, 5.0),
-                "lambda_l2": trial.suggest_float("lambda_l2", 0.0, 10.0),
-            })
-            model = _train_lgb({**cfg, "model": {**cfg.get("model", {}), "params": {**cfg.get("model", {}).get("params", {}), **params}}}, features, X_train, y_train, X_val, y_val)
-        elif model_type == "xgboost":
-            params.update({
-                "learning_rate": trial.suggest_float("learning_rate", 0.005, 0.1, log=True),
-                "max_depth": trial.suggest_int("max_depth", 3, 8),
-                "subsample": trial.suggest_float("subsample", 0.5, 0.9),
-                "colsample_bytree": trial.suggest_float("colsample_bytree", 0.4, 0.9),
-                # 与 LGB min_data_in_leaf 同口径：100–2000（旧上限 300 低于新基线 500）
-                "min_child_weight": trial.suggest_int("min_child_weight", 100, 2000),
-                "reg_alpha": trial.suggest_float("reg_alpha", 0.0, 5.0),
-            })
-            model = _train_xgb({**cfg, "model": {**cfg.get("model", {}), "xgb_params": {**cfg.get("model", {}).get("xgb_params", {}), **params}}}, features, X_train, y_train, X_val, y_val)
-        elif model_type == "catboost":
-            params.update({
-                "learning_rate": trial.suggest_float("learning_rate", 0.005, 0.1, log=True),
-                "depth": trial.suggest_int("depth", 4, 10),
-                "l2_leaf_reg": trial.suggest_float("l2_leaf_reg", 1.0, 50.0, log=True),
-                "random_strength": trial.suggest_float("random_strength", 0.5, 5.0),
-            })
-            model = _train_catboost({**cfg, "model": {**cfg.get("model", {}), "catboost_params": {**cfg.get("model", {}).get("catboost_params", {}), **params}}}, features, X_train, y_train, X_val, y_val)
-        else:
-            return -1.0
-
-        y_pred = _predict_with_model(model, X_val, model_type, features)
-        m = _compute_metrics(val_df, y_val.astype("float32"), np.asarray(y_pred, dtype=np.float32).flatten())
-        return float(m["rank_icir"]) if np.isfinite(m["rank_icir"]) else -1.0
-
-    study = optuna.create_study(direction="maximize", sampler=optuna.samplers.TPESampler(seed=seed))
-    study.optimize(_objective, n_trials=n_trials, show_progress_bar=False)
-
-    best = study.best_params
-    logger.info("Optuna %s best params (trial=%d, val_rank_icir=%.4f): %s",
-                model_type, study.best_trial.number, study.best_value, best)
-    return {
-        "best_params": best,
-        "best_value": float(study.best_value),
-        "n_trials": n_trials,
-    }
-
+    from diagnostics.hpo_cv import run_tree_hpo
+    return run_tree_hpo(cfg, model_type, features, train_df, prep_already_done=prep_already_done)
 
 # ── 多模型并行训练 ──────────────────────────────────────────────────────────────
 def _train_single_model(
@@ -987,7 +916,7 @@ def _train_single_model(
         _optuna_cfg = cfg.get("optuna", {}) or {}
         if _optuna_cfg.get("enabled") and need_full_pred:
             _optuna_result = _tune_tree_hyperparams(
-                cfg, model_type, features, X_train, y_train, X_val, y_val, val_df
+                cfg, model_type, features, train_df, prep_already_done=prep_already_done
             )
             if _optuna_result and _optuna_result.get("best_params"):
                 # 将最优参数合并进模型参数后重新训练
@@ -2028,6 +1957,7 @@ def main() -> int:
                 "model_file": saved_models.get(primary_type, ""),
                 "saved_models": saved_models,
                 "comparison": multi_result["comparison"],
+                "optuna": (multi_result.get("models", {}).get(primary_type) or {}).get("optuna"),
                 # 每个基模型自己的 dl_metadata（架构/输入规格/feat_norm）。
                 # 顶层那几个字段只记录主模型（上面的 ensemble 分支只取 primary_res），
                 # 拆分子模型时只有这里是权威来源 —— 缺了它，主模型是树模型时
