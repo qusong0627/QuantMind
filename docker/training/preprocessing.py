@@ -454,6 +454,18 @@ def _size_bucket_keys(
     return codes.astype(np.int64) * (n + 1) + (bucket.astype(np.int64) + 1)
 
 
+def resolve_size_series(df: pd.DataFrame) -> pd.Series | None:
+    """市值代理列：优先 total_cap，其次 fun_total_mv / fun_float_mv。
+
+    size_excess_* 标签需要市值分桶；部分因子库没有 total_cap（l1_factors 只有
+    fun_total_mv），统一在这里回退，避免训练/重训因缺列失败。
+    """
+    for col in ("total_cap", "fun_total_mv", "fun_float_mv"):
+        if col in df.columns:
+            return df[col]
+    return None
+
+
 def cross_sectional_label_transform(
     labels: pd.Series,
     dates: pd.Series,

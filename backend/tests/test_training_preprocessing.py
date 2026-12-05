@@ -21,9 +21,11 @@ from preprocessing import (  # noqa: E402
     _cross_sectional_zscore_numpy,
     _cross_sectional_zscore_pandas,
     binarize_labels,
+    cross_sectional_label_transform,
     cross_sectional_median_fill,
     cross_sectional_preprocess,
     cross_sectional_zscore,
+    resolve_size_series,
     winsorize,
 )
 from data.splits import preprocess_before_split_enabled, preprocess_frame  # noqa: E402
@@ -277,3 +279,25 @@ def test_preprocess_frame_helper() -> None:
     pd.testing.assert_series_equal(again["feat"], out["feat"])
     raw = df.copy()
     assert preprocess_frame(raw, ["feat"], {"enabled": False}) is raw
+
+
+def test_resolve_size_series_priority() -> None:
+    df = pd.DataFrame({"fun_total_mv": [1.0, 2.0], "fun_float_mv": [3.0, 4.0]})
+    assert resolve_size_series(df).tolist() == [1.0, 2.0]
+    df["total_cap"] = [5.0, 6.0]
+    assert resolve_size_series(df).tolist() == [5.0, 6.0]
+    assert resolve_size_series(pd.DataFrame({"x": [1]})) is None
+
+
+def test_size_excess_rank_with_fun_total_mv() -> None:
+    df = pd.DataFrame({
+        "trade_date": pd.to_datetime(["2024-01-02"] * 6 + ["2024-01-03"] * 6),
+        "label": [0.01, 0.02, 0.03, 0.04, 0.05, 0.06] * 2,
+        "fun_total_mv": [1, 1, 10, 10, 100, 100] * 2,
+    })
+    size = resolve_size_series(df)
+    out = cross_sectional_label_transform(
+        df["label"], df["trade_date"], "size_excess_rank", size=size
+    )
+    assert out.notna().all()
+    assert float(out.min()) >= -0.5 and float(out.max()) <= 0.5

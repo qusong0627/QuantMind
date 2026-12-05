@@ -989,14 +989,14 @@ def load_data(
     # 收益预测默认使用截面 rank 目标（强调同日选股排序）；可选 zscore / raw。
     # 分类预测保持二元标签，不做截面变换。
     if _target_mode != "classification":
-        from preprocessing import cross_sectional_label_transform
+        from preprocessing import cross_sectional_label_transform, resolve_size_series
 
         _size_mode = str(label_transform or "").startswith("size_excess")
-        _size_series = df["total_cap"] if "total_cap" in df.columns else None
+        _size_series = resolve_size_series(df)
         if _size_mode and _size_series is None:
             raise RuntimeError(
-                "label_transform=size_excess_* requires a 'total_cap' feature column; "
-                "add total_cap to the training feature list"
+                "label_transform=size_excess_* requires a size column "
+                "(total_cap / fun_total_mv / fun_float_mv); add one to the feature list"
             )
         df["label"] = cross_sectional_label_transform(
             df["label"],

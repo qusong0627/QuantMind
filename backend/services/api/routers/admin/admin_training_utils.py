@@ -546,14 +546,15 @@ def _normalize_payload(payload: dict[str, Any], allowed_features: list[str]) -> 
                 "直读 QuantDB 因子源（需要 factor_source）"
             ),
         )
-    if str(label_fields["label_transform"]).startswith("size_excess") and (
-        "total_cap" not in req.features
+    _size_proxies = {"total_cap", "fun_total_mv", "fun_float_mv"}
+    if str(label_fields["label_transform"]).startswith("size_excess") and not (
+        _size_proxies & set(req.features)
     ):
         raise HTTPException(
             status_code=422,
             detail=(
                 "target_size_excess_requires_total_cap: label_transform=size_excess_*"
-                " 要求特征列表包含 total_cap"
+                " 要求特征列表包含市值列（total_cap / fun_total_mv / fun_float_mv）"
             ),
         )
 

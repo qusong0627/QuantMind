@@ -157,6 +157,47 @@ export const TrainingTargetConfig: React.FC<TrainingTargetConfigProps> = ({
         />
         <Divider className="my-4" />
         <div className="space-y-4">
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/60 px-3 py-2.5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="space-y-0.5">
+                <div className="text-xs font-semibold text-amber-900">A股专业目标</div>
+                <div className="text-[10px] leading-relaxed text-amber-700">
+                  统一 T+1 开盘执行；按当前模型能力自动过滤不可用目标。
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <Button
+                  size="small"
+                  onClick={() => onTargetChange({ ...target, mode: 'return', executionPrice: 'open', labelTransform: 'rank' })}
+                >
+                  回归 rank
+                </Button>
+                <Button
+                  size="small"
+                  onClick={() => onTargetChange({ ...target, mode: 'return', executionPrice: 'open', labelTransform: 'size_excess_rank' })}
+                >
+                  市值中性
+                </Button>
+                <Button
+                  size="small"
+                  disabled={!classificationSupported}
+                  onClick={() => onTargetChange({
+                    ...target,
+                    mode: 'classification',
+                    executionPrice: 'open',
+                    labelTransform: 'top_tail',
+                    labelTopPct: 0.2,
+                  })}
+                >
+                  Top20 分类
+                </Button>
+              </div>
+            </div>
+            <div className="mt-1 text-[10px] text-amber-700/80">
+              市值中性需要特征列表含 total_cap 或 fun_total_mv；分类仅支持树/线性等非 DL 模型。
+            </div>
+          </div>
+
           <div>
             <div className="mb-2 text-sm font-semibold text-slate-800">目标来源</div>
             <Select
@@ -335,7 +376,7 @@ export const TrainingTargetConfig: React.FC<TrainingTargetConfigProps> = ({
                     <div className="mt-1 text-[10px] leading-relaxed text-slate-500">{buildLabelTransformSummary(target)}</div>
                     {target.labelTransform.startsWith('size_excess') && (
                       <div className="mt-1 text-[10px] leading-relaxed text-amber-600">
-                        需要特征列表包含 total_cap，否则提交会被后端拒绝。
+                        需要特征列表包含 total_cap 或 fun_total_mv，否则提交会被后端拒绝。
                       </div>
                     )}
                   </>
