@@ -116,9 +116,12 @@ def _train_lgb(cfg: dict, features: list[str], X_train: np.ndarray, y_train: np.
     w_train, w_val = sample_weight if sample_weight is not None else (None, None)
     model_cfg = cfg.get("model", {})
     params = {**DEFAULT_LGB_PARAMS, **model_cfg.get("params", {})}
-    if str((cfg.get("label", {}) or {}).get("target_mode") or "return").lower() == "classification":
+    _is_classification = str((cfg.get("label", {}) or {}).get("target_mode") or "return").lower() == "classification"
+    if _is_classification:
         params["objective"] = "binary"
         params["metric"] = "binary_logloss"
+        if "scale_pos_weight" not in params and "is_unbalance" not in params:
+            params["scale_pos_weight"] = _classification_pos_weight(y_train, sample_weight)
     _objective = str(params.get("objective") or "").lower()
     _rank = _objective in RANK_OBJECTIVES["lightgbm"] and groups is not None
     if _rank and str(params.get("metric") or "").lower() in ("l2", "rmse", "regression"):
@@ -203,6 +206,8 @@ def _train_xgb(cfg: dict, features: list[str], X_train: np.ndarray, y_train: np.
     if str((cfg.get("label", {}) or {}).get("target_mode") or "return").lower() == "classification":
         params["objective"] = "binary:logistic"
         params["eval_metric"] = "auc"
+        if "scale_pos_weight" not in params:
+            params["scale_pos_weight"] = _classification_pos_weight(y_train, sample_weight)
     _objective = str(params.get("objective") or "").lower()
     _rank = _objective in RANK_OBJECTIVES["xgboost"] and groups is not None
     if _rank and _objective in ("rank:ndcg", "rank:map"):
@@ -269,6 +274,7 @@ def _train_catboost(cfg: dict, features: list[str], X_train: np.ndarray, y_train
     if str((cfg.get("label", {}) or {}).get("target_mode") or "return").lower() == "classification":
         params["loss_function"] = "Logloss"
         params.setdefault("eval_metric", "AUC")
+        params.setdefault("auto_class_weights", "Balanced")
     # 限制线程：thread_count=-1 用满所有核心，多模型/OOF 训练时内存叠加易 OOM
     params["thread_count"] = _TRAIN_NTHREAD
     # 可复现性：注入全局 seed
@@ -330,6 +336,31 @@ def _train_catboost(cfg: dict, features: list[str], X_train: np.ndarray, y_train
     model = CatBoost(params)
     model.fit(train_pool, eval_set=val_pool, early_stopping_rounds=max(1, int(model_cfg.get("early_stopping_rounds", 100) or 100)))
     return model
+
+def _classification_pos_weight(y_train: np.ndarray, sample_weight: tuple | None = None) -> float:
+    """分类正类权重 = 负类/正类（有样本权重时按权重计）。
+
+    返回 1.0（正类不占少数）或有限正数；空/单类返回 1.0。
+    """
+    y = np.asarray(y_train, dtype=float).reshape(-1)
+    ok = np.isfinite(y)
+    if not ok.any():
+        return 1.0
+    pos = y[ok] > 0.5
+    w = None
+    if sample_weight is not None:
+        w = np.asarray(sample_weight[0], dtype=float).reshape(-1)
+        if w.size != y.size:
+            w = None
+    if w is None:
+        w = np.ones_like(y, dtype=float)
+    w = w[ok]
+    pos_w = float(w[pos].sum())
+    neg_w = float(w[~pos].sum())
+    if pos_w <= 0 or neg_w <= 0:
+        return 1.0
+    return float(np.clip(neg_w / pos_w, 0.2, 20.0))
+
 
 def _scaled_pipeline(model: Any) -> Any:
     """尺度敏感模型统一预处理：先 z-score 再拟合/预测（scaler 随模型一起 pickle）。
