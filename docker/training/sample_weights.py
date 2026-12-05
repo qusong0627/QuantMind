@@ -154,3 +154,18 @@ def build_weights(
         weights *= np.power(0.5, age_days / half_life).astype(np.float32)
 
     return weights
+
+
+def summarize_weights(weights: np.ndarray, frame: pd.DataFrame) -> dict:
+    """训练/验证集权重审计（行数、零权重比例、均值、交易日数）。"""
+    w = np.asarray(weights, dtype=np.float64)
+    out = {
+        "rows": int(len(w)),
+        "zero_rows": int((w == 0).sum()),
+        "zero_pct": round(100.0 * float((w == 0).mean()), 3) if len(w) else 0.0,
+        "mean": round(float(w.mean()), 6) if len(w) else 0.0,
+    }
+    if "trade_date" in frame.columns and len(frame):
+        out["date_count"] = int(pd.to_datetime(frame["trade_date"]).nunique())
+    return out
+

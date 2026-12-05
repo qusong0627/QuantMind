@@ -134,6 +134,34 @@ describe('集合训练提交载荷 buildBackendTrainingPayload', () => {
     expect(payload.ensemble).toBe('none');
   });
 
+  it('A股专业模式：预处理精细字段 + 样本卫生完整进入载荷', () => {
+    const payload = buildPayload({
+      preprocessingEnabled: true,
+      preprocessingWinsorQ: [0.025, 0.975],
+      preprocessingStandardize: 'rank',
+      preprocessingFill: 'zero',
+      sampleTradeableMask: true,
+      sampleExcludeST: true,
+      sampleDateEqual: true,
+      sampleNewListingDays: 120,
+      sampleDecayHalfLifeDays: 730,
+    });
+    expect(payload.preprocessing).toEqual({
+      enabled: true,
+      winsor: true,
+      winsor_quantiles: [0.025, 0.975],
+      standardize: 'rank',
+      fill: 'zero',
+    });
+    expect(payload.sample_weight).toEqual({
+      tradeable_mask: true,
+      st: true,
+      time_decay_half_life_days: 730,
+      date_equal: true,
+      new_listing_days: 120,
+    });
+  });
+
   it('单选：绝不发 model_types / ensemble，防被后端误判为集成任务', () => {
     const payload = buildPayload({
       model_type: 'lightgbm',

@@ -971,6 +971,30 @@ export const TrainingResultView: React.FC<TrainingResultViewProps> = ({
             { zh: '标签公式', en: 'label_formula', value: <Text code className="text-[11px] break-all">{result.metadata.label_formula}</Text> },
             { zh: '时间窗口', en: 'training_window', value: <Text code className="text-[11px] break-all">{result.metadata.training_window}</Text> },
             { zh: '目标函数', en: 'objective_metric', value: <span>{getObjectiveMetricDescription(result.metadata.objective, result.metadata.metric)}</span> },
+            {
+              zh: '样本权重',
+              en: 'sample_weight',
+              value: (() => {
+                const sw = result.metadata.sample_weight;
+                if (!sw?.enabled) return <span>—</span>;
+                const cfg = sw.config || {};
+                const parts: string[] = [];
+                if (cfg.tradeable_mask) parts.push('可交易');
+                if (cfg.st) parts.push('剔除ST');
+                if (Number(cfg.new_listing_days) > 0) parts.push(`新股<${cfg.new_listing_days}天`);
+                if (cfg.date_equal) parts.push('按日等权');
+                if (Number(cfg.time_decay_half_life_days) > 0) parts.push(`衰减${cfg.time_decay_half_life_days}天`);
+                const tr = sw.train || {};
+                return (
+                  <span>
+                    {parts.length ? parts.join(' · ') : '已启用'}
+                    {tr.zero_pct != null ? ` · 训练零权重 ${tr.zero_pct}%` : ''}
+                    {tr.mean != null ? ` · 均值 ${tr.mean}` : ''}
+                    {tr.date_count != null ? ` · ${tr.date_count} 日` : ''}
+                  </span>
+                );
+              })(),
+            },
           ] as { zh: string; en: string; value: React.ReactNode }[]).map((it) => (
             <div key={it.en} className="rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2">
               <div className="text-[9px] font-bold tracking-wider text-slate-400">{it.zh} · <span className="font-mono">{it.en}</span></div>

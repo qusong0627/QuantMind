@@ -263,13 +263,15 @@ def _maybe_build_sample_weights(cfg: dict, train_df, val_df):
     enabled = (
         bool(sw.get("tradeable_mask"))
         or bool(sw.get("st"))
+        or bool(sw.get("date_equal"))
         or float(sw.get("time_decay_half_life_days") or 0) > 0
+        or int(float(sw.get("new_listing_days") or 0)) > 0
     )
     if not enabled:
         return None
     quantdb_dir = str((cfg.get("data") or {}).get("quantdb_dir") or "").strip() or None
     market = str((cfg.get("context") or {}).get("market") or "CN")
-    from sample_weights import build_weights
+    from sample_weights import build_weights, summarize_weights
 
     w_train = build_weights(
         train_df, quantdb_dir=quantdb_dir, config=sw, market=market, with_decay=True
@@ -284,6 +286,18 @@ def _maybe_build_sample_weights(cfg: dict, train_df, val_df):
         float(w_train.mean()), 100.0 * float((w_train == 0).mean()),
         float(w_val.mean()), 100.0 * float((w_val == 0).mean()),
     )
+    cfg["_sample_weight_stats"] = {
+        "enabled": True,
+        "config": {
+            "tradeable_mask": bool(sw.get("tradeable_mask")),
+            "st": bool(sw.get("st")),
+            "date_equal": bool(sw.get("date_equal")),
+            "new_listing_days": int(float(sw.get("new_listing_days") or 0)),
+            "time_decay_half_life_days": int(float(sw.get("time_decay_half_life_days") or 0)),
+        },
+        "train": summarize_weights(w_train, train_df),
+        "val": summarize_weights(w_val, val_df),
+    }
     return (w_train, w_val)
 
 
@@ -2038,6 +2052,7 @@ def main() -> int:
                 "best_iteration": best_iteration,
                 **_target_metadata(cfg),
                 "preprocessing": (cfg.get("preprocessing") or {}) if (cfg.get("preprocessing") or {}).get("enabled") else None,
+                "sample_weight": cfg.get("_sample_weight_stats"),
                 # 滚动训练溯源（P1）：campaign 关联（config.yaml 透传；缺失为 None）
                 "rolling_meta": cfg.get("rolling_meta") if isinstance(cfg.get("rolling_meta"), dict) else None,
                 # 数据指纹（P1 · §4.5）：可复现三件套的数据面——实况区间/行数、
@@ -2326,6 +2341,7 @@ def main() -> int:
                 **_target_metadata(cfg),
                 "prediction_mode": "quantile" if quantile_result else "point",
                 "preprocessing": (cfg.get("preprocessing") or {}) if (cfg.get("preprocessing") or {}).get("enabled") else None,
+                "sample_weight": cfg.get("_sample_weight_stats"),
                 # 滚动训练溯源（P1）：campaign 关联（config.yaml 透传；缺失为 None）
                 "rolling_meta": cfg.get("rolling_meta") if isinstance(cfg.get("rolling_meta"), dict) else None,
                 # 数据指纹（P1 · §4.5）：可复现三件套的数据面——实况区间/行数、

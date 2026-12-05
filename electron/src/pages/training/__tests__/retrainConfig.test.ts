@@ -99,6 +99,41 @@ describe('buildRetrainTrainingConfig', () => {
     expect(config.configuration.displayName).toBe('CN 79特征全量(不筛选) T+10');
   });
 
+  it('重训保留 preprocessing 精细字段与样本权重（含日等权/新股）', () => {
+    const { config } = buildRetrainTrainingConfig({
+      model_id: 'm-ashare',
+      display_name: 'A股专业模式重训',
+      market: 'CN',
+      config: {
+        ...CONFIG_PAYLOAD,
+        preprocessing: {
+          enabled: true,
+          winsor: true,
+          winsor_quantiles: [0.025, 0.975],
+          standardize: 'rank',
+          fill: 'zero',
+        },
+        sample_weight: {
+          tradeable_mask: true,
+          st: true,
+          date_equal: true,
+          new_listing_days: 120,
+          time_decay_half_life_days: 730,
+        },
+      },
+      metadata: { model_type: 'lightgbm', market: 'CN' },
+    });
+    const p = config.configuration.params;
+    expect(p.preprocessingWinsorQ).toEqual([0.025, 0.975]);
+    expect(p.preprocessingStandardize).toBe('rank');
+    expect(p.preprocessingFill).toBe('zero');
+    expect(p.sampleTradeableMask).toBe(true);
+    expect(p.sampleExcludeST).toBe(true);
+    expect(p.sampleDateEqual).toBe(true);
+    expect(p.sampleNewListingDays).toBe(120);
+    expect(p.sampleDecayHalfLifeDays).toBe(730);
+  });
+
   it('优先使用模型实际使用的特征（metadata.features），而不是提交候选集', () => {
     const { config, warnings } = buildRetrainTrainingConfig({
       model_id: 'm4',

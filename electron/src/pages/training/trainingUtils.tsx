@@ -498,6 +498,13 @@ export interface TrainingResult {
     market?: string;
     /** 模型评估报告（B2 起训练产物携带；老模型可能没有） */
     eval_report?: EvalReport;
+    /** 样本权重审计（P1）：过滤比例/均值/日期数 */
+    sample_weight?: {
+      enabled?: boolean;
+      config?: Record<string, boolean | number>;
+      train?: { rows?: number; zero_rows?: number; zero_pct?: number; mean?: number; date_count?: number };
+      val?: { rows?: number; zero_rows?: number; zero_pct?: number; mean?: number };
+    };
     generated_at: string;
     // 因子筛选报告（train.py select_top_factors 产出）：漏斗 + 每特征 IC/ICIR/覆盖/PFS/原因
     factor_selection?: {

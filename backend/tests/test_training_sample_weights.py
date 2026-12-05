@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -140,3 +141,16 @@ def test_new_listing_missing_detail_fails_closed(tmp_path: Path):
             _frame(), quantdb_dir=tmp_path, config={"new_listing_days": 120},
             with_decay=False,
         )
+
+
+def test_summarize_weights_audit():
+    frame = pd.DataFrame({
+        "symbol": ["A", "B", "C", "D"],
+        "trade_date": pd.to_datetime(["2024-01-02", "2024-01-02", "2024-01-02", "2024-06-03"]),
+    })
+    out = sw.summarize_weights(np.array([0.0, 1.0, 1.0, 2.0]), frame)
+    assert out["rows"] == 4
+    assert out["zero_rows"] == 1
+    assert out["zero_pct"] == 25.0
+    assert out["mean"] == 1.0
+    assert out["date_count"] == 2
