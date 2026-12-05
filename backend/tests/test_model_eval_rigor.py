@@ -63,3 +63,18 @@ def test_rigor_gate_blocks_high_pbo():
     assert out["sufficient"] is True
     assert out["action"] in ("block", "watch", "hold")
     assert "promote" != out["action"]
+
+
+def test_legacy_strict_exit_respects_blocked_short_mask():
+    px = {
+        ("20240103", "A"): (10.0, 10.0, 10.0, 1000.0, 1e4),
+        ("20240104", "A"): (10.0, 11.0, 10.0, 1000.0, 1e4),
+    }
+    cal = ["20240102", "20240103", "20240104"]
+    cidx = {d: i for i, d in enumerate(cal)}
+    ret, extra = sb.exit_return(
+        px, cal, cidx, "20240102", "A", 10.0, horizon=1,
+        blocked_short={("20240103", "A")},
+    )
+    assert abs(ret - 0.10) < 1e-12
+    assert extra == 1

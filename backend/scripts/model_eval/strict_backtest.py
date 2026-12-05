@@ -31,7 +31,9 @@ import numpy as np
 import pandas as pd
 
 HORIZON = 5
-CYCLE_STEP = 6  # t 信号 -> t+1 买 -> t+6 卖；下一周期 t+6 信号、t+7 买
+CYCLE_STEP = 6
+# 涨跌停/停牌按板块规则由 trade_mask 预计算（compute_limits）；本文件不再用 9.5/19.5 猜）
+DEFAULT_TRADE_MASK = "data/quantdb/5_technical_derived/trade_mask/trade_mask.parquet"
 
 
 def to_suffix(s: str) -> str:
@@ -144,6 +146,7 @@ def exit_return(
     sym: str,
     entry_open: float,
     horizon: int = HORIZON,
+    blocked_short: set[tuple[str, str]] | None = None,
 ) -> tuple[float, int]:
     if entry_date not in cidx:
         return np.nan, -1
@@ -166,7 +169,10 @@ def exit_return(
             or pc <= 0
         ):
             continue
-        if c / pc - 1.0 <= -t + 0.003:
+        if blocked_short is not None:
+            if (cal[j], sym) in blocked_short:
+                continue
+        elif c / pc - 1.0 <= -t + 0.003:
             continue
         return c / entry_open - 1.0, extra
     return np.nan, -1
@@ -186,6 +192,7 @@ def run(
     neutralize_size: bool = False,
     size_buckets: int = 3,
     valuation_dir: str = "data/quantdb/5_technical_derived/valuation",
+    trade_mask_path: str = DEFAULT_TRADE_MASK,
 ) -> tuple[pd.DataFrame, dict]:
     p = pd.read_parquet(pred_path, columns=["symbol", "trade_date", "pred", "split"])
     p = p[p["split"] == split].copy()
@@ -222,12 +229,25 @@ def run(
     )
     st["is_st"] = True
 
+    blocked_long: set[tuple[str, str]] | None = None
+    blocked_short: set[tuple[str, str]] | None = None
+    if trade_mask_path and Path(trade_mask_path).is_file():
+        tm = pd.read_parquet(trade_mask_path, columns=["dt", "symbol", "blocked_long", "blocked_short"])
+        tm["dt"] = tm["dt"].astype(str)
+        blocked_long = set(zip(tm.loc[tm["blocked_long"], "dt"], tm.loc[tm["blocked_long"], "symbol"]))
+        blocked_short = set(zip(tm.loc[tm["blocked_short"], "dt"], tm.loc[tm["blocked_short"], "symbol"]))
     m = p.merge(entry, on=["entry_date", "sym"], how="left")
     m = m.merge(st, on=["entry_date", "sym"], how="left")
     m["is_st"] = m["is_st"].fillna(False)
     m["thr"] = m["sym"].map(thr)
     m["entry_chg"] = m["entry_open"] / m["entry_prev"] - 1.0
-    m["limit_up_open"] = m["entry_chg"] >= m["thr"] - 0.003
+    if blocked_long is not None:
+        m["mask_blocked_long"] = [
+            (str(d), str(s)) in blocked_long for d, s in zip(m["entry_date"], m["sym"])
+        ]
+        m["limit_up_open"] = m["mask_blocked_long"] & (~m["is_susp"])
+    else:
+        m["limit_up_open"] = m["entry_chg"] >= m["thr"] - 0.003
     m["is_susp"] = m["entry_open"].isna() | (m["entry_vol"].fillna(0) <= 0)
     m["is_new"] = m["entry_age"].fillna(0) < 60
     m["tradable"] = (
@@ -291,7 +311,8 @@ def run(
         recs = []
         for r in sel.itertuples(index=False):
             ret, extra = exit_return(
-                px, cal, cidx, r.entry_date, r.sym, r.entry_open, horizon
+                px, cal, cidx, r.entry_date, r.sym, r.entry_open, horizon,
+                blocked_short=blocked_short,
             )
             if np.isfinite(ret):
                 recs.append((r.date, ret, extra, r.entry_amt))
@@ -536,6 +557,7 @@ def main() -> None:
     ap.add_argument("--topn", default="20,50,100")
     ap.add_argument("--capital", default="100,200")
     ap.add_argument("--costs", default="0.0015,0.0025,0.0040")
+    ap.add_argument("--trade-mask", default=DEFAULT_TRADE_MASK)
     ap.add_argument("--out-dir", default="")
     ap.add_argument(
         "--horizon",
@@ -586,6 +608,7 @@ def main() -> None:
         neutralize_size=args.neutralize_size,
         size_buckets=args.size_buckets,
         valuation_dir=args.valuation_dir,
+        trade_mask_path=args.trade_mask,
     )
     out = Path(args.out_dir or f"data/model_eval/{model_id}")
     out.mkdir(parents=True, exist_ok=True)
