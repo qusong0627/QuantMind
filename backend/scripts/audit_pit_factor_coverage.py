@@ -25,15 +25,22 @@ def audit(pit_path: str, factor_glob: str) -> dict:
                 SELECT symbol, trade_date, delisted, in_all_a, in_liquid_a
                 FROM read_parquet(?)
             ), f AS (
-                SELECT DISTINCT symbol, CAST(date AS DATE) AS trade_date
+                SELECT symbol, CAST(date AS DATE) AS trade_date,
+                       max(mom_ret_5d) AS mom_ret_5d,
+                       max(fun_float_mv) AS fun_float_mv,
+                       max(ind_ret_5) AS ind_ret_5
                 FROM read_parquet(?)
+                GROUP BY 1, 2
             )
             SELECT count(*) AS pit_rows,
                    sum(CASE WHEN u.delisted THEN 1 ELSE 0 END) AS delisted_rows,
                    sum(CASE WHEN u.delisted AND f.symbol IS NOT NULL THEN 1 ELSE 0 END) AS delisted_covered,
                    sum(CASE WHEN f.symbol IS NOT NULL THEN 1 ELSE 0 END) AS covered_rows,
                    sum(CASE WHEN u.in_liquid_a THEN 1 ELSE 0 END) AS liquid_rows,
-                   sum(CASE WHEN u.in_liquid_a AND f.symbol IS NOT NULL THEN 1 ELSE 0 END) AS liquid_covered
+                   sum(CASE WHEN u.in_liquid_a AND f.symbol IS NOT NULL THEN 1 ELSE 0 END) AS liquid_covered,
+                   sum(CASE WHEN u.delisted AND f.mom_ret_5d IS NOT NULL THEN 1 ELSE 0 END) AS delisted_mom5,
+                   sum(CASE WHEN u.delisted AND f.fun_float_mv IS NOT NULL THEN 1 ELSE 0 END) AS delisted_mv,
+                   sum(CASE WHEN u.delisted AND f.ind_ret_5 IS NOT NULL THEN 1 ELSE 0 END) AS delisted_ind5
             FROM u LEFT JOIN f USING (symbol, trade_date)
             """,
             [pit_path, factor_glob],
@@ -58,7 +65,8 @@ def audit(pit_path: str, factor_glob: str) -> dict:
         ).fetchall()
     finally:
         con.close()
-    pit_rows, delisted_rows, delisted_cov, covered, liquid_rows, liquid_cov = (int(x or 0) for x in rows)
+    (pit_rows, delisted_rows, delisted_cov, covered, liquid_rows, liquid_cov,
+     delisted_mom5, delisted_mv, delisted_ind5) = (int(x or 0) for x in rows)
     def _pct(a: int, b: int) -> float:
         return round(100.0 * a / b, 2) if b else 0.0
     return {
@@ -68,6 +76,9 @@ def audit(pit_path: str, factor_glob: str) -> dict:
         "delisted_rows": delisted_rows,
         "delisted_covered": delisted_cov,
         "delisted_coverage_pct": _pct(delisted_cov, delisted_rows),
+        "delisted_mom_ret_5d_pct": _pct(delisted_mom5, delisted_rows),
+        "delisted_fun_float_mv_pct": _pct(delisted_mv, delisted_rows),
+        "delisted_ind_ret_5_pct": _pct(delisted_ind5, delisted_rows),
         "liquid_rows": liquid_rows,
         "liquid_covered": liquid_cov,
         "liquid_coverage_pct": _pct(liquid_cov, liquid_rows),
