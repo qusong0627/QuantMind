@@ -193,6 +193,7 @@ export const TrainingTargetConfig: React.FC<TrainingTargetConfigProps> = ({
                     executionPrice: 'open',
                     labelTransform: 'top_tail',
                     labelTopPct: 0.2,
+                    labelDropExtremePct: 0,
                   })}
                 >
                   Top20 分类

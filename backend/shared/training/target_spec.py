@@ -183,9 +183,10 @@ def validate_spec_semantics(spec: LabelTargetSpec) -> None:
             code="target_drop_extreme_unsupported_transform",
         )
     if spec.family == "classification_binary":
-        if transform.type != "rank":
+        if transform.type not in {"rank", "top_tail"}:
             raise TargetSpecError(
-                "classification_binary 只允许 transform.type=rank（训练端跳过变换）",
+                "classification_binary 只允许 transform.type=rank（涨跌方向）或 "
+                "top_tail（横截面 Top 桶 vs 其余）",
                 code="target_classification_transform_unsupported",
             )
         if transform.drop_extreme_pct != 0:
@@ -239,8 +240,8 @@ def spec_from_label_fields(
     )
     transform = str(fields.get("label_transform") or "rank").strip().lower()
     if family == "classification_binary":
-        # 训练容器在分类分支跳过变换；保留 rank 以维持旧 config 键值。
-        transform = "rank"
+        # rank=涨跌方向（旧口径）；top_tail=按日横截面 Top 桶 vs 其余。
+        transform = "top_tail" if transform == "top_tail" else "rank"
     spec = LabelTargetSpec(
         target_id=target_id,
         version=version,

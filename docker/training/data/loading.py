@@ -981,9 +981,18 @@ def load_data(
     # 连续标签而退化成语义不明确的回归任务。
     _target_mode = str(target_mode or "return").lower()
     if _target_mode == "classification":
-        from preprocessing import binarize_labels
+        from preprocessing import binarize_labels, binarize_top_tail
 
-        df["label"] = binarize_labels(df["label"].to_numpy())
+        if str(label_transform or "").strip().lower() == "top_tail":
+            df["label"] = binarize_top_tail(
+                df["label"], df["trade_date"], label_top_pct
+            )
+            logger.info(
+                "Classification target: cross-sectional top %.0f%% vs rest (by date)",
+                100.0 * float(label_top_pct),
+            )
+        else:
+            df["label"] = binarize_labels(df["label"].to_numpy())
         _n_pos = int((df["label"] == 1).sum())
         _n_neg = int((df["label"] == 0).sum())
         logger.info(

@@ -42,6 +42,25 @@ _WINSOR_QUANTILES = (0.01, 0.99)
 _CHUNK_DATES = 30
 
 
+def binarize_top_tail(
+    labels: pd.Series | np.ndarray,
+    dates: pd.Series | np.ndarray,
+    top_pct: float = 0.2,
+) -> np.ndarray:
+    """分类目标：按日截面 rank，最强 top_pct 记为 1，其余为 0。
+
+    与 ``binarize_labels`` 的「涨跌方向」不同，这是「横截面 Top 桶 vs 其余」；
+    用于 A 股相对强弱分类，避免全市场普涨日把几乎全部样本打成正类。
+    """
+    x = pd.Series(labels, copy=True).astype(np.float64)
+    d = pd.Series(dates)
+    pct = min(max(float(top_pct), 0.05), 0.5)
+    rank = x.groupby(d).rank(pct=True, method="average")
+    finite = np.isfinite(x.to_numpy(dtype=np.float64))
+    out = np.where(finite, (rank >= (1.0 - pct)).to_numpy(), np.nan)
+    return out.astype(np.float32)
+
+
 def binarize_labels(y: np.ndarray | pd.Series, threshold: float = 0.0) -> np.ndarray:
     """分类目标二值化：label > threshold → 1，否则 0。
 

@@ -144,6 +144,32 @@ def strict_report_gate(
         warnings.append(f"严格评估 HAC t={float(hac):.2f} < 2（统计不显著）")
     if psr is not None and float(psr) < 0.8:
         warnings.append(f"严格评估 PSR={float(psr):.2f} < 0.8")
+
+    # P4：严格评估必须带 PBO/DSR/HAC 机构闸门；旧报告缺 rigor 给警告不追溯阻断
+    rigor = segment.get("rigor") if isinstance(segment, dict) else None
+    if isinstance(rigor, dict) and rigor.get("sufficient"):
+        pbo = rigor.get("pbo") or {}
+        dsr = rigor.get("dsr") or {}
+        pbo_value = pbo.get("pbo") if pbo.get("sufficient") else None
+        dsr_value = dsr.get("dsr") if dsr.get("sufficient") else None
+        if pbo_value is not None and float(pbo_value) >= 0.5:
+            return True, f"严格评估 PBO={float(pbo_value):.2f} ≥ 0.5（过拟合风险高），禁止晋级", warnings
+        if pbo_value is not None and float(pbo_value) >= 0.25:
+            warnings.append(f"严格评估 PBO={float(pbo_value):.2f} ≥ 0.25（偏高）")
+        if dsr_value is not None and float(dsr_value) < 0.95:
+            warnings.append(f"严格评估 DSR={float(dsr_value):.2f} < 0.95")
+        rigor_hac = rigor.get("hac_t")
+        if rigor_hac is not None and float(rigor_hac) < 2:
+            warnings.append(f"严格评估 rigor HAC t={float(rigor_hac):.2f} < 2")
+        if rigor.get("action") == "block":
+            return True, "严格评估 P4 闸门结论=block，禁止晋级", warnings
+        if rigor.get("action") != "promote":
+            warnings.append(f"严格评估 P4 闸门建议={rigor.get('action')}（非 promote）")
+    elif isinstance(rigor, dict):
+        warnings.append(f"严格评估 P4 闸门不可评：{rigor.get('reason') or '证据不足'}")
+    else:
+        warnings.append("严格评估缺少 P4 rigor（旧报告）；建议重跑严格评估")
+
     if allow_fail and total <= 0:
         warnings.append(f"allow_strict_fail=true 放行负收益（{total:.2%}）")
     return False, "", warnings

@@ -22,6 +22,7 @@ from preprocessing import (  # noqa: E402
     _cross_sectional_zscore_numpy,
     _cross_sectional_zscore_pandas,
     binarize_labels,
+    binarize_top_tail,
     cross_sectional_label_transform,
     cross_sectional_median_fill,
     cross_sectional_preprocess,
@@ -324,3 +325,12 @@ def test_industry_excess_requires_industry() -> None:
             pd.Series([1.0, 2.0]), pd.to_datetime(["2024-01-02"] * 2),
             "industry_excess_rank",
         )
+
+
+def test_binarize_top_tail_is_cross_sectional_and_preserves_nan():
+    labels = pd.Series([0.01, 0.02, 0.03, 0.04, 0.05, np.nan, 0.01, 0.02, 0.03, 0.04, 0.05, 0.01])
+    dates = pd.to_datetime(["2024-01-02"] * 6 + ["2024-01-03"] * 6)
+    out = binarize_top_tail(labels, dates, top_pct=0.2)
+    assert 1 <= float(np.nansum(out[:6])) <= 2
+    assert 1 <= float(np.nansum(out[6:])) <= 2
+    assert np.isnan(out[5])  # 原始 label 缺失保持 NaN，由下游 drop

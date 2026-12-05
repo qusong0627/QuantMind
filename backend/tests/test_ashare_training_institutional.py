@@ -177,3 +177,20 @@ def test_industry_excess_target_contract():
     )
     assert spec.transform.type == "industry_excess_rank"
     assert spec.entry.price == "open"
+
+
+def test_top_tail_classification_target_contract():
+    from backend.shared.training.target_spec import spec_from_label_fields
+
+    spec = spec_from_label_fields(
+        {
+            "target_horizon_days": 10,
+            "target_mode": "classification",
+            "execution_price": "open",
+            "label_transform": "top_tail",
+            "label_top_pct": 0.2,
+        },
+        market="CN",
+    )
+    assert spec.family == "classification_binary"
+    assert spec.transform.type == "top_tail"

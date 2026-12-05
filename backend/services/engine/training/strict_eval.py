@@ -204,6 +204,88 @@ def summarize_batches(
     return out
 
 
+def rigor_from_batches(
+    per_top: dict[str, list[dict[str, Any]]],
+    *,
+    top_ns: tuple[int, ...] = DEFAULT_TOP_NS,
+    cost_bps: tuple[float, ...] = DEFAULT_COST_BPS,
+) -> dict[str, Any]:
+    """P4 机构闸门：TopN 批次矩阵 CSCV PBO + DSR + HAC + 高成本净收益。"""
+    try:
+        from backend.scripts.eval.stat_tools import deflated_sharpe_ratio, pbo_cscv
+    except Exception as exc:  # noqa: BLE001
+        return {"sufficient": False, "reason": f"stat_tools unavailable: {exc}"}
+    if not top_ns or not cost_bps:
+        return {"sufficient": False, "reason": "无 TopN/成本网格"}
+    ref_cost = float(sorted(cost_bps)[len(cost_bps) // 2]) / 1e4
+    high_cost = float(max(cost_bps)) / 1e4
+    series: dict[int, pd.Series] = {}
+    high_mean: dict[int, float] = {}
+    for n in top_ns:
+        rows = per_top.get(str(n)) or []
+        if len(rows) < 2:
+            continue
+        s = pd.Series(
+            [float(r["gross"]) - ref_cost for r in rows],
+            index=[str(r["signal"]) for r in rows],
+        )
+        series[int(n)] = s
+        high_mean[int(n)] = float(np.mean([float(r["gross"]) - high_cost for r in rows]))
+    if len(series) < 2:
+        return {"sufficient": False, "reason": f"参数组合不足（{len(series)} < 2）"}
+    matrix = pd.concat(series, axis=1).dropna()
+    if matrix.shape[0] < 20 or matrix.shape[1] < 2:
+        return {
+            "sufficient": False,
+            "reason": f"PBO 矩阵不足（T={matrix.shape[0]}，N={matrix.shape[1]}）",
+            "n_periods": int(matrix.shape[0]),
+            "n_params": int(matrix.shape[1]),
+        }
+
+    def _sharpe(x: pd.Series) -> float:
+        sd = float(x.std(ddof=1))
+        return float(x.mean() / sd) if sd > 0 else float("nan")
+
+    sharpes = {int(c): _sharpe(matrix[c]) for c in matrix.columns}
+    best_n = max(sharpes, key=lambda k: sharpes[k] if np.isfinite(sharpes[k]) else -1e9)
+    best = matrix[best_n]
+    n_trials = max(1, len(top_ns) * len(cost_bps))
+    pbo = pbo_cscv(matrix.to_numpy(dtype=float), n_splits=10)
+    dsr = deflated_sharpe_ratio(best.to_numpy(dtype=float), n_trials=n_trials)
+    best_hac = hac_t(best.to_numpy(dtype=float), lag=1)
+    high_net = high_mean.get(best_n, float("nan"))
+    checks = {
+        "pbo_low": bool(pbo.get("sufficient") and float(pbo.get("pbo")) <= 0.25),
+        "dsr_095": bool(dsr.get("sufficient") and float(dsr.get("dsr")) >= 0.95),
+        "hac_t_ge_2": bool(np.isfinite(best_hac) and best_hac >= 2.0),
+        "net_positive_high_cost": bool(np.isfinite(high_net) and high_net > 0),
+    }
+    if all(checks.values()):
+        action = "promote"
+    elif pbo.get("sufficient") and float(pbo.get("pbo")) >= 0.5:
+        action = "block"
+    elif sum(checks.values()) >= 2:
+        action = "hold"
+    else:
+        action = "watch"
+    return {
+        "sufficient": True,
+        "action": action,
+        "checks": checks,
+        "best_topn": int(best_n),
+        "reference_cost_bps": round(ref_cost * 1e4, 2),
+        "high_cost_bps": round(high_cost * 1e4, 2),
+        "n_trials": n_trials,
+        "n_periods": int(matrix.shape[0]),
+        "n_params": int(matrix.shape[1]),
+        "pbo": pbo,
+        "dsr": dsr,
+        "hac_t": round(float(best_hac), 3) if np.isfinite(best_hac) else None,
+        "best_sharpe": round(float(sharpes[best_n]), 4),
+        "high_cost_net_pct": round(float(high_net), 4),
+    }
+
+
 def _annualize(total: float, batches: int, horizon: int) -> float:
     """按「批次数 × horizon 个交易日」折年。"""
     if batches <= 0 or horizon <= 0:
@@ -439,6 +521,9 @@ def evaluate_run(
             f"top{n}": summarize_batches(per_top[str(n)], horizon=horizon, costs_bps=cost_bps)
             for n in top_ns
         }
+        report["results"][seg_name]["rigor"] = rigor_from_batches(
+            per_top, top_ns=top_ns, cost_bps=cost_bps
+        )
 
     return report
 
