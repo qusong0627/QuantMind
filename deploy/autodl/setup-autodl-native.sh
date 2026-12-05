@@ -95,6 +95,7 @@ import pandas
 mods = [
     "numpy", "pandas", "scipy", "pyarrow", "sklearn", "lightgbm", "xgboost",
     "catboost", "optuna", "yaml", "requests", "psutil", "shap", "duckdb", "quantdb_sdk",
+    "polars",
 ]
 missing = []
 for m in mods:
@@ -112,6 +113,7 @@ if [ "$NEED_CORE" != "0" ]; then
     info "核心依赖缺失或 pandas 主版本过高，开始安装（源: $PIP_INDEX）"
     pip_install numpy "pandas>=2.1,<3" scipy pyarrow scikit-learn \
         lightgbm xgboost catboost optuna pyyaml requests psutil shap duckdb quantdb-sdk \
+        "polars==2.0.0" \
         || error "核心依赖安装失败"
 else
     ok "核心依赖已就绪（pandas < 3）"
@@ -124,8 +126,8 @@ else
     pip_install pyqlib && ok "pyqlib 已安装" || warn "pyqlib 安装失败（不影响 QuantDB 直读训练）"
 fi
 
-"$PYTHON_BIN" -c "import lightgbm, duckdb, quantdb_sdk; print('deps OK')" >/dev/null
-ok "lightgbm / duckdb / quantdb-sdk 可导入"
+"$PYTHON_BIN" -c "import lightgbm, duckdb, quantdb_sdk, polars; print('deps OK')" >/dev/null
+ok "lightgbm / duckdb / quantdb-sdk / polars 可导入"
 
 # ── 2. 创建目录 ──────────────────────────────────────
 echo ""
@@ -395,7 +397,7 @@ info "日常增量：提交远程训练时编排器会再跑 quantdb_daily_sync.
 echo ""
 info "手工验证："
 echo "  set -a; . $NODE_ENV_FILE; set +a"
-echo "  $PYTHON_BIN -c \"import lightgbm, duckdb, quantdb_sdk; print('deps OK')\""
+echo "  $PYTHON_BIN -c \"import lightgbm, duckdb, quantdb_sdk, polars; print('deps OK')\""
 echo "  nvidia-smi"
 echo "  du -sh $FACTOR_DIR 2>/dev/null || true"
 echo ""

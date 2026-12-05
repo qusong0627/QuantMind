@@ -58,7 +58,7 @@ QUANTDB_API_KEY=qdb_xxx AUTO_DL=yes AUTODL_SINCE=2024-01-01 AUTODL_DATASETS=l1_f
 AUTODL_RESYNC=1 QUANTDB_API_KEY=qdb_xxx bash setup-autodl-native.sh
 ```
 
-脚本会：检测 Python / GPU；安装训练依赖（缺啥装啥，pandas 钉在 2.x）；创建 `/root/workspace` 与 `/root/autodl-fs/quantdb`；（可选）写入 API Key；按选择自动同步 / 增量 / 跳过并提示手动上传。
+脚本会：检测 Python / GPU；安装训练依赖（缺啥装啥，pandas 钉在 2.x，含 `polars==2.0.0` 供截面预处理多线程加速）；创建 `/root/workspace` 与 `/root/autodl-fs/quantdb`；（可选）写入 API Key；按选择自动同步 / 增量 / 跳过并提示手动上传。
 
 ## 数据集
 
@@ -96,7 +96,7 @@ Key 写入（格式统一为 `export QUANTDB_API_KEY=...`）：
 
 ```bash
 set -a; . /root/workspace/.env; set +a
-/root/miniconda3/bin/python -c "import lightgbm, duckdb, quantdb_sdk; print('deps OK')"
+/root/miniconda3/bin/python -c "import lightgbm, duckdb, quantdb_sdk, polars; print('deps OK')"
 nvidia-smi
 du -sh /root/autodl-fs/quantdb/6_ml_datasets
 ```
