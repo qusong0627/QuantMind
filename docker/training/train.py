@@ -174,6 +174,7 @@ from data.loading import load_data
 # label_return/OHLC/控制列导致 eval_report 退化为 label_rank。
 from data.eval_columns import EVAL_EXTRA_CANDIDATES as _EVAL_EXTRA_CANDIDATES  # noqa: E402
 from data.eval_columns import eval_extra_cols as _eval_extra_cols  # noqa: E402
+from data.pred_schema import compact_pred_frame  # noqa: E402
 
 
 def _attach_vol_model(
@@ -1881,8 +1882,14 @@ def main() -> int:
                 pred_df, split_frames, df, valid_features, cfg, workspace
             )
             pred_path = workspace / "pred.parquet"
-            pred_df.to_parquet(pred_path, engine="pyarrow", compression="zstd", index=False)
-            logger.info(f"Predictions saved to {pred_path} (score_direction={primary_direction})")
+            # 只裁剪落盘副本：内存 pred_df 保留 eval_report 需要的附加列。
+            pred_out = compact_pred_frame(pred_df)
+            pred_out.to_parquet(pred_path, engine="pyarrow", compression="zstd", index=False)
+            logger.info(
+                "Predictions saved to %s (%.1f MB, cols=%s, score_direction=%s)",
+                pred_path, pred_path.stat().st_size / 1024 / 1024,
+                list(pred_out.columns), primary_direction,
+            )
 
             pred_qlib = (
                 pred_df[["trade_date", "symbol", "pred"]]
@@ -1970,7 +1977,9 @@ def main() -> int:
                     next((r.get("val_ic") for r in (multi_result.get("comparison") or [])
                           if r.get("model_type") == mt), None)
                 )
-                _apply_score_direction(base_pred, base_direction).to_parquet(
+                compact_pred_frame(
+                    _apply_score_direction(base_pred, base_direction)
+                ).to_parquet(
                     base_pred_path, engine="pyarrow", compression="zstd", index=False
                 )
                 if base_direction == "reversed":
@@ -2184,9 +2193,15 @@ def main() -> int:
             )
 
             # 保存预测结果（parquet 压缩用于存档，比 pickle 小 ~10x）
+            # 只裁剪落盘副本：内存 pred_df 保留 eval_report 需要的附加列。
             pred_path = workspace / "pred.parquet"
-            pred_df.to_parquet(pred_path, engine="pyarrow", compression="zstd", index=False)
-            logger.info(f"Predictions saved to {pred_path} ({pred_path.stat().st_size/1024/1024:.1f} MB)")
+            pred_out = compact_pred_frame(pred_df)
+            pred_out.to_parquet(pred_path, engine="pyarrow", compression="zstd", index=False)
+            logger.info(
+                "Predictions saved to %s (%.1f MB, cols=%s)",
+                pred_path, pred_path.stat().st_size / 1024 / 1024,
+                list(pred_out.columns),
+            )
 
             # 同时保存回测引擎兼容格式 pred.pkl
             # 回测引擎要求: MultiIndex(datetime, instrument) + 'score' 列
