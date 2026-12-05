@@ -90,3 +90,11 @@ def test_loader_applies_executable_labels_with_trade_mask(tmp_path):
     )
     # 信号 0：t+1=1 买，原定 3 卖；3/4 跌停 → 顺延到 5
     assert abs(float(out.loc[0, "label"]) - (float(out.loc[5, "close"]) / float(out.loc[1, "open"]) - 1.0)) < 1e-12
+
+
+def test_net_of_cost_preserves_nan():
+    from backend.shared.training.execution import net_of_cost
+    out = net_of_cost(np.array([0.01, np.nan, -0.02]), 25.0)
+    assert abs(float(out[0]) - (0.01 - 0.0025)) < 1e-12
+    assert np.isnan(out[1])
+    assert abs(float(out[2]) - (-0.02 - 0.0025)) < 1e-12

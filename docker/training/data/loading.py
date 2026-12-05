@@ -276,6 +276,7 @@ def load_data(
     pit_warn_coverage: float = 0.95,
     execution_exit_filter: bool = False,
     execution_exit_max_delay: int = 10,
+    execution_cost_bps: float = 0.0,
 ) -> tuple:
     local_root = Path(local_dir).expanduser() if local_dir else None
     if local_root is None:
@@ -392,6 +393,7 @@ def load_data(
                     execution_lag_days=_EXECUTION_LAG_DAYS,
                     execution_exit_filter=bool(execution_exit_filter or str(execution_price).lower() == "open"),
                     execution_exit_max_delay=int(execution_exit_max_delay),
+                    execution_cost_bps=float(execution_cost_bps or 0.0),
                     target_hash=target_hash,
                     features=features,
                     factor_field_sources=factor_field_sources,
@@ -942,6 +944,15 @@ def load_data(
             horizon=_horizon,
             max_delay=max(0, int(execution_exit_max_delay)),
             quantdb_dir=quantdb_dir,
+        )
+
+    # P2.2：净标签（毛收益 - 往返成本）；必须在 rank/top_tail/分类变换之前。
+    if float(execution_cost_bps or 0.0) > 0:
+        from backend.shared.training.execution import net_of_cost
+        narrow["label"] = net_of_cost(narrow["label"].to_numpy(), float(execution_cost_bps))
+        logger.info(
+            "Label net of cost: %.1f bp (rows=%d, valid=%d)",
+            float(execution_cost_bps), len(narrow), int(narrow["label"].notna().sum()),
         )
 
     # ── 风险/多周期评估标签（不参与主训练目标）────────────────────────────

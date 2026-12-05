@@ -1624,6 +1624,7 @@ def main() -> int:
             # P1：PIT universe（含退市股/流动性）；与池名单同时生效
             pit_universe_path=(cfg.get("data", {}) or {}).get("pit_universe_path") or None,
             pit_universe_mode=str((cfg.get("data", {}) or {}).get("pit_universe_mode") or "all_a"),
+            execution_cost_bps=float((cfg.get("label", {}) or {}).get("execution_cost_bps") or 0.0),
         )
         cfg["_pit_coverage"] = df.attrs.get("qm_pit_coverage")
         _trim_memory("after load")

@@ -435,6 +435,26 @@ export const TrainingTargetConfig: React.FC<TrainingTargetConfigProps> = ({
                   </div>
                 </div>
               )}
+              {!locks.hideTopPct && (
+                <div>
+                  <div className="mb-1 text-xs font-semibold text-slate-700">标签往返成本</div>
+                  <InputNumber
+                    min={0}
+                    max={200}
+                    step={5}
+                    value={target.executionCostBps ?? 0}
+                    onChange={(value) => onTargetChange({
+                      ...target,
+                      executionCostBps: clamp(Number(value ?? 0), 0, 200),
+                    })}
+                    addonAfter="bp"
+                    className="w-full"
+                  />
+                  <div className="mt-1 text-[10px] leading-relaxed text-slate-500">
+                    毛收益扣往返成本后再做 rank/top_tail；A股预设 25bp。
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 

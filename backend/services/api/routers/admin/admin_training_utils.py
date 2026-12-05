@@ -482,6 +482,7 @@ def _normalize_payload(payload: dict[str, Any], allowed_features: list[str]) -> 
             "label_transform": req.label_transform,
             "label_top_pct": req.label_top_pct,
             "label_drop_extreme_pct": req.label_drop_extreme_pct,
+            "execution_cost_bps": req.execution_cost_bps,
         }
         legacy_spec = None
         try:
@@ -520,7 +521,9 @@ def _normalize_payload(payload: dict[str, Any], allowed_features: list[str]) -> 
             "label_transform": req.label_transform,
             "label_top_pct": req.label_top_pct,
             "label_drop_extreme_pct": req.label_drop_extreme_pct,
+            "execution_cost_bps": req.execution_cost_bps,
         }
+    label_fields["execution_cost_bps"] = float(req.execution_cost_bps or 0.0)
     # 重训/滚动派发携带原模型的 target_hash：覆盖后必须逐字节复现，否则拒绝。
     expected_target_hash = str(payload.get("expected_target_hash") or "").strip()
     if expected_target_hash and expected_target_hash != effective_spec.spec_hash():
@@ -656,6 +659,7 @@ def _normalize_payload(payload: dict[str, Any], allowed_features: list[str]) -> 
         "label_transform": label_fields["label_transform"],
         "label_top_pct": label_fields["label_top_pct"],
         "label_drop_extreme_pct": label_fields["label_drop_extreme_pct"],
+        "execution_cost_bps": label_fields.get("execution_cost_bps", 0.0),
         "label_formula": req.label_formula,
         "effective_trade_date": req.effective_trade_date,
         "training_window": req.training_window,

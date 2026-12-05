@@ -114,6 +114,8 @@ class LabelCfg(BaseModel):
         "industry_excess_rank",
         "industry_excess_zscore",
     ] = "rank"
+    # P2.2：训练标签扣往返成本（bp）；0=不扣（旧口径）
+    execution_cost_bps: float = 0.0
     # top_tail：只保留当日最强 top_pct 的排序，其余置 0（长多标签）
     label_top_pct: float = 0.2
     # MASTER 式极端标签清洗：只对 train 段按日剔除两端 pct（0~0.2）

@@ -99,6 +99,17 @@ describe('buildRetrainTrainingConfig', () => {
     expect(config.configuration.displayName).toBe('CN 79特征全量(不筛选) T+10');
   });
 
+  it('重训保留标签往返成本', () => {
+    const { config } = buildRetrainTrainingConfig({
+      model_id: 'm-cost',
+      display_name: 'cost',
+      market: 'CN',
+      config: { ...CONFIG_PAYLOAD, label: { ...CONFIG_PAYLOAD.label, execution_cost_bps: 25 } },
+      metadata: { model_type: 'lightgbm', market: 'CN' },
+    });
+    expect(config.configuration.target.executionCostBps).toBe(25);
+  });
+
   it('重训识别树模型 GPU 配置', () => {
     const { config } = buildRetrainTrainingConfig({
       model_id: 'm-gpu',

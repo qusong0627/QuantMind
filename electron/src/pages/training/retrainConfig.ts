@@ -324,6 +324,7 @@ export function buildRetrainTrainingConfig(payload: RetrainConfigPayload): Built
         : undefined,
     labelTopPct: asNumber(label.label_top_pct),
     labelDropExtremePct: asNumber(label.label_drop_extreme_pct),
+    executionCostBps: asNumber(label.execution_cost_bps) ?? 0,
     targetRef:
       targetId && targetId !== 'legacy'
         ? { id: targetId, version: asNumber(label.target_version ?? meta.target_version) ?? 1 }

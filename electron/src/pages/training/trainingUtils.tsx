@@ -87,6 +87,8 @@ export interface TrainingTarget {
   labelTopPct: number;
   /** MASTER 式极端标签清洗：只对训练段按日剔除两端比例（0 关闭，0~0.2） */
   labelDropExtremePct: number;
+  /** P2.2：训练标签扣往返成本（bp）；0=不扣 */
+  executionCostBps?: number;
   /** Target Contract：注册表目标引用；null/缺省 = legacy 自定义平铺口径 */
   targetRef?: { id: string; version: number } | null;
   /** 选中目标的冻结 spec（用于计算 overrides 与表单锁定；不进请求） */
@@ -131,6 +133,7 @@ export const normalizeTrainingTarget = (raw?: Partial<TrainingTarget> | null): T
     labelTransform,
     labelTopPct: clampNumber(source.labelTopPct, DEFAULT_TARGET.labelTopPct, 0.05, 0.5),
     labelDropExtremePct: clampNumber(source.labelDropExtremePct, DEFAULT_TARGET.labelDropExtremePct, 0, 0.2),
+    executionCostBps: clampNumber(source.executionCostBps, DEFAULT_TARGET.executionCostBps ?? 0, 0, 200),
     targetRef:
       source.targetRef && typeof source.targetRef.id === 'string' && Number(source.targetRef.version) >= 1
         ? { id: source.targetRef.id, version: Number(source.targetRef.version) }
@@ -1098,6 +1101,7 @@ export const DEFAULT_TARGET: TrainingTarget = {
   labelTransform: 'rank',
   labelTopPct: 0.2,
   labelDropExtremePct: 0,
+  executionCostBps: 0,
   targetRef: null,
   targetSpec: null,
   targetOverrides: null,
@@ -1909,6 +1913,7 @@ export const buildBackendTrainingPayload = (
     label_transform: request.target.labelTransform,
     label_top_pct: request.target.labelTopPct,
     label_drop_extreme_pct: request.target.labelDropExtremePct,
+    execution_cost_bps: request.target.executionCostBps ?? 0,
     prediction_mode: request.params.prediction_mode ?? 'point',
     label_formula: request.labelFormula,
     effective_trade_date: request.effectiveTradeDate,
@@ -2205,6 +2210,7 @@ export const parseTrainingResult = (
     label_transform: request.target.labelTransform,
     label_top_pct: request.target.labelTopPct,
     label_drop_extreme_pct: request.target.labelDropExtremePct,
+    execution_cost_bps: request.target.executionCostBps ?? 0,
     label_formula: request.labelFormula,
     training_window: request.trainingWindow,
     feature_count: request.selectedFeatures.length,

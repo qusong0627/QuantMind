@@ -59,6 +59,7 @@ def _full_legacy_config() -> dict:
             "label_transform": "rank",
             "label_top_pct": 0.2,
             "label_drop_extreme_pct": 0.0,
+            "execution_cost_bps": 0.0,
             "label_formula": "",
             "effective_trade_date": "",
             "training_window": "",

@@ -163,6 +163,7 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
     onTargetChange({
       ...target,
       executionPrice: 'open',
+      executionCostBps: 25,
       ...(target.mode === 'return' ? { labelTransform: 'rank' as const } : {}),
     });
     onContextChange({

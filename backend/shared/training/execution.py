@@ -73,3 +73,12 @@ def executable_forward_return(
     )
     out[exit_ok] = close_price[exit_idx_c[exit_ok]] / entry_price[entry_idx_c[exit_ok]] - 1.0
     return out
+
+
+def net_of_cost(labels: np.ndarray, cost_bps: float) -> np.ndarray:
+    """净收益标签：毛收益 - 单次往返成本（bp）；NaN 保持 NaN。"""
+    arr = np.asarray(labels, dtype=np.float64).copy()
+    cost = float(cost_bps or 0.0) / 1e4
+    if cost:
+        arr = arr - cost
+    return arr

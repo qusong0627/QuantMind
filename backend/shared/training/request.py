@@ -211,6 +211,7 @@ class TrainingRequest(BaseModel):
     label_transform: str = "rank"
     label_top_pct: float = 0.2
     label_drop_extreme_pct: float = 0.0
+    execution_cost_bps: float = 0.0
     label_formula: str = ""
     effective_trade_date: str = ""
     training_window: str = ""
@@ -504,6 +505,12 @@ class TrainingRequest(BaseModel):
                 status_code=422,
                 detail="label_drop_extreme_pct must be between 0 and 0.2",
             )
+        try:
+            execution_cost_bps = float(payload.get("execution_cost_bps") or 0.0)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=422, detail="execution_cost_bps must be a number")
+        if not (0.0 <= execution_cost_bps <= 200.0):
+            raise HTTPException(status_code=422, detail="execution_cost_bps must be between 0 and 200")
 
         label_formula = str(payload.get("label_formula") or "").strip()
         effective_trade_date = str(payload.get("effective_trade_date") or "").strip()
@@ -547,6 +554,7 @@ class TrainingRequest(BaseModel):
                 label_transform=label_transform,
                 label_top_pct=label_top_pct,
                 label_drop_extreme_pct=label_drop_extreme_pct,
+                execution_cost_bps=execution_cost_bps,
                 label_formula=label_formula,
                 effective_trade_date=effective_trade_date,
                 training_window=training_window,

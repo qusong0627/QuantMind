@@ -144,6 +144,21 @@ describe('集合训练提交载荷 buildBackendTrainingPayload', () => {
     expect(payload.dl_params).toMatchObject({ loss: 'rank_ic', amp: true });
   });
 
+  it('标签往返成本进入载荷', () => {
+    const request = buildTrainingRequest(
+      ['VOLUME48'],
+      [{ id: 'momentum', name: '动量', icon: null, features: [{ key: 'VOLUME48', label: 'VOLUME48' }] }],
+      DEFAULT_TIME_PERIODS,
+      { ...DEFAULT_TARGET, executionCostBps: 25 },
+      DEFAULT_PARAMS,
+      DEFAULT_CONTEXT,
+      '成本标签',
+      'CN',
+    );
+    const payload = buildBackendTrainingPayload(request, DEFAULT_TIME_PERIODS) as Record<string, unknown>;
+    expect(payload.execution_cost_bps).toBe(25);
+  });
+
   it('树模型 GPU 开关进入 xgb/catboost 参数', () => {
     const payload = buildPayload({ gbdtGpu: true, model_type: 'xgboost', model_types: ['xgboost', 'catboost'] });
     expect((payload.xgb_params as Record<string, unknown>).device).toBe('cuda');
