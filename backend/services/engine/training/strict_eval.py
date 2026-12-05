@@ -29,6 +29,7 @@ import pandas as pd
 DATA_ROOT = Path(os.getenv("QM_DATA_ROOT", "/data"))
 QDB = DATA_ROOT / "quantdb"
 KLINE = QDB / "1_kline_data" / "daily_forward"
+DELISTED_KLINE = QDB / "1_kline_data" / "daily_forward_delisted"
 INDEX = QDB / "1_kline_data" / "index_daily"
 TRADE_MASK = QDB / "5_technical_derived" / "trade_mask" / "trade_mask.parquet"
 ST_CACHE = QDB / "factor_research" / "st_pit_cache"
@@ -329,6 +330,7 @@ class StrictEvalData:
     """按需加载价格/指数/mask，带进程内缓存。"""
 
     kline_dir: Path = KLINE
+    delisted_kline_dir: Path = DELISTED_KLINE
     index_dir: Path = INDEX
     _price_cache: dict[str, pd.DataFrame] = field(default_factory=dict)
     _idx_day_cache: dict[str, dict[str, float]] = field(default_factory=dict)
@@ -338,19 +340,30 @@ class StrictEvalData:
     _snapshot_names: dict[str, str] | None = None
 
     def calendar(self, lo: str, hi: str) -> list[str]:
-        out = []
-        for entry in sorted(self.kline_dir.iterdir()):
-            if not entry.name.startswith("dt="):
+        days: set[str] = set()
+        for root in (self.kline_dir, self.delisted_kline_dir):
+            if not root.is_dir():
                 continue
-            day = entry.name[3:]
-            if lo <= day <= hi and (entry / "data.parquet").exists():
-                out.append(day)
-        return out
+            for entry in root.iterdir():
+                if not entry.name.startswith("dt="):
+                    continue
+                day = entry.name[3:]
+                if lo <= day <= hi and (entry / "data.parquet").exists():
+                    days.add(day)
+        return sorted(days)
 
     def prices(self, day: str, columns: tuple[str, ...] = ("open", "close", "amount")) -> pd.DataFrame:
         if day not in self._price_cache:
-            path = self.kline_dir / f"dt={day}" / "data.parquet"
-            self._price_cache[day] = pd.read_parquet(path, columns=["symbol", *columns])
+            frames = []
+            for root in (self.kline_dir, self.delisted_kline_dir):
+                path = root / f"dt={day}" / "data.parquet"
+                if path.is_file():
+                    frames.append(pd.read_parquet(path, columns=["symbol", *columns]))
+            if not frames:
+                raise FileNotFoundError(f"daily prices missing for {day}")
+            frame = pd.concat(frames, ignore_index=True)
+            # 主表优先；退市表补主表没有的票
+            self._price_cache[day] = frame.drop_duplicates("symbol", keep="first")
         return self._price_cache[day]
 
     def index_close(self, symbol: str, days: Iterable[str]) -> pd.Series:

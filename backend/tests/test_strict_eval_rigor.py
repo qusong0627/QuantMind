@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
 _REPO = Path(__file__).resolve().parents[2]
 if str(_REPO) not in sys.path:
@@ -84,3 +85,14 @@ def test_promotion_gate_warns_when_rigor_missing_old_report():
     )
     assert blocked is False
     assert any("P4 rigor" in w for w in warnings)
+
+
+def test_strict_data_includes_delisted(tmp_path):
+    main = tmp_path / "main"; delisted = tmp_path / "delisted"
+    for root, sym in ((main, "000001.SZ"), (delisted, "000004.SZ")):
+        d = root / "dt=20240102"; d.mkdir(parents=True)
+        pd.DataFrame({"symbol": [sym], "open": [10.0], "close": [11.0], "amount": [1e4]}).to_parquet(d / "data.parquet")
+    data = se.StrictEvalData(kline_dir=main, delisted_kline_dir=delisted, index_dir=tmp_path / "idx")
+    assert data.calendar("20240101", "20240103") == ["20240102"]
+    prices = data.prices("20240102")
+    assert set(prices["symbol"]) == {"000001.SZ", "000004.SZ"}

@@ -208,6 +208,8 @@ def load_data(
     pool_symbols: list[str] | None = None,
     pit_universe_path: str | None = None,
     pit_universe_mode: str = "all_a",
+    pit_min_coverage: float = 0.80,
+    pit_warn_coverage: float = 0.95,
 ) -> tuple:
     local_root = Path(local_dir).expanduser() if local_dir else None
     if local_root is None:
@@ -992,12 +994,46 @@ def load_data(
                 columns=["symbol", "trade_date", "in_all_a", "in_liquid_a"],
             )
             _before_pit = len(df)
-            df = apply_pit_universe(
-                df.reset_index(drop=True), _uni, mode=pit_universe_mode or "all_a"
+            _mode = pit_universe_mode or "all_a"
+            _flag = "in_liquid_a" if str(_mode).lower() in ("liquid", "liquid_a") else "in_all_a"
+            # 覆盖审计：预期 = PIT 中本次数据实际出现的代码 × 日期 × 模式；
+            # 实际 = 过滤后行数。因子源缺退市股时这里会显形，不静默丢样本。
+            _pool_source = pool_symbols if pool_symbols else df["symbol"].astype(str).tolist()
+            _syms = set(
+                str(raw).strip() if "." in str(raw) else (
+                    f"{str(raw)[2:]}.{str(raw)[:2]}" if str(raw)[:2] in ("SH", "SZ", "BJ") else str(raw)
+                )
+                for raw in _pool_source
             )
+            _pit_pool = _uni[_uni["symbol"].isin(_syms)]
+            _expected = int(_pit_pool[_flag].fillna(False).sum()) if _flag in _pit_pool else 0
+            df = apply_pit_universe(
+                df.reset_index(drop=True), _uni, mode=_mode
+            )
+            _coverage = (len(df) / _expected) if _expected else None
+            _cov = {
+                "mode": _mode,
+                "expected_rows": _expected,
+                "actual_rows": int(len(df)),
+                "coverage": round(float(_coverage), 6) if _coverage is not None else None,
+                "warning": None,
+            }
+            if _coverage is not None and _coverage < float(pit_warn_coverage):
+                _cov["warning"] = (
+                    f"PIT 因子覆盖率 {_coverage:.1%} < {float(pit_warn_coverage):.0%}；"
+                    "退市股或因子源存在缺失"
+                )
+                logger.warning(_cov["warning"])
+            if _coverage is not None and _coverage < float(pit_min_coverage):
+                raise RuntimeError(
+                    f"PIT 因子覆盖率 {_coverage:.1%} < 最低要求 {float(pit_min_coverage):.0%}；"
+                    "先补退市股因子/调整 universe，禁止静默训练"
+                )
+            df.attrs["qm_pit_coverage"] = _cov
             logger.info(
-                "After PIT universe (%s): %d rows (before=%d, date range=%s..%s)",
-                pit_universe_mode, len(df), _before_pit,
+                "After PIT universe (%s): %d rows (before=%d, coverage=%.1f%%, date range=%s..%s)",
+                _mode, len(df), _before_pit,
+                (100.0 * _coverage) if _coverage is not None else -1.0,
                 _uni["trade_date"].min() if len(_uni) else "—",
                 _uni["trade_date"].max() if len(_uni) else "—",
             )

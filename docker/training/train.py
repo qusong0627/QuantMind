@@ -1625,6 +1625,7 @@ def main() -> int:
             pit_universe_path=(cfg.get("data", {}) or {}).get("pit_universe_path") or None,
             pit_universe_mode=str((cfg.get("data", {}) or {}).get("pit_universe_mode") or "all_a"),
         )
+        cfg["_pit_coverage"] = df.attrs.get("qm_pit_coverage")
         _trim_memory("after load")
 
         # ── 标签诊断（训练前硬门）：NaN/正类率/每日截面/top-tail 稳定性 ──
@@ -2004,6 +2005,7 @@ def main() -> int:
                 "preprocessing": (cfg.get("preprocessing") or {}) if (cfg.get("preprocessing") or {}).get("enabled") else None,
                 "sample_weight": cfg.get("_sample_weight_stats"),
                 "seed_stability": cfg.get("_seed_stability"),
+                "pit_coverage": cfg.get("_pit_coverage"),
                 # 滚动训练溯源（P1）：campaign 关联（config.yaml 透传；缺失为 None）
                 "rolling_meta": cfg.get("rolling_meta") if isinstance(cfg.get("rolling_meta"), dict) else None,
                 # 数据指纹（P1 · §4.5）：可复现三件套的数据面——实况区间/行数、
@@ -2297,6 +2299,7 @@ def main() -> int:
                 "preprocessing": (cfg.get("preprocessing") or {}) if (cfg.get("preprocessing") or {}).get("enabled") else None,
                 "sample_weight": cfg.get("_sample_weight_stats"),
                 "seed_stability": cfg.get("_seed_stability"),
+                "pit_coverage": cfg.get("_pit_coverage"),
                 # 滚动训练溯源（P1）：campaign 关联（config.yaml 透传；缺失为 None）
                 "rolling_meta": cfg.get("rolling_meta") if isinstance(cfg.get("rolling_meta"), dict) else None,
                 # 数据指纹（P1 · §4.5）：可复现三件套的数据面——实况区间/行数、
