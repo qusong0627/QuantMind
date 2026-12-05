@@ -557,6 +557,12 @@ def _normalize_payload(payload: dict[str, Any], allowed_features: list[str]) -> 
                 " 要求特征列表包含市值列（total_cap / fun_total_mv / fun_float_mv）"
             ),
         )
+    _label_market = str((req.context or {}).get("market") or "CN").strip().upper()
+    if str(label_fields["label_transform"]).startswith("industry_excess") and _label_market != "CN":
+        raise HTTPException(
+            status_code=422,
+            detail="target_industry_excess_requires_cn: industry_excess_* 仅支持 CN 行业分类",
+        )
 
     target_meta_out = {
         "id": str(target_meta_in.get("id") or "legacy"),

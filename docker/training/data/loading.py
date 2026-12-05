@@ -579,7 +579,11 @@ def load_data(
             )
 
         # 行业条件化：合并 ind_code_l1（CSRC 一级行业编码）
-        if industry_as_feature or "ind_code_l1" in features:
+        if (
+            industry_as_feature
+            or "ind_code_l1" in features
+            or str(label_transform or "").startswith("industry_excess")
+        ):
             try:
                 # 优先从 QuantDB 全量挂载目录查找，回退到 feature_snapshots 子目录
                 _qdb_mount = os.getenv("QUANTDB_DATA_DIR", "/tmp/quantdb_data")
@@ -998,12 +1002,20 @@ def load_data(
                 "label_transform=size_excess_* requires a size column "
                 "(total_cap / fun_total_mv / fun_float_mv); add one to the feature list"
             )
+        _industry_mode = str(label_transform or "").startswith("industry_excess")
+        _industry_series = df["ind_code_l1"] if "ind_code_l1" in df.columns else None
+        if _industry_mode and _industry_series is None:
+            raise RuntimeError(
+                "label_transform=industry_excess_* requires ind_code_l1; "
+                "industry mapping not available for this market"
+            )
         df["label"] = cross_sectional_label_transform(
             df["label"],
             df["trade_date"],
             label_transform,
             top_pct=label_top_pct,
             size=_size_series,
+            industry=_industry_series,
         ).to_numpy()
         logger.info("Label transform: %s", label_transform)
 

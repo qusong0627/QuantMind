@@ -180,6 +180,12 @@ export const TrainingTargetConfig: React.FC<TrainingTargetConfigProps> = ({
                 </Button>
                 <Button
                   size="small"
+                  onClick={() => onTargetChange({ ...target, mode: 'return', executionPrice: 'open', labelTransform: 'industry_excess_rank' })}
+                >
+                  行业中性
+                </Button>
+                <Button
+                  size="small"
                   disabled={!classificationSupported}
                   onClick={() => onTargetChange({
                     ...target,
@@ -371,12 +377,19 @@ export const TrainingTargetConfig: React.FC<TrainingTargetConfigProps> = ({
                         { label: 'top-tail（只学最强尾部）', value: 'top_tail' },
                         { label: '同市值桶内超额 rank', value: 'size_excess_rank' },
                         { label: '同市值桶内超额 zscore', value: 'size_excess_zscore' },
+                        { label: '同行业超额 rank', value: 'industry_excess_rank' },
+                        { label: '同行业超额 zscore', value: 'industry_excess_zscore' },
                       ]}
                     />
                     <div className="mt-1 text-[10px] leading-relaxed text-slate-500">{buildLabelTransformSummary(target)}</div>
                     {target.labelTransform.startsWith('size_excess') && (
                       <div className="mt-1 text-[10px] leading-relaxed text-amber-600">
                         需要特征列表包含 total_cap 或 fun_total_mv，否则提交会被后端拒绝。
+                      </div>
+                    )}
+                    {target.labelTransform.startsWith('industry_excess') && (
+                      <div className="mt-1 text-[10px] leading-relaxed text-amber-600">
+                        需要 CN 行业分类（ind_code_l1）；非 CN 市场提交会被后端拒绝。
                       </div>
                     )}
                   </>

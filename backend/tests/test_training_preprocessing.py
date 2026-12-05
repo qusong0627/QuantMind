@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 
 # docker/training/preprocessing.py 是独立纯函数模块（无 backend 依赖），
 # 训练容器内与 train.py 同目录导入，测试时注入该目录。
@@ -301,3 +302,25 @@ def test_size_excess_rank_with_fun_total_mv() -> None:
     )
     assert out.notna().all()
     assert float(out.min()) >= -0.5 and float(out.max()) <= 0.5
+
+
+def test_industry_excess_removes_industry_mean() -> None:
+    df = pd.DataFrame({
+        "trade_date": pd.to_datetime(["2024-01-02"] * 4),
+        "label": [1.0, 1.0, 2.0, 2.0],
+        "ind_code_l1": [0.0, 0.0, 1.0, 1.0],
+    })
+    out = cross_sectional_label_transform(
+        df["label"], df["trade_date"], "industry_excess_zscore",
+        industry=df["ind_code_l1"],
+    )
+    # 每个 (日, 行业) 内部 label 相同 → 超额为 0 → std=0 → 有效行置 0
+    assert out.tolist() == [0.0, 0.0, 0.0, 0.0]
+
+
+def test_industry_excess_requires_industry() -> None:
+    with pytest.raises(ValueError):
+        cross_sectional_label_transform(
+            pd.Series([1.0, 2.0]), pd.to_datetime(["2024-01-02"] * 2),
+            "industry_excess_rank",
+        )

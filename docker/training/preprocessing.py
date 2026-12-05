@@ -472,6 +472,7 @@ def cross_sectional_label_transform(
     mode: str = "rank",
     top_pct: float = 0.2,
     size: pd.Series | np.ndarray | None = None,
+    industry: pd.Series | np.ndarray | None = None,
     n_size_buckets: int = 3,
 ) -> pd.Series:
     """标签按日截面变换：rank = pct rank - 0.5；zscore = (x-mean)/std；raw 原样。
@@ -481,6 +482,8 @@ def cross_sectional_label_transform(
     size_excess_rank / size_excess_zscore：先按日市值分桶（默认 3 桶），
     减去同桶均值得到「同市值桶内超额」，再做全局 rank/zscore。用于
     2026-11-11 的 size-neutral 重训（H1）；``size`` 必须传入（total_cap）。
+    industry_excess_rank / industry_excess_zscore：按 (日, 行业) 减行业均值后
+    再做截面 rank/zscore；``industry`` 必须传入（ind_code_l1/l2），仅 CN。
 
     NaN 透传；返回新 Series（不修改入参）。
     """
@@ -495,6 +498,22 @@ def cross_sectional_label_transform(
         key = _size_bucket_keys(d, size, n_size_buckets)
         excess = x - x.groupby(key).transform("mean")
         if mode == "size_excess_rank":
+            return (excess.groupby(d).rank(pct=True) - 0.5).astype(np.float32)
+        g = excess.groupby(d)
+        mu = g.transform("mean")
+        sd = g.transform(lambda s: s.std(ddof=0))
+        ok = sd.gt(0) & np.isfinite(sd)
+        out = (excess - mu).div(sd.where(ok))
+        out = out.mask(excess.notna() & ~ok, 0.0)
+        return out.astype(np.float32)
+    if mode in ("industry_excess_rank", "industry_excess_zscore"):
+        if industry is None:
+            raise ValueError(
+                f"{mode} requires an industry series (ind_code_l1/l2)"
+            )
+        ind = pd.Series(industry)
+        excess = x - x.groupby([d, ind]).transform("mean")
+        if mode == "industry_excess_rank":
             return (excess.groupby(d).rank(pct=True) - 0.5).astype(np.float32)
         g = excess.groupby(d)
         mu = g.transform("mean")

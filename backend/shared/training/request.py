@@ -455,12 +455,15 @@ class TrainingRequest(BaseModel):
             "top_tail",
             "size_excess_rank",
             "size_excess_zscore",
+            "industry_excess_rank",
+            "industry_excess_zscore",
         ):
             raise HTTPException(
                 status_code=422,
                 detail=(
                     "label_transform must be one of: rank, zscore, raw, top_tail, "
-                    "size_excess_rank, size_excess_zscore"
+                    "size_excess_rank, size_excess_zscore, industry_excess_rank, "
+                    "industry_excess_zscore"
                 ),
             )
         try:

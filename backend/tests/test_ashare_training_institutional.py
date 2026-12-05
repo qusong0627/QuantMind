@@ -161,3 +161,19 @@ def test_real_quantdb_ashare_audit():
         d = pd.read_parquet(detail, columns=["Symbol", "J_start"])
         j = pd.to_datetime(d["J_start"].astype(str), format="%Y%m%d", errors="coerce")
         assert j.notna().sum() > 1_000
+
+
+def test_industry_excess_target_contract():
+    from backend.shared.training.target_spec import spec_from_label_fields
+
+    spec = spec_from_label_fields(
+        {
+            "target_horizon_days": 10,
+            "target_mode": "return",
+            "execution_price": "open",
+            "label_transform": "industry_excess_rank",
+        },
+        market="CN",
+    )
+    assert spec.transform.type == "industry_excess_rank"
+    assert spec.entry.price == "open"

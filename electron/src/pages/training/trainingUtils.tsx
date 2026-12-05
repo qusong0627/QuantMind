@@ -72,7 +72,9 @@ export type LabelTransform =
   | 'raw'
   | 'top_tail'
   | 'size_excess_rank'
-  | 'size_excess_zscore';
+  | 'size_excess_zscore'
+  | 'industry_excess_rank'
+  | 'industry_excess_zscore';
 
 export interface TrainingTarget {
   mode: TargetMode;
@@ -102,6 +104,8 @@ const LABEL_TRANSFORMS: LabelTransform[] = [
   'top_tail',
   'size_excess_rank',
   'size_excess_zscore',
+  'industry_excess_rank',
+  'industry_excess_zscore',
 ];
 const EXECUTION_PRICES: ExecutionPrice[] = ['open', 'close'];
 
@@ -1299,7 +1303,11 @@ export const buildLabelTransformSummary = (target: TrainingTarget) => {
     case 'size_excess_rank':
       return '同市值桶内超额 → 截面 rank（需 total_cap 特征）';
     case 'size_excess_zscore':
-      return '同市值桶内超额 → 截面 zscore（需 total_cap 特征）';
+      return '同市值桶内超额 → 截面 zscore（需 total_cap / fun_total_mv）';
+    case 'industry_excess_rank':
+      return '同行业超额 → 截面 rank（需 CN 行业分类）';
+    case 'industry_excess_zscore':
+      return '同行业超额 → 截面 zscore（需 CN 行业分类）';
     default:
       return '截面 rank（每日 pct rank − 0.5）';
   }

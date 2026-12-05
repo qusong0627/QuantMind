@@ -30,6 +30,8 @@ TransformType = Literal[
     "top_tail",
     "size_excess_rank",
     "size_excess_zscore",
+    "industry_excess_rank",
+    "industry_excess_zscore",
 ]
 
 FAMILY_MODE: dict[str, str] = {
