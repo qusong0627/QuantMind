@@ -239,6 +239,8 @@ export interface TrainingParams {
   /** P3.2 多种子稳定性审计（仅树/线性；验证集 IC 离散度） */
   seedAuditEnabled?: boolean;
   seedAuditSeeds?: number;
+  /** 树模型 GPU（XGBoost device=cuda / CatBoost task_type=GPU；失败自动回退 CPU） */
+  gbdtGpu?: boolean;
   /** P3.3 Optuna 自动调参（训练段 purged CV；不碰 val/test） */
   optunaEnabled?: boolean;
   optunaTrials?: number;
@@ -956,6 +958,7 @@ export const DEFAULT_PARAMS: TrainingParams = {
   sampleNewListingDays: 0,
   seedAuditEnabled: false,
   seedAuditSeeds: 3,
+  gbdtGpu: false,
   optunaEnabled: false,
   optunaTrials: 20,
   optunaFolds: 3,
@@ -1957,6 +1960,7 @@ export const buildBackendTrainingPayload = (
               ? 'rank:pairwise'
               : 'reg:squarederror',
       ...(request.params.seed != null ? { seed: request.params.seed } : {}),
+      ...(request.params.gbdtGpu ? { device: 'cuda' } : {}),
     },
     catboost_params: {
       depth: request.params.cb_depth ?? request.params.max_depth ?? 6,
@@ -1975,6 +1979,7 @@ export const buildBackendTrainingPayload = (
             ? 'Logloss'
             : 'RMSE',
       ...(request.params.seed != null ? { random_seed: request.params.seed } : {}),
+      ...(request.params.gbdtGpu ? { task_type: 'GPU' } : {}),
     },
     dl_params: {
       hidden_size: request.params.dl_hidden_size ?? 64,

@@ -99,6 +99,24 @@ describe('buildRetrainTrainingConfig', () => {
     expect(config.configuration.displayName).toBe('CN 79特征全量(不筛选) T+10');
   });
 
+  it('重训识别树模型 GPU 配置', () => {
+    const { config } = buildRetrainTrainingConfig({
+      model_id: 'm-gpu',
+      display_name: 'gpu',
+      market: 'CN',
+      config: {
+        ...CONFIG_PAYLOAD,
+        model: {
+          ...CONFIG_PAYLOAD.model,
+          type: 'xgboost',
+          xgb_params: { device: 'cuda' },
+        },
+      },
+      metadata: { model_type: 'xgboost', market: 'CN' },
+    });
+    expect(config.configuration.params.gbdtGpu).toBe(true);
+  });
+
   it('重训保留缺失哨兵配置', () => {
     const { config } = buildRetrainTrainingConfig({
       model_id: 'm-sentinel',

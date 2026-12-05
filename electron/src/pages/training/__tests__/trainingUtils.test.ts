@@ -144,6 +144,12 @@ describe('集合训练提交载荷 buildBackendTrainingPayload', () => {
     expect(payload.dl_params).toMatchObject({ loss: 'rank_ic', amp: true });
   });
 
+  it('树模型 GPU 开关进入 xgb/catboost 参数', () => {
+    const payload = buildPayload({ gbdtGpu: true, model_type: 'xgboost', model_types: ['xgboost', 'catboost'] });
+    expect((payload.xgb_params as Record<string, unknown>).device).toBe('cuda');
+    expect((payload.catboost_params as Record<string, unknown>).task_type).toBe('GPU');
+  });
+
   it('缺失哨兵进入 preprocessing 载荷', () => {
     const payload = buildPayload({
       preprocessingEnabled: true,

@@ -261,14 +261,25 @@ def _train_xgb(cfg: dict, features: list[str], X_train: np.ndarray, y_train: np.
 
 
     evals_result: dict = {}
-    model = xgb.train(
-        params, dtrain,
+    _train_kwargs = dict(
         num_boost_round=num_boost_round,
         evals=[(dtrain, "train"), (dval, "valid")],
         evals_result=evals_result,
         early_stopping_rounds=early_stopping_rounds,
         verbose_eval=100,
     )
+    _gpu = str(params.get("device") or "").lower().startswith("cuda")
+    try:
+        model = xgb.train(params, dtrain, **_train_kwargs)
+    except Exception as exc:  # noqa: BLE001
+        if not _gpu:
+            raise
+        logger.warning("XGBoost GPU 训练失败，回退 CPU: %s", exc)
+        params.pop("device", None)
+        params["nthread"] = _TRAIN_NTHREAD
+        evals_result = {}
+        _train_kwargs["evals_result"] = evals_result
+        model = xgb.train(params, dtrain, **_train_kwargs)
     if feature_types:
         model.set_attr(qm_feature_types=json.dumps(feature_types))
         logger.info("XGBoost native categorical: %s (max_cat_to_onehot=%s)", cat_names, params.get("max_cat_to_onehot"))
@@ -346,7 +357,20 @@ def _train_catboost(cfg: dict, features: list[str], X_train: np.ndarray, y_train
         val_pool = Pool(X_val, label=y_val, weight=w_val, **_pool_kwargs)
 
     model = CatBoost(params)
-    model.fit(train_pool, eval_set=val_pool, early_stopping_rounds=max(1, int(model_cfg.get("early_stopping_rounds", 100) or 100)))
+    _fit_kwargs = dict(
+        eval_set=val_pool,
+        early_stopping_rounds=max(1, int(model_cfg.get("early_stopping_rounds", 100) or 100)),
+    )
+    try:
+        model.fit(train_pool, **_fit_kwargs)
+    except Exception as exc:  # noqa: BLE001
+        if str(params.get("task_type") or "").upper() != "GPU":
+            raise
+        logger.warning("CatBoost GPU 训练失败，回退 CPU: %s", exc)
+        params["task_type"] = "CPU"
+        params["thread_count"] = _TRAIN_NTHREAD
+        model = CatBoost(params)
+        model.fit(train_pool, **_fit_kwargs)
     return model
 
 def _classification_pos_weight(y_train: np.ndarray, sample_weight: tuple | None = None) -> float:
