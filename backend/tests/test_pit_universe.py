@@ -108,7 +108,7 @@ def test_pool_binding_resolves_all_a_pit(tmp_path: Path):
     out = resolve_training_pool({"pool_id": "pool:all_a_pit", "quantdb_dir": str(root), "pit_universe_path": str(tmp_path / "out" / "pit_universe.parquet")})
     assert out["pit_universe_mode"] == "all_a"
     assert out["pool_symbols"] == ["000001.SZ"]
-    assert out["pit_universe_path"].endswith("pit_universe.parquet")
+    assert out["pit_universe_path"] == "5_technical_derived/pit_universe/pit_universe.parquet"
 
 
 @pytest.mark.integration

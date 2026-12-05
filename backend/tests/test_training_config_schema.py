@@ -260,6 +260,9 @@ def test_builder_full_payload_split_and_xgb_strip():
         "features": [],
         "target_horizon_days": 3,
         "target_mode": "return",
+        "execution_cost_bps": 25,
+        "optuna": {"enabled": True, "n_trials": 5},
+        "seed_audit": {"enabled": True, "n_seeds": 3},
         "context": {"market": "CN"},
         "xgb_params": {"max_depth": -1, "eta": 0.1},
         "ensemble": "none",
@@ -279,4 +282,7 @@ def test_builder_full_payload_split_and_xgb_strip():
     assert out["model"]["xgb_params"] == {"eta": 0.1}
     assert out["wfa"]["strategy"] == "rolling"
     assert out["factor_selection"]["n_top"] == 80
+    assert out["label"]["execution_cost_bps"] == 25
+    assert out["optuna"] == {"enabled": True, "n_trials": 5}
+    assert out["seed_audit"] == {"enabled": True, "n_seeds": 3}
     assert dump_contract_dict(TrainingConfig.from_dict(out)) == out

@@ -1377,6 +1377,7 @@ class RemoteSSHOrchestrator(TrainingOrchestrator):
                 "label_transform": payload.get("label_transform", "rank"),
                 "label_top_pct": payload.get("label_top_pct", 0.2),
                 "label_drop_extreme_pct": payload.get("label_drop_extreme_pct", 0.0),
+                "execution_cost_bps": float(payload.get("execution_cost_bps") or 0.0),
                 "label_formula": payload.get("label_formula", ""),
             },
             "context": {
@@ -1388,6 +1389,8 @@ class RemoteSSHOrchestrator(TrainingOrchestrator):
                 "market": context.get("market", "CN"),
                 "industry_as_feature": context.get("industry_as_feature", False),
             },
+            "optuna": payload.get("optuna"),
+            "seed_audit": payload.get("seed_audit"),
             "explain": payload.get("explain", DEFAULT_EXPLAIN_CFG),
             "output": {
                 # native（免 docker）模式下产物写 work_dir 才能被 _pull_artifacts 拉回；

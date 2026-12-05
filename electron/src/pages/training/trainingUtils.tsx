@@ -1285,6 +1285,7 @@ export const parseTrainingConfig = (source: string): ImportedTrainingConfig => {
     model_type: modelType as ModelType,
     model_types: requestedModelTypes.length > 0 ? requestedModelTypes : [modelType as ModelType],
   } as TrainingParams;
+  const rawTarget = config.target as Record<string, unknown>;
   const target = normalizeTrainingTarget({
     mode: targetMode,
     horizonDays,
@@ -1292,6 +1293,13 @@ export const parseTrainingConfig = (source: string): ImportedTrainingConfig => {
     labelTransform: (config.target.labelTransform ?? config.target.label_transform) as LabelTransform | undefined,
     labelTopPct: (config.target.labelTopPct ?? config.target.label_top_pct) as number | undefined,
     labelDropExtremePct: (config.target.labelDropExtremePct ?? config.target.label_drop_extreme_pct) as number | undefined,
+    executionCostBps: Number(config.target.executionCostBps ?? config.target.execution_cost_bps ?? 0),
+    targetRef: isRecord(rawTarget.targetRef) && typeof rawTarget.targetRef.id === 'string'
+      ? { id: rawTarget.targetRef.id, version: Number(rawTarget.targetRef.version) || 1 }
+      : null,
+    targetSpec: isRecord(rawTarget.targetSpec) ? rawTarget.targetSpec : null,
+    targetOverrides: isRecord(rawTarget.targetOverrides) ? rawTarget.targetOverrides : null,
+    expectedTargetHash: typeof rawTarget.expectedTargetHash === 'string' ? rawTarget.expectedTargetHash : null,
   });
   const context = { ...DEFAULT_CONTEXT, ...config.context } as TrainingContext;
   const displayName = typeof config.displayName === 'string' ? config.displayName : '';
@@ -1307,6 +1315,9 @@ export const parseTrainingConfig = (source: string): ImportedTrainingConfig => {
       params,
       context,
       wfa,
+      poolRef: typeof config.poolRef === 'string' ? config.poolRef : null,
+      poolName: typeof config.poolName === 'string' ? config.poolName : null,
+      poolId: typeof config.poolId === 'string' ? config.poolId : null,
       lastSavedAt: new Date().toISOString(),
     },
     market: raw.market as TrainingContext['market'],

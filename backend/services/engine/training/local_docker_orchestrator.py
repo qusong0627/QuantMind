@@ -830,6 +830,7 @@ class LocalDockerOrchestrator(TrainingOrchestrator):
                     label_transform=payload.get("label_transform", "rank"),
                     label_top_pct=payload.get("label_top_pct", 0.2),
                     label_drop_extreme_pct=payload.get("label_drop_extreme_pct", 0.0),
+                    execution_cost_bps=float(payload.get("execution_cost_bps") or 0.0),
                     label_formula=payload.get("label_formula", ""),
                     effective_trade_date=payload.get("effective_trade_date", ""),
                     training_window=payload.get("training_window", ""),
@@ -874,6 +875,8 @@ class LocalDockerOrchestrator(TrainingOrchestrator):
                         else None
                     ),
                 ),
+                optuna=payload.get("optuna"),
+                seed_audit=payload.get("seed_audit"),
                 context=ContextCfg(
                     initial_capital=context.get("initial_capital", 1_000_000),
                     benchmark=context.get("benchmark", "SH000300"),

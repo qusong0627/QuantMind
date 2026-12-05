@@ -1080,8 +1080,14 @@ def load_data(
                 apply_pit_universe,
                 load_pit_universe,
             )
+            _pit_path = Path(pit_universe_path)
+            if not _pit_path.is_absolute():
+                _base = Path(quantdb_dir or local_dir or "")
+                _pit_path = _base / _pit_path
+            if not _pit_path.is_file():
+                raise RuntimeError(f"PIT universe 不存在: {_pit_path}")
             _uni = load_pit_universe(
-                pit_universe_path,
+                str(_pit_path),
                 start=str(pd.to_datetime(df["trade_date"]).min().date()),
                 end=str(pd.to_datetime(df["trade_date"]).max().date()),
                 columns=["symbol", "trade_date", "in_all_a", "in_liquid_a"],
@@ -1134,6 +1140,8 @@ def load_data(
                 raise RuntimeError("PIT universe filter removed all rows")
         except ImportError as exc:
             raise RuntimeError(f"PIT universe unavailable: {exc}") from exc
+        except Exception as exc:
+            raise RuntimeError(f"PIT universe load failed: {_pit_path}: {exc}") from exc
 
     # 保留原始收益标签：label 随后会被截面 rank（回归）或二值化（分类）改写，
     # 评估报告的分层收益 / 多空净值需要真实收益口径（train 端按需读取）。

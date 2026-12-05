@@ -99,6 +99,34 @@ describe('buildRetrainTrainingConfig', () => {
     expect(config.configuration.displayName).toBe('CN 79特征全量(不筛选) T+10');
   });
 
+  it('重训保留 Target Contract / PIT 池 / 成本并可被训练页解析', () => {
+    const built = buildRetrainTrainingConfig({
+      model_id: 'm-contract',
+      display_name: 'contract',
+      market: 'CN',
+      config: {
+        ...CONFIG_PAYLOAD,
+        data: { ...CONFIG_PAYLOAD.data, pool_id: 'pool:all_a_pit' },
+        label: {
+          ...CONFIG_PAYLOAD.label,
+          target_id: 'cn_t10_rank',
+          target_version: 2,
+          target_hash: 'hash-abc',
+          target_spec: { target_id: 'cn_t10_rank', version: 2 },
+          target_overrides: { horizon_days: 10 },
+          execution_cost_bps: 25,
+        },
+      },
+      metadata: { model_type: 'lightgbm', market: 'CN' },
+    });
+    const parsed = parseTrainingConfig(serializeTrainingConfig(built.config));
+    expect(parsed.draft.target.targetRef).toEqual({ id: 'cn_t10_rank', version: 2 });
+    expect(parsed.draft.target.expectedTargetHash).toBe('hash-abc');
+    expect(parsed.draft.target.executionCostBps).toBe(25);
+    expect(parsed.draft.poolRef).toBe('pool:all_a_pit');
+    expect(parsed.draft.poolId).toBe('pool:all_a_pit');
+  });
+
   it('重训保留容量/手数样本权重', () => {
     const { config } = buildRetrainTrainingConfig({
       model_id: 'm-cap',

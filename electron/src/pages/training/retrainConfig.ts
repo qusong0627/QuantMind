@@ -404,9 +404,9 @@ export function buildRetrainTrainingConfig(payload: RetrainConfigPayload): Built
       valMonths: 12,
       stepMonths: 12,
     },
-    poolRef: null,
-    poolName: null,
-    poolId: null,
+    poolRef: asString(data.pool_id) ?? asString(meta.pool_id) ?? null,
+    poolName: asString(data.pool_name) ?? asString(meta.pool_name) ?? null,
+    poolId: asString(data.pool_id) ?? asString(meta.pool_id) ?? null,
     extraFactorSources,
   };
 
