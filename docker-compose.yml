@@ -43,15 +43,18 @@ services:
     # 内存上限（2026-10-14 防假死；2026-10-15 顶格写拒绝风暴后 maxmemory 512mb→1024mb；
     # 2026-10-30 存量无 TTL 再触顶 → 1024mb→1536mb，运行态已 CONFIG SET 同步；
     # 2026-12-03 market:series 5588 键占 1.5G 再次触顶 → maxmemory 1536mb→4gb、容器 2g→5g，
-    # 运行态已 CONFIG SET / docker update 同步）。
+    # 运行态已 CONFIG SET / docker update 同步；
+    # 2026-12-04 同批 series 涨到 ~4.2G（5585 键、均约 1898 点，契约保留 6000 点，
+    # 满员约 13G）再次触顶，celery 因 noeviction 无法写入而重启循环 → maxmemory 4gb→16gb、
+    # 容器 5g→18g，运行态已 CONFIG SET / docker update 同步）。
     # 容器上限必须显著高于 --maxmemory，否则 Redis 进程未到软上限先被 OOM-kill。
-    mem_limit: 5g
-    memswap_limit: 5g
+    mem_limit: 18g
+    memswap_limit: 18g
     ports:
       - "127.0.0.1:6379:6379"
     # maxmemory-policy 必须为 noeviction：本实例同时承载 Celery broker/result backend，
     # allkeys-lru 会在内存压力下静默淘汰队列消息（定时任务表现为"没跑"）。
-    command: redis-server --appendonly yes --maxmemory 4gb --maxmemory-policy noeviction --databases 16 --bind 0.0.0.0
+    command: redis-server --appendonly yes --maxmemory 16gb --maxmemory-policy noeviction --databases 16 --bind 0.0.0.0
     volumes:
       - redis-data:/data
     healthcheck:
