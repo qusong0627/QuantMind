@@ -354,7 +354,11 @@ def _sample_weight_requested(payload: dict[str, Any]) -> bool:
         half_life = float(sw.get("time_decay_half_life_days") or 0)
     except (TypeError, ValueError):
         half_life = 0.0
-    return bool(tradeable or st or date_equal or half_life > 0)
+    try:
+        new_listing_days = int(float(sw.get("new_listing_days") or 0))
+    except (TypeError, ValueError):
+        new_listing_days = 0
+    return bool(tradeable or st or date_equal or half_life > 0 or new_listing_days > 0)
 
 
 def _target_gate_mode(env_key: str) -> str:
@@ -651,11 +655,16 @@ def _normalize_payload(payload: dict[str, Any], allowed_features: list[str]) -> 
             half_life = max(0, int(float(raw_sw.get("time_decay_half_life_days") or 0)))
         except (TypeError, ValueError):
             half_life = 0
+        try:
+            new_listing_days = max(0, min(730, int(float(raw_sw.get("new_listing_days") or 0))))
+        except (TypeError, ValueError):
+            new_listing_days = 0
         normalized["sample_weight"] = {
             "tradeable_mask": _coerce_flag(raw_sw.get("tradeable_mask"), False),
             "st": _coerce_flag(raw_sw.get("st"), False),
             "time_decay_half_life_days": half_life,
             "date_equal": _coerce_flag(raw_sw.get("date_equal"), False),
+            "new_listing_days": new_listing_days,
         }
         # 提交期即拦截：tradeable_mask/st 只有 CN 有行情/ST 数据，
         # 非 CN 市场必须让任务在**启动前**失败，而不是加载完 30 分钟数据后

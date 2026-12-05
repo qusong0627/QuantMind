@@ -219,6 +219,7 @@ export function buildRetrainTrainingConfig(payload: RetrainConfigPayload): Built
     sampleExcludeST: sampleWeightsSupported && sampleWeight.st === true,
     sampleDecayHalfLifeDays: asNumber(sampleWeight.time_decay_half_life_days) ?? 0,
     sampleDateEqual: sampleWeight.date_equal === true,
+    sampleNewListingDays: asNumber(sampleWeight.new_listing_days) ?? 0,
   };
 
   const modelParams = asRecord(model.params);

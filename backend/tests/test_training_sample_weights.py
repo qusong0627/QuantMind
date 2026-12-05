@@ -114,3 +114,29 @@ def test_date_equal_equalizes_date_totals():
         frame, quantdb_dir=None, config={"date_equal": True}, with_decay=False
     )
     assert list(w_val) == [1.0, 1.0, 1.0, 1.0]
+
+
+def test_new_listing_days_zeroes_recent(tmp_path: Path):
+    detail_dir = tmp_path / "2_base_sector" / "instrument_detail"
+    detail_dir.mkdir(parents=True)
+    pd.DataFrame({
+        "Symbol": ["600000.SH", "000001.SZ"],
+        "J_start": ["20231201", "20230101"],
+    }).to_parquet(detail_dir / "instrument_detail.parquet")
+    frame = pd.DataFrame({
+        "symbol": ["SH600000", "SZ000001"],
+        "trade_date": pd.to_datetime(["2024-01-02", "2024-06-03"]),
+    })
+    w = sw.build_weights(
+        frame, quantdb_dir=tmp_path, config={"new_listing_days": 120}, with_decay=False
+    )
+    assert w[0] == 0.0   # 上市约 32 天，120 天内
+    assert w[1] == 1.0   # 上市约 520 天
+
+
+def test_new_listing_missing_detail_fails_closed(tmp_path: Path):
+    with pytest.raises(RuntimeError):
+        sw.build_weights(
+            _frame(), quantdb_dir=tmp_path, config={"new_listing_days": 120},
+            with_decay=False,
+        )

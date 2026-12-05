@@ -155,6 +155,7 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
       sampleExcludeST: sampleWeightSupported,
       sampleDecayHalfLifeDays: sampleWeightSupported ? 730 : 0,
       sampleDateEqual: sampleWeightSupported,
+      sampleNewListingDays: sampleWeightSupported ? 120 : 0,
     });
     onTargetChange({
       ...target,
@@ -975,7 +976,7 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
                   <Tag color="gold" className="!m-0">CN</Tag>
                 </div>
                 <div className="text-[11px] text-amber-800 leading-relaxed">
-                  T+1 开盘成交 · 可交易/剔除 ST · 2 年时间衰减 · 按日等权 · 截面 rank + 2.5%/97.5% 缩尾
+                  T+1 开盘成交 · 可交易/剔除 ST · 剔除上市不足 120 天新股 · 2 年时间衰减 · 按日等权 · 截面 rank + 2.5%/97.5% 缩尾
                 </div>
                 <div className="text-[10px] text-amber-700/80">
                   一键覆盖当前预处理 / 样本卫生 / 目标成交价；模型与特征不变。仅 A 股可用。DL 模型不支持样本权重，选择 DL 时只应用预处理与 T+1 开盘。
@@ -1055,6 +1056,24 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
                   />
                 </div>
               </Tooltip>
+              <div className="space-y-1">
+                <div className="text-[11px] text-slate-500">新股过滤（上市不足）</div>
+                <Select
+                  size="small"
+                  className="w-full"
+                  disabled={market !== 'CN'}
+                  value={params.sampleNewListingDays || 0}
+                  onChange={(v) =>
+                    onParamsChange({ ...params, sampleNewListingDays: Number(v) })
+                  }
+                  options={[
+                    { value: 0, label: '不过滤' },
+                    { value: 60, label: '60 天' },
+                    { value: 120, label: '120 天（A股专业）' },
+                    { value: 250, label: '250 天' },
+                  ]}
+                />
+              </div>
             </div>
           </div>
 

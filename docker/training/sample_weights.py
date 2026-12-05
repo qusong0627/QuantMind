@@ -48,10 +48,12 @@ def build_weights(
 
     tradeable = bool(cfg.get("tradeable_mask"))
     exclude_st = bool(cfg.get("st"))
-    if tradeable or exclude_st:
+    new_listing_days = max(0, int(float(cfg.get("new_listing_days") or 0)))
+    if tradeable or exclude_st or new_listing_days > 0:
         if market.upper() != "CN":
             raise RuntimeError(
-                f"sample_weight.tradeable_mask/st 仅支持 CN（当前 market={market}）"
+                "sample_weight.tradeable_mask/st/new_listing_days 仅支持 CN"
+                f"（当前 market={market}）"
             )
         root = Path(quantdb_dir or "")
         if not str(root) or not root.exists():
@@ -108,6 +110,28 @@ def build_weights(
                 "sample_weight: ST zeroed %d/%d rows (%.2f%%)",
                 int(hit.sum()), n, 100.0 * hit.sum() / max(1, n),
             )
+
+    if new_listing_days > 0:
+        detail_path = (
+            root / "2_base_sector" / "instrument_detail" / "instrument_detail.parquet"
+        )
+        if not detail_path.exists():
+            raise RuntimeError(f"instrument_detail.parquet 不存在：{detail_path}")
+        detail = pd.read_parquet(detail_path, columns=["Symbol", "J_start"])
+        detail["Symbol"] = detail["Symbol"].astype(str)
+        jstart = pd.to_datetime(
+            detail["J_start"].astype(str), format="%Y%m%d", errors="coerce"
+        )
+        jmap = dict(zip(detail["Symbol"], jstart, strict=True))
+        symbols = to_suffix(frame["symbol"])
+        dates = pd.to_datetime(frame["trade_date"])
+        age = (dates - symbols.map(jmap)).dt.days
+        hit = (age.notna() & (age < new_listing_days)).to_numpy()
+        weights[hit] = 0.0
+        logger.info(
+            "sample_weight: new_listing_days=%d zeroed %d/%d rows (%.2f%%)",
+            new_listing_days, int(hit.sum()), n, 100.0 * hit.sum() / max(1, n),
+        )
 
     # 按交易日等权：每个交易日总权重相同，避免后期股票多的日期主导（仅 train）。
     if with_decay and bool(cfg.get("date_equal")) and "trade_date" in frame.columns:
