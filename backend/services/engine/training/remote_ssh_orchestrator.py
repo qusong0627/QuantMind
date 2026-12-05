@@ -1337,6 +1337,7 @@ class RemoteSSHOrchestrator(TrainingOrchestrator):
         """
         context = payload.get("context", {}) if isinstance(payload.get("context"), dict) else {}
         features = payload.get("features", []) or []
+        target_meta = payload.get("target_meta") if isinstance(payload.get("target_meta"), dict) else {}
 
         config: dict[str, Any] = {
             "run_id": run_id,
@@ -1377,9 +1378,23 @@ class RemoteSSHOrchestrator(TrainingOrchestrator):
                 "label_transform": payload.get("label_transform", "rank"),
                 "label_top_pct": payload.get("label_top_pct", 0.2),
                 "label_drop_extreme_pct": payload.get("label_drop_extreme_pct", 0.0),
-                "execution_cost_bps": float(payload.get("execution_cost_bps") or 0.0),
+                "execution_cost_bps": payload.get("execution_cost_bps"),
                 "label_formula": payload.get("label_formula", ""),
+                "effective_trade_date": payload.get("effective_trade_date", ""),
+                "training_window": payload.get("training_window", ""),
+                "target_id": target_meta.get("id") if target_meta.get("source") == "registry" else None,
+                "target_version": target_meta.get("version") if target_meta.get("source") == "registry" else None,
+                "target_hash": target_meta.get("effective_hash") if target_meta.get("source") == "registry" else None,
+                "target_base_hash": target_meta.get("base_hash") if target_meta.get("source") == "registry" else None,
+                "target_status": target_meta.get("status") if target_meta.get("source") == "registry" else None,
+                "target_spec": target_meta.get("spec") if target_meta.get("source") == "registry" else None,
+                "target_overrides": target_meta.get("overrides") if target_meta.get("source") == "registry" else None,
+                "label_contract_version": (
+                    int(target_meta.get("spec", {}).get("label_contract_version") or 1)
+                    if target_meta.get("source") == "registry" else None
+                ),
             },
+            "sample_weight": payload.get("sample_weight"),
             "context": {
                 "initial_capital": context.get("initial_capital", 1_000_000),
                 "benchmark": context.get("benchmark", "SH000300"),

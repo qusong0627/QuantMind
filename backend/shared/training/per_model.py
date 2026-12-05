@@ -40,6 +40,8 @@ _SHARED_FIELDS: dict[str, Any] = {
     "label_transform": (Any, None),
     "label_top_pct": (Any, None),
     "label_drop_extreme_pct": (Any, None),
+    "execution_cost_bps": (Any, None),
+    "pool_id": (Any, None),
     "label_formula": (Any, None),
     "effective_trade_date": (Any, None),
     "training_window": (Any, None),

@@ -46,11 +46,22 @@ def resolve_training_pool(payload: dict[str, Any] | None) -> dict[str, Any]:
             or os.getenv("QM_QUANTDB_DATA_DIR")
             or "/data/quantdb"
         )
-        _pit_rel = "5_technical_derived/pit_universe/pit_universe.parquet"
-        path = (
-            str(data.get("pit_universe_path") or "").strip()
-            or str(Path(quantdb_dir) / _pit_rel)
-        )
+        _pit_default = "5_technical_derived/pit_universe/pit_universe.parquet"
+        _raw_pit = str(data.get("pit_universe_path") or "").strip()
+        if _raw_pit:
+            _raw_path = Path(_raw_pit)
+            if _raw_path.is_absolute():
+                try:
+                    _pit_rel = str(_raw_path.relative_to(Path(quantdb_dir)))
+                except ValueError as exc:
+                    raise RuntimeError(
+                        f"pit_universe_path 必须在 quantdb_dir({quantdb_dir}) 下: {_raw_pit}"
+                    ) from exc
+            else:
+                _pit_rel = _raw_pit
+        else:
+            _pit_rel = _pit_default
+        path = str(Path(quantdb_dir) / _pit_rel)
         if not Path(path).is_file():
             raise RuntimeError(
                 f"PIT universe 不存在: {path}；先运行 backend/scripts/build_pit_universe.py"

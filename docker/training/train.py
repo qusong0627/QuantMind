@@ -1953,8 +1953,10 @@ def main() -> int:
                     logger.info("base pred %s 已按反向模型取负", mt)
 
             # 构造 metadata
+            _seed_train = (split_frames or {}).get("train")
+            _seed_valid = (split_frames or {}).get("valid")
             cfg["_seed_stability"] = _maybe_run_seed_audit(
-                cfg, valid_features, train_df, val_df
+                cfg, valid_features, _seed_train, _seed_valid
             )
             metadata = {
                 "run_id": run_id, "job_name": job_name,
@@ -2262,8 +2264,10 @@ def main() -> int:
                 logger.warning("SHAP summary failed: %s", shap_info.get("error") or "unknown")
 
             # 构造 metadata
+            _seed_train = (split_frames or {}).get("train")
+            _seed_valid = (split_frames or {}).get("valid")
             cfg["_seed_stability"] = _maybe_run_seed_audit(
-                cfg, valid_features, train_df, val_df
+                cfg, valid_features, _seed_train, _seed_valid
             )
             metadata = {
                 "run_id": run_id, "job_name": job_name,

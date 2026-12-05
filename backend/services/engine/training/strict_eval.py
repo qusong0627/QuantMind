@@ -438,13 +438,24 @@ def evaluate_run(
         raise FileNotFoundError(f"pred.parquet not found: {pred_file}")
     loader = data or StrictEvalData()
 
-    pred = pd.read_parquet(pred_file, columns=["symbol", "trade_date", "pred"])
+    _pred_cols = ["symbol", "trade_date", "pred", "split"]
+    try:
+        pred = pd.read_parquet(pred_file, columns=_pred_cols)
+    except Exception:
+        pred = pd.read_parquet(pred_file, columns=["symbol", "trade_date", "pred"])
     pred["trade_date"] = pd.to_datetime(pred["trade_date"]).dt.strftime("%Y%m%d")
     pred["symbol"] = to_suffix(pred["symbol"])
     pred = pred.dropna(subset=["pred"])
 
     if segments is None:
-        segments = {"test": (pred["trade_date"].min(), pred["trade_date"].max())}
+        # 绝不能用 full pred 区间冒充 test：pred 覆盖 train/valid/test，
+        # 否则晋升闸门会在样本内数据上给结论。
+        if "split" not in pred.columns:
+            raise ValueError("strict eval segments missing and pred.parquet has no split column")
+        test_part = pred[pred["split"].astype(str).str.lower() == "test"]
+        if test_part.empty:
+            raise ValueError("strict eval pred.parquet has no test segment")
+        segments = {"test": (test_part["trade_date"].min(), test_part["trade_date"].max())}
 
     report: dict[str, Any] = {
         "version": 1,

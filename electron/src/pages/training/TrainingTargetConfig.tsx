@@ -451,7 +451,7 @@ export const TrainingTargetConfig: React.FC<TrainingTargetConfigProps> = ({
                     className="w-full"
                   />
                   <div className="mt-1 text-[10px] leading-relaxed text-slate-500">
-                    毛收益扣往返成本后再做 rank/top_tail；A股预设 25bp。
+                    仅 raw / 分类会改变标签；rank / top_tail / 超额变换对常数成本不敏感。
                   </div>
                 </div>
               )}

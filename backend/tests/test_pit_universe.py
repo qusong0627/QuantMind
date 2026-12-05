@@ -103,9 +103,10 @@ def test_pool_binding_resolves_all_a_pit(tmp_path: Path):
     st = root / "factor_research" / "st_pit_cache"
     st.mkdir(parents=True)
     pd.DataFrame({"symbol": ["000001.SZ"], "time": ["20240102"], "is_st": [False]}).to_parquet(st / "000001.SZ.parquet")
-    build_pit_universe(root, tmp_path / "out")
+    out_dir = root / "5_technical_derived" / "pit_universe"
+    build_pit_universe(root, out_dir)
     from backend.services.engine.training.pool_binding import resolve_training_pool
-    out = resolve_training_pool({"pool_id": "pool:all_a_pit", "quantdb_dir": str(root), "pit_universe_path": str(tmp_path / "out" / "pit_universe.parquet")})
+    out = resolve_training_pool({"pool_id": "pool:all_a_pit", "quantdb_dir": str(root)})
     assert out["pit_universe_mode"] == "all_a"
     assert out["pool_symbols"] == ["000001.SZ"]
     assert out["pit_universe_path"] == "5_technical_derived/pit_universe/pit_universe.parquet"

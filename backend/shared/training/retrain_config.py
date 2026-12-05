@@ -54,6 +54,8 @@ _METADATA_KEYS = (
     "label_formula",
     "execution_lag_days",
     "factor_source",
+    "pool_id",
+    "pool_checksum",
     "display_name",
 )
 

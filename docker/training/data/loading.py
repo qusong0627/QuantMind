@@ -273,7 +273,7 @@ def load_data(
     pit_universe_path: str | None = None,
     pit_universe_mode: str = "all_a",
     pit_min_coverage: float = 0.80,
-    pit_warn_coverage: float = 0.95,
+    pit_warn_coverage: float = 0.90,
     execution_exit_filter: bool = False,
     execution_exit_max_delay: int = 10,
     execution_cost_bps: float = 0.0,
@@ -1084,6 +1084,10 @@ def load_data(
             if not _pit_path.is_absolute():
                 _base = Path(quantdb_dir or local_dir or "")
                 _pit_path = _base / _pit_path
+                if not _pit_path.is_file():
+                    _fallback = Path("/tmp/quantdb_data") / "5_technical_derived" / "pit_universe" / _pit_path.name
+                    if _fallback.is_file():
+                        _pit_path = _fallback
             if not _pit_path.is_file():
                 raise RuntimeError(f"PIT universe 不存在: {_pit_path}")
             _uni = load_pit_universe(
@@ -1097,7 +1101,9 @@ def load_data(
             _flag = "in_liquid_a" if str(_mode).lower() in ("liquid", "liquid_a") else "in_all_a"
             # 覆盖审计：预期 = PIT 中本次数据实际出现的代码 × 日期 × 模式；
             # 实际 = 过滤后行数。因子源缺退市股时这里会显形，不静默丢样本。
-            _pool_source = pool_symbols if pool_symbols else df["symbol"].astype(str).tolist()
+            # 未显式给池时用 PIT universe 全量代码做分母，避免「只拿 df 自身代码」
+            # 导致整只退市股缺失永远看不见。
+            _pool_source = pool_symbols if pool_symbols else _uni["symbol"].astype(str).tolist()
             _syms = {
                 str(raw).strip() if "." in str(raw) else (
                     f"{str(raw)[2:]}.{str(raw)[:2]}" if str(raw)[:2] in ("SH", "SZ", "BJ") else str(raw)

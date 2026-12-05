@@ -241,6 +241,7 @@ def run(
     m["is_st"] = m["is_st"].fillna(False)
     m["thr"] = m["sym"].map(thr)
     m["entry_chg"] = m["entry_open"] / m["entry_prev"] - 1.0
+    m["is_susp"] = m["entry_open"].isna() | (m["entry_vol"].fillna(0) <= 0)
     if blocked_long is not None:
         m["mask_blocked_long"] = [
             (str(d), str(s)) in blocked_long for d, s in zip(m["entry_date"], m["sym"], strict=True)
@@ -248,7 +249,6 @@ def run(
         m["limit_up_open"] = m["mask_blocked_long"] & (~m["is_susp"])
     else:
         m["limit_up_open"] = m["entry_chg"] >= m["thr"] - 0.003
-    m["is_susp"] = m["entry_open"].isna() | (m["entry_vol"].fillna(0) <= 0)
     m["is_new"] = m["entry_age"].fillna(0) < 60
     m["tradable"] = (
         (~m["is_st"]) & (~m["limit_up_open"]) & (~m["is_susp"]) & (~m["is_new"])

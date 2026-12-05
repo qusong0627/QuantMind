@@ -167,7 +167,8 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
     onTargetChange({
       ...target,
       executionPrice: 'open',
-      executionCostBps: 25,
+      // rank 变换对常数成本不敏感；A股预设的成本在严格评估/组合层承担
+      executionCostBps: 0,
       ...(target.mode === 'return' ? { labelTransform: 'rank' as const } : {}),
     });
     onContextChange({
