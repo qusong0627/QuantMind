@@ -18,12 +18,15 @@ if str(_TRAINING_DIR) not in sys.path:
     sys.path.insert(0, str(_TRAINING_DIR))
 
 from preprocessing import (  # noqa: E402
+    _cross_sectional_zscore_numpy,
+    _cross_sectional_zscore_pandas,
     binarize_labels,
     cross_sectional_median_fill,
     cross_sectional_preprocess,
     cross_sectional_zscore,
     winsorize,
 )
+from data.splits import preprocess_before_split_enabled, preprocess_frame  # noqa: E402
 
 
 # ── binarize_labels ──────────────────────────────────────────────────────────
@@ -159,3 +162,118 @@ def test_preprocess_exclude_skips_feature() -> None:
     out = cross_sectional_preprocess(df, ["feat", "ind_code_l1"], enabled=True, exclude={"ind_code_l1"})
     assert (out["ind_code_l1"] == 5).all()  # 原样保留
     assert abs(out["feat"].mean()) < 1e-6
+
+
+# ── 加速实现（numpy / polars）与 pandas 金样对拍 ─────────────────────────────
+
+def _prep_sample_frame() -> pd.DataFrame:
+    """两日 × 3 特征：含 NaN、全列缺失、常数截面、极端值。"""
+    rng = np.random.default_rng(20261205)
+    dates = np.array(["2024-01-02"] * 40 + ["2024-01-03"] * 40)
+    df = pd.DataFrame({
+        "trade_date": pd.to_datetime(dates),
+        "a": rng.normal(size=80),
+        "b": rng.normal(size=80) * 10,
+        "c": rng.normal(size=80),
+    })
+    df.loc[3, "a"] = np.nan
+    df.loc[45, "a"] = np.nan
+    df.loc[10, "b"] = 1e6
+    df.loc[50, "b"] = -1e6
+    df.loc[df["trade_date"] == pd.Timestamp("2024-01-03"), "c"] = np.nan
+    return df
+
+
+def _assert_zscore_close(got: pd.DataFrame, want: pd.DataFrame, feats: list[str]) -> None:
+    np.testing.assert_allclose(
+        got[feats].to_numpy(),
+        want[feats].to_numpy(),
+        rtol=1e-6,
+        atol=1e-6,
+        equal_nan=True,
+    )
+
+
+def test_zscore_numpy_matches_pandas_golden() -> None:
+    feats = ["a", "b", "c"]
+    for winsor in (True, False):
+        base = _prep_sample_frame()
+        want = _cross_sectional_zscore_pandas(base, feats, winsor=winsor)
+        got = _cross_sectional_zscore_numpy(
+            _prep_sample_frame(), feats, winsor=winsor
+        )
+        _assert_zscore_close(got, want, feats)
+
+
+def test_zscore_polars_matches_pandas_golden() -> None:
+    import importlib.util
+
+    if importlib.util.find_spec("polars") is None:
+        return
+    from preprocessing import _cross_sectional_zscore_polars
+
+    feats = ["a", "b", "c"]
+    for winsor in (True, False):
+        base = _prep_sample_frame()
+        want = _cross_sectional_zscore_pandas(base, feats, winsor=winsor)
+        got = _cross_sectional_zscore_polars(
+            _prep_sample_frame(), feats, winsor=winsor
+        )
+        _assert_zscore_close(got, want, feats)
+
+
+def test_zscore_polars_inf_falls_back_matches_pandas() -> None:
+    import importlib.util
+
+    if importlib.util.find_spec("polars") is None:
+        return
+    from preprocessing import _cross_sectional_zscore_polars
+
+    df = _prep_sample_frame()
+    df.loc[10, "b"] = np.inf
+    df.loc[50, "b"] = -np.inf
+    feats = ["a", "b", "c"]
+    want = _cross_sectional_zscore_pandas(df.copy(), feats, winsor=True)
+    got = _cross_sectional_zscore_polars(df.copy(), feats, winsor=True)
+    _assert_zscore_close(got, want, feats)
+
+
+def test_preprocess_before_split_equivalence() -> None:
+    """先处理全帧再切分 == 切分后逐帧处理（逐日统计独立）。"""
+    feats = ["a", "b"]
+    full = _prep_sample_frame()[["trade_date", *feats]]
+    dates = sorted(full["trade_date"].unique())
+    full_new = cross_sectional_preprocess(full.copy(), feats, enabled=True, winsor=True)
+    for d in dates:
+        # 旧路径：只拿当日截面（模拟切分段的完整日期）
+        old = full[full["trade_date"] == d].copy()
+        old = cross_sectional_preprocess(old, feats, enabled=True, winsor=True)
+        new = full_new[full_new["trade_date"] == d]
+        _assert_zscore_close(new, old, feats)
+
+
+def test_preprocess_before_split_guard() -> None:
+    assert preprocess_before_split_enabled({"enabled": True}, {}) is True
+    assert (
+        preprocess_before_split_enabled(
+            {"enabled": True}, {"label_drop_extreme_pct": 0.02}
+        )
+        is False
+    )
+    assert preprocess_before_split_enabled({"enabled": False}, {}) is False
+
+
+def test_preprocess_frame_helper() -> None:
+    df = pd.DataFrame({
+        "trade_date": ["2024-01-02"] * 10,
+        "feat": list(range(10)),
+    })
+    cfg = {"enabled": True, "winsor": True}
+    out = preprocess_frame(df.copy(), ["feat"], cfg)
+    assert abs(out["feat"].mean()) < 1e-6
+    # 多模型训练会对同一帧重复调用；同配置必须幂等（否则二次 zscore）。
+    again = preprocess_frame(out, ["feat"], cfg)
+    assert again is out
+    pd.testing.assert_series_equal(again["feat"], out["feat"])
+    raw = df.copy()
+    assert preprocess_frame(raw, ["feat"], {"enabled": False}) is raw

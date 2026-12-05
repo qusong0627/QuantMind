@@ -286,6 +286,75 @@ def _finite_or_zero(value) -> float:
     return out if math.isfinite(out) else 0.0
 
 
+_PREP_EXCLUDE = {"ind_code_l1", "ind_code_l2"}
+
+
+def build_preprocessing_plan(
+    prep_cfg: dict | None, features: list[str]
+) -> tuple[list[str], dict]:
+    """解析 preprocessing 配置 → (参与特征, cross_sectional_preprocess kwargs)。
+
+    预切分与 _prepare_arrays 共用，避免两处解析漂移。非法精细开关一律回退默认。
+    """
+    prep_cfg = prep_cfg or {}
+    prep_feats = [f for f in features if f not in _PREP_EXCLUDE]
+    winsor = bool(prep_cfg.get("winsor", True))
+    quantiles = None
+    raw_q = prep_cfg.get("winsor_quantiles")
+    if isinstance(raw_q, (list, tuple)) and len(raw_q) == 2:
+        try:
+            lo, hi = float(raw_q[0]), float(raw_q[1])
+            if 0.0 <= lo < hi <= 1.0:
+                quantiles = (lo, hi)
+        except (TypeError, ValueError):
+            quantiles = None
+    kw = {
+        "enabled": True,
+        "winsor": winsor,
+        "fill_value": str(prep_cfg.get("fill") or "median").strip().lower(),
+        "standardize": str(prep_cfg.get("standardize") or "zscore").strip().lower(),
+    }
+    if quantiles is not None:
+        kw["quantiles"] = quantiles
+    return prep_feats, kw
+
+
+def preprocess_before_split_enabled(
+    prep_cfg: dict | None, label_cfg: dict | None
+) -> bool:
+    """全帧先预处理再切分是否安全。
+
+    截面统计逐日独立，日期在切分段内是完整的，因此先处理全帧再切分与
+    「切分后逐帧处理」逐值一致；唯一例外是 train 段 ``label_drop_extreme_pct>0``
+    会按日删样本，改变该日截面，必须回退旧路径。
+    """
+    if not bool((prep_cfg or {}).get("enabled", False)):
+        return False
+    drop_pct = float((label_cfg or {}).get("label_drop_extreme_pct") or 0)
+    return drop_pct <= 0
+
+
+def preprocess_frame(
+    frame: pd.DataFrame, features: list[str], prep_cfg: dict | None
+) -> pd.DataFrame:
+    """对单帧应用截面预处理（预切分去重路径使用；同配置幂等）。"""
+    if not bool((prep_cfg or {}).get("enabled", False)):
+        return frame
+    prep_feats, prep_kw = build_preprocessing_plan(prep_cfg, features)
+    if not prep_feats:
+        return frame
+    prep_sig = repr(sorted(prep_kw.items())) + "|" + repr(sorted(prep_feats))
+    # 多模型训练对同一 df 会多次进入本函数：同配置已处理过就直接复用，
+    # 否则第二次会把已 zscore 的帧再 zscore 一遍（训练特征被二次标准化）。
+    if frame.attrs.get("qm_prep_sig") == prep_sig:
+        return frame
+    from preprocessing import cross_sectional_preprocess
+
+    out = cross_sectional_preprocess(frame, prep_feats, **prep_kw)
+    out.attrs["qm_prep_sig"] = prep_sig
+    return out
+
+
 def _prepare_arrays(
     train_df: pd.DataFrame,
     val_df: pd.DataFrame,
@@ -313,33 +382,9 @@ def _prepare_arrays(
 
     prep_cfg = prep_cfg or {}
     prep_enabled = bool(prep_cfg.get("enabled", False))
-    _exclude = {"ind_code_l1", "ind_code_l2"}
-    _prep_feats = [f for f in features if f not in _exclude]
+    _prep_feats, _prep_kw = build_preprocessing_plan(prep_cfg, features)
 
     if prep_enabled and _prep_feats:
-        _winsor = bool(prep_cfg.get("winsor", True))
-        # 训练页精细开关（均为可选，缺省与历史口径逐位一致）：
-        #   winsor_quantiles [lo, hi]（如 [0.025, 0.975]）、fill=median|zero、
-        #   standardize=zscore|rank。非法值一律回退默认，不阻断训练。
-        _quantiles = None
-        _raw_q = prep_cfg.get("winsor_quantiles")
-        if isinstance(_raw_q, (list, tuple)) and len(_raw_q) == 2:
-            try:
-                _lo, _hi = float(_raw_q[0]), float(_raw_q[1])
-                if 0.0 <= _lo < _hi <= 1.0:
-                    _quantiles = (_lo, _hi)
-            except (TypeError, ValueError):
-                _quantiles = None
-        _fill_mode = str(prep_cfg.get("fill") or "median").strip().lower()
-        _std_mode = str(prep_cfg.get("standardize") or "zscore").strip().lower()
-        _prep_kw = {
-            "enabled": True,
-            "winsor": _winsor,
-            "fill_value": _fill_mode,
-            "standardize": _std_mode,
-        }
-        if _quantiles is not None:
-            _prep_kw["quantiles"] = _quantiles
         # 关键修正：test 帧与全窗口帧此前未预处理，测试指标/全窗口预测失真。
         # preprocess 已就地化，对传入帧原地处理（不影响返回值签名）。
         # 多模型循环（train_multi_models）复用同一批帧：用 attrs 配置指纹去重，
@@ -363,11 +408,11 @@ def _prepare_arrays(
             "Cross-sectional preprocessing enabled: %d features "
             "(exclude %s, fill=%s, standardize=%s, winsor=%s%s)",
             len(_prep_feats),
-            sorted(_exclude & set(features)),
-            _fill_mode,
-            _std_mode,
-            _winsor,
-            f", quantiles={_quantiles}" if _quantiles else "",
+            sorted(_PREP_EXCLUDE & set(features)),
+            _prep_kw.get("fill_value"),
+            _prep_kw.get("standardize"),
+            _prep_kw.get("winsor"),
+            f", quantiles={_prep_kw['quantiles']}" if _prep_kw.get("quantiles") else "",
         )
 
     # 逐列取中位数：train_df[features] 整块取值会临时复制 ~8GB（7.4M×273 float32）。

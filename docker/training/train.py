@@ -331,6 +331,8 @@ from data.splits import (
     _prepare_arrays,
     _split_data,
     feature_clip_for,
+    preprocess_before_split_enabled,
+    preprocess_frame,
 )
 from model_trainers.predict import _predict_with_model
 
@@ -634,6 +636,20 @@ def train_model(df: pd.DataFrame, features: list[str], cfg: dict, hardware: dict
     if model_type in _DL_MODEL_TYPES and hardware and not hardware.get("gpu_available"):
         logger.warning("DL model '%s' requested but no GPU detected. Training will be slow on CPU.", model_type)
 
+    # 截面预处理：逐日统计独立，先处理全帧再切分可避免 train/val/test/full
+    # 四遍重复（同一行被处理 2 次）。train 段按日删样本
+    # （label_drop_extreme_pct>0）会改变当日截面，此时回退旧路径逐帧处理。
+    _prep_cfg = cfg.get("preprocessing") or {}
+    _prep_before_split = preprocess_before_split_enabled(
+        _prep_cfg, cfg.get("label") or {}
+    )
+    if _prep_before_split:
+        df = preprocess_frame(df, features, _prep_cfg)
+        logger.info(
+            "Cross-sectional preprocessing applied to full frame before split "
+            "(single pass; train/val/test skip duplicate preprocessing)"
+        )
+
     # 数据切分
     train_df, val_df, test_df = _split_data(df, cfg)
     _trim_memory("after split")
@@ -652,11 +668,12 @@ def train_model(df: pd.DataFrame, features: list[str], cfg: dict, hardware: dict
             len(pd.unique(_rank_groups[0])),
             len(pd.unique(_rank_groups[1])),
         )
-    _prep_cfg = cfg.get("preprocessing") or {}
     _warn_sequence_preprocessing(model_type, _prep_cfg)
     fill_values, X_train, y_train, X_val, y_val, _fill = _prepare_arrays(
-        train_df, val_df, features, prep_cfg=_prep_cfg,
-        extra_frames=[test_df, df], clip_value=feature_clip_for(model_type),
+        train_df, val_df, features,
+        prep_cfg={} if _prep_before_split else _prep_cfg,
+        extra_frames=[] if _prep_before_split else [test_df, df],
+        clip_value=feature_clip_for(model_type),
     )
     _trim_memory("after prepare")
     _sample_weight = _maybe_build_sample_weights(cfg, train_df, val_df)
@@ -900,6 +917,7 @@ def _train_single_model(
     cfg: dict,
     hardware: dict | None = None,
     need_full_pred: bool = True,
+    prep_already_done: bool = False,
 ) -> dict[str, Any]:
     """训练单个模型，返回结果字典（可序列化）。
 
@@ -927,8 +945,10 @@ def _train_single_model(
     _prep_cfg = cfg.get("preprocessing") or {}
     _warn_sequence_preprocessing(model_type, _prep_cfg)
     fill_values, X_train, y_train, X_val, y_val, _fill = _prepare_arrays(
-        train_df, val_df, features, prep_cfg=_prep_cfg,
-        extra_frames=[test_df, df], clip_value=feature_clip_for(model_type),
+        train_df, val_df, features,
+        prep_cfg={} if prep_already_done else _prep_cfg,
+        extra_frames=[] if prep_already_done else [test_df, df],
+        clip_value=feature_clip_for(model_type),
     )
     _sample_weight = _maybe_build_sample_weights(cfg, train_df, val_df)
 
@@ -1065,6 +1085,19 @@ def train_multi_models(
     logger.info("=== Multi-Model Training: %s ===", model_types)
     logger.info("Ensemble method: %s", ensemble_method)
 
+    # 截面预处理：多模型共享同一份全帧，先处理再切分（与 train_model 同口径），
+    # 避免 train/val/test/full 四遍重复；label_drop_extreme_pct>0 时回退逐帧路径。
+    _prep_cfg = cfg.get("preprocessing") or {}
+    _prep_before_split = preprocess_before_split_enabled(
+        _prep_cfg, cfg.get("label") or {}
+    )
+    if _prep_before_split:
+        df = preprocess_frame(df, features, _prep_cfg)
+        logger.info(
+            "Cross-sectional preprocessing applied to full frame before split "
+            "(multi-model single pass)"
+        )
+
     # 数据切分（共享）
     train_df, val_df, test_df = _split_data(df, cfg)
 
@@ -1072,7 +1105,8 @@ def train_multi_models(
     model_results: dict[str, dict] = {}
     for mt in model_types:
         model_results[mt] = _train_single_model(
-            mt, train_df, val_df, test_df, df, features, cfg, hardware=hardware
+            mt, train_df, val_df, test_df, df, features, cfg,
+            hardware=hardware, prep_already_done=_prep_before_split,
         )
         # DL 权重由训练器固定写到 model.pth（model_trainers/trainers_dl.py），
         # 多模型循环里会被下一个模型**覆盖**，而下游保存阶段是「_save_model 返回
@@ -1155,6 +1189,7 @@ def _generate_oof_predictions(
     cfg: dict,
     n_folds: int = 3,
     hardware: dict | None = None,
+    prep_already_done: bool = False,
 ) -> pd.Series:
     """时序扩展窗口 K-Fold 生成 OOF 预测。
 
@@ -1199,6 +1234,7 @@ def _generate_oof_predictions(
         fold_result = _train_single_model(
             model_type, fold_train, fold_val, fold_val,
             train_df, features, cfg, hardware=hardware, need_full_pred=False,
+            prep_already_done=prep_already_done,
         )
         fold_model = fold_result["model"]
         fill_values = fold_result["fill_values"]
@@ -1236,6 +1272,17 @@ def train_stacking(
     from sklearn.linear_model import Ridge
 
     model_cfg = cfg.get("model", {})
+    # 截面预处理：stacking 多个基模型共享同一全帧，先处理再切分（同 train_model）。
+    _prep_cfg = cfg.get("preprocessing") or {}
+    _prep_before_split = preprocess_before_split_enabled(
+        _prep_cfg, cfg.get("label") or {}
+    )
+    if _prep_before_split:
+        df = preprocess_frame(df, features, _prep_cfg)
+        logger.info(
+            "Cross-sectional preprocessing applied to full frame before split "
+            "(stacking single pass)"
+        )
     train_df, val_df, test_df = _split_data(df, cfg)
 
     # Step 1: 生成各基模型 OOF 预测 + 全量基模型
@@ -1247,6 +1294,7 @@ def train_stacking(
         logger.info("=== Stacking: generating OOF for %s ===", mt)
         oof_preds[mt] = _generate_oof_predictions(
             mt, train_df, features, cfg, n_folds=n_folds, hardware=hardware,
+            prep_already_done=_prep_before_split,
         )
         gc.collect()
 
@@ -1254,7 +1302,7 @@ def train_stacking(
         # stacking 用 OOF 构建元特征，不需要 base 的 pred_df，跳过全量预测省内存
         base_result = _train_single_model(
             mt, train_df, val_df, test_df, df, features, cfg, hardware=hardware,
-            need_full_pred=False,
+            need_full_pred=False, prep_already_done=_prep_before_split,
         )
         # stacking 用 OOF 构建元特征，pred_df（全量1000万行预测）不再需要，
         # 立即释放降低峰值内存，避免 3 个模型累积后 OOM

@@ -14,6 +14,8 @@ transformers>=4.44.0
 # Data Science
 numpy==1.26.4
 pandas>=2.0.0
+# 截面预处理多线程 groupby（训练镜像启用；主镜像未装时预处理自动回退 numpy）
+polars==2.0.0
 scikit-learn>=1.4.0
 # Optuna 自动超参搜索（训练脚本惰性 import，未安装时优雅降级）
 optuna>=3.6.0
