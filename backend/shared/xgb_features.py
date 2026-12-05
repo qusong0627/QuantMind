@@ -8,7 +8,8 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 CATEGORICAL_FEATURES = ("ind_code_l1", "ind_code_l2")
 

@@ -1092,12 +1092,12 @@ def load_data(
             # 覆盖审计：预期 = PIT 中本次数据实际出现的代码 × 日期 × 模式；
             # 实际 = 过滤后行数。因子源缺退市股时这里会显形，不静默丢样本。
             _pool_source = pool_symbols if pool_symbols else df["symbol"].astype(str).tolist()
-            _syms = set(
+            _syms = {
                 str(raw).strip() if "." in str(raw) else (
                     f"{str(raw)[2:]}.{str(raw)[:2]}" if str(raw)[:2] in ("SH", "SZ", "BJ") else str(raw)
                 )
                 for raw in _pool_source
-            )
+            }
             _pit_pool = _uni[_uni["symbol"].isin(_syms)]
             _expected = int(_pit_pool[_flag].fillna(False).sum()) if _flag in _pit_pool else 0
             df = apply_pit_universe(

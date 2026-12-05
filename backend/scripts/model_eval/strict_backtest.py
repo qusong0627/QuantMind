@@ -234,8 +234,8 @@ def run(
     if trade_mask_path and Path(trade_mask_path).is_file():
         tm = pd.read_parquet(trade_mask_path, columns=["dt", "symbol", "blocked_long", "blocked_short"])
         tm["dt"] = tm["dt"].astype(str)
-        blocked_long = set(zip(tm.loc[tm["blocked_long"], "dt"], tm.loc[tm["blocked_long"], "symbol"]))
-        blocked_short = set(zip(tm.loc[tm["blocked_short"], "dt"], tm.loc[tm["blocked_short"], "symbol"]))
+        blocked_long = set(zip(tm.loc[tm["blocked_long"], "dt"], tm.loc[tm["blocked_long"], "symbol"], strict=True))
+        blocked_short = set(zip(tm.loc[tm["blocked_short"], "dt"], tm.loc[tm["blocked_short"], "symbol"], strict=True))
     m = p.merge(entry, on=["entry_date", "sym"], how="left")
     m = m.merge(st, on=["entry_date", "sym"], how="left")
     m["is_st"] = m["is_st"].fillna(False)
@@ -243,7 +243,7 @@ def run(
     m["entry_chg"] = m["entry_open"] / m["entry_prev"] - 1.0
     if blocked_long is not None:
         m["mask_blocked_long"] = [
-            (str(d), str(s)) in blocked_long for d, s in zip(m["entry_date"], m["sym"])
+            (str(d), str(s)) in blocked_long for d, s in zip(m["entry_date"], m["sym"], strict=True)
         ]
         m["limit_up_open"] = m["mask_blocked_long"] & (~m["is_susp"])
     else:

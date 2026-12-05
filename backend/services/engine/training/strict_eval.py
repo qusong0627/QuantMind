@@ -21,7 +21,8 @@ import os
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterable
+from collections.abc import Iterable
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -390,7 +391,7 @@ class StrictEvalData:
             frame = pd.read_parquet(TRADE_MASK, columns=["dt", "symbol", "blocked_long"])
             frame["dt"] = frame["dt"].astype(str)
             self._blocked = set(
-                zip(frame.loc[frame["blocked_long"], "dt"], frame.loc[frame["blocked_long"], "symbol"])
+                zip(frame.loc[frame["blocked_long"], "dt"], frame.loc[frame["blocked_long"], "symbol"], strict=True)
             )
         return self._blocked
 
