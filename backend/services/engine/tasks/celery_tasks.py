@@ -916,9 +916,18 @@ def news_feature_build_task(
     _sched_heartbeat("news_feature_build")
     try:
         from backend.scripts.news_feature_build import run_all
+        from backend.scripts.news_feature_materialize import materialize
 
         market_list = [m.strip().upper() for m in str(markets).split(",") if m.strip()]
         code = run_all(market_list, days=int(days), quiet=True)
+        # PG 是审计/增量源，模型实际读的是 6_ml_datasets/news_factors；
+        # 任务收尾必须物化，否则 parquet 永远停在手工跑过的那天。
+        for mk in market_list:
+            try:
+                materialize(mk, last=int(days))
+            except Exception:  # noqa: BLE001 - 单市场物化失败不阻断其他市场
+                logger.exception("[NewsFeatureBuild] %s 物化失败", mk)
+                code |= 1
         return {
             "status": "success" if code == 0 else "failed",
             "exit_code": code,
