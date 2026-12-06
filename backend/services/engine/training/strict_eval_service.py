@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 from typing import Any
 
 from sqlalchemy import text
@@ -111,6 +112,32 @@ def _compute_sync(
     )
 
 
+def _json_safe(value: Any) -> Any:
+    """strict report 里的 NaN/Inf → None（PostgreSQL JSONB 不接受 NaN token）。
+
+    2026-12-06 实测：空窗口/全 NaN 指标会让 ``CAST(:report AS JSONB)`` 抛
+    ``InvalidTextRepresentationError: Token "NaN" is invalid``，报告永远停在
+    running。只清洗 JSON 边界，不改变计算口径。
+    """
+    if isinstance(value, dict):
+        return {str(k): _json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(v) for v in value]
+    if isinstance(value, float):
+        return None if not math.isfinite(value) else value
+    try:
+        import numpy as np
+
+        if isinstance(value, np.floating):
+            num = float(value)
+            return None if not math.isfinite(num) else num
+        if isinstance(value, np.integer):
+            return int(value)
+    except ImportError:
+        pass
+    return value
+
+
 async def upsert_report(
     *,
     run_id: str,
@@ -121,7 +148,9 @@ async def upsert_report(
 ) -> None:
     async with get_session() as session:
         await ensure_table(session)
-        payload = json.dumps(report or {}, ensure_ascii=False)
+        payload = json.dumps(
+            _json_safe(report or {}), ensure_ascii=False, allow_nan=False, default=str
+        )
         await session.execute(
             text("""
                 INSERT INTO qm_training_strict_reports
