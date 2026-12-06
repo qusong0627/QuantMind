@@ -136,13 +136,14 @@ def run_seed_audit(
     *,
     prep_already_done: bool = False,
     clip_value: float | None = None,
+    model_type: str | None = None,
 ) -> dict:
     """训练 N 个种子并汇总验证集 IC；无测试集参与。"""
     audit = normalize_seed_audit(cfg.get("seed_audit"))
     if not audit["enabled"]:
         return {"enabled": False}
 
-    model_type = str((cfg.get("model") or {}).get("type") or "lightgbm").strip().lower()
+    model_type = str(model_type or (cfg.get("model") or {}).get("type") or "lightgbm").strip().lower()
     if model_type not in _SUPPORTED or model_type in _DL_MODEL_TYPES:
         reason = f"model_type={model_type} 不支持多种子审计（仅树/线性）"
         logger.info("[SeedAudit] %s", reason)

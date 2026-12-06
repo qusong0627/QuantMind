@@ -128,6 +128,7 @@ export const TrainingTargetConfig: React.FC<TrainingTargetConfigProps> = ({
       targetSpec: picked.spec,
       targetOverrides: null,
       expectedTargetHash: null,
+      executionCostBps: 0,
     });
   };
 
@@ -435,7 +436,7 @@ export const TrainingTargetConfig: React.FC<TrainingTargetConfigProps> = ({
                   </div>
                 </div>
               )}
-              {!locks.hideTopPct && (
+              {!target.targetRef && !target.targetSpec && (
                 <div>
                   <div className="mb-1 text-xs font-semibold text-slate-700">标签往返成本</div>
                   <InputNumber

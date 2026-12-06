@@ -67,12 +67,13 @@ def build_weights(
         mask_path = root / "5_technical_derived" / "trade_mask" / "trade_mask.parquet"
         if not mask_path.exists():
             raise RuntimeError(f"trade_mask.parquet 不存在：{mask_path}")
-        mask = pd.read_parquet(mask_path, columns=["dt", "symbol", "blocked_long"])
+        mask = pd.read_parquet(mask_path)
+        entry_col = "blocked_long_open" if "blocked_long_open" in mask.columns else "blocked_long"
         blocked = {
             f"{sym}|{day}"
             for day, sym in zip(
-                mask.loc[mask["blocked_long"], "dt"].astype(str),
-                mask.loc[mask["blocked_long"], "symbol"].astype(str),
+                mask.loc[mask[entry_col].astype(bool), "dt"].astype(str),
+                mask.loc[mask[entry_col].astype(bool), "symbol"].astype(str),
                 strict=True,
             )
         }
@@ -154,14 +155,19 @@ def build_weights(
         lo = pd.to_datetime(frame["trade_date"]).min().strftime("%Y-%m-%d")
         hi = pd.to_datetime(frame["trade_date"]).max().strftime("%Y-%m-%d")
         with duckdb.connect() as con:
+            _cols = {r[0] for r in con.execute(
+                "DESCRIBE SELECT * FROM read_parquet(?)", [str(pit)]
+            ).fetchall()}
+            _raw = ", close_raw" if "close_raw" in _cols else ", NULL AS close_raw"
             uni = con.execute(
-                "SELECT symbol, CAST(trade_date AS DATE) AS d, amount20 "
+                "SELECT symbol, CAST(trade_date AS DATE) AS d, amount20" + _raw + " "
                 "FROM read_parquet(?) WHERE trade_date BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) "
                 "AND symbol IN (SELECT unnest(?))",
                 [str(pit), lo, hi, syms],
             ).df()
         uni["_k"] = uni["symbol"].astype(str) + "|" + pd.to_datetime(uni["d"]).dt.strftime("%Y%m%d")
         amount_map = dict(zip(uni["_k"], uni["amount20"], strict=True))
+        raw_close_map = dict(zip(uni["_k"], uni["close_raw"], strict=True))
         keys_cap = _key(frame["symbol"], frame["trade_date"]).to_numpy()
         amounts = np.array([amount_map.get(k, np.nan) for k in keys_cap], dtype=np.float64)
         close = (
@@ -169,10 +175,15 @@ def build_weights(
             if "close" in frame.columns
             else np.full(n, np.nan)
         )
+        raw_close = pd.to_numeric(
+            pd.Series([raw_close_map.get(k) for k in keys_cap]), errors="coerce"
+        ).to_numpy(dtype=np.float64)
+        # 手数用未复权真实价格；缺失时回退 qfq close
+        lot_price = np.where(np.isfinite(raw_close) & (raw_close > 0), raw_close, close)
         # amount20 单位万元；一手市值 = close * min_lot 元
         participation = capital / (amounts * 1e4)
         bad = (~np.isfinite(participation)) | (participation > max_participation)
-        bad |= (~np.isfinite(close)) | (close * min_lot > capital)
+        bad |= (~np.isfinite(lot_price)) | (lot_price * min_lot > capital)
         weights[bad] = 0.0
         logger.info(
             "sample_weight: capacity zeroed %d/%d rows (missing/over participation or <1 lot)",

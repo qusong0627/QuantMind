@@ -341,6 +341,7 @@ class StrictEvalData:
     _blocked_short: set[tuple[str, str]] | None = None
     _st_names: set[str] | None = None
     _snapshot_names: dict[str, str] | None = None
+    _listing_start: dict[str, pd.Timestamp] | None = None
 
     def calendar(self, lo: str, hi: str) -> list[str]:
         days: set[str] = set()
@@ -390,10 +391,11 @@ class StrictEvalData:
 
     def blocked_pairs(self) -> set[tuple[str, str]]:
         if self._blocked is None:
-            frame = pd.read_parquet(TRADE_MASK, columns=["dt", "symbol", "blocked_long"])
+            frame = pd.read_parquet(TRADE_MASK)
+            _col = "blocked_long_open" if "blocked_long_open" in frame.columns else "blocked_long"
             frame["dt"] = frame["dt"].astype(str)
             self._blocked = set(
-                zip(frame.loc[frame["blocked_long"], "dt"], frame.loc[frame["blocked_long"], "symbol"], strict=True)
+                zip(frame.loc[frame[_col].astype(bool), "dt"], frame.loc[frame[_col].astype(bool), "symbol"], strict=True)
             )
         return self._blocked
 
@@ -405,6 +407,28 @@ class StrictEvalData:
                 zip(frame.loc[frame["blocked_short"], "dt"], frame.loc[frame["blocked_short"], "symbol"], strict=True)
             )
         return self._blocked_short
+
+    def listing_start(self) -> dict[str, pd.Timestamp]:
+        if self._listing_start is None:
+            path = QDB / "2_base_sector" / "instrument_detail" / "instrument_detail.parquet"
+            out: dict[str, pd.Timestamp] = {}
+            if path.is_file():
+                try:
+                    frame = pd.read_parquet(path, columns=["Symbol", "J_start"])
+                    for sym, raw in zip(frame["Symbol"].astype(str), frame["J_start"], strict=True):
+                        ts = pd.to_datetime(str(raw), format="%Y%m%d", errors="coerce")
+                        if pd.notna(ts) and str(ts) > "1990-01-01":
+                            out[sym] = ts
+                except Exception:  # noqa: BLE001
+                    out = {}
+            self._listing_start = out
+        return self._listing_start
+
+    def is_new_listing(self, symbol: str, entry_day: str, days: int = 60) -> bool:
+        start = self.listing_start().get(symbol)
+        if start is None:
+            return False
+        return (pd.Timestamp(entry_day) - start).days < int(days)
 
     def st_name_set(self) -> set[str]:
         if self._st_names is None:
@@ -521,7 +545,6 @@ def evaluate_run(
 
     blocked = loader.blocked_pairs()
     blocked_short = loader.blocked_short_pairs()
-    st_names = loader.st_name_set()
 
     for seg_name, (lo, hi) in segments.items():
         sigs = build_schedule(cal, lo, hi, horizon)
@@ -540,7 +563,11 @@ def evaluate_run(
             for n in top_ns:
                 excluded: set[str] = set()
                 for symbol in day_scores.index:
-                    if symbol in st_names or sig in loader.st_dates(symbol):
+                    # 只用 PIT ST 缓存；当前 ST 名称快照不能用于历史（前视）
+                    if sig in loader.st_dates(symbol):
+                        excluded.add(symbol)
+                        continue
+                    if loader.is_new_listing(symbol, entry):
                         excluded.add(symbol)
                         continue
                     if (entry, symbol) in blocked:

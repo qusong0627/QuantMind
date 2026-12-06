@@ -57,11 +57,17 @@ import pandas as pd
 
 log = logging.getLogger("factor_report.tradability")
 
-MASK_COLUMNS = ("dt", "symbol", "blocked_long", "blocked_short")
+MASK_COLUMNS = (
+    "dt", "symbol", "blocked_long", "blocked_short",
+    "blocked_long_open", "blocked_short_open",
+)
 N_QUANTILES = 10
 """分组数与构建器一致（G1 最小 … G10 最大）。"""
 
-_SPARSE_DTYPE = {"blocked_long": bool, "blocked_short": bool}
+_SPARSE_DTYPE = {
+    "blocked_long": bool, "blocked_short": bool,
+    "blocked_long_open": bool, "blocked_short_open": bool,
+}
 
 
 # ─────────────────────────── 由盘面生成掩码 ───────────────────────────
@@ -72,22 +78,26 @@ def blocked_rows_for_date(bars: dict[str, Any], dt_int: int) -> list[tuple[int, 
     ST 标的整票跳过（见模块 docstring 第 2 节）；``bars`` 为空返回空列表
     （调用方按「无数据」处理，不在这里抛 —— 某个市场/某天没数据是常态）。
     """
-    rows: list[tuple[int, str, bool, bool]] = []
+    rows: list[tuple] = []
     for sym, bar in bars.items():
         if getattr(bar, "is_st", False):
             continue
         suspended = bool(getattr(bar, "suspended", False))
         close = float(getattr(bar, "close", 0.0) or 0.0)
+        open_ = float(getattr(bar, "open", close) or close)
         limit_up = float(getattr(bar, "limit_up", np.inf))
         limit_down = float(getattr(bar, "limit_down", 0.0))
-        # 无昨收（新股首日）时 limit_up = inf / limit_down = 0 → 两条都不会命中，
-        # 这是厂里既有约定（compute_limits 的返回值），此处不额外判断。
+        # T 日收盘口径（报告/旧消费者）与 T+1 开盘口径（训练/严格评估入场）分开存。
         at_up = np.isfinite(limit_up) and close >= limit_up - 1e-9 and close > 0
         at_down = limit_down > 0 and close <= limit_down + 1e-9
+        at_up_open = np.isfinite(limit_up) and open_ >= limit_up - 1e-9 and open_ > 0
+        at_down_open = limit_down > 0 and open_ <= limit_down + 1e-9
         blk_long = suspended or at_up
         blk_short = suspended or at_down
-        if blk_long or blk_short:
-            rows.append((dt_int, sym, blk_long, blk_short))
+        blk_long_open = suspended or at_up_open
+        blk_short_open = suspended or at_down_open
+        if blk_long or blk_short or blk_long_open or blk_short_open:
+            rows.append((dt_int, sym, blk_long, blk_short, blk_long_open, blk_short_open))
     return rows
 
 
@@ -111,7 +121,7 @@ def build_mask(
 
         market_data = get_local_market_data(market)
 
-    rows: list[tuple[int, str, bool, bool]] = []
+    rows: list[tuple] = []
     empty_days = 0
     for dt_int in dates:
         d = _date(dt_int // 10000, (dt_int // 100) % 100, dt_int % 100)
@@ -152,8 +162,15 @@ def merge_mask_frames(
         x = d.reindex(columns=cols).copy()
         x["dt"] = x["dt"].astype("int64")
         x["symbol"] = x["symbol"].astype(str)
-        x["blocked_long"] = x["blocked_long"].astype(bool)
-        x["blocked_short"] = x["blocked_short"].astype(bool)
+        for _c, _fallback in (
+            ("blocked_long", None),
+            ("blocked_short", None),
+            ("blocked_long_open", "blocked_long"),
+            ("blocked_short_open", "blocked_short"),
+        ):
+            if _fallback and x[_c].isna().all():
+                x[_c] = x[_fallback]
+            x[_c] = x[_c].fillna(False).astype(bool)
         return x
 
     new_n = _norm(new_df)
@@ -185,7 +202,12 @@ def write_mask(df: pd.DataFrame, path: str | Path) -> dict[str, Any]:
     os.replace(tmp, p)
     n_long = int(df["blocked_long"].sum()) if len(df) else 0
     n_short = int(df["blocked_short"].sum()) if len(df) else 0
-    return {"path": str(p), "rows": len(df), "blocked_long": n_long, "blocked_short": n_short}
+    n_long_open = int(df["blocked_long_open"].sum()) if "blocked_long_open" in df else 0
+    n_short_open = int(df["blocked_short_open"].sum()) if "blocked_short_open" in df else 0
+    return {
+        "path": str(p), "rows": len(df), "blocked_long": n_long, "blocked_short": n_short,
+        "blocked_long_open": n_long_open, "blocked_short_open": n_short_open,
+    }
 
 
 def load_mask(path: str | Path) -> dict[int, tuple[frozenset[str], frozenset[str]]]:
@@ -199,7 +221,13 @@ def load_mask(path: str | Path) -> dict[int, tuple[frozenset[str], frozenset[str
     if not p.exists():
         return {}
     try:
-        df = pq.read_table(p, columns=list(MASK_COLUMNS)).to_pandas()
+        # 旧产物只有 4 列；用 close 口径回填 open 列，保持兼容
+        schema = pq.ParquetFile(p).schema.names
+        cols = [c for c in MASK_COLUMNS if c in schema]
+        df = pq.read_table(p, columns=cols).to_pandas()
+        for _c in ("blocked_long_open", "blocked_short_open"):
+            if _c not in df.columns:
+                df[_c] = df[_c.replace("_open", "")]
     except Exception as e:  # noqa: BLE001 — 掩码坏了不该拖垮报告构建
         log.warning("可交易掩码读取失败（%s）：%s", p, e)
         return {}

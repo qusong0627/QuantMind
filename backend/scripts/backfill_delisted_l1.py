@@ -3,7 +3,8 @@
 流程：
 1. 对目标日期调用 ``l1_factors.compute --include-delisted`` 写临时目录；
 2. 只挑 PIT universe 标记为退市的行；
-3. 备份原 l1_factors 分区，再把退市行合并回主分区（主表行保持不动）；
+3. **只写独立数据集** ``6_ml_datasets/l1_factors_delisted``，绝不修改上游
+   ``l1_factors``（QuantDB 主因子库只读；避免一次局部回填污染全量口径）；
 4. 可选重跑 coverage audit。
 
 默认 dry-run；加 ``--apply`` 才写主库。估值/行业/概念缺失列保持 NaN，不伪造。
@@ -144,6 +145,8 @@ def main() -> int:
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--overlay", default="", help="daily_forward/backward union 临时根")
     ap.add_argument("--tmp-out", default="")
+    ap.add_argument("--target-dataset", default="l1_factors_delisted",
+                    help="独立退市因子数据集（禁止 l1_factors 上游）")
     ap.add_argument("--apply", action="store_true")
     args = ap.parse_args()
 
@@ -151,7 +154,11 @@ def main() -> int:
     tmp_out = Path(args.tmp_out) if args.tmp_out else root / "6_ml_datasets" / "_l1_delisted_backfill"
     overlay = Path(args.overlay) if args.overlay else root / "6_ml_datasets" / "_l1_delisted_overlay"
     build_overlay(root, overlay)
-    backup_root = root / "6_ml_datasets" / "_delisted_backfill_backup"
+    target_dataset = str(args.target_dataset or "l1_factors_delisted").strip()
+    if target_dataset == "l1_factors" or "/" in target_dataset or ".." in target_dataset:
+        raise SystemExit("拒绝写入上游 l1_factors；请用独立数据集名")
+    target_root = root / "6_ml_datasets" / target_dataset
+    backup_root = root / "6_ml_datasets" / f"_{target_dataset}_backup"
     symbols = delisted_symbols(root)
     cal = _partition_dates(root / "1_kline_data" / "daily_forward")
     start = args.start or (cal[0] if cal else "")
@@ -181,7 +188,7 @@ def main() -> int:
         if not p.is_file():
             continue
         merged.append(merge_day(
-            root / "6_ml_datasets" / "l1_factors" / f"dt={day}" / "data.parquet",
+            target_root / f"dt={day}" / "data.parquet",
             p, symbols, backup_root=backup_root, apply=args.apply,
         ))
     total_added = sum(x["added"] for x in merged)

@@ -209,7 +209,12 @@ def _apply_executable_labels(
         raise RuntimeError(f"execution_exit_filter 缺少 trade_mask: {mask_path}")
     from backend.shared.training.execution import executable_forward_return
 
-    mask = pd.read_parquet(mask_path, columns=["dt", "symbol", "blocked_long", "blocked_short"])
+    mask = pd.read_parquet(mask_path)
+    # 入场按开盘口径；旧 mask 没有 open 列时回退 close 口径
+    if "blocked_long_open" in mask.columns:
+        mask["blocked_long"] = mask["blocked_long_open"]
+    if "blocked_short_open" in mask.columns:
+        mask["blocked_short"] = mask["blocked_short_open"]
     mask["_dt"] = mask["dt"].astype(str).str.zfill(8)
     mask["_sym"] = mask["symbol"].astype(str)
     mask = mask[["_sym", "_dt", "blocked_long", "blocked_short"]].drop_duplicates(
@@ -250,6 +255,30 @@ def _apply_executable_labels(
         len(work), int(work["label"].notna().sum()), lag, horizon, max_delay,
     )
     return work
+
+
+def _stat_fingerprint(path: Path) -> str:
+    try:
+        st = path.stat()
+        return f"{st.st_size}:{st.st_mtime_ns}"
+    except OSError:
+        return "missing"
+
+
+def _panel_fingerprint(root: Path, factor_source: str) -> str:
+    """历史分区最大 mtime：回填旧分区也会改变它，避免缓存静默复用。"""
+    if not factor_source:
+        return ""
+    base = root / "6_ml_datasets" / factor_source
+    if not base.is_dir():
+        return "missing"
+    latest = 0
+    for p in base.glob("dt=*/data.parquet"):
+        try:
+            latest = max(latest, p.stat().st_mtime_ns)
+        except OSError:
+            continue
+    return str(latest)
 
 
 def load_data(
@@ -325,6 +354,15 @@ def load_data(
     range_end = pd.Timestamp(upper_bound) + pd.Timedelta(days=_label_buffer)
 
     direct_factor_source = str(factor_source or "").strip()
+    _extra_fingerprints: dict[str, str] = {}
+    if quantdb_dir:
+        _qdb = Path(quantdb_dir)
+        _extra_fingerprints["trade_mask"] = _stat_fingerprint(
+            _qdb / "5_technical_derived" / "trade_mask" / "trade_mask.parquet"
+        )
+        _pit = _qdb / "5_technical_derived" / "pit_universe" / "pit_universe.parquet"
+        _extra_fingerprints["pit_universe"] = _stat_fingerprint(_pit)
+        _extra_fingerprints["factor_panel"] = _panel_fingerprint(_qdb, direct_factor_source)
     _train_cache_key = None
     _label_panel = None
     if direct_factor_source and market_upper in _MARKET_DATA_DIR_ENV:
@@ -404,6 +442,7 @@ def load_data(
                     pool_symbols=pool_symbols,
                     pit_universe_path=pit_universe_path,
                     pit_universe_mode=pit_universe_mode,
+                    extra_fingerprints=_extra_fingerprints,
                     industry_as_feature=industry_as_feature,
                     code_version=TRAIN_CACHE_CODE_VERSION,
                 )
@@ -1080,6 +1119,30 @@ def load_data(
         df = df.loc[valid_index, keep_cols].reset_index(drop=True)
     logger.info(f"After date range clip ({train_start} to {_clip_end}): {len(df)} rows")
 
+    # 3：trade_mask 日期覆盖检查；缺口不能静默当作“可交易”
+    if quantdb_dir and "trade_date" in df.columns and len(df):
+        _mask_path = Path(quantdb_dir) / "5_technical_derived" / "trade_mask" / "trade_mask.parquet"
+        if _mask_path.is_file():
+            try:
+                _md = pd.read_parquet(_mask_path, columns=["dt"])
+                _mask_max = int(pd.to_numeric(_md["dt"], errors="coerce").max())
+                _data_max = int(pd.to_datetime(df["trade_date"]).max().strftime("%Y%m%d"))
+                _data_min = int(pd.to_datetime(df["trade_date"]).min().strftime("%Y%m%d"))
+                _mask_min = int(pd.to_numeric(_md["dt"], errors="coerce").min())
+                if _mask_max < _data_max or _mask_min > _data_min:
+                    _gap = {
+                        "mask_min": _mask_min, "mask_max": _mask_max,
+                        "data_min": _data_min, "data_max": _data_max,
+                    }
+                    df.attrs["qm_trade_mask_gap"] = _gap
+                    logger.warning(
+                        "trade_mask coverage gap: mask %s..%s vs data %s..%s；"
+                        "缺口日期不会被标为 blocked",
+                        _mask_min, _mask_max, _data_min, _data_max,
+                    )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("trade_mask coverage check failed: %s", exc)
+
     # P1：PIT universe（含退市股、流动性/新股/ST/不可买）在标签计算前过滤，
     # 保证截面 rank/top_tail 的分母是历史当日真实 universe。
     if pit_universe_path:
@@ -1154,6 +1217,8 @@ def load_data(
                 raise RuntimeError("PIT universe filter removed all rows")
         except ImportError as exc:
             raise RuntimeError(f"PIT universe unavailable: {exc}") from exc
+        except RuntimeError:
+            raise
         except Exception as exc:
             raise RuntimeError(f"PIT universe load failed: {_pit_path}: {exc}") from exc
 

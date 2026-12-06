@@ -309,6 +309,7 @@ def _maybe_build_sample_weights(cfg: dict, train_df, val_df):
 def _maybe_run_seed_audit(
     cfg: dict, features: list[str], train_df, val_df,
     *, prep_already_done: bool = False, clip_value: float | None = None,
+    model_type: str | None = None,
 ):
     """P3.2 多种子稳定性审计（可选、非致命）；只读验证集，不读测试集。"""
     raw = cfg.get("seed_audit")
@@ -320,6 +321,7 @@ def _maybe_run_seed_audit(
         return run_seed_audit(
             cfg, features, train_df, val_df,
             prep_already_done=prep_already_done, clip_value=clip_value,
+            model_type=model_type,
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("Seed stability audit failed (non-fatal): %s", exc, exc_info=True)
@@ -1965,6 +1967,7 @@ def main() -> int:
                 cfg, valid_features, _seed_train, _seed_valid,
                 prep_already_done=bool(_prep_before_split),
                 clip_value=feature_clip_for(actual_model_type),
+                model_type=actual_model_type,
             )
             metadata = {
                 "run_id": run_id, "job_name": job_name,
@@ -2278,6 +2281,7 @@ def main() -> int:
                 cfg, valid_features, _seed_train, _seed_valid,
                 prep_already_done=bool(_prep_before_split),
                 clip_value=feature_clip_for(actual_model_type),
+                model_type=actual_model_type,
             )
             metadata = {
                 "run_id": run_id, "job_name": job_name,

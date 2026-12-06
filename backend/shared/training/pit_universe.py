@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import glob
 import hashlib
 import json
 import logging
@@ -114,6 +115,28 @@ def build_pit_universe(
             """,
             [str(mask_file)],
         )
+        _unadj_globs = [
+            _glob(root, "daily_unadjusted"),
+            _glob(root, "daily_unadjusted_delisted"),
+        ]
+        _unadj_globs = [g for g in _unadj_globs if glob.glob(g)]
+        if _unadj_globs:
+            con.execute(
+                """
+                CREATE TEMP TABLE unadj AS
+                SELECT symbol, dt, any_value(close_raw) AS close_raw
+                FROM (
+                    SELECT symbol, CAST(time AS DATE) AS dt, close AS close_raw
+                    FROM read_parquet(?)
+                    UNION ALL
+                    SELECT symbol, CAST(time AS DATE) AS dt, close AS close_raw
+                    FROM read_parquet(?)
+                ) GROUP BY symbol, dt
+                """,
+                [_unadj_globs[0], _unadj_globs[1] if len(_unadj_globs) > 1 else _unadj_globs[0]],
+            )
+        else:
+            con.execute("CREATE TEMP TABLE unadj (symbol VARCHAR, dt DATE, close_raw DOUBLE)")
         con.execute(
             """
             CREATE TEMP TABLE base AS
@@ -121,12 +144,14 @@ def build_pit_universe(
                    coalesce(d.j_start, min(p.dt) OVER (PARTITION BY p.symbol)) AS j_start,
                    (ds.symbol IS NOT NULL) AS delisted,
                    coalesce(m.blocked_long, FALSE) AS blocked_long,
-                   coalesce(s.is_st, FALSE) AS is_st
+                   coalesce(s.is_st, FALSE) AS is_st,
+                   u.close_raw AS close_raw
             FROM px1 p
             LEFT JOIN detail d ON p.symbol = d.symbol
             LEFT JOIN delisted_symbols ds ON p.symbol = ds.symbol
             LEFT JOIN mask m ON p.symbol = m.symbol AND CAST(strftime(p.dt, '%Y%m%d') AS INTEGER) = m.dt_int
             LEFT JOIN st s ON p.symbol = s.symbol AND p.dt = s.dt
+            LEFT JOIN unadj u ON p.symbol = u.symbol AND p.dt = u.dt
             """
         )
         con.execute(
@@ -145,6 +170,7 @@ def build_pit_universe(
                 symbol,
                 dt AS trade_date,
                 close,
+                close_raw,
                 volume,
                 amount,
                 amount20,

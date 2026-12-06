@@ -232,9 +232,10 @@ def run(
     blocked_long: set[tuple[str, str]] | None = None
     blocked_short: set[tuple[str, str]] | None = None
     if trade_mask_path and Path(trade_mask_path).is_file():
-        tm = pd.read_parquet(trade_mask_path, columns=["dt", "symbol", "blocked_long", "blocked_short"])
+        tm = pd.read_parquet(trade_mask_path)
         tm["dt"] = tm["dt"].astype(str)
-        blocked_long = set(zip(tm.loc[tm["blocked_long"], "dt"], tm.loc[tm["blocked_long"], "symbol"], strict=True))
+        _entry_col = "blocked_long_open" if "blocked_long_open" in tm.columns else "blocked_long"
+        blocked_long = set(zip(tm.loc[tm[_entry_col].astype(bool), "dt"], tm.loc[tm[_entry_col].astype(bool), "symbol"], strict=True))
         blocked_short = set(zip(tm.loc[tm["blocked_short"], "dt"], tm.loc[tm["blocked_short"], "symbol"], strict=True))
     m = p.merge(entry, on=["entry_date", "sym"], how="left")
     m = m.merge(st, on=["entry_date", "sym"], how="left")

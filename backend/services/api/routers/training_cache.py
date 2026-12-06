@@ -7,7 +7,9 @@ field_sources + 股票池 + industry 开关 + code_version。模型类型/超参
 """
 from __future__ import annotations
 
+import os
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -33,6 +35,12 @@ class CacheStatusRequest(BaseModel):
     features: list[str] = Field(default_factory=list)
     factor_field_sources: dict[str, str] = Field(default_factory=dict)
     pool_symbols: list[str] | None = None
+    pool_id: str | None = None
+    execution_cost_bps: float = 0.0
+    execution_exit_filter: bool = False
+    execution_exit_max_delay: int = 10
+    pit_universe_path: str | None = None
+    pit_universe_mode: str | None = None
     train_start: date
     train_end: date
     valid_end: date | None = None
@@ -69,6 +77,39 @@ def _build_key(req: CacheStatusRequest) -> str:
         except Exception:  # noqa: BLE001 - 副库不可读 → 保守失效
             field_stamps[lib] = "unavailable"
     stamp = combine_source_stamps(stamp, field_stamps)
+    pool_symbols = req.pool_symbols
+    pit_path = req.pit_universe_path
+    pit_mode = req.pit_universe_mode
+    if req.pool_id:
+        from backend.services.engine.training.pool_binding import resolve_training_pool
+        try:
+            _pool = resolve_training_pool({
+                "pool_id": req.pool_id, "quantdb_dir": req.quantdb_dir,
+            })
+            pool_symbols = _pool.get("pool_symbols")
+            pit_path = _pool.get("pit_universe_path") or pit_path
+            pit_mode = _pool.get("pit_universe_mode") or pit_mode
+        except Exception:  # noqa: BLE001 — 探测失败按无池处理，训练侧会 fail-closed
+            pool_symbols = None
+    _extra: dict[str, str] = {}
+    if req.quantdb_dir:
+        _root = Path(req.quantdb_dir)
+        def _stat(p: Path) -> str:
+            try:
+                st = p.stat()
+                return f"{st.st_size}:{st.st_mtime_ns}"
+            except OSError:
+                return "missing"
+        _extra["trade_mask"] = _stat(_root / "5_technical_derived" / "trade_mask" / "trade_mask.parquet")
+        _extra["pit_universe"] = _stat(_root / "5_technical_derived" / "pit_universe" / "pit_universe.parquet")
+        _panel = _root / "6_ml_datasets" / req.factor_source
+        _latest = 0
+        for _p in _panel.glob("dt=*/data.parquet"):
+            try:
+                _latest = max(_latest, _p.stat().st_mtime_ns)
+            except OSError:
+                continue
+        _extra["factor_panel"] = str(_latest)
     return build_cache_key(
         market=req.market,
         factor_source=req.factor_source,
@@ -83,10 +124,16 @@ def _build_key(req: CacheStatusRequest) -> str:
         label_top_pct=req.label_top_pct,
         execution_price=req.execution_price,
         execution_lag_days=_EXECUTION_LAG_DAYS,
+        execution_exit_filter=bool(req.execution_exit_filter or req.execution_price == "open"),
+        execution_exit_max_delay=req.execution_exit_max_delay,
+        execution_cost_bps=float(req.execution_cost_bps or 0.0),
         target_hash=req.target_hash,
         features=req.features,
         factor_field_sources=req.factor_field_sources,
-        pool_symbols=req.pool_symbols,
+        pool_symbols=pool_symbols,
+        pit_universe_path=pit_path,
+        pit_universe_mode=pit_mode,
+        extra_fingerprints=_extra,
         industry_as_feature=req.industry_as_feature,
         code_version=TRAIN_CACHE_CODE_VERSION,
     )
