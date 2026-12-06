@@ -75,6 +75,139 @@ def _row_params(row: Mapping[str, Any]) -> tuple[Any, ...]:
     return tuple(out)
 
 
+_INDUSTRY_COLUMNS = (
+    "market",
+    "industry",
+    "trade_date",
+    "n_articles",
+    "n_pos",
+    "n_neg",
+    "n_neu",
+    "sentiment_mean",
+    "bullishness",
+    "n_risk",
+    "n_pos_strong",
+    "n_sources",
+    "risk_ratio",
+    "payload",
+)
+_MARKET_COLUMNS = (
+    "market",
+    "trade_date",
+    "n_articles",
+    "n_pos",
+    "n_neg",
+    "n_neu",
+    "sentiment_mean",
+    "bullishness",
+    "n_risk",
+    "n_pos_strong",
+    "n_sources",
+    "risk_ratio",
+    "payload",
+)
+
+
+def _upsert_context(table: str, columns: tuple[str, ...], rows: Sequence[Mapping[str, Any]]) -> int:
+    if not rows:
+        return 0
+    keys = ("market", "industry", "trade_date") if "industry" in columns else ("market", "trade_date")
+    sql = (
+        f"INSERT INTO {table} ({', '.join(columns)}) "
+        f"VALUES ({', '.join(['%s'] * len(columns))}) "
+        f"ON CONFLICT ({', '.join(keys)}) DO UPDATE SET "
+        + ", ".join(
+            f"{c} = EXCLUDED.{c}" for c in columns if c not in keys
+        )
+    )
+    params = []
+    for row in rows:
+        values = []
+        for col in columns:
+            value = row.get(col)
+            if col == "payload":
+                value = Json(dict(value or {}))
+            values.append(value)
+        params.append(tuple(values))
+    conn = _conn()
+    try:
+        with conn.cursor() as cur:
+            execute_batch(cur, sql, params, page_size=500)
+        conn.commit()
+    finally:
+        conn.close()
+    return len(params)
+
+
+def upsert_industry(rows: Sequence[Mapping[str, Any]]) -> int:
+    return _upsert_context("news_industry_daily", _INDUSTRY_COLUMNS, rows)
+
+
+def upsert_market(rows: Sequence[Mapping[str, Any]]) -> int:
+    return _upsert_context("news_market_daily", _MARKET_COLUMNS, rows)
+
+
+def load_stock_industry_map() -> dict[str, str]:
+    """ticker → 行业（stock_aliases；同一票多行时取 priority 最高的一条）。"""
+    conn = _conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT DISTINCT ON (ticker) ticker, industry "
+                "FROM stock_aliases "
+                "WHERE industry IS NOT NULL AND industry <> '' "
+                "ORDER BY ticker, priority DESC NULLS LAST, alias_type"
+            )
+            return {str(r[0]): str(r[1]) for r in cur.fetchall() if r[0] and r[1]}
+    finally:
+        conn.close()
+
+
+def load_allowed_industries() -> set[str]:
+    conn = _conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT DISTINCT industry FROM stock_aliases "
+                "WHERE industry IS NOT NULL AND industry <> ''"
+            )
+            return {str(r[0]) for r in cur.fetchall() if r[0]}
+    finally:
+        conn.close()
+
+
+def load_industry_daily(market: str, dates: Sequence[date]) -> list[dict[str, Any]]:
+    if not dates:
+        return []
+    conn = _conn()
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(
+                "SELECT * FROM news_industry_daily "
+                "WHERE market = %s AND trade_date = ANY(%s)",
+                (str(market).upper(), list(dates)),
+            )
+            return [dict(r) for r in cur.fetchall()]
+    finally:
+        conn.close()
+
+
+def load_market_daily(market: str, dates: Sequence[date]) -> list[dict[str, Any]]:
+    if not dates:
+        return []
+    conn = _conn()
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(
+                "SELECT * FROM news_market_daily "
+                "WHERE market = %s AND trade_date = ANY(%s)",
+                (str(market).upper(), list(dates)),
+            )
+            return [dict(r) for r in cur.fetchall()]
+    finally:
+        conn.close()
+
+
 def load_articles(
     start_utc: datetime, end_utc: datetime
 ) -> list[dict[str, Any]]:

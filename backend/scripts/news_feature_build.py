@@ -49,14 +49,19 @@ if str(PROJECT_ROOT) not in sys.path:
 from backend.shared.feature_source import validate_market  # noqa: E402
 from backend.shared.news_feature_store import (  # noqa: E402
     get_state,
+    load_allowed_industries,
     load_articles,
     record_run,
     set_state,
     upsert_daily,
+    upsert_industry,
+    upsert_market,
 )
 from backend.shared.news_features import (  # noqa: E402
     FEATURE_VERSION,
     aggregate_daily,
+    aggregate_industry,
+    aggregate_market,
     assign_trade_date,
     get_market_profile,
 )
@@ -324,22 +329,31 @@ def run(
 
         total_rows = 0
         total_articles = 0
+        total_industry = 0
         guard_total: Counter[str] = Counter()
+        allowed_industries = load_allowed_industries()
         for trade_day in targets:
             items = by_day.get(trade_day, [])
             rows, guards = aggregate_daily(items, mk, trade_day)
+            industry_rows = aggregate_industry(
+                items, mk, trade_day, allowed_industries=allowed_industries
+            )
+            market_row = aggregate_market(items, mk, trade_day)
             total_rows += len(rows)
             total_articles += len(items)
+            total_industry += len(industry_rows)
             guard_total.update(guards)
             if not quiet:
                 print(
                     f"[{mk}] {trade_day}: 文章 {len(items)} → 标的 {len(rows)} "
-                    f"· guards={guards}"
+                    f"· 行业 {len(industry_rows)} · guards={guards}"
                 )
             if dry_run:
                 continue
             try:
                 n = upsert_daily(rows)
+                upsert_industry(industry_rows)
+                upsert_market([market_row])
                 record_run(
                     market=mk,
                     trade_date=trade_day,
@@ -372,7 +386,8 @@ def run(
         if not quiet:
             print(
                 f"[{mk}] 完成：{len(targets)} 个交易日 · 文章 {total_articles} · "
-                f"特征行 {total_rows} · 未来丢弃 {future_dropped} · "
+                f"特征行 {total_rows} · 行业行 {total_industry} · "
+                f"未来丢弃 {future_dropped} · "
                 f"窗口外 {out_of_window} · "
                 f"guards {dict(guard_total)} · {time.time() - t0:.1f}s"
             )

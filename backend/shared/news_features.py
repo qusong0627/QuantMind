@@ -79,11 +79,37 @@ EVENT_FEATURE_COLUMNS: tuple[str, ...] = (
     "n_independent_sources",
 )
 
-#: 模型实际读取的完整特征列
-ALL_FEATURE_COLUMNS: tuple[str, ...] = (*FEATURE_COLUMNS, *EVENT_FEATURE_COLUMNS)
+#: 行业级新闻特征（覆盖无 ticker 的行业/宏观稿；物化时按股票行业左连接）
+INDUSTRY_FEATURE_COLUMNS: tuple[str, ...] = (
+    "ind_news_n",
+    "ind_news_sent_mean",
+    "ind_news_bullishness",
+    "ind_news_n_risk",
+    "ind_news_n_pos_strong",
+    "ind_news_n_sources",
+    "ind_news_risk_ratio",
+)
 
-#: 因子物化版本（PG 日表仍用 FEATURE_VERSION；parquet 含事件列）
-PANEL_VERSION = "news_factors.v2"
+#: 市场级新闻特征（全市场新闻背景，所有股票同日共享）
+MARKET_FEATURE_COLUMNS: tuple[str, ...] = (
+    "mkt_news_n",
+    "mkt_news_sent_mean",
+    "mkt_news_bullishness",
+    "mkt_news_n_risk",
+    "mkt_news_n_pos_strong",
+    "mkt_news_n_sources",
+)
+
+#: 模型实际读取的完整特征列
+ALL_FEATURE_COLUMNS: tuple[str, ...] = (
+    *FEATURE_COLUMNS,
+    *EVENT_FEATURE_COLUMNS,
+    *INDUSTRY_FEATURE_COLUMNS,
+    *MARKET_FEATURE_COLUMNS,
+)
+
+#: 因子物化版本（PG 日表仍用 FEATURE_VERSION；parquet 含事件/行业/市场列）
+PANEL_VERSION = "news_factors.v3"
 
 #: 计数列（物化时写 int32；其余写 float32）
 COUNT_COLUMNS: frozenset[str] = frozenset(
@@ -104,6 +130,14 @@ COUNT_COLUMNS: frozenset[str] = frozenset(
         "n_pre_open_pos",
         "n_events",
         "n_independent_sources",
+        "ind_news_n",
+        "ind_news_n_risk",
+        "ind_news_n_pos_strong",
+        "ind_news_n_sources",
+        "mkt_news_n",
+        "mkt_news_n_risk",
+        "mkt_news_n_pos_strong",
+        "mkt_news_n_sources",
     }
 )
 
@@ -401,3 +435,121 @@ def aggregate_daily(
         for symbol, items in sorted(buckets.items())
     ]
     return rows, dict(sorted(guards.items()))
+
+
+def _summary(articles: Sequence[Mapping[str, object]]) -> dict[str, object]:
+    """行业/市场聚合的公共读数（不含 symbol）。"""
+    scores: list[float] = []
+    labels: Counter[str] = Counter()
+    directions: Counter[str] = Counter()
+    sources: Counter[str] = Counter()
+    for article in articles:
+        score = _as_float(article.get("sentiment_score"))
+        label = _label(score, article.get("sentiment_label"))
+        if score is not None:
+            scores.append(score)
+        if label:
+            labels[label] += 1
+        title = str(article.get("title") or "")
+        for tag in article.get("event_tags") or []:
+            tag = str(tag or "")
+            direction = classify_tag(tag)
+            if not direction or tag_is_negated(title, tag):
+                continue
+            directions[direction] += 1
+        domain = str(article.get("source_domain") or "").strip().lower()
+        if domain:
+            sources[domain] += 1
+    n_pos = labels.get("bullish", 0)
+    n_neg = labels.get("bearish", 0)
+    n_neu = labels.get("neutral", 0)
+    n = len(articles)
+    return {
+        "n_articles": n,
+        "n_pos": n_pos,
+        "n_neg": n_neg,
+        "n_neu": n_neu,
+        "sentiment_mean": (
+            round(sum(scores) / len(scores), 6) if scores else None
+        ),
+        "bullishness": (
+            round(math.log((1.0 + n_pos) / (1.0 + n_neg + _EPS)), 6)
+            if (n_pos + n_neg + n_neu) > 0
+            else None
+        ),
+        "n_risk": directions.get("risk", 0),
+        "n_pos_strong": directions.get("pos_strong", 0),
+        "n_sources": len(sources),
+        "risk_ratio": (
+            round(directions.get("risk", 0) / n, 6) if n else None
+        ),
+    }
+
+
+def _guarded_articles(
+    articles: Iterable[Mapping[str, object]],
+) -> list[Mapping[str, object]]:
+    """去重 + 近重复折叠 + 整篇噪声守卫（行业/市场层共用）。"""
+    deduped: dict[object, Mapping[str, object]] = {}
+    for article in articles:
+        key = article.get("page_id") or article.get("huntly_page_id")
+        if key is None:
+            key = (article.get("title"), article.get("published_at"))
+        deduped.setdefault(key, article)
+    collapsed = collapse_near_duplicates(deduped.values())
+    return [
+        a
+        for a in collapsed
+        if not article_is_noise(
+            str(a.get("title") or ""), str(a.get("source_domain") or "")
+        )
+    ]
+
+
+def aggregate_industry(
+    articles: Iterable[Mapping[str, object]],
+    market: str,
+    trade_date: date,
+    *,
+    allowed_industries: Iterable[str] | None = None,
+) -> list[dict[str, object]]:
+    """文章 → 行业级日频读数（无 ticker 的行业/宏观稿也能进来）。"""
+    allowed = (
+        {str(x).strip() for x in allowed_industries if str(x).strip()}
+        if allowed_industries is not None
+        else None
+    )
+    buckets: defaultdict[str, list[Mapping[str, object]]] = defaultdict(list)
+    for article in _guarded_articles(articles):
+        for raw in article.get("industries") or []:
+            industry = str(raw or "").strip()
+            if not industry or (allowed is not None and industry not in allowed):
+                continue
+            buckets[industry].append(article)
+    rows: list[dict[str, object]] = []
+    for industry, items in sorted(buckets.items()):
+        rows.append(
+            {
+                "market": market,
+                "industry": industry,
+                "trade_date": trade_date,
+                **_summary(items),
+                "payload": {"industries": [industry]},
+            }
+        )
+    return rows
+
+
+def aggregate_market(
+    articles: Iterable[Mapping[str, object]],
+    market: str,
+    trade_date: date,
+) -> dict[str, object]:
+    """全市场新闻背景（所有文章，含无 ticker）。"""
+    items = _guarded_articles(articles)
+    return {
+        "market": market,
+        "trade_date": trade_date,
+        **_summary(items),
+        "payload": {},
+    }

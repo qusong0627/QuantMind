@@ -39,12 +39,17 @@ from backend.shared.feature_source import resolve_market_root, validate_market  
 from backend.shared.news_event_store import load_signals_for_dates  # noqa: E402
 from backend.shared.news_feature_store import (  # noqa: E402
     load_daily,
+    load_industry_daily,
+    load_market_daily,
+    load_stock_industry_map,
     recent_trade_dates,
 )
 from backend.shared.news_features import (  # noqa: E402
     ALL_FEATURE_COLUMNS,
     COUNT_COLUMNS,
     CUTOFF_POLICY,
+    INDUSTRY_FEATURE_COLUMNS,
+    MARKET_FEATURE_COLUMNS,
     PANEL_VERSION,
 )
 
@@ -174,6 +179,47 @@ def attach_event_features(
     return rows
 
 
+def attach_context_features(
+    rows: list[dict[str, Any]],
+    industry_map: dict[str, str],
+    industry_rows: list[dict[str, Any]],
+    market_rows: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """把行业级/市场级日频读数并入个股行（无行业/无当日读数 → None）。"""
+    by_industry = {
+        (str(r.get("industry") or ""), r.get("trade_date")): r
+        for r in industry_rows
+    }
+    by_market = {r.get("trade_date"): r for r in market_rows}
+    ind_src = {
+        "ind_news_n": "n_articles",
+        "ind_news_sent_mean": "sentiment_mean",
+        "ind_news_bullishness": "bullishness",
+        "ind_news_n_risk": "n_risk",
+        "ind_news_n_pos_strong": "n_pos_strong",
+        "ind_news_n_sources": "n_sources",
+        "ind_news_risk_ratio": "risk_ratio",
+    }
+    mkt_src = {
+        "mkt_news_n": "n_articles",
+        "mkt_news_sent_mean": "sentiment_mean",
+        "mkt_news_bullishness": "bullishness",
+        "mkt_news_n_risk": "n_risk",
+        "mkt_news_n_pos_strong": "n_pos_strong",
+        "mkt_news_n_sources": "n_sources",
+    }
+    for row in rows:
+        symbol = str(row.get("symbol") or "")
+        day = row.get("trade_date")
+        ind = by_industry.get((industry_map.get(symbol, ""), day))
+        for col in INDUSTRY_FEATURE_COLUMNS:
+            row[col] = ind.get(ind_src[col]) if ind else None
+        mkt = by_market.get(day)
+        for col in MARKET_FEATURE_COLUMNS:
+            row[col] = mkt.get(mkt_src[col]) if mkt else None
+    return rows
+
+
 def materialize(
     market: str,
     *,
@@ -193,6 +239,12 @@ def materialize(
         return {"market": mk, "dates": 0, "rows": 0, "status": "no_data"}
     dates = sorted({row["trade_date"] for row in rows})
     attach_event_features(rows, load_signals_for_dates(dates))
+    attach_context_features(
+        rows,
+        load_stock_industry_map(),
+        load_industry_daily(mk, dates),
+        load_market_daily(mk, dates),
+    )
     by_day: dict[date, list[dict[str, Any]]] = defaultdict(list)
     for row in rows:
         by_day[row["trade_date"]].append(row)

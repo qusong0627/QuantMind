@@ -16,6 +16,8 @@ import pytest
 from backend.shared.news_features import (
     FEATURE_COLUMNS,
     aggregate_daily,
+    aggregate_industry,
+    aggregate_market,
     assign_trade_date,
     market_targets,
     normalize_symbol,
@@ -37,11 +39,13 @@ def _article(
     published: datetime | None = None,
     domain: str = "news.example.com",
     session: str = "intraday",
+    industries: list[str] | None = None,
 ) -> dict:
     return {
         "page_id": page_id,
         "title": title,
         "tickers": ["600519.SH"] if tickers is None else tickers,
+        "industries": [] if industries is None else industries,
         "event_tags": [] if tags is None else tags,
         "sentiment_score": score,
         "sentiment_label": label,
@@ -252,3 +256,46 @@ def test_feature_columns_are_unique_and_include_counts():
     assert len(FEATURE_COLUMNS) == len(set(FEATURE_COLUMNS))
     for col in ("n_articles", "bullishness", "n_risk", "source_hhi"):
         assert col in FEATURE_COLUMNS
+
+
+def test_aggregate_industry_covers_no_ticker_and_filters_unknown_industries():
+    arts = [
+        _article(1, industries=["白酒", "半导体"], score=0.6, label="bullish"),
+        _article(
+            2,
+            tickers=[],
+            industries=["白酒"],
+            score=-0.4,
+            label="bearish",
+            domain="b.example.com",
+        ),
+        _article(3, industries=["省份"], score=0.1, label="neutral"),
+        _article(4, title="招标公告", industries=["白酒"], domain="bid.powerchina.cn"),
+    ]
+
+    rows = aggregate_industry(
+        arts, "CN", date(2026, 12, 4), allowed_industries={"白酒", "半导体"}
+    )
+
+    by_ind = {r["industry"]: r for r in rows}
+    assert set(by_ind) == {"白酒", "半导体"}
+    assert by_ind["白酒"]["n_articles"] == 2  # 无 ticker 的行业稿也算；噪声稿被丢弃
+    assert by_ind["白酒"]["n_pos"] == 1
+    assert by_ind["白酒"]["n_neg"] == 1
+    assert by_ind["白酒"]["bullishness"] == pytest.approx(0.0)
+    assert by_ind["半导体"]["n_articles"] == 1
+
+
+def test_aggregate_market_includes_all_articles_after_guards():
+    arts = [
+        _article(1, score=0.5, label="bullish"),
+        _article(2, tickers=[], score=-0.5, label="bearish"),
+        _article(3, title="招标公告", domain="bid.powerchina.cn"),
+    ]
+
+    row = aggregate_market(arts, "CN", date(2026, 12, 4))
+
+    assert row["n_articles"] == 2
+    assert row["n_pos"] == 1
+    assert row["n_neg"] == 1
+    assert row["bullishness"] == pytest.approx(0.0)

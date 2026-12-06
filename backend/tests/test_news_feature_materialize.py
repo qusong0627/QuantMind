@@ -11,6 +11,7 @@ import pandas as pd
 from backend.scripts.news_feature_materialize import (
     _OHLCV,
     _write_partition,
+    attach_context_features,
     attach_event_features,
 )
 from backend.shared.news_features import (
@@ -49,7 +50,7 @@ def test_write_partition_roundtrip_and_sidecar(tmp_path: Path):
         assert df[col].dtype == np.int32
     assert df["bullishness"].dtype == np.float32
     meta = (out / "_feature_meta.json").read_text(encoding="utf-8")
-    assert '"feature_version": "news_factors.v2"' in meta
+    assert '"feature_version": "news_factors.v3"' in meta
     assert '"market": "CN"' in meta
     assert '"rows": 1' in meta
     assert not (out / ".tmp-data.parquet").exists()
@@ -66,6 +67,42 @@ def test_write_partition_preserves_nan_for_missing_features(tmp_path: Path):
     df = pd.read_parquet(out / "data.parquet")
     assert np.isnan(df["bullishness"].iloc[0])
     assert pd.isna(df["n_risk"].iloc[0])
+
+
+def test_attach_context_features_maps_industry_and_market():
+    rows = [_row("600519.SH"), _row("000001.SZ")]
+    industry_map = {"600519.SH": "白酒"}
+    industry_rows = [
+        {
+            "industry": "白酒",
+            "trade_date": date(2026, 12, 4),
+            "n_articles": 7,
+            "sentiment_mean": 0.3,
+            "bullishness": 1.2,
+            "n_risk": 0,
+            "n_pos_strong": 2,
+            "n_sources": 4,
+            "risk_ratio": 0.0,
+        }
+    ]
+    market_rows = [
+        {
+            "trade_date": date(2026, 12, 4),
+            "n_articles": 100,
+            "sentiment_mean": 0.01,
+            "bullishness": 0.05,
+            "n_risk": 3,
+            "n_pos_strong": 10,
+            "n_sources": 50,
+        }
+    ]
+
+    attach_context_features(rows, industry_map, industry_rows, market_rows)
+
+    assert rows[0]["ind_news_n"] == 7
+    assert rows[0]["mkt_news_n"] == 100
+    assert rows[1]["ind_news_n"] is None
+    assert rows[1]["mkt_news_n"] == 100
 
 
 def test_attach_event_features_pivots_horizons_and_reads_components():
