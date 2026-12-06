@@ -58,3 +58,27 @@ def test_labels_and_split_gap_share_t_plus_one_execution_convention() -> None:
         'gap_days = int(normalized.get("target_horizon_days") or 1) + 1'
         in utils_source
     )
+
+
+def test_training_entrypoint_main_has_no_undefined_globals() -> None:
+    """main() 里引用未定义的名字会在训练末尾才炸，整单被判 failed。
+
+    2026-12-06 ALSTM 重训跑到评估完成后在 main() 崩了 ``NameError:
+    name '_prep_before_split' is not defined``：该变量只在 train_model /
+    train_multi_models / train_stacking 内部定义，而种子稳定性审计的调用点
+    在 main()。训练、预测、评估全部完成，模型却没注册，任务被判 failed。
+    symtable 静态扫描 main() 的全局引用——不在模块级符号表里的名字就是
+    运行时 NameError 候选（builtins 除外）。
+    """
+    import builtins
+    import symtable
+
+    source = TRAIN_SCRIPT.read_text(encoding="utf-8")
+    top = symtable.symtable(source, str(TRAIN_SCRIPT), "exec")
+    main_sym = next(sym for sym in top.get_children() if sym.get_name() == "main")
+    globals_used = {sym.get_name() for sym in main_sym.get_symbols() if sym.is_global()}
+    module_names = {sym.get_name() for sym in top.get_symbols()}
+    undefined = sorted(
+        globals_used - module_names - set(dir(builtins)) - {"__file__", "__name__"}
+    )
+    assert undefined == [], f"main() 引用了未定义的名字: {undefined}"
