@@ -37,7 +37,17 @@ def resolve_training_pool(payload: dict[str, Any] | None) -> dict[str, Any]:
         "pool:liquid_a_pit": "liquid_a",
         "liquid_a_pit": "liquid_a",
     }
-    _pit_mode = _pit_modes.get(pool_ref)
+    # 因子库覆盖宇宙：fused189 只覆盖 3,277 只，全A PIT 覆盖率仅 72.5%，
+    # 会被训练端 80% 覆盖率硬闸拒绝。这个池把期望分母限制在 fused189
+    # 实际覆盖的代码上（覆盖率 100%），仍是 PIT all_a 口径，不是全市场。
+    _pit_forced = {
+        "pool:fused189_pit": (
+            "all_a",
+            "5_technical_derived/pit_universe/pit_universe_fused189.parquet",
+        ),
+    }
+    _forced = _pit_forced.get(pool_ref)
+    _pit_mode = _forced[0] if _forced else _pit_modes.get(pool_ref)
     if _pit_mode:
         import duckdb
 
@@ -47,20 +57,23 @@ def resolve_training_pool(payload: dict[str, Any] | None) -> dict[str, Any]:
             or "/data/quantdb"
         )
         _pit_default = "5_technical_derived/pit_universe/pit_universe.parquet"
-        _raw_pit = str(data.get("pit_universe_path") or "").strip()
-        if _raw_pit:
-            _raw_path = Path(_raw_pit)
-            if _raw_path.is_absolute():
-                try:
-                    _pit_rel = str(_raw_path.relative_to(Path(quantdb_dir)))
-                except ValueError as exc:
-                    raise RuntimeError(
-                        f"pit_universe_path 必须在 quantdb_dir({quantdb_dir}) 下: {_raw_pit}"
-                    ) from exc
-            else:
-                _pit_rel = _raw_pit
+        if _forced:
+            _pit_rel = _forced[1]
         else:
-            _pit_rel = _pit_default
+            _raw_pit = str(data.get("pit_universe_path") or "").strip()
+            if _raw_pit:
+                _raw_path = Path(_raw_pit)
+                if _raw_path.is_absolute():
+                    try:
+                        _pit_rel = str(_raw_path.relative_to(Path(quantdb_dir)))
+                    except ValueError as exc:
+                        raise RuntimeError(
+                            f"pit_universe_path 必须在 quantdb_dir({quantdb_dir}) 下: {_raw_pit}"
+                        ) from exc
+                else:
+                    _pit_rel = _raw_pit
+            else:
+                _pit_rel = _pit_default
         path = str(Path(quantdb_dir) / _pit_rel)
         if not Path(path).is_file():
             raise RuntimeError(

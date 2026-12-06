@@ -1320,6 +1320,11 @@ class LocalDockerOrchestrator(TrainingOrchestrator):
                         "USE_LOCAL_DATA": "true",
                         "TRAINING_LOCAL_DATA_DIR": _LOCAL_DATA_MOUNT_DIR,
                         "TRAINING_CACHE_DIR": "/tmp",
+                        # 训练缓存单文件/总量上限（GB）。189 特征 × 8M 行的缓存
+                        # 约 6GB，默认 5GB 会直接放弃写入；这里默认放宽到 16GB。
+                        "QM_TRAIN_CACHE_MAX_GB": os.getenv(
+                            "QM_TRAIN_CACHE_MAX_GB", "16"
+                        ),
                         "QLIB_PROVIDER_URI": os.getenv("QLIB_PROVIDER_URI", ""),
                         # 市场数据根目录（train.py 按 context.market 选择读哪个 env）
                         _MARKET_MOUNT_ENV_VARS[_train_market]: _market_data_mount(

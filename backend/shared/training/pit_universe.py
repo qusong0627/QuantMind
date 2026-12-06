@@ -279,7 +279,7 @@ def apply_pit_universe(
     u = universe[[c for c in ("symbol", "trade_date", flag) if c in universe.columns]].copy()
     if flag not in u.columns:
         raise ValueError(f"PIT universe missing flag: {flag}")
-    out = frame.copy()
+
     def _suffix(raw: Any) -> str:
         s = str(raw).strip()
         if "." in s:
@@ -287,17 +287,29 @@ def apply_pit_universe(
         if len(s) > 2 and s[:2] in ("SH", "SZ", "BJ"):
             return f"{s[2:]}.{s[:2]}"
         return s
-    out["__pit_symbol"] = out[symbol_col].map(_suffix)
-    out["__pit_date"] = pd.to_datetime(out[date_col]).dt.normalize()
-    u["trade_date"] = pd.to_datetime(u["trade_date"]).dt.normalize()
-    merged = out.merge(
-        u.rename(columns={"symbol": "__pit_symbol", "trade_date": "__pit_date"}),
-        on=["__pit_symbol", "__pit_date"],
-        how="left",
+
+    # 只对「键」做 left-join，再把布尔掩码套回原帧。
+    # 旧实现 out.copy() + 全宽帧 merge：189 特征 × 8M 行时会同时驻留
+    # 原帧/拷贝/merge 三份 190+ 列，直接打爆训练容器（2026-12-06 实测
+    # 53GiB 上限 OOMKilled=true）。键列 merge 只有 2 列，峰值内存从
+    # O(列数×行数) 降为 O(行数)，行为与旧实现逐行一致（PIT 键唯一）。
+    u["__pit_symbol"] = u["symbol"].map(_suffix)
+    u["__pit_date"] = pd.to_datetime(u["trade_date"]).dt.normalize()
+    keep = u.loc[u[flag].fillna(False).to_numpy(), ["__pit_symbol", "__pit_date"]]
+    keep = keep.drop_duplicates()
+
+    frame_keys = pd.DataFrame(
+        {
+            "__pit_symbol": frame[symbol_col].map(_suffix).to_numpy(),
+            "__pit_date": pd.to_datetime(frame[date_col]).dt.normalize().to_numpy(),
+        }
     )
-    return merged[merged[flag].fillna(False).to_numpy()].drop(
-        columns=["__pit_symbol", "__pit_date", flag]
+    matched = frame_keys.merge(
+        keep, on=["__pit_symbol", "__pit_date"], how="left", indicator=True
     )
+    mask = matched["_merge"].to_numpy() == "both"
+    del matched, frame_keys, keep, u
+    return frame.loc[mask].reset_index(drop=True)
 
 
 def industry_pit_status(quantdb_dir: str | Path | None) -> dict[str, Any]:
