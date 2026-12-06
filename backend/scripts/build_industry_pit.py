@@ -44,12 +44,11 @@ def fetch_intervals(asof: str) -> pd.DataFrame:
         boards = api.ths_boards(kind="industry", date=asof)
         items = boards.get("items") if isinstance(boards, dict) else []
         # level=2 + 881xxx = 同花顺细分行业；level=1 是门类，太粗
-        # 只用 level2 细分行业（881xxx）；level1 的 board_members 历史不完整，
-        # 强加 fallback 会把覆盖率从 78% 拉到 16%，不可取。
+        # level2 细分行业：881/884 是现行编码，T1903 等是旧版细分编码；
+        # 不能只收 881，否则 2015 年前/退市股会整段缺失。
         picked = [
             b for b in items
             if int(b.get("industry_level") or 0) == 2
-            and str(b.get("plate_code") or "").startswith("881")
         ]
         print(f"industry boards level2: {len(picked)}")
         for i, board in enumerate(picked, 1):
