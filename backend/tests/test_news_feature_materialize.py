@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from backend.scripts.news_feature_materialize import (
+    _OHLCV,
     _write_partition,
     attach_event_features,
 )
@@ -22,11 +23,14 @@ def _row(symbol: str = "600519.SH") -> dict:
     row = {
         "market": "CN",
         "symbol": symbol,
+        "date": date(2026, 12, 4),
         "trade_date": date(2026, 12, 4),
         "feature_version": "news_stock_daily.v1",
         "event_tag_counts": {"业绩预增": 1},
         "payload": {"n_scores": 1},
     }
+    for col in _OHLCV:
+        row[col] = 10.0
     for col in ALL_FEATURE_COLUMNS:
         row[col] = 1 if col in COUNT_COLUMNS else 0.5
     return row
@@ -40,7 +44,7 @@ def test_write_partition_roundtrip_and_sidecar(tmp_path: Path):
     df = pd.read_parquet(out / "data.parquet")
     assert len(df) == 1
     assert df["symbol"].iloc[0] == "600519.SH"
-    assert list(df.columns) == ["symbol", *ALL_FEATURE_COLUMNS]
+    assert list(df.columns) == ["symbol", "date", *_OHLCV, *ALL_FEATURE_COLUMNS]
     for col in COUNT_COLUMNS:
         assert df[col].dtype == np.int32
     assert df["bullishness"].dtype == np.float32

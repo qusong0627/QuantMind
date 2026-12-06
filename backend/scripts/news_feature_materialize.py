@@ -57,12 +57,45 @@ def _out_root(market: str, override: str | None = None) -> Path:
     return resolve_market_root(market) / "6_ml_datasets" / "news_factors"
 
 
+_OHLCV = ("open", "high", "low", "close", "volume", "amount")
+
+
+def _load_ohlcv(market: str, trade_day: date) -> dict[str, dict[str, Any]]:
+    """读同日 l1_factors 的 date/OHLCV，供训练因子源契约（REQUIRED_COLUMNS）使用。"""
+    import pandas as pd
+
+    p = (
+        resolve_market_root(market)
+        / "6_ml_datasets"
+        / "l1_factors"
+        / f"dt={trade_day.strftime('%Y%m%d')}"
+        / "data.parquet"
+    )
+    if not p.is_file():
+        return {}
+    try:
+        df = pd.read_parquet(p, columns=["symbol", "date", *_OHLCV])
+    except Exception:  # noqa: BLE001 - 缺列/坏分区只影响 OHLCV，不阻断特征
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    for row in df.to_dict("records"):
+        out[str(row["symbol"])] = row
+    return out
+
+
 def _write_partition(rows: list[dict[str, Any]], out_dir: Path, market: str) -> None:
     import pyarrow as pa
     import pyarrow.parquet as pq
 
     symbols = [str(r["symbol"]) for r in rows]
     columns: dict[str, Any] = {"symbol": pa.array(symbols, type=pa.string())}
+    dates = [
+        r.get("date") or r.get("trade_date") for r in rows
+    ]
+    columns["date"] = pa.array(dates, type=pa.date32())
+    for col in _OHLCV:
+        values = [None if r.get(col) is None else float(r[col]) for r in rows]
+        columns[col] = pa.array(values, type=pa.float64())
     for col in ALL_FEATURE_COLUMNS:
         if col in COUNT_COLUMNS:
             values = [None if r.get(col) is None else int(r[col]) for r in rows]
@@ -86,8 +119,8 @@ def _write_partition(rows: list[dict[str, Any]], out_dir: Path, market: str) -> 
         "trade_date": str(rows[0]["trade_date"]),
         "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "rows": len(rows),
-        "columns": ["symbol", *ALL_FEATURE_COLUMNS],
-        "source": "news_stock_daily+news_signal",
+        "columns": ["symbol", "date", *_OHLCV, *ALL_FEATURE_COLUMNS],
+        "source": "news_stock_daily+news_signal+l1_factors",
     }
     meta_tmp = out_dir / ".tmp-feature-meta.json"
     meta_tmp.write_text(
@@ -167,6 +200,12 @@ def materialize(
     written = 0
     for trade_day in sorted(by_day):
         day_rows = by_day[trade_day]
+        ohlcv = _load_ohlcv(mk, trade_day)
+        for row in day_rows:
+            row.setdefault("date", trade_day)
+            extra = ohlcv.get(str(row.get("symbol") or "")) or {}
+            for col in _OHLCV:
+                row[col] = extra.get(col)
         out_dir = root / f"dt={trade_day.strftime('%Y%m%d')}"
         _write_partition(day_rows, out_dir, mk)
         written += len(day_rows)

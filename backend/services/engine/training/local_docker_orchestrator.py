@@ -236,6 +236,17 @@ def _market_data_mount(market: str) -> tuple[str, str]:
 
 # 训练脚本：./docker/training/train.py 挂载到容器内 /app/docker/training/
 _TRAINING_SCRIPT_HOST_PATH = str(_HOST_PROJECT_PATH / "docker" / "training" / "train.py")
+# 训练镜像里的 QuantDBFactorReader 可能落后于仓库（例如新增 news_factors 源）。
+# 像 train.py 一样把仓库版本挂进训练容器，避免「新因子源只在 API 认识、训练器报
+# Unsupported factor source」。文件不存在时跳过（便携包/裁剪镜像仍可训练旧源）。
+_FACTOR_READER_HOST_PATH = str(
+    _HOST_PROJECT_PATH
+    / "backend"
+    / "services"
+    / "engine"
+    / "data_platform"
+    / "quantdb_factor_reader.py"
+)
 # 预处理纯函数集：train.py 顶层 `from preprocessing import ...`，需与 train.py 一并挂载
 _PREPROCESSING_HOST_PATH = str(_HOST_PROJECT_PATH / "docker" / "training" / "preprocessing.py")
 # 多核因子筛选：train.py 顶层 `from parallel_utils import ...`，需与 train.py 一并挂载
@@ -1124,6 +1135,11 @@ class LocalDockerOrchestrator(TrainingOrchestrator):
         # 始终挂载宿主机 train.py 覆盖镜像内脚本（注意：os.path.exists 在 API 容器内无法感知宿主机路径，固定挂载）
         volumes[str(_TRAINING_SCRIPT_HOST_PATH)] = {
             "bind": "/app/train.py",
+            "mode": "ro",
+        }
+        # 因子源注册表随仓库走：新增 news_factors 等源时无需重建训练镜像。
+        volumes[str(_FACTOR_READER_HOST_PATH)] = {
+            "bind": "/app/backend/services/engine/data_platform/quantdb_factor_reader.py",
             "mode": "ro",
         }
         # preprocessing.py 与 train.py 同目录导入（`from preprocessing import ...`）。

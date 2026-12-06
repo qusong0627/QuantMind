@@ -32,6 +32,7 @@ FactorSource = Literal[
     "ccass_factors",
     "south_factors",
     "futures_factors",
+    "news_factors",
 ]
 
 FACTOR_SOURCE_DIRS: dict[FactorSource, str] = {
@@ -47,6 +48,7 @@ FACTOR_SOURCE_DIRS: dict[FactorSource, str] = {
     # 构建脚本在研究侧（不入库）：research/jkp_ashare/scripts/build_daily_projection.py）
     "jkp_ashare_daily": "6_ml_datasets/jkp_ashare_daily",
     "futures_factors": "6_ml_datasets/futures_factors",
+    "news_factors": "6_ml_datasets/news_factors",
 }
 DAILY_BACKWARD_DIR = "1_kline_data/daily_backward"
 DEFAULT_FACTOR_SOURCE: FactorSource = "l1_factors"
@@ -75,9 +77,10 @@ MARKET_FACTOR_SOURCES: dict[str, tuple[FactorSource, ...]] = {
         "factor_defs",
         "jkp_ashare_daily",
         "tdx_ind",
+        "news_factors",
     ),
-    "HK": ("l1_factors", "ccass_factors", "south_factors"),
-    "US": ("l1_factors",),
+    "HK": ("l1_factors", "ccass_factors", "south_factors", "news_factors"),
+    "US": ("l1_factors", "news_factors"),
     "CRYPTO": ("l1_factors",),
     "FUTURES": ("l1_factors", "futures_factors"),
     "CUSTOM": ("l1_factors",),
