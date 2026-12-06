@@ -298,3 +298,29 @@ def apply_pit_universe(
     return merged[merged[flag].fillna(False).to_numpy()].drop(
         columns=["__pit_symbol", "__pit_date", flag]
     )
+
+
+def industry_pit_status(quantdb_dir: str | Path | None) -> dict[str, Any]:
+    """行业 PIT 就绪状态（只读 audit；缺失/不足 95% 一律 ready=False）。"""
+    root = Path(quantdb_dir) if quantdb_dir else Path("/data/quantdb")
+    audit_path = root / "2_base_sector" / "industry_pit" / "industry_pit_audit.json"
+    if not audit_path.is_file():
+        return {"available": False, "ready": False, "coverage_pct": None,
+                "reason": "industry_pit_audit_missing"}
+    try:
+        data = json.loads(audit_path.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        return {"available": False, "ready": False, "coverage_pct": None,
+                "reason": f"audit_unreadable: {exc}"}
+    coverage = data.get("coverage_pct")
+    ready = bool(data.get("ready_for_training")) and coverage is not None and float(coverage) >= 95.0
+    return {
+        "available": True,
+        "ready": ready,
+        "coverage_pct": coverage,
+        "rows": data.get("rows"),
+        "missing_rows": data.get("missing_rows"),
+        "min_date": data.get("min_date"),
+        "max_date": data.get("max_date"),
+        "reason": None if ready else f"industry_pit_coverage_below_95: {coverage}%",
+    }

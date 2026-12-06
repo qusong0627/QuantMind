@@ -28,6 +28,12 @@ export interface TrainingCapabilities {
   };
   rank_objectives?: Record<string, string[]>;
   binary_objectives?: Record<string, string[]>;
+  industry_pit?: {
+    available: boolean;
+    ready: boolean;
+    coverage_pct: number | null;
+    reason?: string | null;
+  };
 }
 
 export interface LabelTargetSummary {

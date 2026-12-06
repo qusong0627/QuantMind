@@ -57,6 +57,8 @@ interface ParameterConfigProps {
   onTargetChange: (target: TrainingTarget) => void;
   /** 一键切到 PIT 股票池（all_a/liquid_a）；页面负责 dispatch SET_POOL。 */
   onPoolPreset?: (ref: string, name: string, id: string) => void;
+  /** 行业 PIT 是否 ready；未 ready 时行业特征开关强制关闭 */
+  industryPitReady?: boolean;
   wfa?: WfaConfig;
   onWfaChange?: (wfa: WfaConfig) => void;
 }
@@ -90,6 +92,7 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
   target,
   onTargetChange,
   onPoolPreset,
+  industryPitReady = false,
   wfa,
   onWfaChange,
 }) => {
@@ -146,6 +149,12 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
   const sampleWeightSupported = params.model_types.every((mt) =>
     ['lightgbm', 'xgboost', 'catboost', 'linear', 'random_forest'].includes(mt)
   );
+  React.useEffect(() => {
+    if (!industryPitReady && context.industry_as_feature) {
+      onContextChange({ ...context, industry_as_feature: false });
+    }
+  }, [industryPitReady, context.industry_as_feature, context, onContextChange]);
+
   const applyAProfPreset = () => {
     if (market !== 'CN') return;
     onParamsChange({
@@ -948,13 +957,18 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
               <Tooltip title="将行业编码作为特征加入模型，仅 CatBoost 会按类别特征原生处理">
                 <Switch
                   checked={!!context.industry_as_feature}
-                  disabled={!isCatboost}
+                  disabled={!isCatboost || !industryPitReady}
                   onChange={(checked) => onContextChange({ ...context, industry_as_feature: checked })}
                 />
               </Tooltip>
             </div>
             {!isCatboost && (
               <div className="mt-2 text-[11px] text-amber-600">行业类别特征仅 CatBoost 原生支持，当前模型不可用。</div>
+            )}
+            {!industryPitReady && (
+              <div className="mt-2 text-[11px] text-amber-600">
+                行业 PIT 未就绪或覆盖不足 95%，行业特征开关已强制关闭。
+              </div>
             )}
           </div>
 

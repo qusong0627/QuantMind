@@ -830,8 +830,23 @@ async def get_training_capabilities(
     """
     _ = current_user
     from backend.shared.training.capabilities import capability_matrix
+    from backend.shared.training.pit_universe import industry_pit_status
 
-    return capability_matrix()
+    out = capability_matrix()
+    out["industry_pit"] = industry_pit_status(
+        os.getenv("QM_QUANTDB_DATA_DIR") or "/data/quantdb"
+    )
+    return out
+
+
+@router.get("/training/industry-pit-status", summary="行业 PIT 就绪状态（用户态）")
+async def get_industry_pit_status(
+    current_user: dict[str, Any] = Depends(get_current_user),
+):
+    """前端据此关闭行业特征/行业中性目标；覆盖不足 95% 一律 ready=False。"""
+    _ = current_user
+    from backend.shared.training.pit_universe import industry_pit_status
+    return industry_pit_status(os.getenv("QM_QUANTDB_DATA_DIR") or "/data/quantdb")
 
 
 @router.get("/training-sources", summary="获取可选 QuantDB 训练数据源（用户态）")

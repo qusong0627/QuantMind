@@ -96,6 +96,7 @@ export const TrainingTargetConfig: React.FC<TrainingTargetConfigProps> = ({
   const supportedModes = supportedTargetModes(modelTypes, capabilities);
   const classificationSupported = supportedModes.includes('classification');
   const classificationReason = targetModeUnsupportedReason(modelTypes, 'classification', capabilities);
+  const industryPitReady = capabilities?.industry_pit?.ready === true;
   const targetKey = targetRefKey(target.targetRef);
   const selectedTarget = findTargetByKey(availableTargets, targetKey);
   const locks = targetFormLocks(target.targetSpec);
@@ -181,6 +182,7 @@ export const TrainingTargetConfig: React.FC<TrainingTargetConfigProps> = ({
                 </Button>
                 <Button
                   size="small"
+                  disabled={!industryPitReady}
                   onClick={() => onTargetChange({ ...target, mode: 'return', executionPrice: 'open', labelTransform: 'industry_excess_rank' })}
                 >
                   行业中性
@@ -379,8 +381,8 @@ export const TrainingTargetConfig: React.FC<TrainingTargetConfigProps> = ({
                         { label: 'top-tail（只学最强尾部）', value: 'top_tail' },
                         { label: '同市值桶内超额 rank', value: 'size_excess_rank' },
                         { label: '同市值桶内超额 zscore', value: 'size_excess_zscore' },
-                        { label: '同行业超额 rank', value: 'industry_excess_rank' },
-                        { label: '同行业超额 zscore', value: 'industry_excess_zscore' },
+                        { label: '同行业超额 rank', value: 'industry_excess_rank', disabled: !industryPitReady },
+                        { label: '同行业超额 zscore', value: 'industry_excess_zscore', disabled: !industryPitReady },
                       ]}
                     />
                     <div className="mt-1 text-[10px] leading-relaxed text-slate-500">{buildLabelTransformSummary(target)}</div>
@@ -389,9 +391,14 @@ export const TrainingTargetConfig: React.FC<TrainingTargetConfigProps> = ({
                         需要特征列表包含 total_cap 或 fun_total_mv，否则提交会被后端拒绝。
                       </div>
                     )}
-                    {target.labelTransform.startsWith('industry_excess') && (
+                    {!industryPitReady && (
                       <div className="mt-1 text-[10px] leading-relaxed text-amber-600">
-                        需要 CN 行业分类（ind_code_l1）；非 CN 市场提交会被后端拒绝。
+                        行业 PIT 未就绪（覆盖 {capabilities?.industry_pit?.coverage_pct ?? '—'}%），行业中性目标已停用。
+                      </div>
+                    )}
+                    {target.labelTransform.startsWith('industry_excess') && industryPitReady && (
+                      <div className="mt-1 text-[10px] leading-relaxed text-amber-600">
+                        需要 CN 行业 PIT（ind_code_l1）；非 CN 市场提交会被后端拒绝。
                       </div>
                     )}
                   </>

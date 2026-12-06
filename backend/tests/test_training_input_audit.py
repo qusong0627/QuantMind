@@ -202,3 +202,18 @@ def test_sample_weight_normalized():
         "max_participation": 0.1,
         "min_lot": 100,
     }
+
+
+def test_industry_pit_guard_rejects_when_coverage_below_95():
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException) as exc:
+        atu._normalize_payload(
+            {
+                "job_name": "industry_guard",
+                "features": ["mom_ret_5d"],
+                "context": {"market": "CN", "industry_as_feature": True},
+            },
+            [],
+        )
+    assert exc.value.status_code == 422
+    assert "industry_pit_unavailable" in str(exc.value.detail)

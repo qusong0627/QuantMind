@@ -526,6 +526,26 @@ def _normalize_payload(payload: dict[str, Any], allowed_features: list[str]) -> 
             "execution_cost_bps": req.execution_cost_bps,
         }
     label_fields["execution_cost_bps"] = float(req.execution_cost_bps or 0.0)
+    _industry_requested = (
+        bool((req.context or {}).get("industry_as_feature"))
+        or str(label_fields.get("label_transform") or "").startswith("industry_excess")
+    )
+    if _industry_requested:
+        from backend.shared.training.pit_universe import industry_pit_status
+        _qdb = (
+            str((payload.get("data") or {}).get("quantdb_dir") or "").strip()
+            or os.getenv("QM_QUANTDB_DATA_DIR")
+            or "/data/quantdb"
+        )
+        _pit = industry_pit_status(_qdb)
+        if not _pit.get("ready"):
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "industry_pit_unavailable: 行业 PIT 未就绪或覆盖 <95% "
+                    f"(coverage={_pit.get('coverage_pct')}%)；请关闭行业特征/行业中性目标"
+                ),
+            )
     if target_meta_in.get("source") == "registry" and float(req.execution_cost_bps or 0.0) > 0:
         raise HTTPException(
             status_code=422,
