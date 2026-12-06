@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 
+import pandas as pd
+
 from backend.shared.news_event_producer import (
     build_events,
     build_signals,
@@ -167,3 +169,33 @@ def test_build_signals_groups_entity_horizon_and_after_close_date():
     assert {s["horizon"] for s in signals} == {"T+1", "T+5"}
     assert {s["trade_date"] for s in signals} == {"2026-12-07"}
     assert signals[0]["opp_score"] > 0
+
+
+def test_build_signals_passes_pre5_and_volume_ratio_from_context():
+    row = _row(
+        40,
+        "贵州茅台业绩预增",
+        tags=["业绩预增"],
+        title_tags=["业绩预增"],
+        title_symbol_tags={"600519.SH": ["业绩预增"]},
+        published="2026-12-04T15:30:00+08:00",
+    )
+    articles, _ = prepare_articles([row], "CN")
+    events = build_events(articles, "CN", as_of=datetime.now(timezone.utc))
+    context = {
+        pd.Timestamp("2026-12-07"): pd.DataFrame(
+            {"pre5": [0.08], "volume_ratio": [2.0]},
+            index=["600519.SH"],
+        )
+    }
+
+    signals = build_signals(
+        events,
+        "CN",
+        [date(2026, 12, 4), date(2026, 12, 7)],
+        as_of=datetime.now(timezone.utc),
+        context=context,
+    )
+
+    assert signals[0]["components"]["pre5"] == 0.08
+    assert signals[0]["components"]["volume_ratio"] == 2.0

@@ -37,6 +37,7 @@ from backend.shared.news_features import (
     get_market_profile,
     market_targets,
 )
+from backend.shared.news_market_context import lookup as context_lookup
 from backend.shared.news_tagging import (
     article_is_noise,
     subject_is_confirmed,
@@ -329,8 +330,14 @@ def build_signals(
     trading_days: Sequence[date],
     *,
     as_of: datetime | None = None,
+    context: Mapping[Any, Any] | None = None,
+    source_stats: Mapping[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
-    """事件 × 标的 × 交易日 × horizon → 双轨信号 dict。"""
+    """事件 × 标的 × 交易日 × horizon → 双轨信号 dict。
+
+    ``context`` 是 ``news_market_context.load_context`` 的产物；给定时把
+    pre5 / volume_ratio 传入 ``build_signal``，让期望差乘数真正生效。
+    """
     ref = as_of or datetime.now(timezone.utc)
     groups: dict[tuple[str, date, str], list[Mapping[str, Any]]] = defaultdict(list)
     for event in events:
@@ -352,15 +359,20 @@ def build_signals(
 
     signals: list[dict[str, Any]] = []
     for (instrument, trade_day, horizon), group in sorted(groups.items()):
+        ctx = (
+            context_lookup(context, trade_day, instrument)
+            if context
+            else {"pre5": None, "volume_ratio": None}
+        )
         signal = build_signal(
             instrument=instrument,
             trade_date=str(trade_day),
             horizon=horizon,
             events=group,
-            source_stats=None,
+            source_stats=source_stats,
             tier=None,
-            pre5=None,
-            volume_ratio=None,
+            pre5=ctx["pre5"],
+            volume_ratio=ctx["volume_ratio"],
             model_versions={"event_producer": PRODUCER_VERSION},
         )
         signals.append(signal.to_dict())

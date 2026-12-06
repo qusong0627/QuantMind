@@ -212,6 +212,32 @@ def load_signals_for_dates(dates: Sequence[date]) -> list[dict[str, Any]]:
         conn.close()
 
 
+def load_source_stats() -> dict[str, dict[str, Any]]:
+    """来源 × 事件族 × horizon 的 Beta/EWMA 统计（表空则返回 {}）。
+
+    key 口径与 ``news_event_signal._source_stats`` 对齐：
+    ``f"{source_id}|{event_family}|{horizon}"``。
+    """
+    conn = _conn()
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(
+                "SELECT source_id, event_family, horizon, hits, n, weight "
+                "FROM news_source_reliability"
+            )
+            out: dict[str, dict[str, Any]] = {}
+            for row in cur.fetchall():
+                key = f"{row['source_id']}|{row['event_family']}|{row['horizon']}"
+                out[key] = {
+                    "hits": int(row.get("hits") or 0),
+                    "n": int(row.get("n") or 0),
+                    "ewma": row.get("weight"),
+                }
+            return out
+    finally:
+        conn.close()
+
+
 def load_recent_simhashes(market: str, *, days: int = 90) -> list[int]:
     """历史事件 SimHash（新颖度只看向前；payload->>'simhash'）。"""
     cutoff = datetime.now(timezone.utc) - timedelta(days=max(1, int(days)))

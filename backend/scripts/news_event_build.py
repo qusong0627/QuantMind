@@ -46,11 +46,13 @@ from backend.shared.news_event_producer import (  # noqa: E402
 )
 from backend.shared.news_event_store import (  # noqa: E402
     load_recent_simhashes,
+    load_source_stats,
     upsert_events,
     upsert_signals,
 )
 from backend.shared.news_feature_store import load_articles  # noqa: E402
 from backend.shared.news_features import get_market_profile, market_targets  # noqa: E402
+from backend.shared.news_market_context import load_context  # noqa: E402
 from backend.shared.trading_calendar import trading_days_xcal  # noqa: E402
 
 logger = logging.getLogger("news_event_build")
@@ -102,6 +104,7 @@ def run(
     sync_publish: bool = True,
     quiet: bool = False,
     lock_key: str | None = _LOCK_KEY,
+    context: dict | None = None,
 ) -> int:
     mk = validate_market(market)
     token = uuid.uuid4().hex
@@ -116,6 +119,14 @@ def run(
         win_start = start or (now - timedelta(days=max(1, int(days))))
         win_end = end or (now + timedelta(hours=2))
         rows = load_articles(win_start, win_end)
+        profile = get_market_profile(mk)
+        if context is None:
+            context = load_context(
+                mk,
+                win_start.astimezone(profile.tz).date(),
+                win_end.astimezone(profile.tz).date(),
+            )
+        source_stats = load_source_stats()
         # 事件证据是标题原文：主体/标签必须在标题里命中（精度优先，见 producer 注释）。
         from backend.services.api.news.matcher import get_matcher
 
@@ -138,7 +149,6 @@ def run(
                 symbol: sorted(set(tags)) for symbol, tags in sym_tags.items()
             }
         articles, guards = prepare_articles(rows, mk)
-        profile = get_market_profile(mk)
         trading_days = trading_days_xcal(
             profile.calendar_market,
             (win_start - timedelta(days=10)).date(),
@@ -152,7 +162,16 @@ def run(
             as_of=now,
         )
         signals = (
-            build_signals(events, mk, trading_days, as_of=now) if trading_days else []
+            build_signals(
+                events,
+                mk,
+                trading_days,
+                as_of=now,
+                context=context,
+                source_stats=source_stats,
+            )
+            if trading_days
+            else []
         )
         if not quiet:
             print(
@@ -217,6 +236,18 @@ def run_chunked(
         now = datetime.now(timezone.utc)
         code = 0
         for market in markets:
+            context = None
+            try:
+                profile = get_market_profile(market)
+                context = load_context(
+                    market,
+                    (now - timedelta(days=max(1, int(days)) + 40))
+                    .astimezone(profile.tz)
+                    .date(),
+                    now.astimezone(profile.tz).date(),
+                )
+            except Exception:  # noqa: BLE001 - 上下文失败不阻断事件构建
+                logger.exception("[%s] 行情上下文加载失败，pre5/量能置空", market)
             cursor = now - timedelta(days=max(1, int(days)))
             while cursor < now:
                 chunk_end = min(now, cursor + timedelta(days=max(1, int(chunk_days))))
@@ -229,6 +260,7 @@ def run_chunked(
                         sync_publish=False,
                         quiet=quiet,
                         lock_key=None,
+                        context=context,
                     )
                 except Exception:  # noqa: BLE001
                     logger.exception("[%s] 事件分块异常", market)
