@@ -447,6 +447,19 @@ def _predict_dl_sequence(inner_model, window_df: pd.DataFrame, features: list[st
         logger.error("DL 时序推理需要 torch")
         sys.exit(1)
     window_df = window_df.copy()
+    # 时序 DL 训练时特征先按日截面缩尾+Z-score（preprocessing.enabled），再用训练集
+    # mean/std 标准化；推理必须逐步复现。只做 feat_norm 会让模型看到未标准化的原始
+    # 因子（如 fun_pe std=224 vs 训练 0.96），输出整体漂移、排序失真。
+    # 回归护栏：backend/tests/test_dl_sequence_preprocessing.py
+    if (meta.get("preprocessing") or {}).get("enabled"):
+        parts = []
+        for _, day in window_df.groupby("trade_date", sort=False):
+            day = day.copy()
+            day[features] = _cross_sectional_preprocess_inline(
+                day[features], meta, verbose=False
+            ).to_numpy()
+            parts.append(day)
+        window_df = pd.concat(parts, ignore_index=True).fillna(0.0)
     # 只保留每个 symbol 的最后一个交易日用于输出（对应推理目标日）
     preds = []
     device = getattr(inner_model, "device", None)
@@ -578,11 +591,14 @@ def _merge_industry_codes(df: pd.DataFrame, needed: list[str]) -> pd.DataFrame:
         return df
 
 
-def _cross_sectional_preprocess_inline(X_df: pd.DataFrame, meta: dict) -> pd.DataFrame:
+def _cross_sectional_preprocess_inline(
+    X_df: pd.DataFrame, meta: dict, verbose: bool = True
+) -> pd.DataFrame:
     """截面预处理（与 train.py _prepare_arrays 的 prep_cfg 逻辑一致）。
 
     单日数据 = 一个截面：对每列分位缩尾 → 截面 Z-score。
     类别特征（ind_code_l1/l2）不参与变换。推理端无法复现中性化（无行业列），已略。
+    verbose=False 供时序窗口逐日复用，避免每天刷一行日志。
     """
     prep = meta.get("preprocessing")
     if not isinstance(prep, dict) or not prep.get("enabled"):
@@ -608,7 +624,8 @@ def _cross_sectional_preprocess_inline(X_df: pd.DataFrame, meta: dict) -> pd.Dat
             X_df[c] = np.where(valid, 0.0, np.nan)
         else:
             X_df[c] = np.where(valid, (col - mu) / sd, np.nan)
-    logger.info("Cross-sectional preprocessing applied (%d features)", len(feats))
+    if verbose:
+        logger.info("Cross-sectional preprocessing applied (%d features)", len(feats))
     return X_df
 
 
