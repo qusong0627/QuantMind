@@ -286,7 +286,33 @@ async def run_dataset(
                     len(ctx.failures),
                     ctx.failures[0],
                 )
-            if spec.require_nonempty and not rows and not ctx.failures:
+            # 竞价新鲜度闸（2026-12-07 事故）：TDX 终端未连行情时
+            # get_pricevol 会把上一交易日日线当竞价返回，且 ErrorId=0 不报错。
+            # 整表价格+成交量与上一日日线逐值一致 → 拒绝写入并记 error。
+            stale_rejected = False
+            if spec.key == "auction" and rows:
+                try:
+                    stale = await sinks.auction_matches_previous_daily(
+                        rows, target_date
+                    )
+                except Exception as exc:  # noqa: BLE001 - 校验失败不阻断正常竞价
+                    logger.warning("[TdxIngest] 竞价新鲜度校验失败（忽略）: %s", exc)
+                    stale = None
+                compared = int((stale or {}).get("compared") or 0)
+                ratio = float((stale or {}).get("ratio") or 0.0)
+                if stale and compared >= 100 and ratio >= 0.99:
+                    stale_rejected = True
+                    status = "error"
+                    error = (
+                        f"stale_auction_snapshot: {stale['matched']}/{compared} 行"
+                        f"与上一交易日 {stale.get('prev_date')} 日线价格+成交量"
+                        "完全一致；疑似桥返回旧快照，拒绝写入"
+                    )
+                    logger.warning("[TdxIngest] %s: %s", spec.key, error)
+                    rows = []
+            if stale_rejected:
+                pass
+            elif spec.require_nonempty and not rows and not ctx.failures:
                 # 市场级序列（SC 家族）空集不是合法结果：桥 ErrorId=0 + Value=null
                 # 说明客户端没有这份专业数据。记 blocked（面板可见），不要写成 ok。
                 status = "blocked"

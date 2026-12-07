@@ -23,6 +23,7 @@ from backend.services.live_trading.services.tdx_ingest.sinks import (
     _prepare_rows,
     _write_parquet,
     archive_base,
+    compare_auction_to_daily,
 )
 
 #: 合成列定义（builder 是纯函数，列名不必真实存在；覆盖全部类型分支）。
@@ -179,3 +180,47 @@ def test_write_parquet_atomic_and_homogeneous(tmp_path):
     assert len(df) == 2
     assert df["raw"].iloc[0] == '{"a": 1}' and df["raw"].iloc[1] == '["b"]'
     assert not path.with_suffix(".parquet.tmp").exists(), "tmp 必须已被原子替换"
+
+
+# ============ 竞价快照新鲜度 ============
+
+
+def test_compare_auction_to_daily_detects_stale_snapshot():
+    """整表与上一交易日日线逐值一致 = 旧快照（2026-12-07 事故）。"""
+    rows = [
+        {"stock_code": "000001.SZ", "now_price": 12.19, "volume_hand": 1_533_255},
+        {"stock_code": "600519.SH", "now_price": 1513.0, "volume_hand": 57_515},
+    ]
+    daily = [
+        {"stock_code": "000001.SZ", "now_price": 12.19, "volume_hand": 1_533_255},
+        {"stock_code": "600519.SH", "now_price": 1513.0, "volume_hand": 57_515},
+    ]
+    out = compare_auction_to_daily(rows, daily)
+    assert out == {
+        "rows_total": 2,
+        "compared": 2,
+        "matched": 2,
+        "ratio": 1.0,
+    }
+
+
+def test_compare_auction_to_daily_normal_auction_not_stale():
+    """正常竞价：价格可相同，但竞价量远小于上一日全日量 → 不命中。"""
+    rows = [
+        {"stock_code": "000001.SZ", "now_price": 12.19, "volume_hand": 3_809},
+        {"stock_code": "600519.SH", "now_price": 1513.0, "volume_hand": 1_200},
+    ]
+    daily = [
+        {"stock_code": "000001.SZ", "now_price": 12.19, "volume_hand": 1_533_255},
+        {"stock_code": "600519.SH", "now_price": 1513.0, "volume_hand": 57_515},
+    ]
+    out = compare_auction_to_daily(rows, daily)
+    assert out["compared"] == 2
+    assert out["matched"] == 0
+    assert out["ratio"] == 0.0
+
+
+def test_compare_auction_to_daily_ignores_missing_codes():
+    rows = [{"stock_code": "000001.SZ", "now_price": 12.19, "volume_hand": 1_533_255}]
+    out = compare_auction_to_daily(rows, [])
+    assert out == {"rows_total": 1, "compared": 0, "matched": 0, "ratio": 0.0}

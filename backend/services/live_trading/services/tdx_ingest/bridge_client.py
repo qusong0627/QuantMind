@@ -119,6 +119,17 @@ class TdxBridgeClient:
             await self._client.aclose()
             self._client = None
 
+    async def health(self) -> dict[str, Any]:
+        """桥健康（``tdx_connected`` 是 TDX 终端/tqcenter 是否在线）。
+
+        只读、匿名（桥 /api/v1/health 不要求 token）；连接失败向上抛，
+        由采集侧决定是否继续。
+        """
+        url, _ = _resolve_bridge()
+        resp = await self._http().get(f"{url}/api/v1/health")
+        resp.raise_for_status()
+        return resp.json()
+
     async def call(self, method: str, params: dict[str, Any] | None = None) -> dict:
         """调一次桥方法，返回 ``result`` 字典（None/ErrorId!=0 一律抛 BridgeError）。
 

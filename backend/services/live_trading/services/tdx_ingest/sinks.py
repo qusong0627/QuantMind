@@ -138,6 +138,97 @@ def _build_upsert_sql(
     )
 
 
+# ============ 竞价快照新鲜度 ============
+
+
+def compare_auction_to_daily(
+    rows: list[dict[str, Any]], daily_rows: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """竞价行与上一交易日收盘快照的逐行一致率（价格+成交量）。
+
+    桥/TDX 终端未连行情时，``get_pricevol`` 可能把上一交易日日线当成竞价
+    返回（2026-12-07 实测 5,585/5,585 行逐值一致）。竞价档若整表与上一日
+    日线完全相同，说明拿到的是旧快照，必须拒绝写入；正常竞价日的成交量是
+    竞价量（远小于全日量），不可能整表命中。
+    """
+    daily: dict[str, tuple[float, float]] = {}
+    for row in daily_rows:
+        code = str(row.get("stock_code") or "").strip()
+        if not code:
+            continue
+        try:
+            daily[code] = (float(row.get("now_price")), float(row.get("volume_hand")))
+        except (TypeError, ValueError):
+            continue
+
+    compared = matched = 0
+    for row in rows:
+        code = str(row.get("stock_code") or "").strip()
+        ref = daily.get(code)
+        if ref is None:
+            continue
+        try:
+            price = float(row.get("now_price"))
+            volume = float(row.get("volume_hand"))
+        except (TypeError, ValueError):
+            continue
+        compared += 1
+        if abs(price - ref[0]) <= 1e-9 and abs(volume - ref[1]) <= 1e-6:
+            matched += 1
+    return {
+        "rows_total": len(rows),
+        "compared": compared,
+        "matched": matched,
+        "ratio": (matched / compared) if compared else 0.0,
+    }
+
+
+async def auction_matches_previous_daily(
+    rows: list[dict[str, Any]], target_date: str
+) -> dict[str, Any] | None:
+    """竞价行 → 与上一交易日 ``tdx_pricevol_daily`` 的一致率（无上日返回 None）。"""
+    if not rows:
+        return None
+    from sqlalchemy import text
+
+    from backend.shared.database_manager_v2 import get_session
+
+    codes = sorted(
+        {
+            str(row.get("stock_code") or "").strip()
+            for row in rows
+            if str(row.get("stock_code") or "").strip()
+        }
+    )
+    if not codes:
+        return None
+    async with get_session() as session:
+        prev = (
+            await session.execute(
+                text(
+                    "SELECT max(trade_date) FROM tdx_pricevol_daily "
+                    "WHERE trade_date < :td"
+                ),
+                {"td": str(target_date)},
+            )
+        ).scalar()
+        if not prev:
+            return None
+        daily = (
+            await session.execute(
+                text(
+                    "SELECT stock_code, now_price, volume_hand "
+                    "FROM tdx_pricevol_daily "
+                    "WHERE trade_date = :td AND stock_code = ANY(:codes)"
+                ),
+                {"td": str(prev), "codes": codes},
+            )
+        ).mappings().all()
+    out = compare_auction_to_daily(rows, [dict(row) for row in daily])
+    out["prev_date"] = str(prev)
+    return out
+
+
 async def upsert_rows(spec: DatasetSpec, rows: list[dict]) -> int:
     """类型化 upsert；返回**提交的行数**（executemany rowcount=-1 陷阱）。"""
     if not rows:

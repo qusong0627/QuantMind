@@ -145,7 +145,24 @@ async def fetch_pricevol(ctx: FetchContext) -> list[dict]:
     **stock_list 必传**：探针的 500/全量两档都带显式代码表；空参直接
     bridge 500（实测 2026-10-15）。宇宙走 PG 清单（15:45 档写过则零额外
     调用），首跑回落桥 get_stock_list。
+
+    调用前先看桥健康：``tdx_connected=false``（TDX 终端/tqcenter 没连上）
+    时全市场 ``get_pricevol`` 会把上一交易日日线当竞价返回，直接拒绝，
+    不要等事后靠新鲜度比对兜底。
     """
+    health_fn = getattr(ctx.client, "health", None)
+    if health_fn is not None:
+        try:
+            health = await health_fn()
+        except Exception as exc:  # noqa: BLE001 - 健康面失败不阻断，由数据面报错
+            logger.warning("[TdxIngest] 桥健康检查失败（继续）: %s", exc)
+        else:
+            if isinstance(health, dict) and health.get("tdx_connected") is False:
+                raise BridgeError(
+                    "bridge",
+                    "TDX 终端未连接（tdx_connected=false）；全市场快照可能为旧日线，拒绝采集",
+                    method="health",
+                )
     codes = await ctx.universe_codes()
     result = await call_bridge(ctx, "get_pricevol", {"stock_list": codes})
     return parsers.parse_pricevol(_value_of(result), ctx.target_date)
