@@ -340,6 +340,15 @@ async def lifespan(app: FastAPI):
             logger.info(
                 "intraday market watch disabled (QM_INTRADAY_WATCH_ENABLED=false)"
             )
+        # 盘前 TDX 终端健康提醒（08:50/09:05/09:20）：用户日常需在开盘前
+        # 重启/登录通达信；忘了会导致竞价档 get_pricevol 返回旧日线。
+        from backend.services.live_trading.services.tdx_preopen_watch import (
+            run_tdx_preopen_watch_task,
+        )
+
+        tdx_preopen_watch_task = asyncio.create_task(
+            run_tdx_preopen_watch_task(), name="tdx-preopen-watch"
+        )
         # 模拟盘 → 真单镜像：非交易时段入队的镜像单，开盘后由本任务补交
         from backend.services.live_trading.services.real_mirror_service import (
             run_mirror_queue_drainer,
@@ -1044,6 +1053,7 @@ async def lifespan(app: FastAPI):
         qmt_pipe_guard_task,
         market_scanner_task,
         intraday_market_watch_task,
+        tdx_preopen_watch_task,
         mirror_queue_drainer_task,
         qmt_sltp_executor_task,
         qmt_quote_backup_task,
