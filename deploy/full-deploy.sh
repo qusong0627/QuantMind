@@ -31,7 +31,7 @@ DEPLOY_OVERLAY_DIR="${QUANTMIND_DEPLOY_OVERLAY_DIR:-}"
 OFFLINE_BASE_URL="${QUANTMIND_OFFLINE_BASE_URL:-https://www.quantmindai.cn/downloads}"
 OFFLINE_BASE_URL="${OFFLINE_BASE_URL%/}"
 MANIFEST_SHA256="${QUANTMIND_MANIFEST_SHA256:-}"
-DOCKER_MIRROR="${QUANTMIND_DOCKER_MIRROR:-https://ynfsoj0ohyr52hkzho.xuanyuan.run}"
+DOCKER_MIRROR="${QUANTMIND_DOCKER_MIRROR:-https://qfdhn4np4m9dtddsfu.xuanyuan.run}"
 PACKAGE_DIR="$DOWNLOAD_DIR/quantmind-offline"
 
 log() { printf '[full-deploy] %s\n' "$*"; }
