@@ -266,31 +266,32 @@ export const ModelDetailPanel: React.FC<{ model: UserModelRecord }> = ({ model }
                 key={item.key} 
                 className={clsx(
                   "rounded-2xl p-5 border relative group transition-all duration-300 shadow-sm",
-                  item.color === 'blue' ? 'bg-indigo-50/50 border-indigo-100' :
-                  item.color === 'indigo' ? 'bg-indigo-50/50 border-indigo-100' :
-                  'bg-emerald-50/50 border-emerald-100'
+                  item.color === 'blue' ? 'bg-indigo-50/60 border-indigo-200/70' :
+                  item.color === 'indigo' ? 'bg-amber-50/60 border-amber-200/70' :
+                  'bg-emerald-50/60 border-emerald-200/70'
                 )}
               >
                 <div className="flex items-center justify-between mb-3">
                   <Text className="text-[10px] font-black text-slate-500 uppercase tracking-widest opacity-80">{item.label}</Text>
                   <div className={clsx(
                     "h-2 w-2 rounded-full",
-                    item.color === 'blue' && 'bg-indigo-500 shadow-[0_0_8px_rgba(59,130,246,0.4)]',
-                    item.color === 'indigo' && 'bg-indigo-500 shadow-[0_0_8px_rgba(99,102,241,0.4)]',
-                    item.color === 'emerald' && 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.4)]',
+                    item.color === 'blue' && 'bg-indigo-500',
+                    item.color === 'indigo' && 'bg-amber-500',
+                    item.color === 'emerald' && 'bg-emerald-500',
                   )} />
                 </div>
                 
                 <div className="flex flex-col items-center py-1">
-                  <Text className="text-3xl font-black text-slate-800 font-mono tracking-tighter mb-3 drop-shadow-sm">
+                  <Text className="text-3xl font-black text-slate-800 font-mono tracking-tighter mb-3">
                     {item.ic === null ? '—' : item.ic.toFixed(4)}
                   </Text>
                   
                   <div className="flex flex-col items-center gap-1.5 w-full">
                     <div className={clsx(
-                      "px-2 py-0.5 rounded text-[9px] font-black tracking-wider uppercase whitespace-nowrap shadow-sm",
-                      item.color === 'blue' ? 'bg-indigo-600 text-white' : 
-                      item.color === 'indigo' ? 'bg-indigo-600 text-white' : 'bg-emerald-600 text-white'
+                      "px-2.5 py-0.5 rounded-md border text-[10px] font-black tracking-wider uppercase whitespace-nowrap",
+                      item.color === 'blue' ? 'bg-indigo-100/80 text-indigo-700 border-indigo-200' :
+                      item.color === 'indigo' ? 'bg-amber-100/80 text-amber-700 border-amber-200' :
+                      'bg-emerald-100/80 text-emerald-700 border-emerald-200'
                     )}>
                       IR {item.icir?.toFixed(3) || '—'}
                     </div>
