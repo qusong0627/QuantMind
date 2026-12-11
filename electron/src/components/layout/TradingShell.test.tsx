@@ -8,7 +8,7 @@ describe('TradingShell layout primitives', () => {
     const { container } = render(<TradingShell className="custom-shell"><span>交易页</span></TradingShell>);
     const shell = container.firstElementChild as HTMLElement;
     expect(shell).toHaveClass('p-6', 'custom-shell');
-    expect(shell.style.background).toContain('radial-gradient');
+    expect(shell.className).toContain('bg-[#f4f6f8]');
     expect(screen.getByText('交易页')).toBeInTheDocument();
   });
 

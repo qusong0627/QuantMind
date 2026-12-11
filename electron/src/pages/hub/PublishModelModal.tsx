@@ -107,7 +107,7 @@ export const PublishModelModal: React.FC<PublishModelModalProps> = ({
     <Modal
       title={
         <div className="flex items-center gap-2">
-          <Sparkles size={18} className="text-blue-600" />
+          <Sparkles size={18} className="text-indigo-600" />
           <span className="font-black text-slate-800">一键发布模型到广场</span>
         </div>
       }
@@ -124,7 +124,7 @@ export const PublishModelModal: React.FC<PublishModelModalProps> = ({
           type="primary"
           icon={<Upload size={14} />}
           loading={publishing}
-          className="rounded-xl bg-blue-600 font-bold"
+          className="rounded-xl bg-indigo-600 font-bold"
           onClick={handlePublish}
         >
           确认发布上线

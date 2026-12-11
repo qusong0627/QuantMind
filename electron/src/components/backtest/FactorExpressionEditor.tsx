@@ -102,48 +102,48 @@ export const FactorExpressionEditor: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col h-full bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-      <div className="p-4 border-b border-gray-200 flex justify-between items-center bg-gray-50">
-        <h2 className="text-lg font-semibold text-gray-800 flex items-center gap-2">
-          <Activity className="w-5 h-5 text-blue-600" />
+    <div className="flex flex-col h-full bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div className="p-4 border-b border-slate-200 flex justify-between items-center bg-slate-50">
+        <h2 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
+          <Activity className="w-5 h-5 text-indigo-600" />
           因子表达式计算器
         </h2>
       </div>
 
       <div className="flex flex-1 overflow-hidden">
         {/* Left Panel: Configuration */}
-        <div className="w-[400px] border-r border-gray-200 p-4 overflow-y-auto flex flex-col gap-6 bg-gray-50/50">
+        <div className="w-[400px] border-r border-slate-200 p-4 overflow-y-auto flex flex-col gap-6 bg-slate-50/50">
 
           {/* Base Settings */}
           <div className="space-y-4">
-            <h3 className="text-sm font-medium text-gray-700 uppercase tracking-wider">基础设置</h3>
+            <h3 className="text-sm font-medium text-slate-700 uppercase tracking-wider">基础设置</h3>
             <div className="grid grid-cols-1 gap-3">
               <div>
-                <label className="block text-xs text-gray-500 mb-1">股票代码</label>
+                <label className="block text-xs text-slate-500 mb-1">股票代码</label>
                 <input
                   value={symbol}
                   onChange={(e) => setSymbol(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-gray-300 rounded-2xl text-sm focus:outline-none focus:border-blue-500 transition-colors"
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm focus:outline-none focus:border-indigo-500 transition-colors"
                   placeholder="000001.SZ"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-gray-500 mb-1">开始日期</label>
+                  <label className="block text-xs text-slate-500 mb-1">开始日期</label>
                   <input
                     type="date"
                     value={startDate}
                     onChange={(e) => setStartDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-gray-300 rounded-2xl text-sm focus:outline-none focus:border-blue-500 transition-colors"
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm focus:outline-none focus:border-indigo-500 transition-colors"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-gray-500 mb-1">结束日期</label>
+                  <label className="block text-xs text-slate-500 mb-1">结束日期</label>
                   <input
                     type="date"
                     value={endDate}
                     onChange={(e) => setEndDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-gray-300 rounded-2xl text-sm focus:outline-none focus:border-blue-500 transition-colors"
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm focus:outline-none focus:border-indigo-500 transition-colors"
                   />
                 </div>
               </div>
@@ -153,13 +153,13 @@ export const FactorExpressionEditor: React.FC = () => {
           {/* Expressions */}
           <div className="flex-1 flex flex-col min-h-0">
             <div className="flex justify-between items-center mb-2">
-              <h3 className="text-sm font-medium text-gray-700 uppercase tracking-wider">因子表达式</h3>
+              <h3 className="text-sm font-medium text-slate-700 uppercase tracking-wider">因子表达式</h3>
               <button
                 type="button"
                 onClick={handleAddExpression}
                 aria-label="添加表达式"
                 title="添加表达式"
-                className="text-blue-600 hover:text-blue-700 p-1 rounded-2xl hover:bg-blue-50 transition-colors"
+                className="text-indigo-600 hover:text-indigo-700 p-1 rounded-2xl hover:bg-indigo-50 transition-colors"
               >
                 <Plus className="w-4 h-4" />
               </button>
@@ -173,13 +173,13 @@ export const FactorExpressionEditor: React.FC = () => {
                       value={expr.name || ''}
                       onChange={(e) => handleExpressionChange(index, 'name', e.target.value)}
                       placeholder="因子名称 (可选)"
-                      className="w-full px-2 py-1 bg-transparent border-b border-gray-200 text-xs text-gray-600 focus:outline-none focus:border-blue-400 placeholder-gray-300"
+                      className="w-full px-2 py-1 bg-transparent border-b border-slate-200 text-xs text-slate-600 focus:outline-none focus:border-indigo-400 placeholder-slate-300"
                     />
                     <input
                       value={expr.expression}
                       onChange={(e) => handleExpressionChange(index, 'expression', e.target.value)}
                       placeholder="输入 Qlib 表达式, e.g. Ref($close, 1)"
-                      className="w-full px-3 py-2 bg-white border border-gray-300 rounded-2xl text-sm font-mono text-gray-800 focus:outline-none focus:border-blue-500 focus:shadow-sm transition-all"
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm font-mono text-slate-800 focus:outline-none focus:border-indigo-500 focus:shadow-sm transition-all"
                     />
                   </div>
                   <button
@@ -187,7 +187,7 @@ export const FactorExpressionEditor: React.FC = () => {
                     onClick={() => handleRemoveExpression(index)}
                     aria-label={`删除表达式 ${index + 1}`}
                     title="删除表达式"
-                    className="text-gray-400 hover:text-red-500 p-1.5 mt-4 opacity-0 group-hover:opacity-100 transition-all"
+                    className="text-slate-400 hover:text-red-500 p-1.5 mt-4 opacity-0 group-hover:opacity-100 transition-all"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -200,7 +200,7 @@ export const FactorExpressionEditor: React.FC = () => {
           <button
             onClick={handleCalculate}
             disabled={loading}
-            className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl shadow-sm hover:shadow transition-all disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center gap-2 text-sm font-medium"
+            className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl shadow-sm hover:shadow transition-all disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center gap-2 text-sm font-medium"
           >
             {loading ? (
               <span className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent"></span>
@@ -222,8 +222,8 @@ export const FactorExpressionEditor: React.FC = () => {
           {result ? (
             <div className="flex-1 flex flex-col min-h-0">
                <div className="mb-4 flex justify-between items-center">
-                  <h3 className="font-medium text-gray-800">计算结果: {result.symbol}</h3>
-                  <span className="text-xs text-gray-500">
+                  <h3 className="font-medium text-slate-800">计算结果: {result.symbol}</h3>
+                  <span className="text-xs text-slate-500">
                     {result.factors.length} 个因子, {result.factors[0]?.data.length || 0} 条记录
                   </span>
                </div>
@@ -236,10 +236,10 @@ export const FactorExpressionEditor: React.FC = () => {
                </div>
             </div>
           ) : (
-            <div className="flex-1 flex items-center justify-center text-gray-400 flex-col gap-3">
+            <div className="flex-1 flex items-center justify-center text-slate-400 flex-col gap-3">
               <Activity className="w-16 h-16 opacity-20" />
               <p>在左侧配置因子并点击计算</p>
-              <div className="text-xs text-gray-300 max-w-xs text-center">
+              <div className="text-xs text-slate-300 max-w-xs text-center">
                 支持 Qlib 表达式语法，例如: <br/>
                 Ref($close, 1) / $close - 1 <br/>
                 Mean($volume, 20)

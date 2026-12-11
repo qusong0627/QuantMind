@@ -33,7 +33,7 @@ export const MiniChart: React.FC<MiniChartProps> = ({
         className={`flex items-center justify-center ${className}`}
         style={{ width, height }}
       >
-        <span className="text-xs text-gray-400">暂无数据</span>
+        <span className="text-xs text-slate-400">暂无数据</span>
       </div>
     );
   }
@@ -153,11 +153,11 @@ export const MiniChart: React.FC<MiniChartProps> = ({
 
       {/* 数值显示 */}
       <div className="absolute top-1 left-1 text-xs">
-        <div className="text-gray-600">
+        <div className="text-slate-600">
           {data[data.length - 1]?.value?.toFixed(2)}
         </div>
         <div className={`text-xs ${
-          data[data.length - 1]?.value > data[0]?.value ? 'text-green-600' : 'text-red-600'
+          data[data.length - 1]?.value > data[0]?.value ? 'text-emerald-600' : 'text-red-600'
         }`}>
           {data.length > 1 && (
             <>

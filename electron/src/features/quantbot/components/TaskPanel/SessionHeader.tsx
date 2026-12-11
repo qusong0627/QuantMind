@@ -12,12 +12,12 @@ interface SessionHeaderProps {
 
 const SessionHeader: React.FC<SessionHeaderProps> = ({ onNewChat, loading = false }) => {
     return (
-        <div className="px-3 py-3 border-b border-gray-200 bg-gradient-to-br from-white to-gray-50/50">
+        <div className="px-3 py-3 border-b border-slate-200 bg-white">
             <button
                 onClick={onNewChat}
                 disabled={loading}
                 className="w-full flex items-center justify-center gap-2 px-4 py-2.5
-                   bg-gradient-to-r from-blue-500 to-purple-600 text-white
+                   bg-indigo-600 text-white
                    rounded-xl hover:shadow-lg hover:scale-[1.02] transition-all
                    font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >

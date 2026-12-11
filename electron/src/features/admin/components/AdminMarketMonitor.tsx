@@ -83,7 +83,7 @@ export const AdminMarketMonitor: React.FC = () => {
             return <Badge status="warning" text="降级" className="text-orange-500 font-medium" />;
         }
         if (status === 'checking' || status === 'unknown') {
-            return <Badge status="processing" text="检测中" className="text-blue-500 font-medium" />;
+            return <Badge status="processing" text="检测中" className="text-indigo-500 font-medium" />;
         }
         return <Badge status="success" text="正常" className="text-emerald-500 font-medium" />;
     };
@@ -137,8 +137,8 @@ export const AdminMarketMonitor: React.FC = () => {
                     >
                         <div className="flex items-start justify-between mb-4">
                             <div className="flex items-center space-x-3">
-                                <div className="w-12 h-12 rounded-xl bg-blue-50 flex items-center justify-center">
-                                    <CloudServerOutlined className="text-blue-600 text-2xl" />
+                                <div className="w-12 h-12 rounded-xl bg-indigo-50 flex items-center justify-center">
+                                    <CloudServerOutlined className="text-indigo-600 text-2xl" />
                                 </div>
                                 <div>
                                     <Title level={4} className="!mb-0 !text-slate-800">在线行情源</Title>
@@ -216,8 +216,8 @@ export const AdminMarketMonitor: React.FC = () => {
                     >
                         <div className="flex items-start justify-between mb-4">
                             <div className="flex items-center space-x-3">
-                                <div className="w-12 h-12 rounded-xl bg-purple-50 flex items-center justify-center">
-                                    <DatabaseOutlined className="text-purple-600 text-2xl" />
+                                <div className="w-12 h-12 rounded-xl bg-indigo-50 flex items-center justify-center">
+                                    <DatabaseOutlined className="text-indigo-600 text-2xl" />
                                 </div>
                                 <div>
                                     <Title level={4} className="!mb-0 !text-slate-800">离线数据源</Title>
@@ -231,19 +231,19 @@ export const AdminMarketMonitor: React.FC = () => {
                         </div>
 
                         {/* 核心指标 — 日期信息置顶 */}
-                        <div className="bg-purple-50 p-4 rounded-xl mb-4">
+                        <div className="bg-indigo-50 p-4 rounded-xl mb-4">
                             <div className="flex items-baseline space-x-2">
-                                <Text className="text-sm text-purple-600">最新快照日期:</Text>
-                                <Text className="text-xl font-bold text-purple-700 font-mono">
+                                <Text className="text-sm text-indigo-600">最新快照日期:</Text>
+                                <Text className="text-xl font-bold text-indigo-700 font-mono">
                                     {offline?.feature_snapshots?.latest_date || '--'}
                                 </Text>
                             </div>
                             <div className="flex items-baseline space-x-2 mt-1">
-                                <Text className="text-sm text-purple-600">数据量:</Text>
-                                <Text className="text-lg font-bold text-purple-700 font-mono">
+                                <Text className="text-sm text-indigo-600">数据量:</Text>
+                                <Text className="text-lg font-bold text-indigo-700 font-mono">
                                     {offline?.feature_snapshots?.row_count?.toLocaleString() || 0}
                                 </Text>
-                                <Text className="text-xs text-purple-400">条</Text>
+                                <Text className="text-xs text-indigo-400">条</Text>
                             </div>
                         </div>
 

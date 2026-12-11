@@ -80,7 +80,7 @@ export const ModelHubCard: React.FC<ModelHubCardProps> = ({
   };
 
   return (
-    <div className="group relative rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm hover:shadow-md hover:border-blue-400/80 transition-all duration-200 flex flex-col justify-between">
+    <div className="group relative rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm hover:shadow-md hover:border-indigo-400/80 transition-all duration-200 flex flex-col justify-between">
       {/* 顶部标题与创作者 */}
       <div>
         <div className="flex items-start justify-between gap-2 mb-2">
@@ -103,7 +103,7 @@ export const ModelHubCard: React.FC<ModelHubCardProps> = ({
               </Tag>
               {model.is_verified && (
                 <Tooltip title="官方已验真策略">
-                  <span className="flex items-center gap-0.5 text-[10px] text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded-full font-semibold shrink-0 border border-blue-100">
+                  <span className="flex items-center gap-0.5 text-[10px] text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded-full font-semibold shrink-0 border border-indigo-100">
                     <ShieldCheck size={11} /> 验真
                   </span>
                 </Tooltip>
@@ -116,7 +116,7 @@ export const ModelHubCard: React.FC<ModelHubCardProps> = ({
             </div>
             <h4
               onClick={() => onViewDetail(model)}
-              className="text-sm font-bold text-slate-800 group-hover:text-blue-600 transition-colors truncate cursor-pointer"
+              className="text-sm font-bold text-slate-800 group-hover:text-indigo-600 transition-colors truncate cursor-pointer"
               title={model.name}
             >
               {model.name}
@@ -187,7 +187,7 @@ export const ModelHubCard: React.FC<ModelHubCardProps> = ({
       <div>
         <div className="flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-100 pt-2.5 mb-3">
           <div className="flex items-center gap-1.5 truncate max-w-[130px]" title={model.author_username}>
-            <div className="w-4 h-4 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-[9px] font-black">
+            <div className="w-4 h-4 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center text-[9px] font-black">
               {model.author_username?.charAt(0)?.toUpperCase() || 'U'}
             </div>
             <span className="truncate font-medium text-slate-600">{model.author_username}</span>
@@ -216,7 +216,7 @@ export const ModelHubCard: React.FC<ModelHubCardProps> = ({
             size="small"
             icon={<Download size={12} />}
             loading={importing}
-            className="flex-1 rounded-xl bg-blue-600 hover:bg-blue-500 font-bold text-xs h-8 border-none shadow-sm"
+            className="flex-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-bold text-xs h-8 border-none shadow-sm"
             onClick={() => onImport(model)}
           >
             一键导入

@@ -26,12 +26,12 @@ export const BacktestCenterPage: React.FC = () => {
       <div className={PAGE_LAYOUT.frameClass}>
         <div className={PAGE_LAYOUT.headerClass} style={{ height: PAGE_LAYOUT.headerHeight }}>
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center shadow-md">
-              <TrendingUp className="w-5 h-5 text-white" />
+            <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center">
+              <TrendingUp className="w-5 h-5 text-indigo-600" />
             </div>
             <div>
-              <h1 className="text-lg font-bold text-gray-800 leading-tight">回测中心 · {marketCfg.label}</h1>
-              <p className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold">Backtest & Analysis</p>
+              <h1 className="text-lg font-bold text-slate-800 leading-tight">回测中心 · {marketCfg.label}</h1>
+              <p className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">Backtest & Analysis</p>
             </div>
           </div>
         </div>
@@ -79,12 +79,12 @@ const BacktestDetailModal: React.FC<BacktestDetailModalProps> = ({ backtest: ini
   }, [initialBacktest.backtest_id]);
 
   const metrics = [
-    { label: '总收益率', value: `${((backtest.total_return || 0) * 100).toFixed(2)}%`, icon: TrendingUp, color: (backtest.total_return || 0) > 0 ? 'text-green-600' : 'text-red-600' },
-    { label: '年化收益', value: `${((backtest.annual_return || 0) * 100).toFixed(2)}%`, icon: Activity, color: 'text-blue-600' },
-    { label: '夏普比率', value: (backtest.sharpe_ratio || 0).toFixed(2), icon: Shield, color: 'text-purple-600' },
+    { label: '总收益率', value: `${((backtest.total_return || 0) * 100).toFixed(2)}%`, icon: TrendingUp, color: (backtest.total_return || 0) > 0 ? 'text-emerald-600' : 'text-red-600' },
+    { label: '年化收益', value: `${((backtest.annual_return || 0) * 100).toFixed(2)}%`, icon: Activity, color: 'text-indigo-600' },
+    { label: '夏普比率', value: (backtest.sharpe_ratio || 0).toFixed(2), icon: Shield, color: 'text-indigo-600' },
     { label: '最大回撤', value: `${((backtest.max_drawdown || 0) * 100).toFixed(2)}%`, icon: TrendingDown, color: 'text-orange-600' },
     { label: '交易日盈亏占比', value: `${((backtest.win_rate || 0) * 100).toFixed(2)}%`, icon: Target, color: 'text-cyan-600' },
-    { label: '盈亏比', value: (backtest.profit_factor || 0).toFixed(2), icon: DollarSign, color: 'text-yellow-600' },
+    { label: '盈亏比', value: (backtest.profit_factor || 0).toFixed(2), icon: DollarSign, color: 'text-amber-600' },
   ];
 
   const equityCurveOption = {
@@ -98,18 +98,18 @@ const BacktestDetailModal: React.FC<BacktestDetailModalProps> = ({ backtest: ini
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={onClose}>
-      <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, y: 20 }} onClick={(e) => e.stopPropagation()} className="bg-white rounded-2xl border border-gray-200 shadow-xl max-w-4xl w-full max-h-[90vh] overflow-auto">
-        <div className="sticky top-0 z-10 bg-white border-b border-gray-200 p-4">
+      <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, y: 20 }} onClick={(e) => e.stopPropagation()} className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-4xl w-full max-h-[90vh] overflow-auto">
+        <div className="sticky top-0 z-10 bg-white border-b border-slate-200 p-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-2xl font-bold text-gray-800 mb-1">回测详情</h2>
-              <p className="text-sm text-gray-600">{backtest.symbol} | {backtest.start_date} ~ {backtest.end_date}</p>
+              <h2 className="text-2xl font-bold text-slate-800 mb-1">回测详情</h2>
+              <p className="text-sm text-slate-600">{backtest.symbol} | {backtest.start_date} ~ {backtest.end_date}</p>
             </div>
-            <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-2xl transition-colors"><X className="w-6 h-6 text-gray-600" /></button>
+            <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-2xl transition-colors"><X className="w-6 h-6 text-slate-600" /></button>
           </div>
           <div className="flex gap-6 mt-4">
             {[ { id: 'overview', label: '概览', icon: Activity }, { id: 'analysis', label: '因子分析', icon: Target }, { id: 'trades', label: '成交记录', icon: DollarSign } ].map((tab) => (
-              <button key={tab.id} onClick={() => setActiveTab(tab.id as any)} className={`flex items-center gap-2 pb-2 text-sm font-bold transition-all border-b-2 ${activeTab === tab.id ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-400 hover:text-gray-600'}`}>
+              <button key={tab.id} onClick={() => setActiveTab(tab.id as any)} className={`flex items-center gap-2 pb-2 text-sm font-bold transition-all border-b-2 ${activeTab === tab.id ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-400 hover:text-slate-600'}`}>
                 <tab.icon className="w-4 h-4" />{tab.label}
               </button>
             ))}
@@ -121,15 +121,15 @@ const BacktestDetailModal: React.FC<BacktestDetailModalProps> = ({ backtest: ini
             <div className="space-y-6">
               <div className="grid grid-cols-3 gap-4">
                 {metrics.map((metric) => (
-                  <div key={metric.label} className="bg-gray-50 rounded-2xl p-4 border border-gray-200">
-                    <div className="flex items-center justify-between mb-2"><span className="text-xs text-gray-500 font-bold uppercase">{metric.label}</span><metric.icon className={`w-4 h-4 ${metric.color}`} /></div>
+                  <div key={metric.label} className="bg-slate-50 rounded-2xl p-4 border border-slate-200">
+                    <div className="flex items-center justify-between mb-2"><span className="text-xs text-slate-500 font-bold uppercase">{metric.label}</span><metric.icon className={`w-4 h-4 ${metric.color}`} /></div>
                     <div className={`text-2xl font-bold ${metric.color}`}>{metric.value}</div>
                   </div>
                 ))}
               </div>
               {backtest.equity_curve && (
-                <div className="bg-gray-50 rounded-2xl p-4 border border-gray-200">
-                  <h3 className="text-sm font-bold text-gray-500 uppercase mb-4">收益曲线</h3>
+                <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200">
+                  <h3 className="text-sm font-bold text-slate-500 uppercase mb-4">收益曲线</h3>
                   <ReactECharts option={equityCurveOption} style={{ height: '300px' }} notMerge lazyUpdate />
                 </div>
               )}
@@ -142,29 +142,29 @@ const BacktestDetailModal: React.FC<BacktestDetailModalProps> = ({ backtest: ini
 
           {activeTab === 'analysis' && (
             <div className="space-y-6">
-              <div className="bg-gray-50 rounded-2xl p-4 border border-gray-200">
+              <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200">
                 <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-sm font-bold text-gray-500 uppercase">高级分层收益统计</h3>
-                  {isLoadingFull && <RefreshCw className="w-4 h-4 animate-spin text-blue-500" />}
+                  <h3 className="text-sm font-bold text-slate-500 uppercase">高级分层收益统计</h3>
+                  {isLoadingFull && <RefreshCw className="w-4 h-4 animate-spin text-indigo-500" />}
                 </div>
-                {backtest.stratified_returns ? <StratifiedReturnsChart data={backtest.stratified_returns} /> : <div className="h-[300px] flex items-center justify-center text-gray-400">正在获取统计数据...</div>}
+                {backtest.stratified_returns ? <StratifiedReturnsChart data={backtest.stratified_returns} /> : <div className="h-[300px] flex items-center justify-center text-slate-400">正在获取统计数据...</div>}
               </div>
               <div className="grid grid-cols-2 gap-4">
-                <div className="bg-gray-50 rounded-2xl p-4 border border-gray-200">
-                  <h3 className="text-sm font-bold text-gray-500 uppercase mb-4">风格暴露分析</h3>
-                  {backtest.style_attribution ? <StyleExposureChart attribution={backtest.style_attribution} /> : <div className="h-[200px] flex items-center justify-center text-gray-400">正在分析...</div>}
+                <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200">
+                  <h3 className="text-sm font-bold text-slate-500 uppercase mb-4">风格暴露分析</h3>
+                  {backtest.style_attribution ? <StyleExposureChart attribution={backtest.style_attribution} /> : <div className="h-[200px] flex items-center justify-center text-slate-400">正在分析...</div>}
                 </div>
-                <div className="bg-gray-50 rounded-2xl p-4 border border-gray-200">
-                  <h3 className="text-sm font-bold text-gray-500 uppercase mb-4">因子质量看板</h3>
-                  {backtest.factor_metrics ? <FactorQualityChart metrics={backtest.factor_metrics} /> : <div className="h-[200px] flex items-center justify-center text-gray-400">正在分析...</div>}
+                <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200">
+                  <h3 className="text-sm font-bold text-slate-500 uppercase mb-4">因子质量看板</h3>
+                  {backtest.factor_metrics ? <FactorQualityChart metrics={backtest.factor_metrics} /> : <div className="h-[200px] flex items-center justify-center text-slate-400">正在分析...</div>}
                 </div>
               </div>
             </div>
           )}
 
           {activeTab === 'trades' && (
-            <div className="bg-gray-50 rounded-2xl p-4 border border-gray-200">
-              <h3 className="text-sm font-bold text-gray-500 uppercase mb-4">成交记录分析</h3>
+            <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200">
+              <h3 className="text-sm font-bold text-slate-500 uppercase mb-4">成交记录分析</h3>
               <BacktestTradesSection backtestId={backtest.backtest_id || ''} />
             </div>
           )}
@@ -204,21 +204,21 @@ const BacktestTradesSection: React.FC<{ backtestId: string }> = ({ backtestId })
     };
     fetchTrades();
   }, [backtestId]);
-  if (loading) return <div className="py-20 text-center text-gray-400">正在获取流水数据...</div>;
-  if (!data || data.trades.length === 0) return <div className="py-20 text-center text-gray-400">暂无成交记录</div>;
+  if (loading) return <div className="py-20 text-center text-slate-400">正在获取流水数据...</div>;
+  if (!data || data.trades.length === 0) return <div className="py-20 text-center text-slate-400">暂无成交记录</div>;
   return (
-    <div className="bg-white rounded-xl border border-gray-100 overflow-hidden shadow-inner">
+    <div className="bg-white rounded-xl border border-slate-100 overflow-hidden shadow-inner">
       <table className="w-full text-[10px] text-left">
-        <thead className="bg-gray-50 text-gray-400 font-bold uppercase border-b border-gray-100">
+        <thead className="bg-slate-50 text-slate-400 font-bold uppercase border-b border-slate-100">
           <tr><th className="px-4 py-2">日期</th><th className="px-4 py-2">标的</th><th className="px-4 py-2 text-right">价格</th><th className="px-4 py-2 text-right">数量</th></tr>
         </thead>
-        <tbody className="divide-y divide-gray-50">
+        <tbody className="divide-y divide-slate-50">
           {data.trades.slice(0, 50).map((t, idx) => (
-            <tr key={idx} className="hover:bg-blue-50/20"><td className="px-4 py-1 text-gray-400 font-mono italic">{t.datetime}</td><td className="px-4 py-1 font-bold text-gray-700">{t.instrument}</td><td className="px-4 py-1 text-right font-mono">¥{t.price?.toFixed(2)}</td><td className="px-4 py-1 text-right font-mono">{t.volume}</td></tr>
+            <tr key={idx} className="hover:bg-indigo-50/20"><td className="px-4 py-1 text-slate-400 font-mono italic">{t.datetime}</td><td className="px-4 py-1 font-bold text-slate-700">{t.instrument}</td><td className="px-4 py-1 text-right font-mono">¥{t.price?.toFixed(2)}</td><td className="px-4 py-1 text-right font-mono">{t.volume}</td></tr>
           ))}
         </tbody>
       </table>
-      {data.trades.length > 50 && <div className="p-2 text-center text-[10px] text-gray-400 border-t border-gray-50 bg-gray-50/50">仅显示前 50 条 (共 {data.trades.length} 条)</div>}
+      {data.trades.length > 50 && <div className="p-2 text-center text-[10px] text-slate-400 border-t border-slate-50 bg-slate-50/50">仅显示前 50 条 (共 {data.trades.length} 条)</div>}
     </div>
   );
 };
@@ -233,8 +233,8 @@ const DrawdownChart: React.FC<{ drawdownData: any[] }> = ({ drawdownData }) => {
     series: [{ name: '回撤', type: 'line', data: drawdownData.map((d) => d.value), smooth: true, lineStyle: { width: 2, color: '#ef4444' }, areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: 'rgba(239, 68, 68, 0.3)' }, { offset: 1, color: 'rgba(239, 68, 68, 0.05)' }] } } }],
   };
   return (
-    <div className="bg-gray-50 rounded-2xl p-4 border border-gray-200">
-      <h3 className="text-xs font-bold text-gray-500 uppercase mb-4">回撤曲线</h3>
+    <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200">
+      <h3 className="text-xs font-bold text-slate-500 uppercase mb-4">回撤曲线</h3>
       <ReactECharts option={option} style={{ height: '200px' }} notMerge lazyUpdate />
     </div>
   );
@@ -267,8 +267,8 @@ const ReturnsDistributionChart: React.FC<{ equityCurve: any[] }> = ({ equityCurv
     series: [{ name: '频次', type: 'bar', data: histogram, itemStyle: { color: '#3b82f6' } }],
   };
   return (
-    <div className="bg-gray-50 rounded-2xl p-4 border border-gray-200">
-      <h3 className="text-xs font-bold text-gray-500 uppercase mb-4">收益分布直方图</h3>
+    <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200">
+      <h3 className="text-xs font-bold text-slate-500 uppercase mb-4">收益分布直方图</h3>
       <ReactECharts option={option} style={{ height: '200px' }} notMerge lazyUpdate />
     </div>
   );
@@ -311,7 +311,7 @@ const MonthlyReturnsHeatmap: React.FC<{ monthlyReturns: any[] }> = ({ monthlyRet
     visualMap: { min: -5, max: 5, calculable: true, orient: 'horizontal', left: 'center', bottom: 0, inRange: { color: ['#ef4444', '#ffffff', '#10b981'] } },
     series: [{ name: '月度收益', type: 'heatmap', data: heatmapData, label: { show: true, fontSize: 8, formatter: (p: any) => `${p.value[2].toFixed(1)}%` } }]
   };
-  return <div className="bg-gray-50 rounded-2xl p-4 border border-gray-200"><h3 className="text-xs font-bold text-gray-500 uppercase mb-4">月度收益热力图</h3><ReactECharts option={option} style={{ height: '200px' }} /></div>;
+  return <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200"><h3 className="text-xs font-bold text-slate-500 uppercase mb-4">月度收益热力图</h3><ReactECharts option={option} style={{ height: '200px' }} /></div>;
 };
 
 const YearlyReturnsChart: React.FC<{ yearlyReturns: any[] }> = ({ yearlyReturns }) => {
@@ -321,5 +321,5 @@ const YearlyReturnsChart: React.FC<{ yearlyReturns: any[] }> = ({ yearlyReturns 
     yAxis: { type: 'value', axisLabel: { fontSize: 8, formatter: (v: number) => `${(v * 100).toFixed(0)}%` } },
     series: [{ name: '年度收益', type: 'bar', data: yearlyReturns.map(d => ({ value: d.return, itemStyle: { color: d.return > 0 ? '#10b981' : '#ef4444' } })), label: { show: true, position: 'top', fontSize: 8, formatter: (p: any) => `${(p.value * 100).toFixed(1)}%` } }]
   };
-  return <div className="bg-gray-50 rounded-2xl p-4 border border-gray-200"><h3 className="text-xs font-bold text-gray-500 uppercase mb-4">年度收益对比</h3><ReactECharts option={option} style={{ height: '200px' }} /></div>;
+  return <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200"><h3 className="text-xs font-bold text-slate-500 uppercase mb-4">年度收益对比</h3><ReactECharts option={option} style={{ height: '200px' }} /></div>;
 };

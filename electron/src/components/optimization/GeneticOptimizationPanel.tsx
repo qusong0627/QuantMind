@@ -257,7 +257,7 @@ export const GeneticOptimizationPanel: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            <div className="bg-gradient-to-r from-indigo-50 to-purple-50 border border-indigo-200 rounded-2xl p-4">
+            <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-4">
                 <h2 className="text-xl font-bold text-indigo-900 mb-2">遗传算法优化 (Genetic Algorithm)</h2>
                 <p className="text-sm text-indigo-800">
                     适用于 WeightedStrategy 复杂参数空间。模拟生物进化过程（选择、交叉、变异），高效寻找 topk、min_score 和 max_weight 的最佳组合。
@@ -283,13 +283,13 @@ export const GeneticOptimizationPanel: React.FC = () => {
             {/* 实时进度与日志面板 */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {/* 左侧：代际进化图表 */}
-                <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-sm min-h-[300px]">
+                <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm min-h-[300px]">
                     <div className="flex items-center justify-between mb-4">
-                        <h3 className="font-semibold text-gray-800 flex items-center gap-2">
+                        <h3 className="font-semibold text-slate-800 flex items-center gap-2">
                             <TrendingUp className="w-5 h-5 text-indigo-600" />
                             代际进化趋势
                         </h3>
-                        <span className="text-xs text-gray-500">当前代数: {currentGeneration}/{config?.ga.generations || '-'}</span>
+                        <span className="text-xs text-slate-500">当前代数: {currentGeneration}/{config?.ga.generations || '-'}</span>
                     </div>
 
                     {stats.length > 0 ? (
@@ -335,31 +335,31 @@ export const GeneticOptimizationPanel: React.FC = () => {
                             </ResponsiveContainer>
                         </div>
                     ) : (
-                        <div className="h-[250px] flex items-center justify-center text-gray-400 bg-gray-50 rounded-xl">
+                        <div className="h-[250px] flex items-center justify-center text-slate-400 bg-slate-50 rounded-xl">
                             <span className="flex items-center gap-2"><BarChart2 className="w-5 h-5" /> 暂无进化数据</span>
                         </div>
                     )}
                 </div>
 
                 {/* 右侧：实时日志 */}
-                <div className="bg-gray-900 rounded-2xl p-4 shadow-sm flex flex-col h-[300px]">
-                    <div className="flex items-center gap-2 mb-2 text-gray-100 border-b border-gray-700 pb-2">
-                        <Activity className="w-4 h-4 text-green-400" />
+                <div className="bg-slate-900 rounded-2xl p-4 shadow-sm flex flex-col h-[300px]">
+                    <div className="flex items-center gap-2 mb-2 text-slate-100 border-b border-slate-700 pb-2">
+                        <Activity className="w-4 h-4 text-emerald-400" />
                         <span className="font-mono text-sm font-bold">System Logs</span>
                     </div>
                     <div
                         ref={logContainerRef}
                         className="flex-1 overflow-y-auto font-mono text-xs space-y-1 pr-2"
                     >
-                        {logs.length === 0 && <span className="text-gray-600">Waiting for tasks...</span>}
+                        {logs.length === 0 && <span className="text-slate-600">Waiting for tasks...</span>}
                         {logs.map((log, idx) => (
                             <div key={idx} className="flex gap-2">
-                                <span className="text-gray-500">[{log.timestamp}]</span>
+                                <span className="text-slate-500">[{log.timestamp}]</span>
                                 <span className={
                                     log.type === 'error' ? 'text-red-400' :
-                                        log.type === 'success' ? 'text-green-400' :
-                                            log.type === 'warning' ? 'text-yellow-400' :
-                                                'text-gray-300'
+                                        log.type === 'success' ? 'text-emerald-400' :
+                                            log.type === 'warning' ? 'text-amber-400' :
+                                                'text-slate-300'
                                 }>{log.message}</span>
                             </div>
                         ))}
@@ -369,45 +369,45 @@ export const GeneticOptimizationPanel: React.FC = () => {
 
             {/* 最优结果展示 */}
             {bestResult && (
-                <div className="bg-green-50 border border-green-200 rounded-2xl p-6 relative overflow-hidden">
+                <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-6 relative overflow-hidden">
                     <div className="absolute top-0 right-0 p-4 opacity-10">
-                        <TrendingUp className="w-32 h-32 text-green-800" />
+                        <TrendingUp className="w-32 h-32 text-emerald-800" />
                     </div>
-                    <h3 className="text-lg font-bold text-green-900 mb-4 flex items-center gap-2">
+                    <h3 className="text-lg font-bold text-emerald-900 mb-4 flex items-center gap-2">
                         ✅ 优化完成 - 全局最优解
                     </h3>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 relative z-10">
                         <div>
-                            <h4 className="text-sm text-green-700 font-semibold mb-2">最优参数组合</h4>
+                            <h4 className="text-sm text-emerald-700 font-semibold mb-2">最优参数组合</h4>
                             <div className="bg-white/60 rounded-xl p-3 space-y-2">
                                 {Object.entries(bestResult.best_params).map(([key, value]) => (
                                     <div key={key} className="flex justify-between items-center text-sm">
-                                        <span className="text-gray-600">{key}:</span>
-                                        <span className="font-mono font-bold text-green-800">{String(value)}</span>
+                                        <span className="text-slate-600">{key}:</span>
+                                        <span className="font-mono font-bold text-emerald-800">{String(value)}</span>
                                     </div>
                                 ))}
                             </div>
                         </div>
                         <div>
-                            <h4 className="text-sm text-green-700 font-semibold mb-2">最佳适应度 ({config?.metric})</h4>
+                            <h4 className="text-sm text-emerald-700 font-semibold mb-2">最佳适应度 ({config?.metric})</h4>
                             <div className="flex items-baseline gap-2">
-                                <span className="text-3xl font-bold text-green-700">{Number(bestResult.best_fitness).toFixed(4)}</span>
-                                <span className="text-sm text-green-600">Generation {bestResult.history?.length}</span>
+                                <span className="text-3xl font-bold text-emerald-700">{Number(bestResult.best_fitness).toFixed(4)}</span>
+                                <span className="text-sm text-emerald-600">Generation {bestResult.history?.length}</span>
                             </div>
-                            <p className="text-xs text-green-600 mt-2">
+                            <p className="text-xs text-emerald-600 mt-2">
                                 耗时: {bestResult.execution_time?.toFixed(1)} 秒
                             </p>
                         </div>
                     </div>
-                    <div className="mt-5 flex items-center justify-between rounded-2xl border border-green-300 bg-white/70 p-4 relative z-10">
-                        <div className="text-sm text-green-900">
+                    <div className="mt-5 flex items-center justify-between rounded-2xl border border-emerald-300 bg-white/70 p-4 relative z-10">
+                        <div className="text-sm text-emerald-900">
                             <div className="font-semibold">一键回填参数到快速回测</div>
                             <div className="mt-1">将最优参数写入回测中心配置，并切换到快速回测模块。</div>
                         </div>
                         <button
                             type="button"
                             onClick={handleApplyBestParams}
-                            className="px-4 py-2 bg-green-600 text-white rounded-xl hover:bg-green-700 transition-colors"
+                            className="px-4 py-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-colors"
                         >
                             一键回填
                         </button>
@@ -415,7 +415,7 @@ export const GeneticOptimizationPanel: React.FC = () => {
                 </div>
             )}
             {applySuccess && (
-                <div className="bg-green-50 border border-green-200 rounded-2xl p-4 text-sm text-green-800">
+                <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-sm text-emerald-800">
                     最优参数已回填到“快速回测”配置，可直接开始回测。
                 </div>
             )}

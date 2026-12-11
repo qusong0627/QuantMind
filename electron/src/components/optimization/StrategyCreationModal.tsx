@@ -115,12 +115,12 @@ STRATEGY_CONFIG = {
             <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200">
 
                 {/* Header */}
-                <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
-                    <div className="flex items-center gap-2 text-gray-800">
+                <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                    <div className="flex items-center gap-2 text-slate-800">
                         <Save className="w-5 h-5 text-indigo-600" />
                         <h3 className="font-bold">保存为新策略</h3>
                     </div>
-                    <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
+                    <button onClick={onClose} className="text-slate-400 hover:text-slate-600">
                         <X className="w-5 h-5" />
                     </button>
                 </div>
@@ -128,14 +128,14 @@ STRATEGY_CONFIG = {
                 {/* Content */}
                 <div className="p-6 space-y-4">
                     {saveSuccess ? (
-                        <div className="flex flex-col items-center justify-center py-8 text-green-600 animate-in fade-in duration-300">
+                        <div className="flex flex-col items-center justify-center py-8 text-emerald-600 animate-in fade-in duration-300">
                             <CheckCircle className="w-16 h-16 mb-4" />
                             <p className="text-lg font-bold">保存成功！</p>
                         </div>
                     ) : (
                         <>
                             <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-1">
+                                <label className="block text-sm font-medium text-slate-700 mb-1">
                                     策略名称 <span className="text-red-500">*</span>
                                 </label>
                                 <input
@@ -143,23 +143,23 @@ STRATEGY_CONFIG = {
                                     value={name}
                                     onChange={(e) => setName(e.target.value)}
                                     placeholder="例如: Topk50_Optimized_v1"
-                                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all"
+                                    className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all"
                                 />
                             </div>
 
                             <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-1">
+                                <label className="block text-sm font-medium text-slate-700 mb-1">
                                     描述 (可选)
                                 </label>
                                 <textarea
                                     value={description}
                                     onChange={(e) => setDescription(e.target.value)}
                                     placeholder="策略说明..."
-                                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all h-24 resize-none"
+                                    className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all h-24 resize-none"
                                 />
                             </div>
 
-                            <div className="bg-gray-50 rounded-lg p-3 border border-gray-200 text-sm text-gray-600">
+                            <div className="bg-slate-50 rounded-lg p-3 border border-slate-200 text-sm text-slate-600">
                                 <div className="flex items-center gap-2 mb-2 font-medium">
                                     <Code className="w-4 h-4" />
                                     将被固化的参数:
@@ -167,7 +167,7 @@ STRATEGY_CONFIG = {
                                 <div className="space-y-1 pl-6">
                                     {Object.entries(bestParams).map(([key, value]) => (
                                         <div key={key}>
-                                            <span className="text-gray-500">{key}:</span> <span className="font-mono text-indigo-700">{value}</span>
+                                            <span className="text-slate-500">{key}:</span> <span className="font-mono text-indigo-700">{value}</span>
                                         </div>
                                     ))}
                                 </div>
@@ -184,17 +184,17 @@ STRATEGY_CONFIG = {
 
                 {/* Footer */}
                 {!saveSuccess && (
-                    <div className="px-6 py-4 border-t border-gray-100 bg-gray-50 flex justify-end gap-3">
+                    <div className="px-6 py-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-3">
                         <button
                             onClick={onClose}
-                            className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors font-medium"
+                            className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg transition-colors font-medium"
                         >
                             取消
                         </button>
                         <button
                             onClick={handleSave}
                             disabled={isSaving}
-                            className={`flex items-center gap-2 px-6 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-all font-medium shadow-sm shadow-indigo-200 ${isSaving ? 'opacity-70 cursor-not-allowed' : ''
+                            className={`flex items-center gap-2 px-6 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-all font-medium shadow-sm ${isSaving ? 'opacity-70 cursor-not-allowed' : ''
                                 }`}
                         >
                             {isSaving ? '保存中...' : '确认保存'}

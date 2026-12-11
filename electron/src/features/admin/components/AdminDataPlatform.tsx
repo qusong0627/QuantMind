@@ -361,7 +361,7 @@ export const AdminDataPlatform: React.FC = () => {
                 <div className="flex items-center justify-between flex-wrap gap-3">
                     <div>
                         <Title level={4} className="!mb-1 !font-black">
-                            <CloudServerOutlined className="mr-2 text-blue-500" />
+                            <CloudServerOutlined className="mr-2 text-indigo-500" />
                             数据源监控
                         </Title>
                         <Text className="text-slate-400 text-xs">

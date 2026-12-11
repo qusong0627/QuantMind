@@ -39,10 +39,10 @@ const fieldError = (issues: ValidationIssue[] | undefined, field: string) =>
   issues?.find((item) => item.field === field)?.message;
 
 const controlClassName =
-  'w-full rounded-xl border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-900 outline-none transition-colors focus:border-blue-500';
+  'w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 outline-none transition-colors focus:border-indigo-500';
 
 const SectionTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="mb-1.5 text-xs font-semibold text-gray-800">{children}</div>
+  <div className="mb-1.5 text-xs font-semibold text-slate-800">{children}</div>
 );
 
 const LiveTradeConfigForm: React.FC<Props> = ({
@@ -98,11 +98,11 @@ const LiveTradeConfigForm: React.FC<Props> = ({
     <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_168px] gap-2.5 items-start">
       {/* 左侧：执行参数 */}
       <div className="space-y-2 min-w-0">
-        <section className="rounded-xl border border-gray-200 p-2.5">
+        <section className="rounded-xl border border-slate-200 p-2.5">
           <SectionTitle>调仓节奏</SectionTitle>
           <div className="grid grid-cols-2 gap-2">
             <label>
-              <div className="mb-0.5 text-[11px] text-gray-500">调度方式</div>
+              <div className="mb-0.5 text-[11px] text-slate-500">调度方式</div>
               <select
                 className={controlClassName}
                 value={liveTradeConfig.schedule_type}
@@ -115,7 +115,7 @@ const LiveTradeConfigForm: React.FC<Props> = ({
 
             {liveTradeConfig.schedule_type === 'interval' ? (
               <label>
-                <div className="mb-0.5 text-[11px] text-gray-500">调仓周期</div>
+                <div className="mb-0.5 text-[11px] text-slate-500">调仓周期</div>
                 <select
                   className={controlClassName}
                   value={liveTradeConfig.rebalance_days || 3}
@@ -133,7 +133,7 @@ const LiveTradeConfigForm: React.FC<Props> = ({
               </label>
             ) : (
               <div>
-                <div className="mb-0.5 text-[11px] text-gray-500">每周调仓日</div>
+                <div className="mb-0.5 text-[11px] text-slate-500">每周调仓日</div>
                 <div className="flex flex-wrap gap-1">
                   {WEEKDAYS.map((day) => {
                     const selected = !!liveTradeConfig.trade_weekdays?.includes(day);
@@ -142,7 +142,7 @@ const LiveTradeConfigForm: React.FC<Props> = ({
                         type="button"
                         key={day}
                         className={`rounded-lg border px-2 py-0.5 text-[11px] transition-colors ${
-                          selected ? 'border-blue-600 bg-blue-600 text-white' : 'border-gray-300 bg-white text-gray-700'
+                          selected ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-700'
                         }`}
                         onClick={() => {
                           const current = liveTradeConfig.trade_weekdays || [];
@@ -164,7 +164,7 @@ const LiveTradeConfigForm: React.FC<Props> = ({
           </div>
 
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <span className="text-[11px] text-gray-500 shrink-0">执行时段</span>
+            <span className="text-[11px] text-slate-500 shrink-0">执行时段</span>
             {SESSIONS.map((session) => {
               const selected = liveTradeConfig.enabled_sessions.includes(session);
               return (
@@ -172,7 +172,7 @@ const LiveTradeConfigForm: React.FC<Props> = ({
                   type="button"
                   key={session}
                   className={`rounded-lg border px-2.5 py-0.5 text-[11px] transition-colors ${
-                    selected ? 'border-slate-900 bg-slate-900 text-white' : 'border-gray-300 bg-white text-gray-700'
+                    selected ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-700'
                   }`}
                   onClick={() => {
                     const current = liveTradeConfig.enabled_sessions || [];
@@ -205,7 +205,7 @@ const LiveTradeConfigForm: React.FC<Props> = ({
               );
             })}
             {liveTradeConfig.enabled_sessions.length > 0 && (
-              <span className="text-[10px] text-gray-400">
+              <span className="text-[10px] text-slate-400">
                 {liveTradeConfig.enabled_sessions
                   .slice()
                   .sort()
@@ -219,11 +219,11 @@ const LiveTradeConfigForm: React.FC<Props> = ({
           )}
         </section>
 
-        <section className="rounded-xl border border-gray-200 p-2.5">
+        <section className="rounded-xl border border-slate-200 p-2.5">
           <SectionTitle>买卖时点</SectionTitle>
           <div className="grid grid-cols-3 gap-2">
             <label>
-              <div className="mb-0.5 text-[11px] text-gray-500">卖出</div>
+              <div className="mb-0.5 text-[11px] text-slate-500">卖出</div>
               <input
                 type="time"
                 className={`${controlClassName} h-8 ${!isTimeInSessions(liveTradeConfig.sell_time, liveTradeConfig.enabled_sessions) ? 'border-red-500 bg-red-50' : ''}`}
@@ -238,7 +238,7 @@ const LiveTradeConfigForm: React.FC<Props> = ({
             </label>
 
             <label>
-              <div className="mb-0.5 text-[11px] text-gray-500">买入</div>
+              <div className="mb-0.5 text-[11px] text-slate-500">买入</div>
               <input
                 type="time"
                 className={`${controlClassName} h-8 ${!isTimeInSessions(liveTradeConfig.buy_time, liveTradeConfig.enabled_sessions) ? 'border-red-500 bg-red-50' : ''}`}
@@ -253,8 +253,8 @@ const LiveTradeConfigForm: React.FC<Props> = ({
             </label>
 
             <label>
-              <div className="mb-0.5 text-[11px] text-gray-500">顺序</div>
-              <div className="flex h-8 items-center gap-1.5 rounded-xl border border-gray-300 bg-white px-2.5">
+              <div className="mb-0.5 text-[11px] text-slate-500">顺序</div>
+              <div className="flex h-8 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-2.5">
                 <input
                   type="checkbox"
                   className="scale-90"
@@ -267,13 +267,13 @@ const LiveTradeConfigForm: React.FC<Props> = ({
           </div>
         </section>
 
-        <section className="rounded-xl border border-gray-200 p-2.5">
+        <section className="rounded-xl border border-slate-200 p-2.5">
           <div className="grid grid-cols-2 gap-x-3 gap-y-2">
             <div>
               <SectionTitle>委托执行</SectionTitle>
               <div className="grid grid-cols-3 gap-1.5">
                 <label>
-                  <div className="mb-0.5 text-[11px] text-gray-500">方式</div>
+                  <div className="mb-0.5 text-[11px] text-slate-500">方式</div>
                   <select
                     className={controlClassName}
                     value={liveTradeConfig.order_type}
@@ -284,25 +284,25 @@ const LiveTradeConfigForm: React.FC<Props> = ({
                   </select>
                 </label>
                 <label>
-                  <div className="mb-0.5 text-[11px] text-gray-500">偏离</div>
+                  <div className="mb-0.5 text-[11px] text-slate-500">偏离</div>
                   <div className="relative">
                     <input
                       type="number"
                       min={0}
                       max={5}
                       step={0.5}
-                      className={`${controlClassName} pr-7 disabled:bg-gray-50 disabled:text-gray-400`}
+                      className={`${controlClassName} pr-7 disabled:bg-slate-50 disabled:text-slate-400`}
                       value={typeof liveTradeConfig.max_price_deviation === 'number'
                         ? Number((liveTradeConfig.max_price_deviation * 100).toFixed(2))
                         : 2}
                       onChange={(e) => updateLive({ max_price_deviation: Number(e.target.value) / 100 })}
                       disabled={liveTradeConfig.order_type !== 'LIMIT'}
                     />
-                    <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[10px] text-gray-400">%</span>
+                    <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[10px] text-slate-400">%</span>
                   </div>
                 </label>
                 <label>
-                  <div className="mb-0.5 text-[11px] text-gray-500">最大单数</div>
+                  <div className="mb-0.5 text-[11px] text-slate-500">最大单数</div>
                   <input
                     type="number"
                     min={1}
@@ -318,7 +318,7 @@ const LiveTradeConfigForm: React.FC<Props> = ({
               <SectionTitle>风险保护</SectionTitle>
               <div className="grid grid-cols-2 gap-1.5">
                 <label>
-                  <div className="mb-0.5 text-[11px] text-gray-500">大跌拦截</div>
+                  <div className="mb-0.5 text-[11px] text-slate-500">大跌拦截</div>
                   <div className="relative">
                     <input
                       type="number"
@@ -331,11 +331,11 @@ const LiveTradeConfigForm: React.FC<Props> = ({
                         : -3}
                       onChange={(e) => updateExec({ max_buy_drop: Number(e.target.value) / 100 })}
                     />
-                    <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[10px] text-gray-400">%</span>
+                    <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[10px] text-slate-400">%</span>
                   </div>
                 </label>
                 <label>
-                  <div className="mb-0.5 text-[11px] text-gray-500">全局止损</div>
+                  <div className="mb-0.5 text-[11px] text-slate-500">全局止损</div>
                   <div className="relative">
                     <input
                       type="number"
@@ -348,7 +348,7 @@ const LiveTradeConfigForm: React.FC<Props> = ({
                         : -8}
                       onChange={(e) => updateExec({ stop_loss: Number(e.target.value) / 100 })}
                     />
-                    <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[10px] text-gray-400">%</span>
+                    <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[10px] text-slate-400">%</span>
                   </div>
                 </label>
               </div>
@@ -358,9 +358,9 @@ const LiveTradeConfigForm: React.FC<Props> = ({
       </div>
 
       {/* 右侧：股票池 */}
-      <aside className="rounded-xl border border-gray-200 bg-slate-50/50 p-2.5 md:sticky md:top-0">
+      <aside className="rounded-xl border border-slate-200 bg-slate-50/50 p-2.5 md:sticky md:top-0">
         <SectionTitle>股票池</SectionTitle>
-        <p className="mb-2 text-[10px] leading-snug text-gray-500">
+        <p className="mb-2 text-[10px] leading-snug text-slate-500">
           可选。留空则不过滤信号。
         </p>
         <StockPoolSelectField

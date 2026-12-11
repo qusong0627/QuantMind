@@ -147,7 +147,7 @@ export const ParameterGrid: React.FC<Props> = ({ onStartOptimization, isRunning,
   return (
     <div className="bg-white rounded-2xl shadow p-6 mb-6">
       <div className="flex items-center gap-2 mb-4">
-        <Settings className="w-5 h-5 text-blue-600" />
+        <Settings className="w-5 h-5 text-indigo-600" />
         <h3 className="text-lg font-semibold">网格搜索配置</h3>
       </div>
 
@@ -155,39 +155,39 @@ export const ParameterGrid: React.FC<Props> = ({ onStartOptimization, isRunning,
         {/* topk 参数 */}
         <div className="space-y-4">
           <div className="flex items-center gap-2 mb-2">
-            <span className="font-medium text-gray-700">topk 参数范围</span>
-            <span className="text-xs text-gray-500">(选股数量)</span>
+            <span className="font-medium text-slate-700">topk 参数范围</span>
+            <span className="text-xs text-slate-500">(选股数量)</span>
           </div>
 
           <div className="grid grid-cols-3 gap-2">
             <div>
-              <label className="block text-xs text-gray-600 mb-1">最小值</label>
+              <label className="block text-xs text-slate-600 mb-1">最小值</label>
               <input
                 type="number"
                 value={topkMin}
                 onChange={(e) => setTopkMin(Number(e.target.value))}
                 disabled={isRunning}
-                className="w-full px-3 py-2 border border-gray-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
             <div>
-              <label className="block text-xs text-gray-600 mb-1">最大值</label>
+              <label className="block text-xs text-slate-600 mb-1">最大值</label>
               <input
                 type="number"
                 value={topkMax}
                 onChange={(e) => setTopkMax(Number(e.target.value))}
                 disabled={isRunning}
-                className="w-full px-3 py-2 border border-gray-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
             <div>
-              <label className="block text-xs text-gray-600 mb-1">步长</label>
+              <label className="block text-xs text-slate-600 mb-1">步长</label>
               <input
                 type="number"
                 value={topkStep}
                 onChange={(e) => setTopkStep(Number(e.target.value))}
                 disabled={isRunning}
-                className="w-full px-3 py-2 border border-gray-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
           </div>
@@ -196,39 +196,39 @@ export const ParameterGrid: React.FC<Props> = ({ onStartOptimization, isRunning,
         {/* n_drop 参数 */}
         <div className="space-y-4">
           <div className="flex items-center gap-2 mb-2">
-            <span className="font-medium text-gray-700">n_drop 参数范围</span>
-            <span className="text-xs text-gray-500">(每期调仓数量)</span>
+            <span className="font-medium text-slate-700">n_drop 参数范围</span>
+            <span className="text-xs text-slate-500">(每期调仓数量)</span>
           </div>
 
           <div className="grid grid-cols-3 gap-2">
             <div>
-              <label className="block text-xs text-gray-600 mb-1">最小值</label>
+              <label className="block text-xs text-slate-600 mb-1">最小值</label>
               <input
                 type="number"
                 value={nDropMin}
                 onChange={(e) => setNDropMin(Number(e.target.value))}
                 disabled={isRunning}
-                className="w-full px-3 py-2 border border-gray-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
             <div>
-              <label className="block text-xs text-gray-600 mb-1">最大值</label>
+              <label className="block text-xs text-slate-600 mb-1">最大值</label>
               <input
                 type="number"
                 value={nDropMax}
                 onChange={(e) => setNDropMax(Number(e.target.value))}
                 disabled={isRunning}
-                className="w-full px-3 py-2 border border-gray-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
             <div>
-              <label className="block text-xs text-gray-600 mb-1">步长</label>
+              <label className="block text-xs text-slate-600 mb-1">步长</label>
               <input
                 type="number"
                 value={nDropStep}
                 onChange={(e) => setNDropStep(Number(e.target.value))}
                 disabled={isRunning}
-                className="w-full px-3 py-2 border border-gray-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
           </div>
@@ -238,21 +238,21 @@ export const ParameterGrid: React.FC<Props> = ({ onStartOptimization, isRunning,
       {/* 优化目标与初始资金 */}
       <div className="grid grid-cols-2 gap-6 mb-6">
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2">
+          <label className="block text-sm font-medium text-slate-700 mb-2">
             优化目标指标
           </label>
           <select
             value={metric}
             onChange={(e) => setMetric(e.target.value as GridSearchConfig['metric'])}
             disabled={isRunning}
-            className="w-full px-3 py-2 border border-gray-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full px-3 py-2 border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
           >
             <option value="sharpe_ratio">夏普比率 (Sharpe Ratio)</option>
             <option value="annual_return">年化收益率 (Annual Return)</option>
           </select>
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2">
+          <label className="block text-sm font-medium text-slate-700 mb-2">
             初始资金 (元)
           </label>
           <input
@@ -260,7 +260,7 @@ export const ParameterGrid: React.FC<Props> = ({ onStartOptimization, isRunning,
             value={initialCapital}
             onChange={(e) => setInitialCapital(Number(e.target.value))}
             disabled={isRunning}
-            className="w-full px-3 py-2 border border-gray-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full px-3 py-2 border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
             placeholder="请输入初始资金"
           />
         </div>
@@ -276,26 +276,26 @@ export const ParameterGrid: React.FC<Props> = ({ onStartOptimization, isRunning,
 
       <div className="grid grid-cols-2 gap-4 mb-4">
         {/* 统计信息 */}
-        <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4">
+        <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-4">
           <div className="grid grid-cols-3 gap-4 text-center">
             <div>
-              <div className="text-2xl font-bold text-blue-900">{combinations}</div>
-              <div className="text-xs text-blue-700">本次预计评估组数</div>
+              <div className="text-2xl font-bold text-indigo-900">{combinations}</div>
+              <div className="text-xs text-indigo-700">本次预计评估组数</div>
             </div>
             <div>
-              <div className="text-2xl font-bold text-blue-900">
+              <div className="text-2xl font-bold text-indigo-900">
                 {generateValues(topkMin, topkMax, topkStep).length}
               </div>
-              <div className="text-xs text-blue-700">topk取值数</div>
+              <div className="text-xs text-indigo-700">topk取值数</div>
             </div>
             <div>
-              <div className="text-2xl font-bold text-blue-900">
+              <div className="text-2xl font-bold text-indigo-900">
                 {generateValues(nDropMin, nDropMax, nDropStep).length}
               </div>
-              <div className="text-xs text-blue-700">n_drop取值数</div>
+              <div className="text-xs text-indigo-700">n_drop取值数</div>
             </div>
           </div>
-          <div className="mt-3 text-center text-xs text-blue-700">
+          <div className="mt-3 text-center text-xs text-indigo-700">
             系统上限 40 组，超过将被前后端同时拒绝
           </div>
         </div>
@@ -321,7 +321,7 @@ export const ParameterGrid: React.FC<Props> = ({ onStartOptimization, isRunning,
       <button
         onClick={handleStart}
         disabled={isRunning || !!validationError}
-        className="w-full px-4 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-2xl font-medium hover:from-blue-700 hover:to-indigo-700 disabled:from-gray-400 disabled:to-gray-400 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
+        className="w-full px-4 py-3 bg-indigo-600 text-white rounded-2xl font-medium hover:bg-indigo-700 disabled:from-slate-400 disabled:to-slate-400 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
       >
         <Play className="w-5 h-5" />
         {isRunning ? '优化进行中...' : '开始网格搜索'}

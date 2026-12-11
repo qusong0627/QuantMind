@@ -24,14 +24,14 @@ interface NewsItem {
 }
 
 const SENT_TONE: Record<string, string> = {
-  bullish: 'bg-rose-50 text-rose-600 border-rose-200',
+  bullish: 'bg-red-50 text-red-700 border-red-200',
   bearish: 'bg-emerald-50 text-emerald-600 border-emerald-200',
 };
 
 /** 来源可信度 badge：白名单=高质量源 / 黑名单=反向指标 */
 function SourceBadge({ tier }: { tier?: string }) {
   if (tier === 'gold') return <span className="shrink-0 text-[9px] font-black rounded px-1 py-0.5 bg-amber-100 text-amber-700">高质量源</span>;
-  if (tier === 'reverse') return <span className="shrink-0 text-[9px] font-black rounded px-1 py-0.5 bg-violet-50 text-violet-500" title="报告判定的反向指标：情绪标签不可信">反向源</span>;
+  if (tier === 'reverse') return <span className="shrink-0 text-[9px] font-black rounded px-1 py-0.5 bg-indigo-50 text-indigo-600 border border-indigo-100" title="报告判定的反向指标：情绪标签不可信">反向源</span>;
   return null;
 }
 
@@ -51,7 +51,7 @@ function EventTags({ tags }: { tags: NewsItem['event_tags'] }) {
         const cls = t.dir === 'bearish'
           ? 'bg-emerald-50 text-emerald-600 border-emerald-200'
           : t.dir === 'bullish'
-            ? 'bg-rose-50 text-rose-600 border-rose-200'
+            ? 'bg-red-50 text-red-700 border-red-200'
             : 'bg-slate-50 text-slate-400 border-slate-200';
         return (
           <span key={t.tag} className={`shrink-0 text-[9px] font-bold rounded border px-1 py-0.5 ${cls}`}>
@@ -91,7 +91,7 @@ export function NewsTab({ symbol }: { symbol: string }) {
             rel="noreferrer"
             className="flex items-start gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 transition-colors group"
           >
-            <Rss className="w-3 h-3 text-orange-400 mt-0.5 shrink-0" />
+            <Rss className="w-3 h-3 text-amber-500 mt-0.5 shrink-0" />
             <span className="flex-1 min-w-0">
               <span className="flex flex-wrap items-center gap-1.5 min-w-0">
                 {/* 情绪标签（红=利好 绿=利空） */}
@@ -112,7 +112,7 @@ export function NewsTab({ symbol }: { symbol: string }) {
                 {/* 事件标签 */}
                 <EventTags tags={it.event_tags} />
               </span>
-              <span className="block text-xs text-slate-700 group-hover:text-blue-600 leading-snug line-clamp-2 mt-0.5">
+              <span className="block text-xs text-slate-700 group-hover:text-indigo-600 leading-snug line-clamp-2 mt-0.5">
                 {it.title}
               </span>
               <span className="text-[10px] text-slate-400 mt-1 block">
@@ -122,7 +122,7 @@ export function NewsTab({ symbol }: { symbol: string }) {
                 <span className="text-[10px] font-bold mt-0.5 block text-slate-400">{it.note}</span>
               )}
             </span>
-            <ExternalLink className="w-3 h-3 text-slate-300 group-hover:text-blue-400 shrink-0 mt-1" />
+            <ExternalLink className="w-3 h-3 text-slate-300 group-hover:text-indigo-500 shrink-0 mt-1" />
           </a>
         ))}
       </div>

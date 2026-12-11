@@ -11,8 +11,9 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useSelector } from 'react-redux';
 import { useDebounce } from '../../../hooks/useDebounce';
-import { SERVICE_ENDPOINTS } from '../../../config/services';
 import {
   Badge,
   Button,
@@ -47,6 +48,7 @@ import {
   ReloadOutlined,
   RiseOutlined,
   SearchOutlined,
+  SettingOutlined,
   SortAscendingOutlined,
   SortDescendingOutlined,
   StarFilled,
@@ -82,8 +84,18 @@ type SentimentFilter = 'any' | 'bullish' | 'bearish' | 'neutral';
 type SortMode = 'time_desc' | 'time_asc' | 'sentiment_bullish' | 'sentiment_bearish';
 
 const COLOR_BULLISH = '#dc2626';
-const COLOR_BEARISH = '#16a34a';
+const COLOR_BEARISH = '#059669';
 const COLOR_NEUTRAL = '#64748b';
+
+type SemanticTone = 'indigo' | 'slate' | 'emerald' | 'amber' | 'red';
+
+const TAG_TONE_STYLES: Record<SemanticTone, React.CSSProperties> = {
+  indigo: { background: '#eef2ff', color: '#4f46e5', borderColor: '#e0e7ff' },
+  slate: { background: '#f8fafc', color: '#475569', borderColor: '#e2e8f0' },
+  emerald: { background: '#ecfdf5', color: '#047857', borderColor: '#a7f3d0' },
+  amber: { background: '#fffbeb', color: '#b45309', borderColor: '#fde68a' },
+  red: { background: '#fef2f2', color: '#b91c1c', borderColor: '#fecaca' },
+};
 
 const LS_KEY = 'news_panel_filters';
 
@@ -208,6 +220,8 @@ function countActiveFilters(f: FilterState): number {
 }
 
 export const NewsPanel: React.FC = () => {
+  const navigate = useNavigate();
+  const isAdmin = useSelector((state: any) => Boolean(state.auth?.user?.is_admin));
   // —— persisted filter state ——
   const [f, setF] = useState<FilterState>(loadFilters);
   const [debouncedKeyword] = useDebounce(f.keyword, 300);
@@ -678,26 +692,26 @@ export const NewsPanel: React.FC = () => {
 
   // —— render active filter chips ——
   const renderChips = () => {
-    const chips: { label: string; key: keyof FilterState; value: string; color: string }[] = [];
-    if (f.sentiment !== 'any') chips.push({ label: f.sentiment === 'bullish' ? '利好' : f.sentiment === 'bearish' ? '利空' : '中性', key: 'sentiment' as any, value: f.sentiment, color: f.sentiment === 'bullish' ? COLOR_BULLISH : f.sentiment === 'bearish' ? COLOR_BEARISH : COLOR_NEUTRAL });
-    if (f.strongOnly) chips.push({ label: '强信号', key: 'strongOnly' as any, value: 'true', color: '#ef4444' });
-    if (f.feedMode !== 'all') chips.push({ label: f.feedMode === 'events' ? '财务事件' : '收藏', key: 'feedMode' as any, value: f.feedMode, color: '#6366f1' });
+    const chips: { label: string; key: keyof FilterState; value: string; tone: SemanticTone }[] = [];
+    if (f.sentiment !== 'any') chips.push({ label: f.sentiment === 'bullish' ? '利好' : f.sentiment === 'bearish' ? '利空' : '中性', key: 'sentiment' as any, value: f.sentiment, tone: f.sentiment === 'bullish' ? 'red' : f.sentiment === 'bearish' ? 'emerald' : 'slate' });
+    if (f.strongOnly) chips.push({ label: '强信号', key: 'strongOnly' as any, value: 'true', tone: 'red' });
+    if (f.feedMode !== 'all') chips.push({ label: f.feedMode === 'events' ? '财务事件' : '收藏', key: 'feedMode' as any, value: f.feedMode, tone: 'indigo' });
     f.selectedSourceIds.forEach((id) => {
       const src = sources.find((s) => s.source_id === id);
-      chips.push({ label: src?.source_name || `源#${id}`, key: 'selectedSourceIds', value: String(id), color: '#3b82f6' });
+      chips.push({ label: src?.source_name || `源#${id}`, key: 'selectedSourceIds', value: String(id), tone: 'slate' });
     });
-    f.selectedIndustries.forEach((v) => chips.push({ label: v, key: 'selectedIndustries', value: v, color: '#6366f1' }));
-    f.selectedTickers.forEach((v) => chips.push({ label: v, key: 'selectedTickers', value: v, color: '#8b5cf6' }));
-    f.selectedEventTags.forEach((v) => chips.push({ label: v, key: 'selectedEventTags', value: v, color: '#f59e0b' }));
-    f.selectedCountries.forEach((v) => chips.push({ label: v, key: 'selectedCountries', value: v, color: '#a855f7' }));
-    f.selectedRegions.forEach((v) => chips.push({ label: v, key: 'selectedRegions', value: v, color: '#06b6d4' }));
-    f.selectedKeyTerms.forEach((v) => chips.push({ label: v, key: 'selectedKeyTerms', value: v, color: '#ec4899' }));
-    f.selectedProvinces.forEach((v) => chips.push({ label: v, key: 'selectedProvinces', value: v, color: '#f97316' }));
-    f.selectedCities.forEach((v) => chips.push({ label: v, key: 'selectedCities', value: v, color: '#eab308' }));
-    f.selectedPoliticians.forEach((v) => chips.push({ label: v, key: 'selectedPoliticians', value: v, color: '#ef4444' }));
-    f.selectedVisits.forEach((v) => chips.push({ label: v, key: 'selectedVisits', value: v, color: '#84cc16' }));
-    f.selectedDepartments.forEach((v) => chips.push({ label: v, key: 'selectedDepartments', value: v, color: '#3b82f6' }));
-    f.selectedDateEnts.forEach((v) => chips.push({ label: v, key: 'selectedDateEnts', value: v, color: '#64748b' }));
+    f.selectedIndustries.forEach((v) => chips.push({ label: v, key: 'selectedIndustries', value: v, tone: 'slate' }));
+    f.selectedTickers.forEach((v) => chips.push({ label: v, key: 'selectedTickers', value: v, tone: 'indigo' }));
+    f.selectedEventTags.forEach((v) => chips.push({ label: v, key: 'selectedEventTags', value: v, tone: 'amber' }));
+    f.selectedCountries.forEach((v) => chips.push({ label: v, key: 'selectedCountries', value: v, tone: 'slate' }));
+    f.selectedRegions.forEach((v) => chips.push({ label: v, key: 'selectedRegions', value: v, tone: 'slate' }));
+    f.selectedKeyTerms.forEach((v) => chips.push({ label: v, key: 'selectedKeyTerms', value: v, tone: 'slate' }));
+    f.selectedProvinces.forEach((v) => chips.push({ label: v, key: 'selectedProvinces', value: v, tone: 'slate' }));
+    f.selectedCities.forEach((v) => chips.push({ label: v, key: 'selectedCities', value: v, tone: 'slate' }));
+    f.selectedPoliticians.forEach((v) => chips.push({ label: v, key: 'selectedPoliticians', value: v, tone: 'slate' }));
+    f.selectedVisits.forEach((v) => chips.push({ label: v, key: 'selectedVisits', value: v, tone: 'slate' }));
+    f.selectedDepartments.forEach((v) => chips.push({ label: v, key: 'selectedDepartments', value: v, tone: 'slate' }));
+    f.selectedDateEnts.forEach((v) => chips.push({ label: v, key: 'selectedDateEnts', value: v, tone: 'slate' }));
 
     return (
       <div className="news-active-chips">
@@ -705,14 +719,13 @@ export const NewsPanel: React.FC = () => {
           <Tag
             key={`${c.key}-${c.value}-${i}`}
             closable
-            color={c.color}
             onClose={() => {
               if (c.key === 'sentiment') updateF({ sentiment: 'any' });
               else if (c.key === 'strongOnly') updateF({ strongOnly: false });
               else if (c.key === 'feedMode') updateF({ feedMode: 'all' });
               else removeFilter(c.key, c.value);
             }}
-            style={{ marginBottom: 4 }}
+            style={{ ...TAG_TONE_STYLES[c.tone], marginBottom: 4, borderRadius: 6 }}
           >
             {c.label}
           </Tag>
@@ -731,15 +744,27 @@ export const NewsPanel: React.FC = () => {
           {/* Row 1: header + actions */}
           <div className="news-toolbar-row news-toolbar-head">
             <div className="news-toolbar-left">
-              <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-2xl flex items-center justify-center shadow-md shrink-0">
-                <BellOutlined style={{ color: '#ffffff', fontSize: 16 }} />
+              <div className="w-9 h-9 bg-indigo-50 border border-indigo-100 rounded-xl flex items-center justify-center shrink-0">
+                <BellOutlined style={{ color: '#4f46e5', fontSize: 16 }} />
               </div>
-              <Title level={5} style={{ margin: 0, fontSize: 16, fontWeight: 700, whiteSpace: 'nowrap' }}>新闻快讯</Title>
-              <Tag color={health?.huntly_status === 'up' ? 'green' : 'red'} style={{ margin: 0 }}>{health?.huntly_status === 'up' ? '已连接' : '未连接'}</Tag>
+              <Title level={5} style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#1e293b', whiteSpace: 'nowrap' }}>新闻快讯</Title>
+              <Tag
+                style={{
+                  ...(health?.huntly_status === 'up' ? TAG_TONE_STYLES.emerald : TAG_TONE_STYLES.red),
+                  margin: 0,
+                  borderRadius: 6,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+              >
+                <span className={`h-1.5 w-1.5 rounded-full ${health?.huntly_status === 'up' ? 'bg-emerald-500' : 'bg-red-500'}`} />
+                {health?.huntly_status === 'up' ? '已连接' : '未连接'}
+              </Tag>
               <Tooltip title={latestPublishedAt ? `最新发布于 ${new Date(latestPublishedAt).toLocaleString('zh-CN')}` : '暂无'}>
-                <Tag icon={<SyncOutlined spin={loading} />} color="processing" style={{ margin: 0 }}>最新：{formatRelative(latestPublishedAt)}</Tag>
+                <Tag icon={<SyncOutlined spin={loading} />} style={{ ...TAG_TONE_STYLES.slate, margin: 0, borderRadius: 6 }}>最新：{formatRelative(latestPublishedAt)}</Tag>
               </Tooltip>
-              <Badge count={totalUnread} overflowCount={9999} style={{ backgroundColor: '#6366f1' }} className="news-toolbar-badge" />
+              <Badge count={totalUnread} overflowCount={9999} style={{ backgroundColor: '#4f46e5' }} className="news-toolbar-badge" />
             </div>
             <div className="news-toolbar-actions">
               <Tooltip title="立即刷新">
@@ -756,11 +781,16 @@ export const NewsPanel: React.FC = () => {
               <Tooltip title="一键清理超过 24 小时的资讯（不可恢复）">
                 <Button size="small" danger icon={<DeleteOutlined />} loading={purging} onClick={handlePurgeOld}>清理</Button>
               </Tooltip>
-              {health?.huntly_base_url && (
-                <Tooltip title="Huntly 后台">
-                  <a href={`${SERVICE_ENDPOINTS.USER_SERVICE}/news/huntly-ui/`} target="_blank" rel="noreferrer" style={{ fontSize: 12, color: '#6366f1', whiteSpace: 'nowrap' }}>
-                    <LinkOutlined /> 后台
-                  </a>
+              {isAdmin && (
+                <Tooltip title="前往后台管理（RSS 源、标签词典、FinBERT）">
+                  <Button
+                    size="small"
+                    icon={<SettingOutlined />}
+                    onClick={() => navigate('/admin/news')}
+                    className="!rounded-lg !border-indigo-200 !bg-indigo-50 !text-indigo-600 hover:!bg-indigo-100"
+                  >
+                    后台
+                  </Button>
                 </Tooltip>
               )}
             </div>
@@ -968,8 +998,8 @@ export const NewsPanel: React.FC = () => {
             const pct = (n: number) => `${(n / total * 100).toFixed(0)}%`;
             return (
               <div style={{ padding: '6px 16px', borderBottom: '1px solid rgba(226, 232, 240, 0.8)', background: 'rgba(255, 255, 255, 0.85)', fontSize: 12, display: 'flex', gap: 14, color: '#64748b', alignItems: 'center', flexWrap: 'wrap' }}>
-                {activeFilterCount > 0 && <Tag color="processing" style={{ fontSize: 11, margin: 0 }}>已筛选</Tag>}
-                <span>共 <b style={{ color: '#6366f1' }}>{total.toLocaleString()}</b> 篇</span>
+                {activeFilterCount > 0 && <Tag style={{ ...TAG_TONE_STYLES.indigo, fontSize: 11, margin: 0, borderRadius: 6 }}>已筛选</Tag>}
+                <span>共 <b style={{ color: '#4f46e5' }}>{total.toLocaleString()}</b> 篇</span>
                 <span style={{ color: COLOR_BULLISH }}>利好 {stats.sentiment_counts.bullish || 0}</span>
                 <span style={{ color: COLOR_BEARISH }}>利空 {stats.sentiment_counts.bearish || 0}</span>
                 <span style={{ color: COLOR_NEUTRAL }}>中性 {stats.sentiment_counts.neutral || 0}</span>
@@ -1001,14 +1031,14 @@ export const NewsPanel: React.FC = () => {
                           <Avatar src={a.thumbnail} size={28} style={{ flexShrink: 0, marginTop: 2 }}>{(a.source_name || '?')[0]}</Avatar>
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 3, flexWrap: 'wrap' }}>
-                              {a.is_financial_event && <Tag color="gold" style={{ margin: 0, fontSize: 10, padding: '0 4px', lineHeight: '16px' }}><ThunderboltOutlined /></Tag>}
+                              {a.is_financial_event && <Tag style={{ ...TAG_TONE_STYLES.amber, margin: 0, fontSize: 10, padding: '0 4px', lineHeight: '16px', borderRadius: 4 }}><ThunderboltOutlined /></Tag>}
                               {a.enrichment?.sentiment_label === 'bullish' && (
-                                <Tag color="red" style={{ margin: 0, fontSize: 10, padding: '0 4px', lineHeight: '16px', fontWeight: (a.enrichment.sentiment_score ?? 0) >= 0.5 ? 700 : 500 }}>
+                                <Tag style={{ ...TAG_TONE_STYLES.red, margin: 0, fontSize: 10, padding: '0 4px', lineHeight: '16px', borderRadius: 4, fontWeight: (a.enrichment.sentiment_score ?? 0) >= 0.5 ? 700 : 500 }}>
                                   {(a.enrichment.sentiment_score ?? 0) >= 0.5 ? <FireOutlined /> : <RiseOutlined />} 利好
                                 </Tag>
                               )}
                               {a.enrichment?.sentiment_label === 'bearish' && (
-                                <Tag color="green" style={{ margin: 0, fontSize: 10, padding: '0 4px', lineHeight: '16px', fontWeight: (a.enrichment.sentiment_score ?? 0) <= -0.5 ? 700 : 500 }}>
+                                <Tag style={{ ...TAG_TONE_STYLES.emerald, margin: 0, fontSize: 10, padding: '0 4px', lineHeight: '16px', borderRadius: 4, fontWeight: (a.enrichment.sentiment_score ?? 0) <= -0.5 ? 700 : 500 }}>
                                   {(a.enrichment.sentiment_score ?? 0) <= -0.5 ? <FireOutlined /> : <ArrowDownOutlined />} 利空
                                 </Tag>
                               )}
@@ -1025,13 +1055,13 @@ export const NewsPanel: React.FC = () => {
                             {(a.enrichment && (a.enrichment.tickers.length > 0 || a.enrichment.industries.length > 0 || a.enrichment.event_tags.length > 0)) && (
                               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 2, marginTop: 2 }}>
                                 {a.enrichment.tickers.slice(0, 3).map((t) => (
-                                  <Tag key={`tk-${t}`} color="blue" className="news-clickable-tag" onClick={(e) => { e.stopPropagation(); addFilter('selectedTickers', t); }}>{t}</Tag>
+                                  <Tag key={`tk-${t}`} style={TAG_TONE_STYLES.indigo} className="news-clickable-tag" onClick={(e) => { e.stopPropagation(); addFilter('selectedTickers', t); }}>{t}</Tag>
                                 ))}
                                 {a.enrichment.industries.slice(0, 2).map((ind) => (
-                                  <Tag key={`ind-${ind}`} color="geekblue" className="news-clickable-tag" onClick={(e) => { e.stopPropagation(); addFilter('selectedIndustries', ind); }}>{ind}</Tag>
+                                  <Tag key={`ind-${ind}`} style={TAG_TONE_STYLES.slate} className="news-clickable-tag" onClick={(e) => { e.stopPropagation(); addFilter('selectedIndustries', ind); }}>{ind}</Tag>
                                 ))}
                                 {a.enrichment.event_tags.slice(0, 2).map((ev) => (
-                                  <Tag key={`ev-${ev}`} color="orange" className="news-clickable-tag" onClick={(e) => { e.stopPropagation(); addFilter('selectedEventTags', ev); }}>{ev}</Tag>
+                                  <Tag key={`ev-${ev}`} style={TAG_TONE_STYLES.amber} className="news-clickable-tag" onClick={(e) => { e.stopPropagation(); addFilter('selectedEventTags', ev); }}>{ev}</Tag>
                                 ))}
                               </div>
                             )}
@@ -1082,16 +1112,26 @@ export const NewsPanel: React.FC = () => {
                 {articleDetail.source_name} · {formatRelative(articleDetail.published_at)}
                 {articleDetail.url && <a href={articleDetail.url} target="_blank" rel="noreferrer" style={{ marginLeft: 10, color: '#6366f1' }}><LinkOutlined /> 原文</a>}
               </div>
-              {articleDetail.is_financial_event && <Tag color="gold" icon={<ThunderboltOutlined />} style={{ marginBottom: 14 }}>财务事件</Tag>}
+              {articleDetail.is_financial_event && <Tag icon={<ThunderboltOutlined />} style={{ ...TAG_TONE_STYLES.amber, marginBottom: 14, borderRadius: 6 }}>财务事件</Tag>}
 
               {/* Enrichment block */}
               {articleDetail.enrichment && (articleDetail.enrichment.tickers.length > 0 || articleDetail.enrichment.industries.length > 0 || articleDetail.enrichment.sentiment_label) && (
-                <div style={{ marginBottom: 16, padding: 12, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 6, fontSize: 12 }}>
+                <div style={{ marginBottom: 16, padding: 12, background: '#f6f8fa', border: '1px solid #e2e8f0', borderRadius: 12, fontSize: 12 }}>
                   {articleDetail.enrichment.sentiment_label && (
                     <div style={{ marginBottom: 8 }}>
                       <Text type="secondary" style={{ fontSize: 12, marginRight: 8 }}>情感:</Text>
-                      <Tag color={articleDetail.enrichment.sentiment_label === 'bullish' ? 'red' : articleDetail.enrichment.sentiment_label === 'bearish' ? 'green' : 'default'}
-                        style={{ margin: 0, fontWeight: Math.abs(articleDetail.enrichment.sentiment_score ?? 0) >= 0.5 ? 700 : 500 }}>
+                      <Tag
+                        style={{
+                          ...(articleDetail.enrichment.sentiment_label === 'bullish'
+                            ? TAG_TONE_STYLES.red
+                            : articleDetail.enrichment.sentiment_label === 'bearish'
+                            ? TAG_TONE_STYLES.emerald
+                            : TAG_TONE_STYLES.slate),
+                          margin: 0,
+                          borderRadius: 6,
+                          fontWeight: Math.abs(articleDetail.enrichment.sentiment_score ?? 0) >= 0.5 ? 700 : 500,
+                        }}
+                      >
                         {articleDetail.enrichment.sentiment_label === 'bullish' && <><RiseOutlined /> 利好</>}
                         {articleDetail.enrichment.sentiment_label === 'bearish' && <><ArrowDownOutlined /> 利空</>}
                         {articleDetail.enrichment.sentiment_label === 'neutral' && <><MinusOutlined /> 中性</>}
@@ -1099,17 +1139,17 @@ export const NewsPanel: React.FC = () => {
                       </Tag>
                     </div>
                   )}
-                  {articleDetail.enrichment.tickers.length > 0 && <TagRow label="股票" items={articleDetail.enrichment.tickers} color="blue" onClick={(t) => { addFilter('selectedTickers', t); }} />}
-                  {articleDetail.enrichment.industries.length > 0 && <TagRow label="行业" items={articleDetail.enrichment.industries} color="geekblue" onClick={(i) => { addFilter('selectedIndustries', i); }} />}
-                  {articleDetail.enrichment.event_tags.length > 0 && <TagRow label="事件" items={articleDetail.enrichment.event_tags} color="orange" onClick={(e) => { addFilter('selectedEventTags', e); }} />}
-                  {(articleDetail.enrichment.countries?.length ?? 0) > 0 && <TagRow label="国家" items={articleDetail.enrichment.countries!} color="purple" onClick={(c) => { addFilter('selectedCountries', c); }} />}
-                  {(articleDetail.enrichment.regions?.length ?? 0) > 0 && <TagRow label="地区" items={articleDetail.enrichment.regions!} color="cyan" onClick={(r) => { addFilter('selectedRegions', r); }} />}
-                  {(articleDetail.enrichment.key_terms?.length ?? 0) > 0 && <TagRow label="关键词" items={articleDetail.enrichment.key_terms!} color="magenta" onClick={(k) => { updateF({ keyword: k }); }} />}
-                  {(articleDetail.enrichment.provinces?.length ?? 0) > 0 && <TagRow label="省份" items={articleDetail.enrichment.provinces!} color="volcano" onClick={(p) => { addFilter('selectedProvinces', p); }} />}
-                  {(articleDetail.enrichment.cities?.length ?? 0) > 0 && <TagRow label="城市" items={articleDetail.enrichment.cities!} color="gold" onClick={(c) => { addFilter('selectedCities', c); }} />}
-                  {(articleDetail.enrichment.politicians?.length ?? 0) > 0 && <TagRow label="领导人" items={articleDetail.enrichment.politicians!} color="red" onClick={(p) => { addFilter('selectedPoliticians', p); }} />}
-                  {(articleDetail.enrichment.visits?.length ?? 0) > 0 && <TagRow label="调研" items={articleDetail.enrichment.visits!} color="lime" onClick={(v) => { addFilter('selectedVisits', v); }} />}
-                  {(articleDetail.enrichment.departments?.length ?? 0) > 0 && <TagRow label="部门" items={articleDetail.enrichment.departments!} color="geekblue" onClick={(d) => { addFilter('selectedDepartments', d); }} />}
+                  {articleDetail.enrichment.tickers.length > 0 && <TagRow label="股票" items={articleDetail.enrichment.tickers} tone="indigo" onClick={(t) => { addFilter('selectedTickers', t); }} />}
+                  {articleDetail.enrichment.industries.length > 0 && <TagRow label="行业" items={articleDetail.enrichment.industries} tone="slate" onClick={(i) => { addFilter('selectedIndustries', i); }} />}
+                  {articleDetail.enrichment.event_tags.length > 0 && <TagRow label="事件" items={articleDetail.enrichment.event_tags} tone="amber" onClick={(e) => { addFilter('selectedEventTags', e); }} />}
+                  {(articleDetail.enrichment.countries?.length ?? 0) > 0 && <TagRow label="国家" items={articleDetail.enrichment.countries!} tone="slate" onClick={(c) => { addFilter('selectedCountries', c); }} />}
+                  {(articleDetail.enrichment.regions?.length ?? 0) > 0 && <TagRow label="地区" items={articleDetail.enrichment.regions!} tone="slate" onClick={(r) => { addFilter('selectedRegions', r); }} />}
+                  {(articleDetail.enrichment.key_terms?.length ?? 0) > 0 && <TagRow label="关键词" items={articleDetail.enrichment.key_terms!} tone="slate" onClick={(k) => { updateF({ keyword: k }); }} />}
+                  {(articleDetail.enrichment.provinces?.length ?? 0) > 0 && <TagRow label="省份" items={articleDetail.enrichment.provinces!} tone="slate" onClick={(p) => { addFilter('selectedProvinces', p); }} />}
+                  {(articleDetail.enrichment.cities?.length ?? 0) > 0 && <TagRow label="城市" items={articleDetail.enrichment.cities!} tone="slate" onClick={(c) => { addFilter('selectedCities', c); }} />}
+                  {(articleDetail.enrichment.politicians?.length ?? 0) > 0 && <TagRow label="领导人" items={articleDetail.enrichment.politicians!} tone="slate" onClick={(p) => { addFilter('selectedPoliticians', p); }} />}
+                  {(articleDetail.enrichment.visits?.length ?? 0) > 0 && <TagRow label="调研" items={articleDetail.enrichment.visits!} tone="slate" onClick={(v) => { addFilter('selectedVisits', v); }} />}
+                  {(articleDetail.enrichment.departments?.length ?? 0) > 0 && <TagRow label="部门" items={articleDetail.enrichment.departments!} tone="slate" onClick={(d) => { addFilter('selectedDepartments', d); }} />}
                   {/* Entity sentiments */}
                   {articleDetail.enrichment.entity_sentiments && Object.keys(articleDetail.enrichment.entity_sentiments).length > 0 && (
                     <div style={{ marginTop: 8 }}>
@@ -1117,7 +1157,7 @@ export const NewsPanel: React.FC = () => {
                       {Object.entries(articleDetail.enrichment.entity_sentiments).sort(([, a], [, b]) => Math.abs(b) - Math.abs(a)).slice(0, 8).map(([key, score]) => {
                         const [, name] = key.split(':', 2);
                         const isPos = score > 0;
-                        return <Tag key={`es-${key}`} color={isPos ? 'red' : 'green'} style={{ marginBottom: 4, fontSize: 11 }}>{name} {score > 0 ? '+' : ''}{score.toFixed(2)}</Tag>;
+                        return <Tag key={`es-${key}`} style={{ ...(isPos ? TAG_TONE_STYLES.red : TAG_TONE_STYLES.emerald), marginBottom: 4, fontSize: 11, borderRadius: 6 }}>{name} {score > 0 ? '+' : ''}{score.toFixed(2)}</Tag>;
                       })}
                     </div>
                   )}
@@ -1161,8 +1201,8 @@ export const NewsPanel: React.FC = () => {
                           onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = 'transparent'; }}
                         >
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            {a.enrichment?.sentiment_label === 'bullish' && <Tag color="red" style={{ margin: 0, fontSize: 10 }}>利好</Tag>}
-                            {a.enrichment?.sentiment_label === 'bearish' && <Tag color="green" style={{ margin: 0, fontSize: 10 }}>利空</Tag>}
+                            {a.enrichment?.sentiment_label === 'bullish' && <Tag style={{ ...TAG_TONE_STYLES.red, margin: 0, fontSize: 10, borderRadius: 4 }}>利好</Tag>}
+                            {a.enrichment?.sentiment_label === 'bearish' && <Tag style={{ ...TAG_TONE_STYLES.emerald, margin: 0, fontSize: 10, borderRadius: 4 }}>利空</Tag>}
                             <span style={{ flex: 1 }}>{a.title}</span>
                             <span style={{ fontSize: 11, color: '#94a3b8', whiteSpace: 'nowrap' }}>{formatRelative(a.published_at)}</span>
                           </div>
@@ -1209,7 +1249,7 @@ function highlightText(text: string, enrichment: any): React.ReactNode {
     }
     if (best === -1) { parts.push(remaining); break; }
     if (best > 0) parts.push(remaining.slice(0, best));
-    parts.push(<mark key={key++} style={{ background: '#fef08a', padding: '0 1px', borderRadius: 2 }}>{bestWord}</mark>);
+    parts.push(<mark key={key++} style={{ background: '#fef3c7', color: '#92400e', padding: '0 2px', borderRadius: 3 }}>{bestWord}</mark>);
     remaining = remaining.slice(best + bestWord.length);
   }
   return parts;
@@ -1237,16 +1277,15 @@ const FilterSelect: React.FC<{
 const TagRow: React.FC<{
   label: string;
   items: string[];
-  color: string;
+  tone: SemanticTone;
   onClick?: (item: string) => void;
-}> = ({ label, items, color, onClick }) => (
+}> = ({ label, items, tone, onClick }) => (
   <div style={{ marginBottom: 6 }}>
     <Text type="secondary" style={{ fontSize: 12, marginRight: 8 }}>{label}:</Text>
     {items.map((it) => (
       <Tag
         key={it}
-        color={color}
-        style={{ marginBottom: 4, fontSize: 11, cursor: onClick ? 'pointer' : 'default' }}
+        style={{ ...TAG_TONE_STYLES[tone], marginBottom: 4, fontSize: 11, borderRadius: 6, cursor: onClick ? 'pointer' : 'default' }}
         onClick={onClick ? (e) => { e.stopPropagation(); onClick(it); } : undefined}
       >
         {it}

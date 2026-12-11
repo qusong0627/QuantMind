@@ -72,10 +72,10 @@ function MetricCard({ label, value, unit, color }: {
     label: string; value: string; unit?: string; color?: string;
 }) {
     return (
-        <div className="px-3 py-2 rounded-lg bg-gray-50 border border-gray-100">
-            <p className="text-[10px] text-gray-400 uppercase tracking-wider">{label}</p>
-            <p className={`text-lg font-semibold ${color || 'text-gray-800'}`}>
-                {value}{unit && <span className="text-xs text-gray-400 ml-0.5">{unit}</span>}
+        <div className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-100">
+            <p className="text-[10px] text-slate-400 uppercase tracking-wider">{label}</p>
+            <p className={`text-lg font-semibold ${color || 'text-slate-800'}`}>
+                {value}{unit && <span className="text-xs text-slate-400 ml-0.5">{unit}</span>}
             </p>
         </div>
     );
@@ -86,7 +86,7 @@ function MetricCard({ label, value, unit, color }: {
 // ---------------------------------------------------------------------------
 
 function NavChart({ navCurve }: { navCurve: NavPoint[] }) {
-    if (navCurve.length === 0) return <p className="text-sm text-gray-400 text-center py-8">暂无数据</p>;
+    if (navCurve.length === 0) return <p className="text-sm text-slate-400 text-center py-8">暂无数据</p>;
 
     const dates = navCurve.map(p => p.date);
     const navs = navCurve.map(p => p.nav);
@@ -148,8 +148,8 @@ function MonthlyHeatmap({ monthlyReturns }: { monthlyReturns: Record<string, num
                         className="px-3 py-1.5 rounded-lg text-xs font-mono"
                         style={{ backgroundColor: bg }}
                     >
-                        <span className="text-gray-500">{month}</span>
-                        <span className={`ml-2 font-medium ${ret >= 0 ? 'text-green-700' : 'text-red-700'}`}>
+                        <span className="text-slate-500">{month}</span>
+                        <span className={`ml-2 font-medium ${ret >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
                             {(ret * 100).toFixed(2)}%
                         </span>
                     </div>
@@ -187,8 +187,8 @@ function TradesTable({ sessionId }: { sessionId: string }) {
     };
 
     const SortIcon = ({ col }: { col: string }) => {
-        if (sort === col) return <ChevronUp size={12} className="text-blue-500" />;
-        if (sort === `-${col}`) return <ChevronDown size={12} className="text-blue-500" />;
+        if (sort === col) return <ChevronUp size={12} className="text-indigo-500" />;
+        if (sort === `-${col}`) return <ChevronDown size={12} className="text-indigo-500" />;
         return null;
     };
 
@@ -218,7 +218,7 @@ function TradesTable({ sessionId }: { sessionId: string }) {
                     <select
                         value={sideFilter}
                         onChange={e => { setSideFilter(e.target.value); setPage(1); }}
-                        className="px-2 py-1 rounded border border-gray-200 text-xs"
+                        className="px-2 py-1 rounded border border-slate-200 text-xs"
                     >
                         <option value="">全部方向</option>
                         <option value="BUY">买入</option>
@@ -227,25 +227,25 @@ function TradesTable({ sessionId }: { sessionId: string }) {
                 </div>
                 <button
                     onClick={exportCSV}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs text-gray-500 hover:text-gray-700 hover:bg-gray-100"
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs text-slate-500 hover:text-slate-700 hover:bg-slate-100"
                 >
                     <Download size={12} /> 导出 CSV
                 </button>
             </div>
 
             {loading ? (
-                <div className="flex justify-center py-8"><Loader2 size={20} className="animate-spin text-gray-300" /></div>
+                <div className="flex justify-center py-8"><Loader2 size={20} className="animate-spin text-slate-300" /></div>
             ) : (
                 <div className="overflow-x-auto">
                     <table className="w-full text-xs">
                         <thead>
-                            <tr className="border-b border-gray-100 text-gray-400">
+                            <tr className="border-b border-slate-100 text-slate-400">
                                 {[
                                     ['trade_date', '日期', 'text-left'], ['symbol', '标的', 'text-left'], ['side', '方向', 'text-left'],
                                     ['quantity', '数量', 'text-right'], ['price', '价格', 'text-right'], ['trade_value', '金额', 'text-right'],
                                     ['total_fee', '手续费', 'text-right'], ['realized_pnl', '盈亏', 'text-right'],
                                 ].map(([col, label, align]) => (
-                                    <th key={col} className={`py-1.5 px-2 cursor-pointer hover:text-gray-600 ${align}`} onClick={() => toggleSort(col)}>
+                                    <th key={col} className={`py-1.5 px-2 cursor-pointer hover:text-slate-600 ${align}`} onClick={() => toggleSort(col)}>
                                         <span className="inline-flex items-center gap-0.5">{label} <SortIcon col={col} /></span>
                                     </th>
                                 ))}
@@ -253,15 +253,15 @@ function TradesTable({ sessionId }: { sessionId: string }) {
                         </thead>
                         <tbody>
                             {trades.map(t => (
-                                <tr key={t.id} className="border-b border-gray-50">
+                                <tr key={t.id} className="border-b border-slate-50">
                                     <td className="py-1 px-2">{t.trade_date}</td>
                                     <td className="py-1 px-2 font-mono">{t.symbol}</td>
-                                    <td className="py-1 px-2"><span className={t.side.toUpperCase() === 'BUY' ? 'text-red-600' : 'text-green-600'}>{t.side.toUpperCase() === 'BUY' ? '买入' : '卖出'}</span></td>
+                                    <td className="py-1 px-2"><span className={t.side.toUpperCase() === 'BUY' ? 'text-red-600' : 'text-emerald-600'}>{t.side.toUpperCase() === 'BUY' ? '买入' : '卖出'}</span></td>
                                     <td className="py-1 px-2 text-right font-mono">{t.quantity}</td>
                                     {/* 开盘价撮合保留 4 位小数，保证 数量×价格=金额 自洽 */}
                                     <td className="py-1 px-2 text-right font-mono">{t.price.toFixed(4)}</td>
                                     <td className="py-1 px-2 text-right font-mono">{t.trade_value.toLocaleString('zh-CN', { maximumFractionDigits: 0 })}</td>
-                                    <td className="py-1 px-2 text-right font-mono text-gray-400">{t.total_fee.toFixed(2)}</td>
+                                    <td className="py-1 px-2 text-right font-mono text-slate-400">{t.total_fee.toFixed(2)}</td>
                                     <td className="py-1 px-2 text-right font-mono">
                                         {t.realized_pnl != null ? (
                                             <span className={t.realized_pnl >= 0 ? 'text-red-600' : 'text-emerald-600'}>
@@ -280,13 +280,13 @@ function TradesTable({ sessionId }: { sessionId: string }) {
                 <button
                     onClick={() => setPage(Math.max(1, page - 1))}
                     disabled={page === 1}
-                    className="px-2 py-1 rounded text-xs border border-gray-200 disabled:opacity-40"
+                    className="px-2 py-1 rounded text-xs border border-slate-200 disabled:opacity-40"
                 >上一页</button>
-                <span className="text-xs text-gray-400">第 {page} 页</span>
+                <span className="text-xs text-slate-400">第 {page} 页</span>
                 <button
                     onClick={() => setPage(page + 1)}
                     disabled={trades.length < size}
-                    className="px-2 py-1 rounded text-xs border border-gray-200 disabled:opacity-40"
+                    className="px-2 py-1 rounded text-xs border border-slate-200 disabled:opacity-40"
                 >下一页</button>
             </div>
         </div>
@@ -298,7 +298,7 @@ function TradesTable({ sessionId }: { sessionId: string }) {
 // ---------------------------------------------------------------------------
 
 function AttributionTable({ rows }: { rows: AttrRow[] }) {
-    if (rows.length === 0) return <p className="text-sm text-gray-400 text-center py-8">暂无归因数据</p>;
+    if (rows.length === 0) return <p className="text-sm text-slate-400 text-center py-8">暂无归因数据</p>;
 
     const maxPnl = Math.max(...rows.map(r => Math.abs(r.realized_pnl)), 1);
 
@@ -306,7 +306,7 @@ function AttributionTable({ rows }: { rows: AttrRow[] }) {
         <div className="overflow-x-auto">
             <table className="w-full text-xs">
                 <thead>
-                    <tr className="border-b border-gray-100 text-gray-400">
+                    <tr className="border-b border-slate-100 text-slate-400">
                         <th className="py-1.5 px-2 text-left">标的</th>
                         <th className="py-1.5 px-2 text-right">已实现盈亏</th>
                         <th className="py-1.5 px-2 text-right">胜/负</th>
@@ -317,7 +317,7 @@ function AttributionTable({ rows }: { rows: AttrRow[] }) {
                 </thead>
                 <tbody>
                     {rows.map(r => (
-                        <tr key={r.symbol} className="border-b border-gray-50">
+                        <tr key={r.symbol} className="border-b border-slate-50">
                             <td className="py-1.5 px-2 font-mono">{r.symbol}</td>
                             <td className="py-1.5 px-2 text-right">
                                 <span className={r.realized_pnl >= 0 ? 'text-red-600' : 'text-emerald-600'}>
@@ -325,12 +325,12 @@ function AttributionTable({ rows }: { rows: AttrRow[] }) {
                                 </span>
                             </td>
                             <td className="py-1.5 px-2 text-right">
-                                <span className="text-green-600">{r.win_count}</span>
-                                <span className="text-gray-300">/</span>
+                                <span className="text-emerald-600">{r.win_count}</span>
+                                <span className="text-slate-300">/</span>
                                 <span className="text-red-600">{r.loss_count}</span>
                             </td>
                             <td className="py-1.5 px-2 text-right">{r.avg_holding_days.toFixed(0)}</td>
-                            <td className="py-1.5 px-2 text-right text-gray-400">{r.total_fee.toFixed(0)}</td>
+                            <td className="py-1.5 px-2 text-right text-slate-400">{r.total_fee.toFixed(0)}</td>
                             <td className="py-1.5 px-2">
                                 <div className="flex items-center gap-1">
                                     <div
@@ -341,7 +341,7 @@ function AttributionTable({ rows }: { rows: AttrRow[] }) {
                                             minWidth: '2px',
                                         }}
                                     />
-                                    <span className="text-gray-400">{(r.contribution * 100).toFixed(1)}%</span>
+                                    <span className="text-slate-400">{(r.contribution * 100).toFixed(1)}%</span>
                                 </div>
                             </td>
                         </tr>
@@ -398,7 +398,7 @@ const ReplayReportPage: React.FC<ReplayReportPageProps> = ({ sessionId, onBack }
     if (loading) {
         return (
             <div className="flex items-center justify-center py-20">
-                <Loader2 size={24} className="animate-spin text-gray-300" />
+                <Loader2 size={24} className="animate-spin text-slate-300" />
             </div>
         );
     }
@@ -421,25 +421,25 @@ const ReplayReportPage: React.FC<ReplayReportPageProps> = ({ sessionId, onBack }
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                     {onBack && (
-                        <button onClick={onBack} className="text-sm text-gray-500 hover:text-gray-700">
+                        <button onClick={onBack} className="text-sm text-slate-500 hover:text-slate-700">
                             ← 返回
                         </button>
                     )}
-                    <h2 className="text-base font-semibold text-gray-800">
+                    <h2 className="text-base font-semibold text-slate-800">
                         {session?.name || '回放报告'}
                     </h2>
                 </div>
                 <div className="flex items-center gap-2">
-                    <span className="text-xs text-gray-400">{session?.start_date} ~ {session?.end_date}</span>
-                    <span className="text-xs text-gray-400">{metrics.total_days} 天</span>
+                    <span className="text-xs text-slate-400">{session?.start_date} ~ {session?.end_date}</span>
+                    <span className="text-xs text-slate-400">{metrics.total_days} 天</span>
                 </div>
             </div>
 
             {/* Metric cards */}
             <div className="grid grid-cols-3 gap-3">
                 {/* Return */}
-                <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-3 space-y-2">
-                    <h3 className="text-xs font-semibold text-gray-500 flex items-center gap-1"><TrendingUp size={12} /> 收益</h3>
+                <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-3 space-y-2">
+                    <h3 className="text-xs font-semibold text-slate-500 flex items-center gap-1"><TrendingUp size={12} /> 收益</h3>
                     <div className="grid grid-cols-2 gap-2">
                         <MetricCard label="总收益" value={pct(metrics.total_return)} color={pnlColor(metrics.total_return)} />
                         <MetricCard label="年化" value={pct(metrics.annualized_return)} color={pnlColor(metrics.annualized_return)} />
@@ -448,8 +448,8 @@ const ReplayReportPage: React.FC<ReplayReportPageProps> = ({ sessionId, onBack }
                     </div>
                 </div>
                 {/* Risk */}
-                <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-3 space-y-2">
-                    <h3 className="text-xs font-semibold text-gray-500 flex items-center gap-1"><Shield size={12} /> 风险</h3>
+                <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-3 space-y-2">
+                    <h3 className="text-xs font-semibold text-slate-500 flex items-center gap-1"><Shield size={12} /> 风险</h3>
                     <div className="grid grid-cols-2 gap-2">
                         <MetricCard label="夏普" value={metrics.sharpe.toFixed(2)} />
                         <MetricCard label="索提诺" value={metrics.sortino.toFixed(2)} />
@@ -460,8 +460,8 @@ const ReplayReportPage: React.FC<ReplayReportPageProps> = ({ sessionId, onBack }
                     </div>
                 </div>
                 {/* Trading */}
-                <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-3 space-y-2">
-                    <h3 className="text-xs font-semibold text-gray-500 flex items-center gap-1"><Activity size={12} /> 交易</h3>
+                <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-3 space-y-2">
+                    <h3 className="text-xs font-semibold text-slate-500 flex items-center gap-1"><Activity size={12} /> 交易</h3>
                     <div className="grid grid-cols-2 gap-2">
                         <MetricCard label="胜率" value={pct(metrics.win_rate)} />
                         <MetricCard label="盈亏比" value={metrics.pnl_ratio.toFixed(2)} />
@@ -474,13 +474,13 @@ const ReplayReportPage: React.FC<ReplayReportPageProps> = ({ sessionId, onBack }
             </div>
 
             {/* Tabs */}
-            <div className="flex items-center gap-1 border-b border-gray-100">
+            <div className="flex items-center gap-1 border-b border-slate-100">
                 {(['overview', 'trades', 'attribution'] as const).map(t => (
                     <button
                         key={t}
                         onClick={() => setTab(t)}
                         className={`px-3 py-2 text-xs font-medium border-b-2 transition-colors ${
-                            tab === t ? 'border-blue-500 text-blue-600' : 'border-transparent text-gray-400 hover:text-gray-600'
+                            tab === t ? 'border-indigo-500 text-indigo-600' : 'border-transparent text-slate-400 hover:text-slate-600'
                         }`}
                     >
                         {t === 'overview' ? '总览' : t === 'trades' ? '逐笔流水' : '个股归因'}
@@ -492,29 +492,29 @@ const ReplayReportPage: React.FC<ReplayReportPageProps> = ({ sessionId, onBack }
             {tab === 'overview' && (
                 <div className="space-y-4">
                     {/* NAV + Drawdown */}
-                    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4">
-                        <h3 className="text-xs font-semibold text-gray-500 mb-3 flex items-center gap-1">
+                    <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-4">
+                        <h3 className="text-xs font-semibold text-slate-500 mb-3 flex items-center gap-1">
                             <BarChart3 size={12} /> 净值 + 回撤
                         </h3>
                         <NavChart navCurve={navCurve} />
                     </div>
 
                     {/* Monthly returns */}
-                    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4">
-                        <h3 className="text-xs font-semibold text-gray-500 mb-3">月度收益</h3>
+                    <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-4">
+                        <h3 className="text-xs font-semibold text-slate-500 mb-3">月度收益</h3>
                         <MonthlyHeatmap monthlyReturns={rolling.monthly_returns} />
                     </div>
                 </div>
             )}
 
             {tab === 'trades' && (
-                <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4">
+                <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-4">
                     <TradesTable sessionId={sessionId} />
                 </div>
             )}
 
             {tab === 'attribution' && (
-                <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4">
+                <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-4">
                     <AttributionTable rows={attribution} />
                 </div>
             )}

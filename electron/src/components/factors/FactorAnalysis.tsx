@@ -17,7 +17,7 @@ export const FactorAnalysis: React.FC<Props> = ({ factor }) => {
 
   if (values.length === 0) {
     return (
-      <div className="p-4 text-center text-gray-500">
+      <div className="p-4 text-center text-slate-500">
         暂无数据
       </div>
     );
@@ -59,28 +59,28 @@ export const FactorAnalysis: React.FC<Props> = ({ factor }) => {
       {/* 统计卡片 */}
       <div className="grid grid-cols-3 gap-3">
         <div className="bg-white border rounded-lg p-3">
-          <div className="text-xs text-gray-500 mb-1">均值</div>
-          <div className="text-lg font-bold text-gray-800">{mean.toFixed(4)}</div>
+          <div className="text-xs text-slate-500 mb-1">均值</div>
+          <div className="text-lg font-bold text-slate-800">{mean.toFixed(4)}</div>
         </div>
         <div className="bg-white border rounded-lg p-3">
-          <div className="text-xs text-gray-500 mb-1">中位数</div>
-          <div className="text-lg font-bold text-gray-800">{median.toFixed(4)}</div>
+          <div className="text-xs text-slate-500 mb-1">中位数</div>
+          <div className="text-lg font-bold text-slate-800">{median.toFixed(4)}</div>
         </div>
         <div className="bg-white border rounded-lg p-3">
-          <div className="text-xs text-gray-500 mb-1">标准差</div>
-          <div className="text-lg font-bold text-gray-800">{std.toFixed(4)}</div>
+          <div className="text-xs text-slate-500 mb-1">标准差</div>
+          <div className="text-lg font-bold text-slate-800">{std.toFixed(4)}</div>
         </div>
         <div className="bg-white border rounded-lg p-3">
-          <div className="text-xs text-gray-500 mb-1">最小值</div>
-          <div className="text-lg font-bold text-green-600">{min.toFixed(4)}</div>
+          <div className="text-xs text-slate-500 mb-1">最小值</div>
+          <div className="text-lg font-bold text-emerald-600">{min.toFixed(4)}</div>
         </div>
         <div className="bg-white border rounded-lg p-3">
-          <div className="text-xs text-gray-500 mb-1">最大值</div>
+          <div className="text-xs text-slate-500 mb-1">最大值</div>
           <div className="text-lg font-bold text-red-600">{max.toFixed(4)}</div>
         </div>
         <div className="bg-white border rounded-lg p-3">
-          <div className="text-xs text-gray-500 mb-1">样本数</div>
-          <div className="text-lg font-bold text-gray-800">{values.length}</div>
+          <div className="text-xs text-slate-500 mb-1">样本数</div>
+          <div className="text-lg font-bold text-slate-800">{values.length}</div>
         </div>
       </div>
 

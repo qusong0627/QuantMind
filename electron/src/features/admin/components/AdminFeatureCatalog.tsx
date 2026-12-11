@@ -597,7 +597,7 @@ export const AdminFeatureCatalog: React.FC = () => {
         <Empty
           description={
             <div className="space-y-2">
-              <div className="text-rose-600 font-bold">加载失败</div>
+              <div className="text-red-600 font-bold">加载失败</div>
               <div className="text-xs text-slate-500 break-all">{loadError}</div>
               <Button type="primary" onClick={() => loadCatalog()} className="mt-2" icon={<ReloadOutlined />}>
                 重试
@@ -632,7 +632,7 @@ export const AdminFeatureCatalog: React.FC = () => {
       {/* 顶栏：标题（位置不变）+ 右侧搜索/刷新/保存 —— 固定不动 */}
       <div className="flex items-center justify-between flex-wrap gap-3 shrink-0">
         <div className="flex items-center gap-3">
-          <DatabaseOutlined className="text-xl text-blue-500" />
+          <DatabaseOutlined className="text-xl text-indigo-500" />
           <div>
             <Title level={4} className="!m-0">特征字典管理</Title>
             <Text type="secondary" className="text-xs">
@@ -726,16 +726,16 @@ export const AdminFeatureCatalog: React.FC = () => {
           {catalog.categories.map(cat => (
             <div
               key={cat.id}
-              className={`flex items-center justify-between px-4 py-3 cursor-pointer border-b border-gray-50 transition-colors ${
-                selectedCatId === cat.id ? 'bg-blue-50 border-l-2 border-l-blue-500' : 'hover:bg-gray-50'
+              className={`flex items-center justify-between px-4 py-3 cursor-pointer border-b border-slate-50 transition-colors ${
+                selectedCatId === cat.id ? 'bg-indigo-50 border-l-2 border-l-indigo-500' : 'hover:bg-slate-50'
               }`}
               onClick={() => setSelectedCatId(cat.id)}
             >
               <div className="flex items-center gap-2 min-w-0">
-                <FolderOutlined className={selectedCatId === cat.id ? 'text-blue-500' : 'text-gray-400'} />
+                <FolderOutlined className={selectedCatId === cat.id ? 'text-indigo-500' : 'text-slate-400'} />
                 <div className="min-w-0">
                   <div className="text-sm font-medium truncate">{cat.name}</div>
-                  <div className="text-xs text-gray-400">{cat.id} · {cat.features.length} 个特征</div>
+                  <div className="text-xs text-slate-400">{cat.id} · {cat.features.length} 个特征</div>
                 </div>
               </div>
               <Space size="small" onClick={e => e.stopPropagation()}>
@@ -747,7 +747,7 @@ export const AdminFeatureCatalog: React.FC = () => {
             </div>
           ))}
           {catalog.categories.length === 0 && (
-            <div className="p-8 text-center text-gray-400 text-sm">暂无分类</div>
+            <div className="p-8 text-center text-slate-400 text-sm">暂无分类</div>
           )}
         </Card>
 

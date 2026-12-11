@@ -187,23 +187,23 @@ export const StockCodeInput: React.FC<Props> = ({
           onChange={handleInputChange}
           onFocus={() => setShowDropdown(true)}
           placeholder={placeholder}
-          className="w-full px-3 py-2 pr-20 bg-white border border-gray-200 rounded-2xl text-gray-800 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+          className="w-full px-3 py-2 pr-20 bg-white border border-slate-200 rounded-2xl text-slate-800 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
         />
 
         <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
           {loading && (
-            <div className="animate-spin h-4 w-4 border-2 border-blue-500 border-t-transparent rounded-full" />
+            <div className="animate-spin h-4 w-4 border-2 border-indigo-500 border-t-transparent rounded-full" />
           )}
           {value && (
             <button
               onClick={handleClear}
-              className="p-1 hover:bg-gray-100 rounded-2xl"
+              className="p-1 hover:bg-slate-100 rounded-2xl"
               title="清空"
             >
-              <X className="h-4 w-4 text-gray-400" />
+              <X className="h-4 w-4 text-slate-400" />
             </button>
           )}
-          <Search className="h-4 w-4 text-gray-400" />
+          <Search className="h-4 w-4 text-slate-400" />
         </div>
       </div>
 
@@ -211,24 +211,24 @@ export const StockCodeInput: React.FC<Props> = ({
       {showDropdown && options.length > 0 && (
         <div
           ref={dropdownRef}
-          className="absolute z-50 w-full mt-1 bg-white border border-gray-200 rounded-2xl shadow-lg max-h-64 overflow-y-auto"
+          className="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-2xl shadow-lg max-h-64 overflow-y-auto"
         >
           {options.map((option, index) => (
             <div
               key={index}
               onClick={() => handleSelect(option)}
-              className="px-3 py-2 hover:bg-blue-50 cursor-pointer border-b border-gray-100 last:border-b-0"
+              className="px-3 py-2 hover:bg-indigo-50 cursor-pointer border-b border-slate-100 last:border-b-0"
             >
               <div className="flex justify-between items-center">
                 <div className="flex-1">
                   {option.name && (
-                    <span className="font-medium text-gray-800">{option.name}</span>
+                    <span className="font-medium text-slate-800">{option.name}</span>
                   )}
-                  <span className={option.name ? "ml-2 text-sm text-gray-500" : "font-medium text-gray-800"}>
+                  <span className={option.name ? "ml-2 text-sm text-slate-500" : "font-medium text-slate-800"}>
                     {option.symbol}
                   </span>
                   {option.market && (
-                    <span className="ml-2 text-xs px-1.5 py-0.5 bg-gray-100 text-gray-600 rounded-2xl">
+                    <span className="ml-2 text-xs px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded-2xl">
                       {option.market}
                     </span>
                   )}
@@ -247,13 +247,13 @@ export const StockCodeInput: React.FC<Props> = ({
       {/* 提示信息 */}
       <div className="flex items-center justify-between mt-1">
         {allowEmpty && !value && (
-          <div className="flex items-center gap-1 text-xs text-blue-600">
+          <div className="flex items-center gap-1 text-xs text-indigo-600">
             <Info className="h-3 w-3" />
             <span>动态选股策略可以留空</span>
           </div>
         )}
         {options.length > 0 && (
-          <div className="flex items-center gap-1 text-xs text-gray-500 ml-auto">
+          <div className="flex items-center gap-1 text-xs text-slate-500 ml-auto">
             <span>
               {dataSource === 'local'
                 ? `数据源：本地 (${stockListService.getTotal()}只)`

@@ -477,7 +477,7 @@ function SyncJobProgress({ job }: { job: QuantDBSyncJob }) {
                     : 'blue';
 
     return (
-        <div className="mt-4 p-3 bg-gray-50 rounded">
+        <div className="mt-4 p-3 bg-slate-50 rounded">
             <Space direction="vertical" className="w-full" size="small">
                 <Space wrap>
                     <Text strong>{job.job_id}</Text>

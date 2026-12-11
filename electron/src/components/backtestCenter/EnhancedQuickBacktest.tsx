@@ -336,7 +336,7 @@ export const EnhancedQuickBacktest: React.FC = () => {
   }, []);
 
   return (
-    <div className="flex h-full bg-gray-50 overflow-hidden relative">
+    <div className="flex h-full bg-slate-50 overflow-hidden relative">
       {/* 历史侧边栏 */}
       <AnimatePresence>
         {showHistory && (
@@ -344,33 +344,33 @@ export const EnhancedQuickBacktest: React.FC = () => {
             initial={{ width: 0, opacity: 0 }}
             animate={{ width: 280, opacity: 1 }}
             exit={{ width: 0, opacity: 0 }}
-            className="h-full bg-white border-r border-gray-200 flex flex-col shadow-sm z-20"
+            className="h-full bg-white border-r border-slate-200 flex flex-col shadow-sm z-20"
           >
-            <div className="p-4 border-b border-gray-100 flex items-center justify-between">
+            <div className="p-4 border-b border-slate-100 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <History className="w-5 h-5 text-gray-600" />
-                <h3 className="font-bold text-gray-800">最近回测</h3>
+                <History className="w-5 h-5 text-slate-600" />
+                <h3 className="font-bold text-slate-800">最近回测</h3>
               </div>
-              <button onClick={() => setShowHistory(false)} className="p-1 hover:bg-gray-100 rounded-lg text-gray-400">
+              <button onClick={() => setShowHistory(false)} className="p-1 hover:bg-slate-100 rounded-lg text-slate-400">
                 <ChevronDown className="w-4 h-4 rotate-90" />
               </button>
             </div>
             <div className="flex-1 overflow-y-auto custom-scrollbar p-2 space-y-2">
               {backtestHistory.length === 0 ? (
-                <div className="text-center py-10 text-gray-400 text-sm">暂无历史记录</div>
+                <div className="text-center py-10 text-slate-400 text-sm">暂无历史记录</div>
               ) : (
                 backtestHistory.map((item) => (
                   <div key={item.backtest_id} className="relative group">
                     <button
                       onClick={() => { setIsComparing(false); handleLoadResult(item.backtest_id); }}
-                      className={`w-full text-left p-3 rounded-2xl border transition-all ${result?.backtest_id === item.backtest_id ? 'bg-blue-50 border-blue-200' : 'bg-white border-gray-100'
+                      className={`w-full text-left p-3 rounded-2xl border transition-all ${result?.backtest_id === item.backtest_id ? 'bg-indigo-50 border-indigo-200' : 'bg-white border-slate-100'
                         }`}
                     >
                       <div className="flex justify-between items-start mb-1">
-                        <span className="text-xs font-mono text-blue-600">{item.backtest_id.substring(0, 8)}</span>
-                        <span className="text-[10px] text-gray-400">{new Date(item.created_at).toLocaleDateString()}</span>
+                        <span className="text-xs font-mono text-indigo-600">{item.backtest_id.substring(0, 8)}</span>
+                        <span className="text-[10px] text-slate-400">{new Date(item.created_at).toLocaleDateString()}</span>
                       </div>
-                      <div className="text-sm font-bold text-gray-800 truncate">{item.config?.symbol || '未知品种'}</div>
+                      <div className="text-sm font-bold text-slate-800 truncate">{item.config?.symbol || '未知品种'}</div>
                     </button>
                     <div className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity">
                       <input type="checkbox" checked={selectedBacktests.includes(item.backtest_id)} onChange={() => toggleSelection(item.backtest_id)} className="w-4 h-4" />
@@ -384,7 +384,7 @@ export const EnhancedQuickBacktest: React.FC = () => {
       </AnimatePresence>
 
       {!showHistory && (
-        <button onClick={() => setShowHistory(true)} className="absolute left-0 top-1/2 -translate-y-1/2 bg-white border border-gray-200 p-1 rounded-r-xl shadow-md z-30">
+        <button onClick={() => setShowHistory(true)} className="absolute left-0 top-1/2 -translate-y-1/2 bg-white border border-slate-200 p-1 rounded-r-xl shadow-md z-30">
           <ChevronDown className="w-4 h-4 -rotate-90" />
         </button>
       )}
@@ -399,7 +399,7 @@ export const EnhancedQuickBacktest: React.FC = () => {
           >
             <div className="space-y-3">
               <div className="space-y-1">
-                <label className="text-sm font-medium text-gray-700">股票池 (Symbols)</label>
+                <label className="text-sm font-medium text-slate-700">股票池 (Symbols)</label>
                 <div className="grid grid-cols-3 gap-1.5">
                   {[
                     { label: '全部', value: 'all' },
@@ -426,8 +426,8 @@ export const EnhancedQuickBacktest: React.FC = () => {
                         }}
                         className={`px-1 py-2 text-[10px] font-bold rounded-xl border transition-all ${
                           active
-                            ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                            : 'bg-white text-gray-600 border-gray-200 hover:border-blue-300 hover:text-blue-600'
+                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                            : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-300 hover:text-indigo-600'
                         }`}
                       >
                         {preset.custom && customPoolActive && selectedCustomPool
@@ -447,13 +447,13 @@ export const EnhancedQuickBacktest: React.FC = () => {
               <div className="grid grid-cols-2 gap-3">
                 <InputField label="初始资金" type="number" value={backtestConfig.initial_capital?.toString() || '1000000'} onChange={(v) => updateBacktestConfig({ initial_capital: parseFloat(v) })} />
                 <div className="space-y-1">
-                  <label className="text-sm font-medium text-gray-700">调仓周期</label>
+                  <label className="text-sm font-medium text-slate-700">调仓周期</label>
                   <select
                     value={backtestConfig.strategy_params?.rebalance_days || 5}
                     onChange={(e) => updateBacktestConfig({
                       strategy_params: { ...backtestConfig.strategy_params, rebalance_days: Number(e.target.value) }
                     })}
-                    className="w-full px-3 py-2 bg-white border border-gray-300 rounded-2xl text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
                   >
                     <option value={1}>每1天 (1 Day)</option>
                     <option value={3}>每3天 (3 Days)</option>
@@ -464,11 +464,11 @@ export const EnhancedQuickBacktest: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-sm font-medium text-gray-700">基准指数</label>
+                  <label className="text-sm font-medium text-slate-700">基准指数</label>
                   <select
                     value={backtestConfig.benchmark_symbol || '000300.SH'}
                     onChange={(e) => updateBacktestConfig({ benchmark_symbol: e.target.value })}
-                    className="w-full px-3 py-2 bg-white border border-gray-300 rounded-2xl text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
                   >
                     <option value="000300.SH">沪深300</option>
                     <option value="000905.SH">中证500</option>
@@ -478,12 +478,12 @@ export const EnhancedQuickBacktest: React.FC = () => {
                 </div>
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
-                    <label className="text-sm font-medium text-gray-700">基准价格</label>
+                    <label className="text-sm font-medium text-slate-700">基准价格</label>
                   </div>
                   <select
                     value={backtestConfig.deal_price || 'open'}
                     onChange={(e) => updateBacktestConfig({ deal_price: e.target.value as any })}
-                    className="w-full px-3 py-2 bg-white border border-gray-300 rounded-2xl text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
                   >
                     <option value="open">开盘价 (Open)</option>
                     <option value="close">收盘价 (Close)</option>
@@ -495,47 +495,47 @@ export const EnhancedQuickBacktest: React.FC = () => {
 
           <ConfigSection title="策略代码" icon={FileCode}>
             <div className="space-y-3">
-              <div className="bg-blue-50 border border-blue-200 rounded-2xl p-3 text-xs text-blue-700 flex gap-2 items-start">
+              <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-3 text-xs text-indigo-700 flex gap-2 items-start">
                 <AlertCircle className="w-4 h-4 flex-shrink-0" />
                 <p>当前使用 Qlib 回测引擎，建议使用预设模板。点击“开始回测”将代码提交至计算集群。</p>
               </div>
               <div className="flex gap-2">
-                <button onClick={() => setShowTemplates(!showTemplates)} className="flex-1 py-2 bg-purple-100 text-purple-700 rounded-2xl text-sm font-medium flex items-center justify-center gap-2">
+                <button onClick={() => setShowTemplates(!showTemplates)} className="flex-1 py-2 bg-indigo-100 text-indigo-700 rounded-2xl text-sm font-medium flex items-center justify-center gap-2">
                   <BookOpen className="w-4 h-4" /> 策略模板
                 </button>
-                <button onClick={handleSaveConfig} className="px-4 py-2 bg-blue-100 text-blue-700 rounded-2xl text-sm font-medium flex items-center justify-center gap-2">
+                <button onClick={handleSaveConfig} className="px-4 py-2 bg-indigo-100 text-indigo-700 rounded-2xl text-sm font-medium flex items-center justify-center gap-2">
                   <Save className="w-4 h-4" /> 保存
                 </button>
               </div>
               <AnimatePresence>
                 {showTemplates && (
-                  <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="space-y-2 max-h-60 overflow-y-auto custom-scrollbar p-2 bg-gray-50 rounded-2xl border border-gray-200">
+                  <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="space-y-2 max-h-60 overflow-y-auto custom-scrollbar p-2 bg-slate-50 rounded-2xl border border-slate-200">
                     {strategyTemplates.map((t) => (
-                      <button key={t.id} onClick={() => handleSelectTemplate(t.id)} className="w-full text-left p-3 bg-white hover:bg-blue-50 rounded-xl transition-colors border border-gray-200 mb-2">
-                        <div className="font-bold text-gray-800 text-sm">{t.name}</div>
-                        <div className="text-[10px] text-gray-500 mt-1">{t.description}</div>
+                      <button key={t.id} onClick={() => handleSelectTemplate(t.id)} className="w-full text-left p-3 bg-white hover:bg-indigo-50 rounded-xl transition-colors border border-slate-200 mb-2">
+                        <div className="font-bold text-slate-800 text-sm">{t.name}</div>
+                        <div className="text-[10px] text-slate-500 mt-1">{t.description}</div>
                       </button>
                     ))}
                   </motion.div>
                 )}
               </AnimatePresence>
-              <div className="border border-gray-300 rounded-2xl overflow-hidden shadow-sm h-[300px]">
+              <div className="border border-slate-300 rounded-2xl overflow-hidden shadow-sm h-[300px]">
                 <Editor height="100%" defaultLanguage="python" value={strategyCode} onChange={(v) => setStrategyCode(v || '')} theme="vs-light" options={{ minimap: { enabled: false }, fontSize: 12, lineNumbers: 'on', automaticLayout: true }} />
               </div>
             </div>
           </ConfigSection>
 
-          <button onClick={handleRunBacktest} disabled={isRunning} className="w-full py-4 bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white rounded-2xl font-bold shadow-lg disabled:opacity-50 flex items-center justify-center gap-2">
+          <button onClick={handleRunBacktest} disabled={isRunning} className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl font-bold shadow-lg disabled:opacity-50 flex items-center justify-center gap-2">
             {isRunning ? <RefreshCwIcon className="w-5 h-5 animate-spin" /> : <Play className="w-5 h-5" />}
             {isRunning ? `运行中 ${progress.toFixed(0)}%` : '开始回测'}
           </button>
 
           {isRunning && (
             <div className="space-y-1.5 px-1">
-              <div className="h-1.5 bg-gray-200 rounded-full overflow-hidden">
-                <motion.div className="h-full bg-blue-500" initial={{ width: 0 }} animate={{ width: `${progress}%` }} />
+              <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                <motion.div className="h-full bg-indigo-500" initial={{ width: 0 }} animate={{ width: `${progress}%` }} />
               </div>
-              <div className="flex justify-between text-[10px] text-gray-400 font-medium">
+              <div className="flex justify-between text-[10px] text-slate-400 font-medium">
                 <span>{progressMessage || '准备中...'}</span>
                 <span>{progress.toFixed(0)}%</span>
               </div>
@@ -552,8 +552,8 @@ export const EnhancedQuickBacktest: React.FC = () => {
         {/* 右侧展示 */}
         <div className="flex-1 overflow-y-auto custom-scrollbar">
           {isComparing ? (
-            <div className="h-full flex items-center justify-center bg-white rounded-3xl border border-gray-200">
-              <p className="text-gray-400">对比功能正在升级中...</p>
+            <div className="h-full flex items-center justify-center bg-white rounded-3xl border border-slate-200">
+              <p className="text-slate-400">对比功能正在升级中...</p>
             </div>
           ) : result ? (
             <ResultsPanel result={result} />
@@ -583,11 +583,11 @@ const RefreshCwIcon = ({ className }: { className?: string }) => (
 );
 
 const ConfigSection: React.FC<{ title: string; icon: any; children: React.ReactNode; headerExtra?: React.ReactNode }> = ({ title, icon: Icon, children, headerExtra }) => (
-  <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-sm">
+  <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
     <div className="flex items-start justify-between gap-3 mb-3">
       <div className="flex items-center gap-2">
-        <Icon className="w-5 h-5 text-gray-600" />
-        <h3 className="font-medium text-gray-800">{title}</h3>
+        <Icon className="w-5 h-5 text-slate-600" />
+        <h3 className="font-medium text-slate-800">{title}</h3>
       </div>
       {headerExtra}
     </div>
@@ -597,15 +597,15 @@ const ConfigSection: React.FC<{ title: string; icon: any; children: React.ReactN
 
 const InputField: React.FC<{ label: string; value: string; onChange: (v: string) => void; type?: string; placeholder?: string }> = ({ label, value, onChange, type = 'text', placeholder }) => (
   <div className="space-y-1">
-    <label className="text-sm font-medium text-gray-700">{label}</label>
+    <label className="text-sm font-medium text-slate-700">{label}</label>
     <input
       type={type}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
       className={`w-full px-3 py-2 border rounded-2xl text-sm outline-none transition-all ${type === 'date'
-        ? 'bg-white border-gray-300 text-gray-900 focus:ring-2 focus:ring-blue-500 premium-date-picker'
-        : 'bg-white border-gray-300 text-gray-900 focus:ring-2 focus:ring-blue-500'
+        ? 'bg-white border-slate-300 text-slate-900 focus:ring-2 focus:ring-indigo-500 premium-date-picker'
+        : 'bg-white border-slate-300 text-slate-900 focus:ring-2 focus:ring-indigo-500'
         }`}
       style={type === 'date' ? { colorScheme: 'light' } : {}}
     />
@@ -615,9 +615,9 @@ const InputField: React.FC<{ label: string; value: string; onChange: (v: string)
 const EmptyState: React.FC = () => (
   <div className="h-full flex items-center justify-center">
     <div className="text-center">
-      <FileCode className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-      <p className="text-gray-500 font-medium">还没有回测结果</p>
-      <p className="text-xs text-gray-400 mt-1">配置参数并运行回测以查看结果</p>
+      <FileCode className="w-16 h-16 text-slate-300 mx-auto mb-4" />
+      <p className="text-slate-500 font-medium">还没有回测结果</p>
+      <p className="text-xs text-slate-400 mt-1">配置参数并运行回测以查看结果</p>
     </div>
   </div>
 );
@@ -632,8 +632,8 @@ const ResultsPanel: React.FC<{ result: any }> = ({ result }) => {
         <MetricCard label="夏普比率" value={metrics.sharpe_ratio?.toFixed(2) || 'N/A'} color="blue" icon={CheckCircle} />
       </div>
       {result.equity_curve && (
-        <div className="bg-white rounded-3xl border border-gray-200 p-6 shadow-sm">
-          <h3 className="text-lg font-bold text-gray-800 mb-4">权益曲线</h3>
+        <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm">
+          <h3 className="text-lg font-bold text-slate-800 mb-4">权益曲线</h3>
           <EquityChart data={result.equity_curve} />
         </div>
       )}
@@ -643,12 +643,12 @@ const ResultsPanel: React.FC<{ result: any }> = ({ result }) => {
 
 const MetricCard: React.FC<{ label: string; value: string; color: string; icon: any }> = ({ label, value, color, icon: Icon }) => {
   const colors: any = {
-    green: 'bg-green-50 text-green-600 border-green-100',
+    green: 'bg-emerald-50 text-emerald-600 border-emerald-100',
     red: 'bg-red-50 text-red-600 border-red-100',
-    blue: 'bg-blue-50 text-blue-600 border-blue-100',
+    blue: 'bg-indigo-50 text-indigo-600 border-indigo-100',
   };
   return (
-    <div className={`p-4 rounded-2xl border ${colors[color] || 'bg-gray-50 text-gray-600 border-gray-100 shadow-sm'}`}>
+    <div className={`p-4 rounded-2xl border ${colors[color] || 'bg-slate-50 text-slate-600 border-slate-100 shadow-sm'}`}>
       <div className="flex justify-between items-center mb-1">
         <span className="text-xs font-medium opacity-80">{label}</span>
         <Icon className="w-4 h-4 opacity-60" />

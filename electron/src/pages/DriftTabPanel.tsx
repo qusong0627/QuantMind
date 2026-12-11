@@ -81,7 +81,7 @@ export const DriftTabPanel: React.FC<{ modelId: string }> = ({ modelId }) => {
               key: 'explain',
               label: (
                 <span className="text-xs font-black text-slate-700 flex items-center gap-1.5">
-                  <Info size={12} className="text-blue-500" />
+                  <Info size={12} className="text-indigo-500" />
                   口径说明（双通道 PSI · 身份级 rank 位移）
                 </span>
               ),

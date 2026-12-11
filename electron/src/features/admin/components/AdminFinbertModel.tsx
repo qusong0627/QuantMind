@@ -193,7 +193,7 @@ export const AdminFinbertModel: React.FC = () => {
         {/* 顶部：模型一句话 */}
         <div
           style={{
-            background: 'linear-gradient(135deg, #eef2ff 0%, #f5f3ff 100%)',
+            background: '#eef2ff',
             border: '1px solid #c7d2fe',
             borderRadius: 8,
             padding: 14,

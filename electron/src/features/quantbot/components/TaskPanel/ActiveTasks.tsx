@@ -16,13 +16,13 @@ const ActiveTasks: React.FC = () => {
 
   return (
     <div>
-      <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
+      <h3 className="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
         <Loader2 className="w-4 h-4 animate-spin" />
         正在执行 ({activeTasks.length})
       </h3>
 
       {activeTasks.length === 0 ? (
-        <div className="text-center py-8 text-gray-400">
+        <div className="text-center py-8 text-slate-400">
           <div className="text-3xl mb-2">📭</div>
           <div className="text-sm">暂无进行中的任务</div>
         </div>

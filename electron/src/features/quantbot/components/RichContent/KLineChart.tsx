@@ -180,13 +180,13 @@ const KLineChart: React.FC<KLineChartProps> = ({
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="bg-white rounded-xl shadow-lg border border-gray-100 overflow-hidden p-4"
+      className="bg-white rounded-xl shadow-lg border border-slate-100 overflow-hidden p-4"
     >
       {/* 标题 */}
       <div className="mb-4">
-        <h3 className="text-lg font-bold text-gray-800">{title}</h3>
+        <h3 className="text-lg font-bold text-slate-800">{title}</h3>
         {subtitle && (
-          <p className="text-sm text-gray-500 mt-1">{subtitle}</p>
+          <p className="text-sm text-slate-500 mt-1">{subtitle}</p>
         )}
       </div>
 

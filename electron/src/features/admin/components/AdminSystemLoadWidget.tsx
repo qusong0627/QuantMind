@@ -61,7 +61,7 @@ export const AdminSystemLoadWidget: React.FC<AdminSystemLoadWidgetProps> = ({ co
   const getHealthBadgeColor = (score: number) => {
     if (score >= 80) return 'bg-emerald-500';
     if (score >= 60) return 'bg-amber-500';
-    return 'bg-rose-500';
+    return 'bg-red-500';
   };
 
   const tooltipContent = (

@@ -242,7 +242,7 @@ const QmtMirrorCard: React.FC = () => {
             width: 110,
             render: (v: number | undefined, row: ReconcileItem) => {
                 if (!row.mirrored || v === undefined) return <span className="text-slate-400">—</span>;
-                const cls = v > 0 ? 'text-red-600' : v < 0 ? 'text-green-600' : 'text-slate-500';
+                const cls = v > 0 ? 'text-red-600' : v < 0 ? 'text-emerald-600' : 'text-slate-500';
                 return (
                     <span className={cls}>
                         {v > 0 ? '+' : ''}
@@ -258,7 +258,7 @@ const QmtMirrorCard: React.FC = () => {
             width: 90,
             render: (v: number | undefined, row: ReconcileItem) =>
                 row.mirrored ? (
-                    <span className={Number(v) > 0 ? 'text-red-600' : 'text-green-600'}>
+                    <span className={Number(v) > 0 ? 'text-red-600' : 'text-emerald-600'}>
                         {Number(v ?? 0).toFixed(2)}
                     </span>
                 ) : (
@@ -289,10 +289,10 @@ const QmtMirrorCard: React.FC = () => {
         <div className="space-y-4">
             <div className="flex items-start justify-between gap-3">
                 <div>
-                    <div className="text-sm font-bold text-gray-900 flex items-center gap-1.5">
-                        <ShieldAlert className="text-rose-500" size={16} /> 大 QMT 真单镜像
+                    <div className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                        <ShieldAlert className="text-red-500" size={16} /> 大 QMT 真单镜像
                     </div>
-                    <p className="text-xs text-gray-500 mt-1">
+                    <p className="text-xs text-slate-500 mt-1">
                         模拟盘虚拟成交后，按下列限额把同向同量委托同步到大 QMT 真实账户（双轨并行，虚拟账本不受影响）。
                         仅白名单点名的策略会被镜像。
                     </p>
@@ -344,9 +344,9 @@ const QmtMirrorCard: React.FC = () => {
             )}
 
             {/* 开关与急停 */}
-            <div className="rounded-2xl border border-gray-200 bg-gray-50/60 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                    <span className="text-xs font-bold text-gray-700">镜像开关</span>
+                    <span className="text-xs font-bold text-slate-700">镜像开关</span>
                     <Button
                         size="small"
                         type={status?.enabled ? 'primary' : 'default'}
@@ -380,8 +380,8 @@ const QmtMirrorCard: React.FC = () => {
             </div>
 
             {/* 限额 */}
-            <div className="rounded-2xl border border-gray-200 p-4 space-y-3">
-                <div className="text-xs font-bold text-gray-700">限额（覆盖 env 基线）</div>
+            <div className="rounded-2xl border border-slate-200 p-4 space-y-3">
+                <div className="text-xs font-bold text-slate-700">限额（覆盖 env 基线）</div>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     {(
                         [
@@ -392,7 +392,7 @@ const QmtMirrorCard: React.FC = () => {
                         ] as const
                     ).map(([key, label]) => (
                         <div key={key}>
-                            <div className="text-[11px] text-gray-500 mb-1">{label}</div>
+                            <div className="text-[11px] text-slate-500 mb-1">{label}</div>
                             <InputNumber
                                 className="w-full"
                                 min={1}
@@ -404,7 +404,7 @@ const QmtMirrorCard: React.FC = () => {
                 </div>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     <div>
-                        <div className="text-[11px] text-gray-500 mb-1">滑点上限</div>
+                        <div className="text-[11px] text-slate-500 mb-1">滑点上限</div>
                         <InputNumber
                             className="w-full"
                             min={0.001}
@@ -417,7 +417,7 @@ const QmtMirrorCard: React.FC = () => {
                         />
                     </div>
                     <div>
-                        <div className="text-[11px] text-gray-500 mb-1">连续拒单熔断</div>
+                        <div className="text-[11px] text-slate-500 mb-1">连续拒单熔断</div>
                         <InputNumber
                             className="w-full"
                             min={0}
@@ -452,7 +452,7 @@ const QmtMirrorCard: React.FC = () => {
                     </div>
                 </div>
                 {quota && cfg && (
-                    <div className="text-[11px] text-gray-500">
+                    <div className="text-[11px] text-slate-500">
                         当日（{quota.date}）已用：{fmtMoney(quota.daily_value)} / {fmtMoney(cfg.max_daily_value)}，
                         委托 {quota.daily_orders} / {cfg.max_daily_orders} 笔，
                         标的 {quota.daily_symbols} / {cfg.max_daily_symbols} 只，
@@ -472,10 +472,10 @@ const QmtMirrorCard: React.FC = () => {
             </div>
 
             {/* 名单 */}
-            <div className="rounded-2xl border border-gray-200 p-4 space-y-3">
-                <div className="text-xs font-bold text-gray-700">镜像名单</div>
+            <div className="rounded-2xl border border-slate-200 p-4 space-y-3">
+                <div className="text-xs font-bold text-slate-700">镜像名单</div>
                 <div>
-                    <div className="text-[11px] text-gray-500 mb-1">
+                    <div className="text-[11px] text-slate-500 mb-1">
                         白名单（tenant / tenant:user / tenant:user:strategy，留空=全部关闭）
                     </div>
                     <Select
@@ -488,7 +488,7 @@ const QmtMirrorCard: React.FC = () => {
                     />
                 </div>
                 <div>
-                    <div className="text-[11px] text-gray-500 mb-1">黑名单标的（后缀式，如 600519.SH）</div>
+                    <div className="text-[11px] text-slate-500 mb-1">黑名单标的（后缀式，如 600519.SH）</div>
                     <Select
                         mode="tags"
                         className="w-full"
@@ -515,9 +515,9 @@ const QmtMirrorCard: React.FC = () => {
             </div>
 
             {/* 对账 */}
-            <div className="rounded-2xl border border-gray-200 p-4 space-y-3">
+            <div className="rounded-2xl border border-slate-200 p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-xs font-bold text-gray-700">虚拟 vs 真单对账</div>
+                    <div className="text-xs font-bold text-slate-700">虚拟 vs 真单对账</div>
                     <div className="flex items-center gap-2">
                         <DatePicker
                             size="small"
@@ -538,7 +538,7 @@ const QmtMirrorCard: React.FC = () => {
                     </div>
                 </div>
                 {recon && (
-                    <div className="flex flex-wrap gap-3 text-[11px] text-gray-600">
+                    <div className="flex flex-wrap gap-3 text-[11px] text-slate-600">
                         <span>虚拟委托 {recon.summary.virtual_orders}</span>
                         <span>已镜像 {recon.summary.mirrored}</span>
                         <span>成交 {recon.summary.filled}</span>

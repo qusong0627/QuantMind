@@ -35,11 +35,11 @@ const iconMap = {
 };
 
 const statusConfig = {
-  pending: { icon: AlertCircle, color: 'text-yellow-500', bgColor: 'bg-yellow-50' },
-  running: { icon: Loader2, color: 'text-blue-500', bgColor: 'bg-blue-50', spin: true },
-  completed: { icon: CheckCircle2, color: 'text-green-500', bgColor: 'bg-green-50' },
+  pending: { icon: AlertCircle, color: 'text-amber-500', bgColor: 'bg-amber-50' },
+  running: { icon: Loader2, color: 'text-indigo-500', bgColor: 'bg-indigo-50', spin: true },
+  completed: { icon: CheckCircle2, color: 'text-emerald-500', bgColor: 'bg-emerald-50' },
   failed: { icon: XCircle, color: 'text-red-500', bgColor: 'bg-red-50' },
-  cancelled: { icon: XCircle, color: 'text-gray-500', bgColor: 'bg-gray-50' },
+  cancelled: { icon: XCircle, color: 'text-slate-500', bgColor: 'bg-slate-50' },
 };
 
 const TaskCard: React.FC<TaskCardProps> = ({ task }) => {
@@ -61,7 +61,7 @@ const TaskCard: React.FC<TaskCardProps> = ({ task }) => {
       initial={{ opacity: 0, x: 20 }}
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0, x: -20 }}
-      className="bg-white border border-gray-200 rounded-lg p-3 shadow-sm hover:shadow-md transition-shadow"
+      className="bg-white border border-slate-200 rounded-lg p-3 shadow-sm hover:shadow-md transition-shadow"
     >
       {/* 任务头部 */}
       <div className="flex items-start gap-2 mb-2">
@@ -70,10 +70,10 @@ const TaskCard: React.FC<TaskCardProps> = ({ task }) => {
         </div>
 
         <div className="flex-1 min-w-0">
-          <h4 className="text-sm font-medium text-gray-800 truncate">
+          <h4 className="text-sm font-medium text-slate-800 truncate">
             {task.title}
           </h4>
-          <p className="text-xs text-gray-500 line-clamp-2">
+          <p className="text-xs text-slate-500 line-clamp-2">
             {task.description}
           </p>
         </div>
@@ -88,14 +88,14 @@ const TaskCard: React.FC<TaskCardProps> = ({ task }) => {
       {/* 进度条 */}
       {task.progress !== undefined && (
         <div className="mb-2">
-          <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+          <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
             <motion.div
               initial={{ width: 0 }}
               animate={{ width: `${task.progress}%` }}
-              className="h-full bg-gradient-to-r from-blue-500 to-purple-600"
+              className="h-full bg-indigo-600"
             />
           </div>
-          <div className="text-xs text-gray-500 mt-1 text-right">
+          <div className="text-xs text-slate-500 mt-1 text-right">
             {task.progress}%
           </div>
         </div>
@@ -103,16 +103,16 @@ const TaskCard: React.FC<TaskCardProps> = ({ task }) => {
 
       {/* 监控数据 */}
       {task.monitorData && (
-        <div className="mb-2 p-2 bg-gray-50 rounded text-xs space-y-1">
+        <div className="mb-2 p-2 bg-slate-50 rounded text-xs space-y-1">
           <div className="flex justify-between">
-            <span className="text-gray-600">当前价:</span>
+            <span className="text-slate-600">当前价:</span>
             <span className="font-medium">¥{task.monitorData.currentPrice.toFixed(2)}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-gray-600">目标价:</span>
+            <span className="text-slate-600">目标价:</span>
             <span className="font-medium">¥{task.monitorData.targetPrice.toFixed(2)}</span>
           </div>
-          <div className="text-gray-500 text-center pt-1 border-t border-gray-200">
+          <div className="text-slate-500 text-center pt-1 border-t border-slate-200">
             已检查 {task.monitorData.checkCount} 次
           </div>
         </div>
@@ -129,8 +129,8 @@ const TaskCard: React.FC<TaskCardProps> = ({ task }) => {
                 action.variant === 'danger'
                   ? 'bg-red-50 text-red-600 hover:bg-red-100'
                   : action.variant === 'primary'
-                  ? 'bg-blue-50 text-blue-600 hover:bg-blue-100'
-                  : 'bg-gray-50 text-gray-600 hover:bg-gray-100'
+                  ? 'bg-indigo-50 text-indigo-600 hover:bg-indigo-100'
+                  : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
               }`}
             >
               {action.label}

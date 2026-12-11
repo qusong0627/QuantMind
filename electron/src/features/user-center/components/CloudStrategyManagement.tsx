@@ -223,10 +223,10 @@ const CloudStrategyManagement: React.FC = () => {
             <div className="flex justify-between items-center mb-6">
                 <div>
                     <h2 className="text-lg font-medium flex items-center gap-2">
-                        <CloudOutlined className="text-blue-500" />
+                        <CloudOutlined className="text-indigo-500" />
                         云端策略管理
                     </h2>
-                    <p className="text-gray-500 text-sm mt-1">管理您存储在云端的量化策略代码和配置</p>
+                    <p className="text-slate-500 text-sm mt-1">管理您存储在云端的量化策略代码和配置</p>
                 </div>
                 <Space>
                     <Button

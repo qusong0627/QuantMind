@@ -12,7 +12,7 @@ import React from 'react';
 import { Spin } from 'antd';
 
 const BRAND_GRADIENT =
-  'linear-gradient(135deg, #667eea 0%, #764ba2 25%, #f093fb 50%, #f5576c 75%, #4facfe 100%)';
+  '#f4f6f8';
 
 export type PageLoadingVariant = 'brand' | 'app';
 
@@ -157,7 +157,7 @@ export const Loading: React.FC<{
 };
 
 export const Skeleton: React.FC<{ className?: string }> = ({ className = '' }) => (
-  <div className={`animate-pulse bg-gray-200 rounded ${className}`} />
+  <div className={`animate-pulse bg-slate-200 rounded ${className}`} />
 );
 
 export default {

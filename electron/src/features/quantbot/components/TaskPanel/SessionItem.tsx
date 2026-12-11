@@ -97,13 +97,13 @@ const SessionItem: React.FC<SessionItemProps> = ({ session }) => {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, height: 0 }}
             className={`group relative p-3 rounded-xl cursor-pointer transition-all ${isActive
-                ? 'bg-blue-50 border border-blue-200'
+                ? 'bg-indigo-50 border border-indigo-200'
                 : 'hover:bg-slate-50 border border-transparent'
                 }`}
             onClick={handleClick}
         >
             <div className="flex items-start gap-3">
-                <div className={`mt-1 p-1.5 rounded-lg ${isActive ? 'bg-blue-100 text-blue-600' : 'bg-slate-100 text-slate-400 group-hover:bg-white group-hover:shadow-sm'}`}>
+                <div className={`mt-1 p-1.5 rounded-lg ${isActive ? 'bg-indigo-100 text-indigo-600' : 'bg-slate-100 text-slate-400 group-hover:bg-white group-hover:shadow-sm'}`}>
                    <MessageCircle className="w-4 h-4" />
                 </div>
 
@@ -118,10 +118,10 @@ const SessionItem: React.FC<SessionItemProps> = ({ session }) => {
                                     if (e.key === 'Enter') handleSaveEdit();
                                     if (e.key === 'Escape') handleCancelEdit();
                                 }}
-                                className="flex-1 px-2 py-1 text-sm border border-blue-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                                className="flex-1 px-2 py-1 text-sm border border-indigo-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
                                 autoFocus
                             />
-                            <button onClick={handleSaveEdit} className="p-1 hover:bg-green-100 rounded text-green-600">
+                            <button onClick={handleSaveEdit} className="p-1 hover:bg-emerald-100 rounded text-emerald-600">
                                 <Check className="w-3.5 h-3.5" />
                             </button>
                             <button onClick={handleCancelEdit} className="p-1 hover:bg-red-100 rounded text-red-600">
@@ -130,7 +130,7 @@ const SessionItem: React.FC<SessionItemProps> = ({ session }) => {
                         </div>
                     ) : (
                         <>
-                            <h4 className={`text-sm font-semibold truncate ${isActive ? 'text-blue-900' : 'text-slate-700'}`}>
+                            <h4 className={`text-sm font-semibold truncate ${isActive ? 'text-indigo-900' : 'text-slate-700'}`}>
                                 {session.name || '新对话'}
                             </h4>
                             <p className="text-[11px] text-slate-400 mt-0.5">
@@ -158,7 +158,7 @@ const SessionItem: React.FC<SessionItemProps> = ({ session }) => {
                                     <Edit className="w-3.5 h-3.5" />
                                     重命名
                                 </button>
-                                <button onClick={handleDelete} className="w-full flex items-center gap-2 px-3 py-2 text-xs text-rose-600 hover:bg-rose-50 transition-colors">
+                                <button onClick={handleDelete} className="w-full flex items-center gap-2 px-3 py-2 text-xs text-red-600 hover:bg-red-50 transition-colors">
                                     <Trash2 className="w-3.5 h-3.5" />
                                     删除
                                 </button>

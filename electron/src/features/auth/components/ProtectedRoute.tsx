@@ -151,10 +151,10 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
               >
                 <div 
                   className="absolute inset-0 rounded-full animate-pulse"
-                  style={{ background: 'radial-gradient(circle, rgba(99, 102, 241, 0.08) 0%, transparent 70%)' }}
+                  style={{ background: 'transparent' }}
                 ></div>
                 <div 
-                  className="w-20 h-20 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-3xl flex items-center justify-center shadow-2xl transform shadow-indigo-200/50 z-10"
+                  className="w-20 h-20 bg-indigo-600 rounded-3xl flex items-center justify-center shadow-2xl transform shadow-sm z-10"
                 >
                   <LockOutlined style={{ fontSize: 36, color: 'white' }} />
                 </div>
@@ -185,7 +185,7 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
                 type="primary"
                 danger
                 size="large"
-                className="h-12 rounded-xl px-10 font-bold shadow-lg shadow-red-200/50 hover:scale-105 active:scale-95 transition-all"
+                className="h-12 rounded-xl px-10 font-bold shadow-sm hover:scale-105 active:scale-95 transition-all"
                 onClick={() => {
                   dispatch(logout());
                   navigate('/auth/login', { replace: true });

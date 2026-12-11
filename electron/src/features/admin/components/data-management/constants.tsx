@@ -24,13 +24,13 @@ export const MARKET_CONFIG: Record<string, {
         label: '加密货币',
         icon: <FundOutlined />,
         color: '#f59e0b',
-        gradient: 'from-amber-500 to-yellow-500',
+        gradient: 'from-amber-500 to-amber-500',
     },
     hong_kong: {
         label: '港股',
         icon: <GlobalOutlined />,
         color: '#3b82f6',
-        gradient: 'from-blue-500 to-cyan-500',
+        gradient: 'from-indigo-500 to-cyan-500',
     },
     us_stock: {
         label: '美股',

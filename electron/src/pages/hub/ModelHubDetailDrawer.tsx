@@ -126,7 +126,7 @@ export const ModelHubDetailDrawer: React.FC<ModelHubDetailDrawerProps> = ({
             type="primary"
             icon={<Download size={14} />}
             loading={importing}
-            className="rounded-xl bg-blue-600 hover:bg-blue-500 font-bold px-5 border-none shadow-sm"
+            className="rounded-xl bg-indigo-600 hover:bg-indigo-500 font-bold px-5 border-none shadow-sm"
             onClick={() => onImport(model)}
           >
             一键导入为本地模型
@@ -138,7 +138,7 @@ export const ModelHubDetailDrawer: React.FC<ModelHubDetailDrawerProps> = ({
         {/* 作者信息栏 */}
         <div className="flex items-center justify-between bg-slate-50 p-3.5 rounded-2xl border border-slate-100">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-full bg-blue-600 text-white font-black flex items-center justify-center text-sm shadow-sm">
+            <div className="w-8 h-8 rounded-full bg-indigo-600 text-white font-black flex items-center justify-center text-sm shadow-sm">
               {model.author_username?.charAt(0)?.toUpperCase() || 'U'}
             </div>
             <div>

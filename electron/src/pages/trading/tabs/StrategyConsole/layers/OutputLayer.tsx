@@ -64,7 +64,7 @@ const OutputLayer: React.FC<OutputLayerProps> = ({
                         <button
                             type="button"
                             onClick={onOpenHistory}
-                            className="text-xs font-bold text-blue-600 hover:text-blue-700"
+                            className="text-xs font-bold text-indigo-600 hover:text-indigo-700"
                         >
                             查看全部 →
                         </button>

@@ -34,7 +34,7 @@ const modules: Module[] = [
     id: 'quick-backtest',
     name: '快速回测',
     icon: Zap,
-    color: 'text-blue-400',
+    color: 'text-indigo-400',
     description: '快速运行单次 Qlib 回测'
   },
   {
@@ -48,14 +48,14 @@ const modules: Module[] = [
     id: 'backtest-history',
     name: '回测历史',
     icon: History,
-    color: 'text-purple-400',
+    color: 'text-indigo-400',
     description: '查看和管理历史记录'
   },
   {
     id: 'strategy-compare',
     name: '策略对比',
     icon: GitCompare,
-    color: 'text-green-400',
+    color: 'text-emerald-400',
     description: '对比多个回测结果'
   },
   {
@@ -95,13 +95,13 @@ export const BacktestSidebar: React.FC<BacktestSidebarProps> = ({
 
   return (
     <aside
-      className="bg-white border-r border-gray-200 flex flex-col shadow-sm"
+      className="bg-white border-r border-slate-200 flex flex-col shadow-sm"
       style={{ width: `${width}px` }}
     >
       {/* 模块列表 */}
       <div className="flex-1 py-4 overflow-y-auto custom-scrollbar">
         <div className="px-6 mb-2">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
             功能模块
           </p>
         </div>
@@ -146,14 +146,14 @@ const ModuleButton: React.FC<ModuleButtonProps> = ({
       whileTap={{ scale: 0.98 }}
       className={`
         relative w-full px-6 text-left transition-colors
-        ${isActive ? 'bg-blue-50' : 'hover:bg-gray-50'}
+        ${isActive ? 'bg-indigo-50' : 'hover:bg-slate-50'}
       `}
     >
       {/* 激活指示器 */}
       {isActive && (
         <motion.div
           layoutId="activeIndicator"
-          className="absolute left-0 top-0 bottom-0 w-1 bg-blue-500 rounded-r-full"
+          className="absolute left-0 top-0 bottom-0 w-1 bg-indigo-500 rounded-r-full"
           transition={{ type: 'spring', stiffness: 300, damping: 30 }}
         />
       )}
@@ -161,16 +161,16 @@ const ModuleButton: React.FC<ModuleButtonProps> = ({
       <div className="flex items-center gap-3 py-3 px-0">
         <div className={`
           w-10 h-10 rounded-2xl flex items-center justify-center transition-colors
-          ${isActive ? 'bg-blue-500/10 shadow-sm' : 'bg-gray-100'}
+          ${isActive ? 'bg-indigo-500/10 shadow-sm' : 'bg-slate-100'}
         `}>
-          <Icon className={`w-5 h-5 ${isActive ? 'text-blue-600' : 'text-gray-600'}`} />
+          <Icon className={`w-5 h-5 ${isActive ? 'text-indigo-600' : 'text-slate-600'}`} />
         </div>
 
         <div className="flex-1 min-w-0">
-          <div className={`font-medium text-sm ${isActive ? 'text-gray-900' : 'text-gray-700'}`}>
+          <div className={`font-medium text-sm ${isActive ? 'text-slate-900' : 'text-slate-700'}`}>
             {module.name}
           </div>
-          <div className="text-xs text-gray-500 truncate">
+          <div className="text-xs text-slate-500 truncate">
             {module.description}
           </div>
         </div>

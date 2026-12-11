@@ -45,12 +45,12 @@ const CATEGORY_ICON: Record<SnippetCategory, React.ComponentType<{ className?: s
 };
 
 const CATEGORY_COLOR: Record<SnippetCategory, { ring: string; chip: string; text: string }> = {
-  basic:    { ring: 'bg-blue-500/10',    chip: 'bg-blue-100',    text: 'text-blue-600' },
+  basic:    { ring: 'bg-indigo-500/10',    chip: 'bg-indigo-100',    text: 'text-indigo-600' },
   trend:    { ring: 'bg-indigo-500/10',  chip: 'bg-indigo-100',  text: 'text-indigo-600' },
-  reversal: { ring: 'bg-purple-500/10',  chip: 'bg-purple-100',  text: 'text-purple-600' },
+  reversal: { ring: 'bg-indigo-500/10',  chip: 'bg-indigo-100',  text: 'text-indigo-600' },
   timing:   { ring: 'bg-cyan-500/10',    chip: 'bg-cyan-100',    text: 'text-cyan-600' },
   volume:   { ring: 'bg-orange-500/10',  chip: 'bg-orange-100',  text: 'text-orange-600' },
-  cross:    { ring: 'bg-green-500/10',   chip: 'bg-green-100',   text: 'text-green-600' },
+  cross:    { ring: 'bg-emerald-500/10',   chip: 'bg-emerald-100',   text: 'text-emerald-600' },
   factor:   { ring: 'bg-pink-500/10',    chip: 'bg-pink-100',    text: 'text-pink-600' },
 };
 
@@ -106,9 +106,9 @@ export const SnippetSidebar: React.FC<Props> = ({ activeSnippetId, onSelect }) =
   const isSearching = query.trim().length > 0;
 
   return (
-    <aside className="bg-white border border-gray-200 rounded-2xl shadow-sm flex flex-col h-full overflow-hidden">
-      <div className="px-5 pt-4 pb-3 border-b border-gray-100">
-        <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-2">
+    <aside className="bg-white border border-slate-200 rounded-2xl shadow-sm flex flex-col h-full overflow-hidden">
+      <div className="px-5 pt-4 pb-3 border-b border-slate-100">
+        <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">
           策略库
         </p>
         <h2 className="text-lg font-bold text-slate-800 tracking-tight">示例策略</h2>
@@ -116,19 +116,19 @@ export const SnippetSidebar: React.FC<Props> = ({ activeSnippetId, onSelect }) =
           {STRATEGY_LAB_SNIPPETS.length} 个可运行示例 · 7 大类别
         </p>
         <div className="relative mt-3">
-          <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="搜索示例…"
-            className="w-full pl-8 pr-2 py-1.5 text-xs border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-200 focus:border-blue-300 transition"
+            className="w-full pl-8 pr-2 py-1.5 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-300 transition"
           />
         </div>
       </div>
 
       <div className="flex-1 overflow-y-auto custom-scrollbar py-3">
         {filteredByCat.every(({ list }) => list.length === 0) && (
-          <div className="px-5 py-6 text-center text-xs text-gray-500">没有匹配的示例</div>
+          <div className="px-5 py-6 text-center text-xs text-slate-500">没有匹配的示例</div>
         )}
 
         {filteredByCat.map(({ cat, list }) => {
@@ -143,7 +143,7 @@ export const SnippetSidebar: React.FC<Props> = ({ activeSnippetId, onSelect }) =
                 whileHover={{ x: 2 }}
                 whileTap={{ scale: 0.985 }}
                 onClick={() => !isSearching && toggleCat(cat)}
-                className="w-full px-5 py-2 flex items-center gap-3 hover:bg-gray-50 transition-colors text-left"
+                className="w-full px-5 py-2 flex items-center gap-3 hover:bg-slate-50 transition-colors text-left"
               >
                 <div className={`w-9 h-9 rounded-2xl flex items-center justify-center shadow-sm ${colors.ring}`}>
                   <Icon className={`w-[18px] h-[18px] ${colors.text}`} />
@@ -157,10 +157,10 @@ export const SnippetSidebar: React.FC<Props> = ({ activeSnippetId, onSelect }) =
                       {list.length}
                     </span>
                   </div>
-                  <div className="text-[11px] text-gray-500 truncate">{CATEGORY_DESC[cat]}</div>
+                  <div className="text-[11px] text-slate-500 truncate">{CATEGORY_DESC[cat]}</div>
                 </div>
                 <motion.div animate={{ rotate: isOpen ? 0 : -90 }} transition={{ duration: 0.2 }}>
-                  <ChevronDown className="w-4 h-4 text-gray-400" />
+                  <ChevronDown className="w-4 h-4 text-slate-400" />
                 </motion.div>
               </motion.button>
 
@@ -192,7 +192,7 @@ export const SnippetSidebar: React.FC<Props> = ({ activeSnippetId, onSelect }) =
         })}
       </div>
 
-      <div className="border-t border-gray-100 px-5 py-3 text-[11px] text-gray-500 leading-relaxed">
+      <div className="border-t border-slate-100 px-5 py-3 text-[11px] text-slate-500 leading-relaxed">
         SDK：<code className="text-slate-700">ctx.universe / start / end / cash</code>
         <br />
         钩子：<code className="text-slate-700">setup / on_bar / on_universe</code>
@@ -215,31 +215,31 @@ const SnippetButton: React.FC<SnippetButtonProps> = ({ item, isActive, onClick, 
       whileHover={{ x: 4 }}
       whileTap={{ scale: 0.98 }}
       className={`relative w-full text-left transition-colors ${
-        isActive ? 'bg-blue-50' : 'hover:bg-gray-50'
+        isActive ? 'bg-indigo-50' : 'hover:bg-slate-50'
       }`}
     >
       {isActive && (
         <motion.div
           layoutId="snippet-active-bar"
-          className="absolute left-0 top-0 bottom-0 w-1 bg-blue-500 rounded-r-full"
+          className="absolute left-0 top-0 bottom-0 w-1 bg-indigo-500 rounded-r-full"
           transition={{ type: 'spring', stiffness: 300, damping: 30 }}
         />
       )}
       <div className="flex items-start gap-2.5 pl-7 pr-4 py-2">
         <div
           className={`mt-0.5 w-1.5 h-1.5 rounded-full shrink-0 ${
-            isActive ? 'bg-blue-500' : accent.text.replace('text-', 'bg-')
+            isActive ? 'bg-indigo-500' : accent.text.replace('text-', 'bg-')
           } opacity-80`}
         />
         <div className="flex-1 min-w-0">
           <div
             className={`text-[13px] font-medium tracking-tight ${
-              isActive ? 'text-blue-700' : 'text-slate-700'
+              isActive ? 'text-indigo-700' : 'text-slate-700'
             }`}
           >
             {item.title}
           </div>
-          <div className="text-[11px] text-gray-500 leading-snug line-clamp-2">
+          <div className="text-[11px] text-slate-500 leading-snug line-clamp-2">
             {item.description}
           </div>
         </div>

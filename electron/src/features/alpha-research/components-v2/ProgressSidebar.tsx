@@ -42,7 +42,7 @@ export const ProgressSidebar: React.FC<ProgressSidebarProps> = ({
           </div>
           <div className="relative h-1.5 rounded-full overflow-hidden bg-secondary/30">
             <div
-              className="absolute left-0 top-0 h-full bg-gradient-to-r from-blue-500 to-purple-500 transition-all duration-500"
+              className="absolute left-0 top-0 h-full bg-indigo-600 transition-all duration-500"
               style={{ width: `${progress.progress}%` }}
             />
           </div>

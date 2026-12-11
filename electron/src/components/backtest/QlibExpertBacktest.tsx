@@ -325,22 +325,22 @@ export const QlibExpertBacktest: React.FC = () => {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25 }}
-      className="flex h-full bg-white overflow-hidden rounded-2xl border border-gray-200 shadow-sm"
+      className="flex h-full bg-white overflow-hidden rounded-2xl border border-slate-200 shadow-sm"
     >
       {/* 左侧：代码编辑区 */}
-      <div className="w-1/2 flex flex-col border-r border-gray-200">
-        <div className="p-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
+      <div className="w-1/2 flex flex-col border-r border-slate-200">
+        <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
           <div className="flex items-center gap-2">
             <span className="w-8 h-8 rounded-xl bg-indigo-500/10 flex items-center justify-center"><Code2 className="w-4 h-4 text-indigo-600" /></span>
             <div>
-              <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-0.5">Expert Mode</p>
+              <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">Expert Mode</p>
               <span className="text-lg font-bold text-slate-800 tracking-tight">Python 策略编辑器</span>
             </div>
           </div>
           <div className="flex items-center gap-3">
             <button
               onClick={() => fileInputRef.current?.click()}
-              className="text-[10px] bg-white border border-gray-200 px-3 py-1.5 rounded-xl flex items-center gap-1 hover:bg-gray-50 transition-colors"
+              className="text-[10px] bg-white border border-slate-200 px-3 py-1.5 rounded-xl flex items-center gap-1 hover:bg-slate-50 transition-colors"
             >
               <Upload className="w-3 h-3" /> 导入文件
             </button>
@@ -359,7 +359,7 @@ export const QlibExpertBacktest: React.FC = () => {
               <Cloud className="w-3 h-3" />
               保存到个人中心
             </button>
-            <div className="text-[10px] text-gray-400 font-mono ml-1">ExpertMode</div>
+            <div className="text-[10px] text-slate-400 font-mono ml-1">ExpertMode</div>
           </div>
         </div>
         <div className="flex-1 relative">
@@ -381,11 +381,11 @@ export const QlibExpertBacktest: React.FC = () => {
       </div>
 
       {/* 右侧：结果与控制区 */}
-      <div className="w-1/2 flex flex-col overflow-hidden bg-gray-50/30">
+      <div className="w-1/2 flex flex-col overflow-hidden bg-slate-50/30">
         {/* 控制面板 */}
-        <div className="p-6 border-b border-gray-200 bg-white space-y-6">
+        <div className="p-6 border-b border-slate-200 bg-white space-y-6">
           <div>
-            <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-1">Execution Setup</p>
+            <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Execution Setup</p>
             <h3 className="text-lg font-bold text-slate-800 tracking-tight">专家回测参数</h3>
           </div>
           <div className="flex items-start gap-2 rounded-2xl border border-indigo-100 bg-indigo-50/60 px-3 py-2 text-[11px] text-indigo-700 shadow-sm">
@@ -399,26 +399,26 @@ export const QlibExpertBacktest: React.FC = () => {
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">开始日期</label>
+              <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">开始日期</label>
               <input
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
                 min={dataMinDate || BACKTEST_CONFIG.QLIB.DATA_START}
                 max={dataMaxDate || BACKTEST_CONFIG.QLIB.DATA_END}
-                className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs text-gray-900 focus:ring-1 focus:ring-indigo-500 outline-none premium-date-picker"
+                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:ring-1 focus:ring-indigo-500 outline-none premium-date-picker"
                 style={{ colorScheme: 'light' }}
               />
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">结束日期</label>
+              <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">结束日期</label>
               <input
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
                 min={dataMinDate || BACKTEST_CONFIG.QLIB.DATA_START}
                 max={dataMaxDate || BACKTEST_CONFIG.QLIB.DATA_END}
-                className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs text-gray-900 focus:ring-1 focus:ring-indigo-500 outline-none premium-date-picker"
+                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:ring-1 focus:ring-indigo-500 outline-none premium-date-picker"
                 style={{ colorScheme: 'light' }}
               />
             </div>
@@ -435,7 +435,7 @@ export const QlibExpertBacktest: React.FC = () => {
           )}
 
           <div>
-            <label className="block text-[10px] font-bold text-gray-400 uppercase mb-2">股票池 (Symbols)</label>
+            <label className="block text-[10px] font-bold text-slate-400 uppercase mb-2">股票池 (Symbols)</label>
             <div className="grid grid-cols-3 gap-2">
               {UNIVERSE_PRESETS.map((preset) => {
                 const active = preset.custom
@@ -456,7 +456,7 @@ export const QlibExpertBacktest: React.FC = () => {
                     className={`px-2 py-2 text-[10px] font-bold rounded-xl border transition-all flex items-center justify-center gap-1 ${
                       active
                         ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                        : 'bg-white text-gray-600 border-gray-200 hover:border-indigo-300 hover:text-indigo-600'
+                        : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-300 hover:text-indigo-600'
                     }`}
                   >
                     {preset.custom && <Layers className="w-3 h-3" />}
@@ -471,13 +471,13 @@ export const QlibExpertBacktest: React.FC = () => {
 
           <div className="flex items-center gap-4">
             <div className="flex-1">
-              <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">初始资金</label>
-              <input type="number" value={initialCapital} onChange={(e) => setInitialCapital(Number(e.target.value))} className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs focus:ring-1 focus:ring-indigo-500 outline-none" />
+              <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">初始资金</label>
+              <input type="number" value={initialCapital} onChange={(e) => setInitialCapital(Number(e.target.value))} className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-1 focus:ring-indigo-500 outline-none" />
             </div>
             <button
               onClick={() => handleRun()}
               disabled={isRunning}
-              className="mt-5 px-8 py-2 bg-gradient-to-br from-blue-500 to-purple-500 text-white rounded-xl font-bold hover:shadow-lg transition-shadow flex items-center gap-2 shadow-sm disabled:opacity-50"
+              className="mt-5 px-8 py-2 bg-indigo-600 text-white rounded-xl font-bold hover:shadow-lg transition-shadow flex items-center gap-2 shadow-sm disabled:opacity-50"
             >
               {isRunning ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4 fill-current" />}
               执行代码
@@ -499,12 +499,12 @@ export const QlibExpertBacktest: React.FC = () => {
           {isRunning ? (
             <div className="h-full flex flex-col items-center justify-center space-y-4">
               <div className="w-12 h-12 border-4 border-indigo-100 border-t-indigo-600 rounded-full animate-spin"></div>
-              <div className="text-sm font-bold text-gray-500">{progressMessage} {progress.toFixed(0)}%</div>
+              <div className="text-sm font-bold text-slate-500">{progressMessage} {progress.toFixed(0)}%</div>
             </div>
           ) : result ? (
             <QlibResultDisplay result={result} />
           ) : (
-            <div className="h-full flex flex-col items-center justify-center text-gray-300 space-y-4">
+            <div className="h-full flex flex-col items-center justify-center text-slate-300 space-y-4">
               <BarChart3 className="w-16 h-16 opacity-10" />
               <p className="text-sm font-medium">等待代码执行结果</p>
             </div>
@@ -532,16 +532,16 @@ export const QlibExpertBacktest: React.FC = () => {
             initial={{ opacity: 0, y: 8, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ duration: 0.25 }}
-            className="bg-white rounded-2xl border border-gray-200 shadow-2xl w-full max-w-md overflow-hidden"
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden"
           >
-            <div className="p-6 border-b border-gray-100 flex items-center justify-between bg-indigo-50/30">
+            <div className="p-6 border-b border-slate-100 flex items-center justify-between bg-indigo-50/30">
               <div className="flex items-center gap-2">
                 <Cloud className="w-5 h-5 text-indigo-600" />
-                <h3 className="font-bold text-gray-800">保存策略至个人中心</h3>
+                <h3 className="font-bold text-slate-800">保存策略至个人中心</h3>
               </div>
               <button
                 onClick={() => setShowSaveModal(false)}
-                className="text-gray-400 hover:text-gray-600 transition-colors"
+                className="text-slate-400 hover:text-slate-600 transition-colors"
               >
                 <RefreshCw className="w-4 h-4 rotate-45" />
               </button>
@@ -549,39 +549,39 @@ export const QlibExpertBacktest: React.FC = () => {
 
             <div className="p-6 space-y-4">
               <div>
-                <label className="block text-xs font-bold text-gray-400 uppercase mb-2">策略名称</label>
+                <label className="block text-xs font-bold text-slate-400 uppercase mb-2">策略名称</label>
                 <input
                   type="text"
                   value={saveName}
                   onChange={(e) => setSaveName(e.target.value)}
                   placeholder="请输入策略名称"
-                  className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all"
+                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all"
                   autoFocus
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-gray-400 uppercase mb-2">策略描述 (可选)</label>
+                <label className="block text-xs font-bold text-slate-400 uppercase mb-2">策略描述 (可选)</label>
               <textarea
                 value={saveDescription}
                 onChange={(e) => setSaveDescription(e.target.value)}
                 placeholder="简单描述一下你的策略逻辑（标准口径）..."
                 rows={3}
-                className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all resize-none"
+                className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all resize-none"
               />
               </div>
 
               <div className="pt-2 flex gap-3">
                 <button
                   onClick={() => setShowSaveModal(false)}
-                  className="flex-1 py-3 border border-gray-200 text-gray-600 rounded-xl font-bold hover:bg-gray-50 transition-all text-sm"
+                  className="flex-1 py-3 border border-slate-200 text-slate-600 rounded-xl font-bold hover:bg-slate-50 transition-all text-sm"
                 >
                   取消
                 </button>
                 <button
                   onClick={handleSaveToCloud}
                   disabled={isSaving || !saveName.trim()}
-                  className="flex-1 py-3 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-100 disabled:opacity-50 flex items-center justify-center gap-2 text-sm"
+                  className="flex-1 py-3 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-all shadow-sm disabled:opacity-50 flex items-center justify-center gap-2 text-sm"
                 >
                   {isSaving ? (
                     <RefreshCw className="w-4 h-4 animate-spin" />

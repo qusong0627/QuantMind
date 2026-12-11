@@ -12,7 +12,7 @@ interface SectionCardProps {
 
 const toneMap: Record<string, { bg: string; border: string; text: string; dot: string }> = {
   indigo: { bg: 'bg-indigo-50', border: 'border-indigo-100', text: 'text-indigo-600', dot: 'bg-indigo-600' },
-  blue: { bg: 'bg-blue-50', border: 'border-blue-100', text: 'text-blue-600', dot: 'bg-blue-600' },
+  blue: { bg: 'bg-indigo-50', border: 'border-indigo-100', text: 'text-indigo-600', dot: 'bg-indigo-600' },
   amber: { bg: 'bg-amber-50', border: 'border-amber-100', text: 'text-amber-600', dot: 'bg-amber-600' },
   slate: { bg: 'bg-slate-50', border: 'border-slate-100', text: 'text-slate-600', dot: 'bg-slate-600' },
 };

@@ -14,11 +14,7 @@ interface TradingShellProps {
 export function TradingShell({ children, className }: TradingShellProps) {
   return (
     <div
-      className={`flex h-full w-full flex-col overflow-hidden p-6 ${className || ''}`}
-      style={{
-        background:
-          'radial-gradient(circle at 12% 0%, #f7f8ff 0%, #eef2f6 52%, #eaf0f4 100%)',
-      }}
+      className={`flex h-full w-full flex-col overflow-hidden bg-[#f4f6f8] p-6 ${className || ''}`}
     >
       {/* 主容器 */}
       <div className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-[32px] border border-white/90 bg-[#f6f8fa] shadow-[0_24px_70px_-32px_rgba(30,41,59,0.35)]">

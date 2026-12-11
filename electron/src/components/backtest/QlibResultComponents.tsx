@@ -36,14 +36,14 @@ export const QlibResultDisplay: React.FC<{ result: BacktestResult | QlibBacktest
 }) => {
   const getMarketColor = (value: number | undefined | null) => {
     const safeValue = Number(value ?? 0);
-    return safeValue >= 0 ? 'text-red-600' : 'text-green-600';
+    return safeValue >= 0 ? 'text-red-600' : 'text-emerald-600';
   };
 
   const getMarketCard = (value: number | undefined | null) => {
     const safeValue = Number(value ?? 0);
     return safeValue >= 0
       ? 'text-red-600 bg-red-50'
-      : 'text-green-600 bg-green-50';
+      : 'text-emerald-600 bg-emerald-50';
   };
 
   const metrics = [
@@ -64,8 +64,8 @@ export const QlibResultDisplay: React.FC<{ result: BacktestResult | QlibBacktest
     {
       label: '最大回撤',
       value: formatPercent(result.max_drawdown),
-      color: (result.max_drawdown || 0) <= 0 ? 'text-green-600' : 'text-red-600',
-      cardColor: (result.max_drawdown || 0) <= 0 ? 'text-green-600 bg-green-50' : 'text-red-600 bg-red-50',
+      color: (result.max_drawdown || 0) <= 0 ? 'text-emerald-600' : 'text-red-600',
+      cardColor: (result.max_drawdown || 0) <= 0 ? 'text-emerald-600 bg-emerald-50' : 'text-red-600 bg-red-50',
       icon: TrendingDown,
     },
     {
@@ -233,9 +233,9 @@ export const QlibResultDisplay: React.FC<{ result: BacktestResult | QlibBacktest
       )}
       <div className="grid grid-cols-4 gap-4">
         {metrics.map((m, i) => (
-          <div key={i} className="bg-white rounded-2xl border border-gray-200 p-4 relative">
+          <div key={i} className="bg-white rounded-2xl border border-slate-200 p-4 relative">
             <div className="flex items-center justify-between gap-2 mb-3">
-              <span className="text-xs text-gray-500 leading-none">{m.label}</span>
+              <span className="text-xs text-slate-500 leading-none">{m.label}</span>
               <span className={`w-4 h-4 rounded-md ${m.cardColor} flex items-center justify-center shrink-0`}>
                 <m.icon className="w-3 h-3" />
               </span>
@@ -248,18 +248,18 @@ export const QlibResultDisplay: React.FC<{ result: BacktestResult | QlibBacktest
       </div>
       <div className="grid grid-cols-4 gap-4">
         {secondaryMetrics.map((m) => (
-          <div key={m.label} className="bg-white rounded-2xl border border-gray-200 p-4 flex flex-col items-center text-center">
-            <div className="text-[10px] text-gray-400 font-bold mb-2">{m.label}</div>
+          <div key={m.label} className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col items-center text-center">
+            <div className="text-[10px] text-slate-400 font-bold mb-2">{m.label}</div>
             <div className={`w-full text-center text-lg font-bold ${m.color} leading-none`}>{m.value}</div>
           </div>
         ))}
       </div>
-      <div className="bg-white rounded-3xl border border-gray-200 p-6">
-        <h3 className="text-sm font-bold text-gray-800 mb-4">净值曲线</h3>
+      <div className="bg-white rounded-3xl border border-slate-200 p-6">
+        <h3 className="text-sm font-bold text-slate-800 mb-4">净值曲线</h3>
         <ReactECharts option={equityOption} style={{ height: '300px' }} />
       </div>
-      <div className="bg-white rounded-3xl border border-gray-200 p-6">
-        <h3 className="text-sm font-bold text-gray-800 mb-4">统计概览</h3>
+      <div className="bg-white rounded-3xl border border-slate-200 p-6">
+        <h3 className="text-sm font-bold text-slate-800 mb-4">统计概览</h3>
         <div className="grid grid-cols-2 gap-x-8">
           <StatItem label="初始资金" value={initialCapital ? `¥${initialCapital.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '-'} />
           <StatItem label="最终价值" value={finalValue ? `¥${finalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '-'} />
@@ -269,11 +269,11 @@ export const QlibResultDisplay: React.FC<{ result: BacktestResult | QlibBacktest
           <StatItem label="投资胜率" value={formatPercent((result as any).win_rate)} />
         </div>
         <div className="mt-6 flex gap-3">
-          <button onClick={() => setShowTrades(true)} className="flex-1 py-2 bg-gray-50 text-gray-700 rounded-xl text-xs font-bold border border-gray-200">交易详情</button>
+          <button onClick={() => setShowTrades(true)} className="flex-1 py-2 bg-slate-50 text-slate-700 rounded-xl text-xs font-bold border border-slate-200">交易详情</button>
           <button
             onClick={handleExportTradesCsv}
             disabled={isExporting}
-            className="flex-1 py-2 bg-gray-50 text-gray-700 rounded-xl text-xs font-bold border border-gray-200 inline-flex items-center justify-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed"
+            className="flex-1 py-2 bg-slate-50 text-slate-700 rounded-xl text-xs font-bold border border-slate-200 inline-flex items-center justify-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed"
           >
             <Download className="w-3.5 h-3.5" />
             {isExporting ? '导出中...' : '导出数据'}
@@ -341,7 +341,7 @@ export const ErrorLogModal: React.FC<{
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-md p-4">
-      <div className="bg-white rounded-3xl w-full max-w-3xl max-h-[85vh] overflow-hidden flex flex-col shadow-2xl border border-gray-100">
+      <div className="bg-white rounded-3xl w-full max-w-3xl max-h-[85vh] overflow-hidden flex flex-col shadow-2xl border border-slate-100">
         <div className="p-6 border-b flex items-center justify-between bg-red-50/50 text-red-700 font-bold">
           <div className="flex items-center gap-2">
             <X className="w-5 h-5 text-red-500 rotate-45" />
@@ -350,28 +350,28 @@ export const ErrorLogModal: React.FC<{
           <div className="flex items-center gap-2">
             <button
               onClick={handleCopy}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-gray-700 border border-gray-200 hover:bg-gray-50 shadow-sm"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 shadow-sm"
             >
               {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
               {copied ? '已复制' : '复制全文'}
             </button>
             <button
               onClick={onClose}
-              className="p-1 hover:bg-gray-200 rounded-lg transition-colors text-gray-400"
+              className="p-1 hover:bg-slate-200 rounded-lg transition-colors text-slate-400"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
         </div>
-        <div className="p-6 bg-gray-900 flex-1 overflow-auto custom-scrollbar">
+        <div className="p-6 bg-slate-900 flex-1 overflow-auto custom-scrollbar">
           <pre className="text-xs font-mono text-red-400 whitespace-pre-wrap leading-relaxed">
             {`Error: ${error}${traceback ? `\n\n${traceback}` : ''}`}
           </pre>
         </div>
-        <div className="p-4 border-t bg-gray-50 flex items-center justify-between">
+        <div className="p-4 border-t bg-slate-50 flex items-center justify-between">
           <div className="flex-1">
             {fixResult && (
-              <div className={`flex items-center gap-2 text-xs font-bold ${fixResult.success ? 'text-green-600' : 'text-red-600'} animate-in fade-in slide-in-from-left-2`}>
+              <div className={`flex items-center gap-2 text-xs font-bold ${fixResult.success ? 'text-emerald-600' : 'text-red-600'} animate-in fade-in slide-in-from-left-2`}>
                 {fixResult.success ? <Check className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
                 {fixResult.message}
               </div>
@@ -382,7 +382,7 @@ export const ErrorLogModal: React.FC<{
               <button
                 onClick={handleAIFix}
                 disabled={isFixing}
-                className="px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl font-bold hover:shadow-lg transition-all text-sm flex items-center gap-2 disabled:opacity-50"
+                className="px-4 py-2 bg-indigo-600 text-white rounded-xl font-bold hover:shadow-lg transition-all text-sm flex items-center gap-2 disabled:opacity-50"
               >
                 {isFixing ? (
                   <>
@@ -399,7 +399,7 @@ export const ErrorLogModal: React.FC<{
             )}
             <button
               onClick={onClose}
-              className="px-6 py-2 bg-white text-gray-700 border border-gray-200 rounded-xl font-bold hover:bg-gray-50 transition-all text-sm"
+              className="px-6 py-2 bg-white text-slate-700 border border-slate-200 rounded-xl font-bold hover:bg-slate-50 transition-all text-sm"
             >
               关闭
             </button>
@@ -411,9 +411,9 @@ export const ErrorLogModal: React.FC<{
 };
 
 const StatItem: React.FC<{ label: string; value: string | number }> = ({ label, value }) => (
-  <div className="flex justify-between gap-4 py-2 border-b border-gray-50 text-xs">
-    <span className="text-gray-500">{label}</span>
-    <span className="font-bold text-gray-800 text-right break-words max-w-[70%]">{value}</span>
+  <div className="flex justify-between gap-4 py-2 border-b border-slate-50 text-xs">
+    <span className="text-slate-500">{label}</span>
+    <span className="font-bold text-slate-800 text-right break-words max-w-[70%]">{value}</span>
   </div>
 );
 
@@ -540,7 +540,7 @@ const TradeListModal: React.FC<{ rows: TradeDisplayRow[]; onClose: () => void }>
         </div>
         <div className="flex-1 overflow-auto">
           <table className="w-full table-fixed text-xs">
-            <thead className="bg-gray-50 sticky top-0">
+            <thead className="bg-slate-50 sticky top-0">
               <tr>
                 <th className="w-[11.11%] px-3 py-3 text-center font-semibold">日期</th>
                 <th className="w-[11.11%] px-3 py-3 text-center font-semibold">代码</th>
@@ -555,12 +555,12 @@ const TradeListModal: React.FC<{ rows: TradeDisplayRow[]; onClose: () => void }>
             </thead>
             <tbody>
               {rows.map((t, i) => (
-                <tr key={i} className="border-b border-gray-50">
+                <tr key={i} className="border-b border-slate-50">
                   <td className="px-3 py-3 text-center whitespace-nowrap">{t.date}</td>
                   <td className="px-3 py-3 text-center font-bold whitespace-nowrap">{t.symbol}</td>
-                  <td className="px-3 py-3 text-center text-gray-500 truncate">{lookupStockName(nameIndex, t.symbol) || '-'}</td>
+                  <td className="px-3 py-3 text-center text-slate-500 truncate">{lookupStockName(nameIndex, t.symbol) || '-'}</td>
                   <td className="px-3 py-3 text-center">
-                    <span className={t.isBuy ? 'text-red-500' : 'text-green-500'}>
+                    <span className={t.isBuy ? 'text-red-500' : 'text-emerald-500'}>
                       {t.isBuy ? '买入' : '卖出'}
                     </span>
                   </td>

@@ -23,8 +23,8 @@ const ParamCell: React.FC<{ label: string; value: string; title?: string }> = ({
 const taskTone = (value?: string | null): string => {
     const s = String(value || '').toLowerCase();
     if (s === 'completed') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-    if (['running', 'dispatching', 'validating', 'queued'].includes(s)) return 'bg-blue-50 text-blue-700 border-blue-200';
-    if (s === 'failed' || s === 'cancelled') return 'bg-rose-50 text-rose-700 border-rose-200';
+    if (['running', 'dispatching', 'validating', 'queued'].includes(s)) return 'bg-indigo-50 text-indigo-700 border-indigo-200';
+    if (s === 'failed' || s === 'cancelled') return 'bg-red-50 text-red-700 border-red-200';
     return 'bg-slate-50 text-slate-600 border-slate-200';
 };
 
@@ -98,7 +98,7 @@ const RuntimeLayer: React.FC<RuntimeLayerProps> = ({
     return (
         <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4">
             <div className="flex items-center gap-2 mb-3">
-                <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-blue-50 text-blue-500 tracking-widest">RUNTIME</span>
+                <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-500 tracking-widest">RUNTIME</span>
                 <h3 className="font-bold text-slate-800 text-sm">运行状态</h3>
             </div>
 
@@ -145,7 +145,7 @@ const RuntimeLayer: React.FC<RuntimeLayerProps> = ({
                                         </div>
                                         <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
                                             <div
-                                                className="h-full rounded-full bg-gradient-to-r from-blue-500 via-cyan-400 to-emerald-400 transition-all"
+                                                className="h-full rounded-full bg-indigo-600 transition-all"
                                                 style={{ width: `${Math.max(0, Math.min(100, progress))}%` }}
                                             />
                                         </div>
@@ -224,9 +224,9 @@ const RuntimeLayer: React.FC<RuntimeLayerProps> = ({
                                     <div className="text-xs font-bold text-emerald-600/80 mb-0.5">成功</div>
                                     <div className="text-xl font-black text-emerald-700">{success}</div>
                                 </div>
-                                <div className="rounded-xl bg-rose-50 border border-rose-100 py-3 px-2">
-                                    <div className="text-xs font-bold text-rose-600/80 mb-0.5">失败</div>
-                                    <div className="text-xl font-black text-rose-700">{failed}</div>
+                                <div className="rounded-xl bg-red-50 border border-red-100 py-3 px-2">
+                                    <div className="text-xs font-bold text-red-600/80 mb-0.5">失败</div>
+                                    <div className="text-xl font-black text-red-700">{failed}</div>
                                 </div>
                                 <div className="rounded-xl bg-slate-50 border border-slate-200 py-3 px-2">
                                     <div className="text-xs font-bold text-slate-500 mb-0.5">跳过</div>

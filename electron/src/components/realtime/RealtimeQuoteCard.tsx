@@ -66,7 +66,7 @@ export const RealtimeQuoteCard: React.FC<RealtimeQuoteCardProps> = ({
       <div className="flex items-center justify-between mb-2">
         <div>
           <div className="font-semibold text-base">{quote.name}</div>
-          <div className="text-xs text-gray-500">{quote.symbol}</div>
+          <div className="text-xs text-slate-500">{quote.symbol}</div>
         </div>
         <div className="text-right">
           <div className="text-2xl font-bold" style={{ color: changeColor }}>
@@ -89,38 +89,38 @@ export const RealtimeQuoteCard: React.FC<RealtimeQuoteCardProps> = ({
       {showDetail && (
         <div className="grid grid-cols-2 gap-2 text-xs">
           <div className="flex justify-between">
-            <span className="text-gray-500">开盘:</span>
+            <span className="text-slate-500">开盘:</span>
             <span>{formatNumber(quote.open)}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-gray-500">最高:</span>
+            <span className="text-slate-500">最高:</span>
             <span style={{ color: '#f5222d' }}>{formatNumber(quote.high)}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-gray-500">最低:</span>
+            <span className="text-slate-500">最低:</span>
             <span style={{ color: '#52c41a' }}>{formatNumber(quote.low)}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-gray-500">昨收:</span>
+            <span className="text-slate-500">昨收:</span>
             <span>{formatNumber(quote.close)}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-gray-500">成交量:</span>
+            <span className="text-slate-500">成交量:</span>
             <span>{formatVolume(quote.volume)}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-gray-500">成交额:</span>
+            <span className="text-slate-500">成交额:</span>
             <span>{formatVolume(quote.amount)}</span>
           </div>
           {quote.bidPrice && (
             <div className="flex justify-between">
-              <span className="text-gray-500">买一:</span>
-              <span className="text-green-600">{formatNumber(quote.bidPrice)}</span>
+              <span className="text-slate-500">买一:</span>
+              <span className="text-emerald-600">{formatNumber(quote.bidPrice)}</span>
             </div>
           )}
           {quote.askPrice && (
             <div className="flex justify-between">
-              <span className="text-gray-500">卖一:</span>
+              <span className="text-slate-500">卖一:</span>
               <span className="text-red-600">{formatNumber(quote.askPrice)}</span>
             </div>
           )}
@@ -128,7 +128,7 @@ export const RealtimeQuoteCard: React.FC<RealtimeQuoteCardProps> = ({
       )}
 
       {/* 时间戳 */}
-      <div className="mt-2 text-xs text-gray-400 text-right">
+      <div className="mt-2 text-xs text-slate-400 text-right">
         {formatBackendTime(quote.timestamp, { withSeconds: false })}
       </div>
     </div>

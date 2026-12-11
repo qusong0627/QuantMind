@@ -48,9 +48,9 @@ const quickActions: QuickActionType[] = [
 ];
 
 const colorClasses = {
-  blue: 'bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200',
-  green: 'bg-green-50 hover:bg-green-100 text-green-700 border-green-200',
-  purple: 'bg-purple-50 hover:bg-purple-100 text-purple-700 border-purple-200',
+  blue: 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200',
+  green: 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200',
+  purple: 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200',
 };
 
 const QuickActions: React.FC = () => {
@@ -62,7 +62,7 @@ const QuickActions: React.FC = () => {
 
   return (
     <div className="space-y-3">
-      <h2 className="text-sm font-semibold text-gray-700 px-2">快速开始</h2>
+      <h2 className="text-sm font-semibold text-slate-700 px-2">快速开始</h2>
 
       <div className="space-y-2">
         {quickActions.map((action, index) => (

@@ -238,14 +238,14 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
         <div className="h-full p-3 flex flex-col gap-3">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {/* User Profile Card */}
-                <div className="bg-white rounded-2xl border border-gray-200 p-3 shadow-sm">
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm">
                     <div className="flex items-center gap-4 mb-3">
-                        <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center text-blue-600">
+                        <div className="w-12 h-12 bg-indigo-100 rounded-full flex items-center justify-center text-indigo-600">
                             <User size={24} />
                         </div>
                         <div>
-                            <h2 className="text-lg font-bold text-gray-800">模拟账户中心</h2>
-                            <p className="text-gray-500 font-mono text-sm">{tenantId}:{userId}</p>
+                            <h2 className="text-lg font-bold text-slate-800">模拟账户中心</h2>
+                            <p className="text-slate-500 font-mono text-sm">{tenantId}:{userId}</p>
                             <button 
                                 onClick={handleSyncTemplates}
                                 disabled={isSyncing}
@@ -256,20 +256,20 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
                             </button>
                         </div>
                         <div className="ml-auto">
-                            <span className="px-2 py-0.5 bg-green-100 text-green-700 text-xs rounded-full font-medium border border-green-200 flex items-center gap-1">
+                            <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 text-xs rounded-full font-medium border border-emerald-200 flex items-center gap-1">
                                 <Shield size={12} /> 已实名认证
                             </span>
                         </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2">
-                        <div className="bg-gray-50 p-2 rounded-xl">
-                            <div className="text-gray-500 text-xs mb-1">账户权限</div>
-                            <div className="font-medium text-sm text-gray-800">高级交易员</div>
+                        <div className="bg-slate-50 p-2 rounded-xl">
+                            <div className="text-slate-500 text-xs mb-1">账户权限</div>
+                            <div className="font-medium text-sm text-slate-800">高级交易员</div>
                         </div>
-                        <div className="bg-gray-50 p-2 rounded-lg">
-                            <div className="text-gray-500 text-xs mb-1">注册时间</div>
-                            <div className="font-medium text-sm text-gray-800">
+                        <div className="bg-slate-50 p-2 rounded-lg">
+                            <div className="text-slate-500 text-xs mb-1">注册时间</div>
+                            <div className="font-medium text-sm text-slate-800">
                                 {createdAt ? new Date(createdAt).toLocaleDateString() : '--'}
                             </div>
                         </div>
@@ -277,39 +277,39 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
                 </div>
 
                 {/* System Status Card */}
-                <div className="bg-white rounded-2xl border border-gray-200 p-3 shadow-sm">
-                    <h3 className="text-base font-bold text-gray-800 mb-2 flex items-center gap-2">
-                        <Activity className="text-purple-500" size={16} />
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm">
+                    <h3 className="text-base font-bold text-slate-800 mb-2 flex items-center gap-2">
+                        <Activity className="text-indigo-500" size={16} />
                         系统运行状态
                     </h3>
 
                     <div className="space-y-1.5">
-                        <div className="flex items-center justify-between p-1.5 bg-gray-50 rounded-xl">
+                        <div className="flex items-center justify-between p-1.5 bg-slate-50 rounded-xl">
                             <div className="flex items-center gap-2">
-                                <Server size={14} className="text-gray-500" />
-                                <span className="text-gray-700 text-sm">交易节点</span>
+                                <Server size={14} className="text-slate-500" />
+                                <span className="text-slate-700 text-sm">交易节点</span>
                             </div>
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isRunning ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isRunning ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
                                 {isRunning ? 'Running' : 'Stopped'}
                             </span>
                         </div>
 
-                        <div className="flex items-center justify-between p-1.5 bg-gray-50 rounded-lg">
+                        <div className="flex items-center justify-between p-1.5 bg-slate-50 rounded-lg">
                             <div className="flex items-center gap-2">
-                                <Database size={14} className="text-gray-500" />
-                                <span className="text-gray-700 text-sm">行情源</span>
+                                <Database size={14} className="text-slate-500" />
+                                <span className="text-slate-700 text-sm">行情源</span>
                             </div>
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border bg-emerald-50 text-emerald-600 border-emerald-200">
                                 远程 Redis
                             </span>
                         </div>
 
-                        <div className="flex items-center justify-between p-1.5 bg-gray-50 rounded-lg">
+                        <div className="flex items-center justify-between p-1.5 bg-slate-50 rounded-lg">
                             <div className="flex items-center gap-2">
-                                <Clock size={14} className="text-gray-500" />
-                                <span className="text-gray-700 text-sm">运行状态</span>
+                                <Clock size={14} className="text-slate-500" />
+                                <span className="text-slate-700 text-sm">运行状态</span>
                             </div>
-                            <span className="text-gray-800 font-mono text-xs">
+                            <span className="text-slate-800 font-mono text-xs">
                                 {isRunning ? '策略运行中' : '--'}
                             </span>
                         </div>
@@ -319,33 +319,33 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
 
             <div className="flex-1 grid grid-cols-1 xl:grid-cols-2 gap-3 min-h-0">
                 {/* Active Strategy Card */}
-                <div className="bg-white rounded-2xl border border-gray-200 p-3 shadow-sm flex flex-col min-h-0">
-                    <h3 className="text-base font-bold text-gray-800 mb-2 flex items-center gap-2">
-                        <Activity className="text-blue-500" size={16} />
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm flex flex-col min-h-0">
+                    <h3 className="text-base font-bold text-slate-800 mb-2 flex items-center gap-2">
+                        <Activity className="text-indigo-500" size={16} />
                         当前运行策略
                     </h3>
 
                     {activeStrategy ? (
-                        <div className="flex-1 flex flex-col justify-center items-center text-center p-4 bg-blue-50/50 rounded-2xl border border-blue-100 border-dashed">
-                            <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center text-blue-600 mb-3">
+                        <div className="flex-1 flex flex-col justify-center items-center text-center p-4 bg-indigo-50/50 rounded-2xl border border-indigo-100 border-dashed">
+                            <div className="w-16 h-16 bg-indigo-100 rounded-full flex items-center justify-center text-indigo-600 mb-3">
                                 <Database size={32} />
                             </div>
-                            <h2 className="text-xl font-bold text-gray-800 mb-1">{activeStrategy.name}</h2>
-                            <p className="text-gray-600 max-w-md mb-4 text-sm">{activeStrategy.description}</p>
+                            <h2 className="text-xl font-bold text-slate-800 mb-1">{activeStrategy.name}</h2>
+                            <p className="text-slate-600 max-w-md mb-4 text-sm">{activeStrategy.description}</p>
 
                             <div className="flex gap-3">
-                                <div className="text-left px-4 py-2 bg-white rounded-xl shadow-sm border border-gray-100">
-                                    <div className="text-[10px] text-gray-400">策略 ID</div>
-                                    <div className="font-mono text-gray-800 font-bold text-sm">{activeStrategy.id}</div>
+                                <div className="text-left px-4 py-2 bg-white rounded-xl shadow-sm border border-slate-100">
+                                    <div className="text-[10px] text-slate-400">策略 ID</div>
+                                    <div className="font-mono text-slate-800 font-bold text-sm">{activeStrategy.id}</div>
                                 </div>
-                                <div className="text-left px-4 py-2 bg-white rounded-lg shadow-sm border border-gray-100">
-                                    <div className="text-[10px] text-gray-400">运行环境</div>
-                                    <div className="font-mono text-gray-800 font-bold text-sm">Python 3.8 / Qlib</div>
+                                <div className="text-left px-4 py-2 bg-white rounded-lg shadow-sm border border-slate-100">
+                                    <div className="text-[10px] text-slate-400">运行环境</div>
+                                    <div className="font-mono text-slate-800 font-bold text-sm">Python 3.8 / Qlib</div>
                                 </div>
                             </div>
                         </div>
                     ) : (
-                        <div className="flex-1 flex flex-col justify-center items-center text-gray-400">
+                        <div className="flex-1 flex flex-col justify-center items-center text-slate-400">
                             <Server size={32} className="mb-2 opacity-50" />
                             <p className="text-sm">当前无运行中的策略</p>
                             <p className="text-xs mt-1">请前往 "策略管理" 页面启动策略</p>
@@ -354,26 +354,26 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
                 </div>
 
                 {/* Other Settings Card */}
-                <div className="bg-white rounded-2xl border border-gray-200 p-3 shadow-sm flex flex-col gap-2.5">
-                    <h3 className="text-base font-bold text-gray-800 flex items-center gap-2">
+                <div className="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm flex flex-col gap-2.5">
+                    <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
                         <Settings2 className="text-indigo-500" size={16} />
                         其他设置
                     </h3>
 
-                    <div className="grid grid-cols-2 gap-3 p-2.5 rounded-xl bg-gray-50 border border-gray-100">
+                    <div className="grid grid-cols-2 gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-100">
                         <div>
-                            <div className="text-[10px] text-gray-500 mb-0.5">
+                            <div className="text-[10px] text-slate-500 mb-0.5">
                                 {tradingMode === 'simulation' ? '当前模拟盘总资产' : '当前模拟总资产'}
                             </div>
-                            <div className="text-base font-bold text-gray-800">
+                            <div className="text-base font-bold text-slate-800">
                                 ¥{(modeAccount?.total_asset || 0).toLocaleString()}
                             </div>
                         </div>
                         <div>
-                            <div className="text-[10px] text-gray-500 mb-0.5">
+                            <div className="text-[10px] text-slate-500 mb-0.5">
                                 {tradingMode === 'simulation' ? '当前现金（模拟账户）' : '当前现金（模拟账户）'}
                             </div>
-                            <div className="text-base font-bold text-gray-800">
+                            <div className="text-base font-bold text-slate-800">
                                 {independentCash === null ? '账户未上报' : `¥${independentCash.toLocaleString()}`}
                             </div>
                         </div>
@@ -381,12 +381,12 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
 
                         {tradingMode === 'simulation' ? (
                             <>
-                                <div className="p-2 rounded-xl border border-gray-200 bg-gray-50/50">
-                                    <div className="text-sm font-semibold text-gray-800 mb-1.5">
+                                <div className="p-2 rounded-xl border border-slate-200 bg-slate-50/50">
+                                    <div className="text-sm font-semibold text-slate-800 mb-1.5">
                                         模拟盘运行状态
                                     </div>
-                                    <div className="text-xs text-gray-500 leading-relaxed">
-                                        当前统计基准固定为 <span className="font-bold text-gray-700">¥{configuredInitialCash.toLocaleString()}</span>。
+                                    <div className="text-xs text-slate-500 leading-relaxed">
+                                        当前统计基准固定为 <span className="font-bold text-slate-700">¥{configuredInitialCash.toLocaleString()}</span>。
                                         如需重新开始，请点击下方重置按钮。重置将清空所有持仓并恢复初始现金。
                                     </div>
                                 </div>
@@ -394,7 +394,7 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
                                     <button
                                         onClick={handleResetSimulation}
                                         disabled={resettingSimulation || loadingSettings}
-                                        className="px-3 py-2 rounded-xl bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                                        className="px-3 py-2 rounded-xl bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 transition-colors disabled:bg-slate-300 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                                     >
                                         <RefreshCw size={14} className={resettingSimulation ? 'animate-spin' : ''} />
                                         {resettingSimulation ? '重置中...' : '重置模拟盘'}
@@ -410,8 +410,8 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
                                 </div>
                             </>
                         ) : (
-                            <div className="p-2 rounded-xl border border-gray-200">
-                                <div className="text-sm font-semibold text-gray-800 mb-1.5">
+                            <div className="p-2 rounded-xl border border-slate-200">
+                                <div className="text-sm font-semibold text-slate-800 mb-1.5">
                                     统计基准校准 (PnL Baseline)
                                 </div>
                                 <div className="flex flex-col gap-2">
@@ -422,12 +422,12 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
                                             min={0}
                                             value={draftInitialCash}
                                             onChange={(e) => setDraftInitialCash(Number(e.target.value || 0))}
-                                            className="flex-1 px-3 py-2 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm font-mono"
+                                            className="flex-1 px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-mono"
                                             placeholder="请输入模拟初始资金基准"
                                         />
                                         <button
                                             onClick={handleSaveInitialCash}
-                                            className="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold transition-all shadow-sm active:scale-95"
+                                            className="px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-bold transition-all shadow-sm active:scale-95"
                                         >
                                             保存
                                         </button>
@@ -450,13 +450,13 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
                                         </button>
                                     </div>
                                 </div>
-                                <div className="mt-2 text-[10px] text-gray-400">
+                                <div className="mt-2 text-[10px] text-slate-400">
                                     修改此金额会即时改变"总盈亏"的统计起点。
                                 </div>
                             </div>
                         )}
 
-                    <div className="text-xs text-gray-500">
+                    <div className="text-xs text-slate-500">
                         当前统计基准：¥{configuredInitialCash.toLocaleString()}
                     </div>
                     {snapshotNotice && (
@@ -503,8 +503,8 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
                                 <Upload size={24} />
                             </div>
                             <div className="text-center">
-                                <p className="text-sm font-bold text-gray-700">点击或拖拽上传持仓截图</p>
-                                <p className="text-xs text-gray-500 mt-1">支持多张图片同时识别，请确保股票代码和数量清晰可见</p>
+                                <p className="text-sm font-bold text-slate-700">点击或拖拽上传持仓截图</p>
+                                <p className="text-xs text-slate-500 mt-1">支持多张图片同时识别，请确保股票代码和数量清晰可见</p>
                             </div>
                         </div>
                     </div>
@@ -513,7 +513,7 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
                     {ocrFiles.length > 0 && (
                         <div className="flex flex-wrap gap-2">
                             {ocrFiles.map((file, idx) => (
-                                <div key={idx} className="relative w-20 h-20 rounded-lg overflow-hidden border border-gray-200 shadow-sm">
+                                <div key={idx} className="relative w-20 h-20 rounded-lg overflow-hidden border border-slate-200 shadow-sm">
                                     <img src={URL.createObjectURL(file)} className="w-full h-full object-cover" alt="upload" />
                                     <button 
                                         onClick={() => {
@@ -537,7 +537,7 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
                             </div>
                             <div className="max-h-[280px] overflow-y-auto">
                                 <table className="w-full text-sm">
-                                    <thead className="bg-gray-50 text-gray-500 text-[11px] sticky top-0">
+                                    <thead className="bg-slate-50 text-slate-500 text-[11px] sticky top-0">
                                         <tr>
                                             <th className="px-4 py-2 text-left">代码/名称</th>
                                             <th className="px-4 py-2 text-right">持仓数量</th>
@@ -545,14 +545,14 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
                                             <th className="px-4 py-2 text-right">参考市值</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-gray-100">
+                                    <tbody className="divide-y divide-slate-100">
                                         {ocrResults.map((item, idx) => (
-                                            <tr key={idx} className="hover:bg-gray-50 transition-colors">
+                                            <tr key={idx} className="hover:bg-slate-50 transition-colors">
                                                 <td className="px-4 py-3">
-                                                    <div className="font-bold text-gray-800">{item.symbol}</div>
-                                                    <div className="text-[11px] text-gray-400">{item.name || '未知股票'}</div>
+                                                    <div className="font-bold text-slate-800">{item.symbol}</div>
+                                                    <div className="text-[11px] text-slate-400">{item.name || '未知股票'}</div>
                                                 </td>
-                                                <td className="px-4 py-3 text-right font-mono text-blue-600 font-bold">
+                                                <td className="px-4 py-3 text-right font-mono text-indigo-600 font-bold">
                                                     {Number(item.quantity).toLocaleString()}
                                                 </td>
                                                 <td className="px-4 py-3 text-right font-mono">
@@ -561,7 +561,7 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
                                                         maximumFractionDigits: 3,
                                                     })}
                                                 </td>
-                                                <td className="px-4 py-3 text-right font-mono font-bold text-gray-700">
+                                                <td className="px-4 py-3 text-right font-mono font-bold text-slate-700">
                                                     ¥{Number(item.market_value || 0).toLocaleString()}
                                                 </td>
                                             </tr>
@@ -577,7 +577,7 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
                         <button
                             onClick={handleOcrAnalyze}
                             disabled={ocrLoading || ocrFiles.length === 0}
-                            className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-bold shadow-lg shadow-indigo-100 hover:bg-indigo-700 transition-all disabled:bg-gray-300 disabled:shadow-none flex items-center justify-center gap-2"
+                            className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-bold shadow-sm hover:bg-indigo-700 transition-all disabled:bg-slate-300 disabled:shadow-none flex items-center justify-center gap-2"
                         >
                             {ocrLoading ? <RefreshCw size={16} className="animate-spin" /> : <Camera size={16} />}
                             {ocrLoading ? '正在通过 Qwen-VL 识别中...' : '开始解析图片'}
@@ -587,7 +587,7 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
                             <button
                                 onClick={handleConfirmOcrSync}
                                 disabled={isSyncingHoldings}
-                                className="px-8 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold shadow-lg shadow-emerald-100 hover:bg-emerald-700 transition-all flex items-center justify-center gap-2"
+                                className="px-8 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold shadow-sm hover:bg-emerald-700 transition-all flex items-center justify-center gap-2"
                             >
                                 {isSyncingHoldings ? <RefreshCw size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
                                 {isSyncingHoldings ? '正在同步...' : '确认同步持仓'}
@@ -595,7 +595,7 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
                         )}
                     </div>
 
-                    <p className="text-[10px] text-gray-400 text-center">
+                    <p className="text-[10px] text-slate-400 text-center">
                         提示：同步操作将覆盖模拟盘现有持仓，请谨慎操作。识别结果仅供参考，请核对后再确认。
                     </p>
                 </div>

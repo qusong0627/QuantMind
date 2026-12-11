@@ -304,11 +304,11 @@ export const RiskControlTab: React.FC<Props> = () => {
         <div className="h-full overflow-auto p-6 pb-[96px]">
             {/* 页头 */}
             <div className="mb-5 flex flex-wrap items-center gap-4">
-                <h3 className="flex items-center whitespace-nowrap text-base font-bold text-gray-800">
-                    <ShieldCheck className="mr-2 text-blue-600" size={18} />
+                <h3 className="flex items-center whitespace-nowrap text-base font-bold text-slate-800">
+                    <ShieldCheck className="mr-2 text-indigo-600" size={18} />
                     风险控制
                 </h3>
-                <p className="text-xs text-gray-500">
+                <p className="text-xs text-slate-500">
                     触发规则独立扫描（默认 60 秒）；触及后模拟盘自动平仓并当日禁买。本人规则可新建/编辑/删除，全局规则仅可删除。
                 </p>
                 <div className="ml-auto">

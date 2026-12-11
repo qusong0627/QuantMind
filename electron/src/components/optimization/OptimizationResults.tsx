@@ -63,41 +63,41 @@ export const OptimizationResults: React.FC<Props> = ({
 
   if (!bestTask) {
     return (
-      <div className="bg-white rounded-2xl border border-gray-200 p-6 text-center text-gray-500">
+      <div className="bg-white rounded-2xl border border-slate-200 p-6 text-center text-slate-500">
         暂无可展示的优化结果
       </div>
     );
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-5">
+    <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5">
       <div className="flex items-center justify-between">
-        <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
+        <h3 className="text-lg font-semibold text-slate-900 flex items-center gap-2">
           <Trophy className="w-5 h-5 text-amber-600" />
           优化结果摘要
         </h3>
-        <span className="text-sm text-gray-600">已评估 {completedTasks.length} 组参数</span>
+        <span className="text-sm text-slate-600">已评估 {completedTasks.length} 组参数</span>
       </div>
 
       <div className="grid grid-cols-3 gap-4">
-        <div className="rounded-2xl border border-gray-200 p-4 bg-amber-50/70">
-          <div className="text-sm text-gray-600 mb-1">最优参数</div>
-          <div className="text-xl font-bold text-gray-900 flex items-center gap-2">
+        <div className="rounded-2xl border border-slate-200 p-4 bg-amber-50/70">
+          <div className="text-sm text-slate-600 mb-1">最优参数</div>
+          <div className="text-xl font-bold text-slate-900 flex items-center gap-2">
             <SlidersHorizontal className="w-4 h-4 text-amber-700" />
             topk={bestTask.topk}, n_drop={bestTask.n_drop}
           </div>
         </div>
 
-        <div className="rounded-2xl border border-gray-200 p-4">
-          <div className="text-sm text-gray-600 mb-1">{getMetricLabel(targetMetric)}</div>
+        <div className="rounded-2xl border border-slate-200 p-4">
+          <div className="text-sm text-slate-600 mb-1">{getMetricLabel(targetMetric)}</div>
           <div className="text-xl font-bold text-indigo-700">
             {formatMetricValue(getMetricValue(bestTask, targetMetric), targetMetric)}
           </div>
         </div>
 
-        <div className="rounded-2xl border border-gray-200 p-4">
-          <div className="text-sm text-gray-600 mb-1">相对基线提升</div>
-          <div className="text-xl font-bold text-rose-600 flex items-center gap-2">
+        <div className="rounded-2xl border border-slate-200 p-4">
+          <div className="text-sm text-slate-600 mb-1">相对基线提升</div>
+          <div className="text-xl font-bold text-red-600 flex items-center gap-2">
             <TrendingUp className="w-4 h-4" />
             {improvement && improvement.percent !== null && improvement.percent !== undefined
               ? `${improvement.percent >= 0 ? '+' : ''}${improvement.percent.toFixed(2)}%`
@@ -105,7 +105,7 @@ export const OptimizationResults: React.FC<Props> = ({
                 ? improvement.absolute.toFixed(4)
                 : '暂无可比基线'}
           </div>
-          <div className="text-xs text-gray-500 mt-1">
+          <div className="text-xs text-slate-500 mt-1">
             {baselineTask
               ? `基线：topk=${baselineTask.topk}, n_drop=${baselineTask.n_drop} · ${getMetricLabel(targetMetric)} ${formatMetricValue(getMetricValue(baselineTask, targetMetric), targetMetric)}`
               : baselineParams
@@ -115,15 +115,15 @@ export const OptimizationResults: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="flex items-center justify-between rounded-2xl border border-blue-200 bg-blue-50 p-4">
-        <div className="text-sm text-blue-900">
+      <div className="flex items-center justify-between rounded-2xl border border-indigo-200 bg-indigo-50 p-4">
+        <div className="text-sm text-indigo-900">
           <div className="font-semibold">一键回填参数到快速回测</div>
           <div className="mt-1">将最优 topk / n_drop 与优化区间写入回测中心配置</div>
         </div>
         <button
           type="button"
           onClick={() => onApplyBestParams?.({ topk: bestTask.topk, n_drop: bestTask.n_drop })}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors"
+          className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition-colors"
         >
           <CheckCircle2 className="w-4 h-4" />
           一键回填

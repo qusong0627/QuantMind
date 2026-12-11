@@ -470,14 +470,14 @@ export const ModelRegistryPage: React.FC = () => {
             <div className="px-5 pt-5 pb-4 border-b border-slate-50">
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-blue-600 flex items-center justify-center shadow shadow-blue-500/30 text-white">
+                  <div className="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center shadow shadow-sm text-white">
                     <Layers size={17} />
                   </div>
                   <span className="text-[15px] font-black text-slate-800 tracking-tight">模型资产库 ({marketConfig.label})</span>
                 </div>
                 <button
                   onClick={() => loadModels()}
-                  className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-all"
+                  className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-all"
                 >
                   <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
                 </button>
@@ -496,7 +496,7 @@ export const ModelRegistryPage: React.FC = () => {
                 onClick={() => setShowArchived(false)}
                 className={clsx(
                   'flex-1 py-1 rounded-lg text-[10px] font-black tracking-widest transition-all',
-                  !showArchived ? 'bg-blue-600 text-white shadow shadow-blue-200' : 'text-slate-400 hover:text-slate-600'
+                  !showArchived ? 'bg-indigo-600 text-white shadow shadow-sm' : 'text-slate-400 hover:text-slate-600'
                 )}
               >使用中 ({activeModels.length})</button>
               <button
@@ -516,7 +516,7 @@ export const ModelRegistryPage: React.FC = () => {
                   <Empty description={<span className="text-xs text-slate-400">暂无模型</span>} />
                   <Button
                     type="primary" size="small"
-                    className="rounded-xl bg-blue-600 border-none font-bold text-xs"
+                    className="rounded-xl bg-indigo-600 border-none font-bold text-xs"
                     icon={<Brain size={12} />}
                     onClick={() => navigate('/model-training')}
                   >去训练模型</Button>
@@ -525,8 +525,8 @@ export const ModelRegistryPage: React.FC = () => {
                 <>
                   <div className="px-2 pt-2 pb-1 flex items-center justify-between">
                     <div className="flex items-center gap-1.5">
-                      <Brain size={10} className="text-blue-500" />
-                      <span className="text-[9px] font-black text-blue-500 tracking-widest">我的模型资产</span>
+                      <Brain size={10} className="text-indigo-500" />
+                      <span className="text-[9px] font-black text-indigo-500 tracking-widest">我的模型资产</span>
                     </div>
                   </div>
                   {displayModels.map(model => (
@@ -547,7 +547,7 @@ export const ModelRegistryPage: React.FC = () => {
               <Button
                 type="primary"
                 icon={<Compass size={15} />}
-                className="w-full rounded-xl h-9 bg-blue-600 hover:bg-blue-500 border-none font-bold text-xs shadow-sm flex items-center justify-center gap-1.5"
+                className="w-full rounded-xl h-9 bg-indigo-600 hover:bg-indigo-500 border-none font-bold text-xs shadow-sm flex items-center justify-center gap-1.5"
                 onClick={() => navigate('/model-hub')}
               >
                 模型广场
@@ -603,7 +603,7 @@ export const ModelRegistryPage: React.FC = () => {
                           {extractModelType(selectedModel)}
                         </Tag>
                         {getMeta(selectedModel).feature_count && (
-                          <Tag className="rounded-xl border-none text-[9px] font-black bg-purple-50 text-purple-600 m-0">
+                          <Tag className="rounded-xl border-none text-[9px] font-black bg-indigo-50 text-indigo-600 m-0">
                             {getMeta(selectedModel).feature_count} 维
                           </Tag>
                         )}
@@ -622,7 +622,7 @@ export const ModelRegistryPage: React.FC = () => {
                     <div className="flex gap-2 flex-shrink-0">
                       <Button
                         icon={<Sparkles size={13} />}
-                        className="rounded-xl h-9 px-4 font-bold border-blue-200 text-blue-600 bg-blue-50/50 hover:bg-blue-100 text-xs"
+                        className="rounded-xl h-9 px-4 font-bold border-indigo-200 text-indigo-600 bg-indigo-50/50 hover:bg-indigo-100 text-xs"
                         onClick={() => setShowPublishModal(true)}
                       >
                         发布到广场
@@ -770,7 +770,7 @@ export const ModelRegistryPage: React.FC = () => {
           {/* Header */}
           <div className="px-8 py-6 border-b border-slate-50 flex items-center justify-between bg-white">
             <div className="flex items-center gap-4">
-              <div className="w-11 h-11 bg-blue-50 rounded-2xl flex items-center justify-center text-blue-600 shadow-sm border border-blue-100">
+              <div className="w-11 h-11 bg-indigo-50 rounded-2xl flex items-center justify-center text-indigo-600 shadow-sm border border-indigo-100">
                 <Code size={20} />
               </div>
               <div>
@@ -795,7 +795,7 @@ export const ModelRegistryPage: React.FC = () => {
                 onClick={() => setActiveConfigTab('meta')}
                 className={clsx(
                   "px-4 py-1.5 text-[10px] font-black tracking-widest rounded-lg transition-all",
-                  activeConfigTab === 'meta' ? "bg-white text-blue-600 shadow-sm" : "text-slate-400 hover:text-slate-600"
+                  activeConfigTab === 'meta' ? "bg-white text-indigo-600 shadow-sm" : "text-slate-400 hover:text-slate-600"
                 )}
               >
                 元数据
@@ -804,7 +804,7 @@ export const ModelRegistryPage: React.FC = () => {
                 onClick={() => setActiveConfigTab('metrics')}
                 className={clsx(
                   "px-4 py-1.5 text-[10px] font-black tracking-widest rounded-lg transition-all",
-                  activeConfigTab === 'metrics' ? "bg-white text-blue-600 shadow-sm" : "text-slate-400 hover:text-slate-600"
+                  activeConfigTab === 'metrics' ? "bg-white text-indigo-600 shadow-sm" : "text-slate-400 hover:text-slate-600"
                 )}
               >
                 指标
@@ -826,7 +826,7 @@ export const ModelRegistryPage: React.FC = () => {
             {/* Actions */}
             <div className="mt-6 flex justify-between items-center">
               <div className="flex items-center gap-2 text-[10px] text-slate-400 font-bold">
-                <Shield size={12} className="text-blue-500" />
+                <Shield size={12} className="text-indigo-500" />
                 资产受保护资源，仅供审计查看
               </div>
               <div className="flex gap-3">
@@ -839,7 +839,7 @@ export const ModelRegistryPage: React.FC = () => {
                 <Button 
                   type="primary" 
                   icon={<Download size={14} />}
-                  className="rounded-xl h-10 px-8 font-black bg-blue-600 border-none shadow-lg shadow-blue-200" 
+                  className="rounded-xl h-10 px-8 font-black bg-indigo-600 border-none shadow-sm" 
                   onClick={() => {
                     const txt = activeConfigTab === 'meta'
                       ? JSON.stringify(selectedModel?.metadata_json ?? {}, null, 2)

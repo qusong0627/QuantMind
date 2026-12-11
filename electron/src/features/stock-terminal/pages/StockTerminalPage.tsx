@@ -237,8 +237,8 @@ export default function StockTerminalPage() {
         {/* 顶栏：标题 + 居中搜索框（1fr auto 1fr 网格保证搜索框视口严格居中，不随右侧内容宽度偏移）+ 价格/模型 */}
         <header className={PAGE_LAYOUT.headerClass} style={{ height: `${PAGE_LAYOUT.headerHeight}px`, display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center' }}>
           <div className="flex items-center gap-3 min-w-0 justify-self-start">
-            <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-violet-500 rounded-2xl flex items-center justify-center shadow-lg shrink-0">
-              <CandlestickChart className="w-5 h-5 text-white" />
+            <div className="w-10 h-10 bg-indigo-50 border border-indigo-100 rounded-2xl flex items-center justify-center shrink-0">
+              <CandlestickChart className="w-5 h-5 text-indigo-600" />
             </div>
             <div className="flex items-center min-w-0">
               <h1 className="text-lg font-bold text-slate-800 tracking-tight whitespace-nowrap">个股终端</h1>
@@ -251,7 +251,7 @@ export default function StockTerminalPage() {
             <div className="hidden md:flex items-center gap-2 text-[11px] text-slate-500 justify-self-end">
               <span className="font-mono font-bold text-slate-700">{selected.symbol}</span>
               <span className="text-slate-300">·</span>
-              <span className={`font-mono font-bold ${up ? 'text-rose-500' : 'text-emerald-500'}`}>
+              <span className={`font-mono font-bold ${up ? 'text-red-600' : 'text-emerald-600'}`}>
                 {profile?.close?.toFixed(3) ?? selected.close?.toFixed(3) ?? '--'}
               </span>
               <span className="text-slate-300">·</span>
@@ -272,9 +272,9 @@ export default function StockTerminalPage() {
           )}
         </header>
         {selected && (
-          <div className="mx-0 px-4 py-2 bg-gradient-to-r from-blue-50/60 via-violet-50/40 to-transparent border-b border-slate-100 flex items-center gap-2.5">
-            <div className="w-6 h-6 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
-              <Info className="w-3.5 h-3.5 text-blue-500" />
+          <div className="mx-0 px-4 py-2 bg-indigo-50/50 border-b border-slate-200/70 flex items-center gap-2.5">
+            <div className="w-6 h-6 rounded-lg bg-indigo-100/80 flex items-center justify-center shrink-0">
+              <Info className="w-3.5 h-3.5 text-indigo-600" />
             </div>
             <p className="text-xs leading-none text-slate-600 flex-1">
               <span className="font-bold text-slate-700">模型推理分说明：</span>
@@ -285,9 +285,9 @@ export default function StockTerminalPage() {
 
         {/* 主体 */}
         {!selected ? (
-          <div className="flex-1 flex flex-col items-center justify-center gap-3 bg-gray-50/50 p-8 text-center">
-            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-500 to-violet-500 flex items-center justify-center shadow-md">
-              <Search className="w-6 h-6 text-white" />
+          <div className="flex-1 flex flex-col items-center justify-center gap-3 bg-[#f4f6f8] p-8 text-center">
+            <div className="w-14 h-14 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center">
+              <Search className="w-6 h-6 text-indigo-600" />
             </div>
             <div className="text-sm font-bold text-slate-700">在上方搜索框输入代码或名称开始</div>
             <div className="text-xs text-slate-400 max-w-[420px] leading-relaxed">
@@ -300,18 +300,18 @@ export default function StockTerminalPage() {
             </div>
           </div>
         ) : (
-          <div className="flex flex-1 min-h-0 overflow-hidden bg-gray-50/50 p-4 gap-4">
+          <div className="flex flex-1 min-h-0 overflow-hidden bg-[#f4f6f8] p-4 gap-4">
             {/* 左侧：K线大图（推理分数在底部独立副图，与主图 x 轴对齐） */}
             <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
               {/* K线卡 */}
-              <div className="flex-1 min-h-0 flex flex-col rounded-3xl bg-white border border-purple-100/80 shadow-sm overflow-hidden">
+              <div className="flex-1 min-h-0 flex flex-col rounded-3xl bg-white border border-slate-200/70 shadow-sm overflow-hidden">
                 <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100 bg-slate-50/60 shrink-0">
                   <div className="flex items-center gap-4 min-w-0">
                     <span className="text-xs font-black text-slate-700 truncate">
                       {selected.name} <span className="font-mono text-[11px] text-slate-400">{selected.symbol}</span>
                     </span>
                     {profile && (
-                      <span className={`text-[11px] font-mono font-bold ${up ? 'text-rose-500' : 'text-emerald-500'}`}>
+                      <span className={`text-[11px] font-mono font-bold ${up ? 'text-red-600' : 'text-emerald-600'}`}>
                         {profile.close?.toFixed(3) ?? '--'} {up ? '+' : ''}{(profile.pct_change ?? 0).toFixed(3)}%
                       </span>
                     )}
@@ -320,7 +320,7 @@ export default function StockTerminalPage() {
                         <span className="text-slate-300">·</span>
                         <span className="flex items-center gap-0.5 text-slate-500">
                           {scoreShown.up
-                            ? <TrendingUp className="w-3 h-3 text-rose-500" />
+                            ? <TrendingUp className="w-3 h-3 text-red-600" />
                             : <TrendingDown className="w-3 h-3 text-emerald-500" />}
                           <span className="font-mono font-bold text-slate-700">{scoreShown.value.toFixed(4)}</span>
                         </span>
@@ -328,7 +328,7 @@ export default function StockTerminalPage() {
                     )}
                     {modelName && <span className="hidden xl:inline text-[10px] font-mono text-indigo-500 truncate max-w-[120px]">· {modelName}</span>}
                     {signalDate && (
-                      <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded-md bg-blue-50 border border-blue-100 text-blue-600 font-bold">
+                      <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded-md bg-indigo-50 border border-indigo-100 text-indigo-600 font-bold">
                         历史 {signalDate}
                       </span>
                     )}
@@ -339,7 +339,7 @@ export default function StockTerminalPage() {
                         <button
                           key={p.key}
                           onClick={() => setPeriod(p.key)}
-                          className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors ${period === p.key ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                          className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors ${period === p.key ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                         >
                           {p.label}
                         </button>
@@ -349,7 +349,7 @@ export default function StockTerminalPage() {
                         <button
                           key={a.key}
                           onClick={() => setAdjust(a.key)}
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors ${adjust === a.key ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors ${adjust === a.key ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                         >
                           {a.label}
                         </button>
@@ -389,7 +389,7 @@ export default function StockTerminalPage() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="w-7 h-7 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 shrink-0">
+                        <span className="w-7 h-7 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shrink-0">
                           <Building2 className="w-3.5 h-3.5" />
                         </span>
                         <span className="text-[15px] font-black text-slate-800 truncate">{profile?.name ?? selected.name}</span>
@@ -398,7 +398,7 @@ export default function StockTerminalPage() {
                         </span>
                       </div>
                       <div className="mt-1 flex items-center gap-2 flex-wrap text-[11px]">
-                        <span className={`font-mono font-bold ${up ? 'text-rose-500' : 'text-emerald-500'}`}>
+                        <span className={`font-mono font-bold ${up ? 'text-red-600' : 'text-emerald-600'}`}>
                           {profile?.close?.toFixed(3) ?? selected.close?.toFixed(3) ?? '--'} {up ? '+' : ''}
                           {(profile?.pct_change ?? selected.pct_change ?? 0).toFixed(3)}%
                         </span>
@@ -426,7 +426,7 @@ export default function StockTerminalPage() {
                           <span className="text-[10px] font-bold text-slate-400 shrink-0 pt-0.5">宽基</span>
                           <div className="flex flex-wrap gap-1.5 min-w-0 flex-1">
                             {profile.index_membership.map((m) => (
-                              <span key={m.index_code} className="shrink-0 text-[10px] px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-100 font-bold">
+                              <span key={m.index_code} className="shrink-0 text-[10px] px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-600 border border-indigo-100 font-bold">
                                 {m.index_name}
                               </span>
                             ))}
@@ -458,14 +458,14 @@ export default function StockTerminalPage() {
                       <button
                         key={t.id}
                         onClick={() => setDetailTab(t.id)}
-                        className={`px-2 py-1.5 rounded-full text-[11px] font-bold border transition-colors ${detailTab === t.id ? 'bg-blue-600 text-white border-blue-600 shadow-sm' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-white hover:border-slate-300'}`}
+                        className={`px-2 py-1.5 rounded-full text-[11px] font-bold border transition-colors ${detailTab === t.id ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-white hover:border-slate-300'}`}
                       >
                         {t.label}
                       </button>
                     ))}
                   </div>
                 </div>
-                <div className="flex-1 min-h-0 overflow-y-auto p-3 pb-16 bg-gray-50/30 custom-scrollbar">
+                <div className="flex-1 min-h-0 overflow-y-auto p-3 pb-16 bg-[#f6f8fa] custom-scrollbar">
                   <div className={detailTab === 'overview' ? '[&>div]:!grid-cols-1 [&>div]:!gap-3' : ''}>
                     {detailTab === 'overview' && <OverviewTab profile={profile} />}
                     {detailTab === 'financials' && <FinancialsTab symbol={selected.symbol} asof={signalDate} />}

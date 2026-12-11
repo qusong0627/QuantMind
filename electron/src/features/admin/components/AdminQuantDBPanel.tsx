@@ -513,7 +513,7 @@ export const LocalScanModal: React.FC<LocalScanModalProps> = ({ open, onClose, o
 
                 {/* 扫描进度 / 结果 */}
                 {job && (
-                    <div className="p-3 bg-gray-50 rounded space-y-2">
+                    <div className="p-3 bg-slate-50 rounded space-y-2">
                         <Space wrap>
                             <Text strong>{job.job_id}</Text>
                             <Tag
@@ -836,7 +836,7 @@ export const ModelScopeInitModal: React.FC<ModelScopeInitModalProps> = ({ open, 
 
                 {/* 拉取进度 / 结果 */}
                 {job && (
-                    <div className="p-3 bg-gray-50 rounded space-y-2">
+                    <div className="p-3 bg-slate-50 rounded space-y-2">
                         <Space wrap>
                             <Text strong>{job.job_id}</Text>
                             <Tag

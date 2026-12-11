@@ -259,7 +259,7 @@ export const AdminStrategyTemplates: React.FC = () => {
             ellipsis: true,
             render: (v) => (
                 <Tooltip title={v}>
-                    <span className="text-gray-600 text-sm">{v}</span>
+                    <span className="text-slate-600 text-sm">{v}</span>
                 </Tooltip>
             ),
         },
@@ -366,8 +366,8 @@ export const AdminStrategyTemplates: React.FC = () => {
                         onClick={() => setFilterCategory(key)}
                         className={`px-3 py-1.5 text-sm rounded-lg font-medium transition-colors border ${
                             filterCategory === key
-                                ? 'bg-blue-600 text-white border-blue-600'
-                                : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300 hover:text-blue-600'
+                                ? 'bg-indigo-600 text-white border-indigo-600'
+                                : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-300 hover:text-indigo-600'
                         }`}
                     >
                         {label}

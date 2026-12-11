@@ -33,7 +33,7 @@ function isFactorLine(msg: string): boolean {
 function renderLogMessage(msg: string, level: LogEntry['level']) {
   const baseClass = level === 'error' ? 'text-destructive'
     : level === 'warning' ? 'text-warning'
-    : level === 'success' ? 'text-green-400'
+    : level === 'success' ? 'text-emerald-400'
     : 'text-slate-300';
 
   // Multi-line code blocks
@@ -59,7 +59,7 @@ function renderLogMessage(msg: string, level: LogEntry['level']) {
 
   // Highlight specific patterns
   if (isLlmLine(msg)) {
-    return <span className="text-violet-300">{msg}</span>;
+    return <span className="text-indigo-300">{msg}</span>;
   }
   if (isFactorLine(msg)) {
     return <span className="text-amber-300">{msg}</span>;

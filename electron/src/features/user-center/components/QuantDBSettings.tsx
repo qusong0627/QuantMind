@@ -92,7 +92,7 @@ export const QuantDBSettings: React.FC = () => {
       {/* 顶部标题卡片 (精简单行，全宽铺开) */}
       <div className="bg-white rounded-2xl border border-slate-200/80 px-5 py-3.5 shadow-xs flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white shadow-sm">
+          <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm">
             <Database className="w-4 h-4" />
           </div>
           <div>
@@ -110,9 +110,9 @@ export const QuantDBSettings: React.FC = () => {
         <div className="flex items-center gap-2">
           <Button
             size="small"
-            icon={<ExternalLink className="w-3 h-3 text-blue-600" />}
+            icon={<ExternalLink className="w-3 h-3 text-indigo-600" />}
             onClick={openQuantDBWebsite}
-            className="rounded-lg font-bold text-xs h-7 px-3 bg-gradient-to-r from-blue-50 to-indigo-50 border-blue-200 text-blue-600 hover:text-blue-700 hover:border-blue-300"
+            className="rounded-lg font-bold text-xs h-7 px-3 bg-indigo-50 border-indigo-200 text-indigo-600 hover:text-indigo-700 hover:border-indigo-300"
           >
             注册 / 官网
           </Button>
@@ -134,7 +134,7 @@ export const QuantDBSettings: React.FC = () => {
         <div className="bg-white rounded-xl border border-slate-200/80 p-3 shadow-2xs text-center">
           <div className="flex items-center justify-center text-slate-400 text-[11px] font-semibold gap-1.5">
             <span>SDK 状态</span>
-            <HardDrive className="w-3.5 h-3.5 text-blue-500" />
+            <HardDrive className="w-3.5 h-3.5 text-indigo-500" />
           </div>
           <div className="mt-1 flex items-center justify-center gap-1.5">
             <span className={`w-1.5 h-1.5 rounded-full ${isInstalled ? 'bg-emerald-500 animate-pulse' : 'bg-slate-300'}`} />
@@ -154,7 +154,7 @@ export const QuantDBSettings: React.FC = () => {
             <Key className="w-3.5 h-3.5 text-indigo-500" />
           </div>
           <div className="mt-1 flex items-center justify-center gap-1.5">
-            <span className={`w-1.5 h-1.5 rounded-full ${isConfigured ? 'bg-emerald-500' : 'bg-rose-400'}`} />
+            <span className={`w-1.5 h-1.5 rounded-full ${isConfigured ? 'bg-emerald-500' : 'bg-red-400'}`} />
             <span className="text-sm font-black text-slate-800">
               {isConfigured ? '已配置' : '未配置'}
             </span>
@@ -213,7 +213,7 @@ export const QuantDBSettings: React.FC = () => {
                 size="small"
                 icon={<ExternalLink className="w-3 h-3" />}
                 onClick={openQuantDBWebsite}
-                className="text-[11px] text-blue-600 hover:text-blue-700 p-0 font-medium h-auto"
+                className="text-[11px] text-indigo-600 hover:text-indigo-700 p-0 font-medium h-auto"
               >
                 没有账号？前往 QuantDB 注册获取 Key →
               </Button>
@@ -252,7 +252,7 @@ export const QuantDBSettings: React.FC = () => {
               icon={<Save className="w-3.5 h-3.5" />}
               onClick={handleSave}
               loading={saving}
-              className="rounded-xl h-9 px-4 font-bold bg-blue-600 shadow-sm text-xs shrink-0"
+              className="rounded-xl h-9 px-4 font-bold bg-indigo-600 shadow-sm text-xs shrink-0"
             >
               保存并验证
             </Button>

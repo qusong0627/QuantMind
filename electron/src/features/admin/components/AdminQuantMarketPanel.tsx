@@ -508,7 +508,7 @@ function MarketSyncJobProgress({ job }: { job: QuantDBSyncJob }) {
                     : 'blue';
 
     return (
-        <div className="mt-4 p-3 bg-gray-50 rounded">
+        <div className="mt-4 p-3 bg-slate-50 rounded">
             <Space direction="vertical" className="w-full" size="small">
                 <Space wrap>
                     <Text strong>{job.job_id}</Text>
@@ -646,7 +646,7 @@ function MarketDataModal({ market, dataset, activeJob, onClose, onRefreshCatalog
             {dataset && (
                 <Space direction="vertical" className="w-full" size="middle">
                     {/* 数据统计 + 操作 */}
-                    <div className="p-3 bg-gray-50 rounded flex flex-wrap items-center gap-3">
+                    <div className="p-3 bg-slate-50 rounded flex flex-wrap items-center gap-3">
                         <Tag color={dataset.synced ? 'green' : 'orange'}>
                             {dataset.synced ? '已同步' : '未同步'}
                         </Tag>

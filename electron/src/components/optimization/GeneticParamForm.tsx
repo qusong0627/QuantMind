@@ -142,13 +142,13 @@ export const GeneticParamForm: React.FC<Props> = ({ onStartOptimization, isRunni
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-6">
                 {/* 左列：策略参数范围 */}
                 <div className="space-y-6">
-                    <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
-                        <span className="font-medium text-gray-800">策略参数搜索空间</span>
+                    <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
+                        <span className="font-medium text-slate-800">策略参数搜索空间</span>
                     </div>
 
                     {/* topk */}
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">TopK (持仓数量)</label>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">TopK (持仓数量)</label>
                         <div className="grid grid-cols-3 gap-2">
                             <input type="number" placeholder="Min" value={topkMin} onChange={e => setTopkMin(Number(e.target.value))} disabled={isRunning} className="w-full px-3 py-2 border rounded-xl text-sm" />
                             <input type="number" placeholder="Max" value={topkMax} onChange={e => setTopkMax(Number(e.target.value))} disabled={isRunning} className="w-full px-3 py-2 border rounded-xl text-sm" />
@@ -158,7 +158,7 @@ export const GeneticParamForm: React.FC<Props> = ({ onStartOptimization, isRunni
 
                     {/* min_score */}
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Min Score (入选阈值)</label>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">Min Score (入选阈值)</label>
                         <div className="grid grid-cols-3 gap-2">
                             <input type="number" step="0.01" placeholder="Min" value={minScoreMin} onChange={e => setMinScoreMin(Number(e.target.value))} disabled={isRunning} className="w-full px-3 py-2 border rounded-xl text-sm" />
                             <input type="number" step="0.01" placeholder="Max" value={minScoreMax} onChange={e => setMinScoreMax(Number(e.target.value))} disabled={isRunning} className="w-full px-3 py-2 border rounded-xl text-sm" />
@@ -168,7 +168,7 @@ export const GeneticParamForm: React.FC<Props> = ({ onStartOptimization, isRunni
 
                     {/* max_weight */}
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Max Weight (单标权重上限)</label>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">Max Weight (单标权重上限)</label>
                         <div className="grid grid-cols-3 gap-2">
                             <input type="number" step="0.1" placeholder="Min" value={maxWeightMin} onChange={e => setMaxWeightMin(Number(e.target.value))} disabled={isRunning} className="w-full px-3 py-2 border rounded-xl text-sm" />
                             <input type="number" step="0.1" placeholder="Max" value={maxWeightMax} onChange={e => setMaxWeightMax(Number(e.target.value))} disabled={isRunning} className="w-full px-3 py-2 border rounded-xl text-sm" />
@@ -179,35 +179,35 @@ export const GeneticParamForm: React.FC<Props> = ({ onStartOptimization, isRunni
 
                 {/* 右列：GA参数 & 通用设置 */}
                 <div className="space-y-6">
-                    <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
-                        <span className="font-medium text-gray-800">遗传算法超参数</span>
+                    <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
+                        <span className="font-medium text-slate-800">遗传算法超参数</span>
                     </div>
 
                     <div className="grid grid-cols-2 gap-4">
                         <div>
-                            <label className="block text-sm text-gray-600 mb-1">种群大小 (Population)</label>
+                            <label className="block text-sm text-slate-600 mb-1">种群大小 (Population)</label>
                             <input
                                 type="number"
                                 value={populationSize}
                                 onChange={(e) => setPopulationSize(Number(e.target.value))}
                                 disabled={isRunning}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
                             />
                         </div>
                         <div>
-                            <label className="block text-sm text-gray-600 mb-1">迭代代数 (Generations)</label>
+                            <label className="block text-sm text-slate-600 mb-1">迭代代数 (Generations)</label>
                             <input
                                 type="number"
                                 value={generations}
                                 onChange={(e) => setGenerations(Number(e.target.value))}
                                 disabled={isRunning}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
                             />
                         </div>
                     </div>
 
                     <div>
-                        <label className="block text-sm text-gray-600 mb-1">变异率 (Mutation Rate)</label>
+                        <label className="block text-sm text-slate-600 mb-1">变异率 (Mutation Rate)</label>
                         <div className="flex items-center gap-2">
                             <input
                                 type="range"
@@ -219,20 +219,20 @@ export const GeneticParamForm: React.FC<Props> = ({ onStartOptimization, isRunni
                                 disabled={isRunning}
                                 className="flex-1"
                             />
-                            <span className="text-sm text-gray-700 w-12 text-right">{mutationRate}</span>
+                            <span className="text-sm text-slate-700 w-12 text-right">{mutationRate}</span>
                         </div>
                     </div>
 
                     {/* 优化目标 */}
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                        <label className="block text-sm font-medium text-slate-700 mb-2">
                             优化目标指标
                         </label>
                         <select
                             value={metric}
                             onChange={(e) => setMetric(e.target.value as GeneticConfig['metric'])}
                             disabled={isRunning}
-                            className="w-full px-3 py-2 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         >
                             <option value="sharpe_ratio">夏普比率 (Sharpe Ratio)</option>
                             <option value="annual_return">年化收益率 (Annual Return)</option>
@@ -278,7 +278,7 @@ export const GeneticParamForm: React.FC<Props> = ({ onStartOptimization, isRunni
             <button
                 onClick={handleStart}
                 disabled={isRunning}
-                className="w-full px-4 py-3 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-2xl font-medium hover:from-indigo-700 hover:to-purple-700 disabled:from-gray-400 disabled:to-gray-400 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 shadow-lg shadow-indigo-200"
+                className="w-full px-4 py-3 bg-indigo-600 text-white rounded-2xl font-medium hover:bg-indigo-700 disabled:from-slate-400 disabled:to-slate-400 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 shadow-sm"
             >
                 {isRunning ? (
                     <>

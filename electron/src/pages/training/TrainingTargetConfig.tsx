@@ -235,7 +235,7 @@ export const TrainingTargetConfig: React.FC<TrainingTargetConfigProps> = ({
             showIcon
             message="设计说明"
             description="T+N 是训练标签 horizon，不是回测周期。训练请求、模型元数据和模型管理页都应使用同一字段口径。"
-            className="rounded-2xl border-blue-100 bg-blue-50/70"
+            className="rounded-2xl border-indigo-100 bg-indigo-50/70"
           />
         </div>
       </Card>
@@ -249,7 +249,7 @@ export const TrainingTargetConfig: React.FC<TrainingTargetConfigProps> = ({
         <Divider className="my-4" />
         
         {dataCoverage && (
-          <div className="mb-4 rounded-xl border border-slate-200 bg-gradient-to-r from-slate-50 to-indigo-50/30 p-3">
+          <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
             <div className="flex items-center gap-2 text-xs">
               <CalendarRange size={14} className="text-indigo-500" />
               <span className="font-semibold text-slate-700">数据有效期</span>

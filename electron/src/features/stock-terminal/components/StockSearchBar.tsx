@@ -155,10 +155,10 @@ export function StockSearchBar({ onSelect, watchlistSymbols, placeholder = 'ÊêúÁ
                         </span>
                       </span>
                       <span className="shrink-0 text-right">
-                        <span className={`block text-[12px] font-mono font-bold ${up ? 'text-rose-500' : 'text-emerald-500'}`}>
+                        <span className={`block text-[12px] font-mono font-bold ${up ? 'text-red-600' : 'text-emerald-600'}`}>
                           {it.close != null ? it.close.toFixed(2) : '--'}
                         </span>
-                        <span className={`block text-[11px] font-mono ${up ? 'text-rose-500' : 'text-emerald-500'}`}>
+                        <span className={`block text-[11px] font-mono ${up ? 'text-red-600' : 'text-emerald-600'}`}>
                           {it.pct_change != null ? `${it.pct_change >= 0 ? '+' : ''}${it.pct_change.toFixed(2)}%` : '--'}
                         </span>
                       </span>

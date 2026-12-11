@@ -255,7 +255,7 @@ export const InferenceCoveragePanel: React.FC<{ modelId: string }> = ({ modelId 
           ghost
           items={[{
             key: 'explain',
-            label: <span className="text-xs font-black text-slate-700 flex items-center gap-1.5"><Database size={12} className="text-blue-500"/>口径说明</span>,
+            label: <span className="text-xs font-black text-slate-700 flex items-center gap-1.5"><Database size={12} className="text-indigo-500"/>口径说明</span>,
             children: <div className="text-xs text-slate-600 leading-relaxed space-y-1">
               <div>覆盖基于 `pred.parquet`（`storage_path/pred.parquet`）的 `trade_date` 去重，与个股终端历史推理同源；`engine_signal_scores` 为 `completed` 落库。</div>
               <div>补全按交易日逐日跑 `inference.py` 并追加到 `pred.parquet`，目标至 `latest_trade_date`（`SSE` 日历）。</div>
@@ -293,7 +293,7 @@ export const InferenceCoveragePanel: React.FC<{ modelId: string }> = ({ modelId 
 
       {backfilling && task && (
         <Card size="small" className="rounded-2xl">
-          <div className="flex items-center gap-2 mb-2"><Clock size={12} className="text-blue-500"/><Text className="text-xs font-bold">补全进度</Text></div>
+          <div className="flex items-center gap-2 mb-2"><Clock size={12} className="text-indigo-500"/><Text className="text-xs font-bold">补全进度</Text></div>
           <Progress percent={task.progress ?? 0} size="small" />
           <div className="text-[11px] text-slate-400 mt-1">
             任务在后台按交易日逐日执行，可以离开本页，重新进入会继续显示进度。
@@ -318,7 +318,7 @@ export const InferenceCoveragePanel: React.FC<{ modelId: string }> = ({ modelId 
           return (
             <div className="space-y-4">
               <div className="flex gap-2 text-[10px] flex-wrap">
-                <span className="flex items-center gap-1"><span className={`w-3 h-3 rounded ${estimated ? 'bg-sky-500/30 border border-sky-200' : 'bg-emerald-500/30 border border-emerald-200'}`} /> {estimated ? '可补全范围' : '已覆盖'}</span>
+                <span className="flex items-center gap-1"><span className={`w-3 h-3 rounded ${estimated ? 'bg-indigo-500/30 border border-indigo-200' : 'bg-emerald-500/30 border border-emerald-200'}`} /> {estimated ? '可补全范围' : '已覆盖'}</span>
                 <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-amber-400/30 border border-amber-200" /> 待补缺口</span>
                 <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-slate-100 border border-slate-200" /> 未来</span>
               </div>
@@ -350,7 +350,7 @@ export const InferenceCoveragePanel: React.FC<{ modelId: string }> = ({ modelId 
                               ? 'bg-amber-400/30 text-amber-700 border-amber-200 font-bold'
                               : isCovered
                                 ? (estimated
-                                    ? 'bg-sky-500/30 text-sky-700 border-sky-200'
+                                    ? 'bg-indigo-500/30 text-indigo-700 border-indigo-200'
                                     : 'bg-emerald-500/30 text-emerald-700 border-emerald-200')
                                 : !isTrading
                                   ? 'bg-slate-50 text-slate-300 border-slate-100'

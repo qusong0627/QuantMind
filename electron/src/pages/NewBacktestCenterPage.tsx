@@ -83,8 +83,8 @@ export const NewBacktestCenterPage: React.FC = () => {
           <div className="flex items-center gap-4">
             {/* Logo和标题 */}
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-500 rounded-2xl flex items-center justify-center shadow-lg">
-                <span className="text-white font-bold text-lg">Q</span>
+              <div className="w-10 h-10 bg-indigo-50 border border-indigo-100 rounded-2xl flex items-center justify-center">
+                <span className="text-indigo-600 font-bold text-lg">Q</span>
               </div>
               <div className="flex items-center gap-2.5 ml-1">
                 <h1 className="text-xl font-bold text-slate-800 tracking-tight">QuantMind</h1>
@@ -96,8 +96,8 @@ export const NewBacktestCenterPage: React.FC = () => {
 
           {/* 右侧工具按钮 */}
           <div className="flex items-center gap-2">
-            <button className="p-2 hover:bg-gray-100 rounded-2xl transition-colors">
-              <Bell className="w-5 h-5 text-gray-600" />
+            <button className="p-2 hover:bg-slate-100 rounded-2xl transition-colors">
+              <Bell className="w-5 h-5 text-slate-600" />
             </button>
           </div>
         </header>
@@ -112,14 +112,14 @@ export const NewBacktestCenterPage: React.FC = () => {
           />
 
           {/* 右侧内容区 */}
-          <main className="flex-1 flex flex-col bg-gray-50/50 min-w-0">
+          <main className="flex-1 flex flex-col bg-slate-50/50 min-w-0">
             {/* 面包屑导航 */}
             <div className={PAGE_LAYOUT.breadcrumbClass}>
               <div className="flex items-center gap-2 text-sm">
                 {getBreadcrumb().map((item, index) => (
                   <React.Fragment key={index}>
-                    {index > 0 && <span className="text-gray-400">/</span>}
-                    <span className={index === getBreadcrumb().length - 1 ? 'text-gray-800 font-medium' : 'text-gray-500'}>
+                    {index > 0 && <span className="text-slate-400">/</span>}
+                    <span className={index === getBreadcrumb().length - 1 ? 'text-slate-800 font-medium' : 'text-slate-500'}>
                       {item}
                     </span>
                   </React.Fragment>

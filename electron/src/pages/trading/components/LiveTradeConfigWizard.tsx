@@ -205,7 +205,7 @@ const LiveTradeConfigWizard: React.FC<Props> = ({
                 message={`策略 ${strategyName || strategyId}：确认调仓节奏与买卖时点`}
               />
               {tips.length > 0 && (
-                <div className="rounded-xl border border-blue-100 bg-blue-50 px-3 py-1.5 text-[11px] text-blue-900">
+                <div className="rounded-xl border border-indigo-100 bg-indigo-50 px-3 py-1.5 text-[11px] text-indigo-900">
                   <span className="font-semibold">推荐：</span>
                   {tips.join(' · ')}
                 </div>
@@ -224,12 +224,12 @@ const LiveTradeConfigWizard: React.FC<Props> = ({
             <div className="flex h-full min-h-[240px] items-center justify-center py-2 animate-in fade-in-0 zoom-in-95 duration-300">
               <div className="w-full max-w-[720px] space-y-3">
                 <Alert type="warning" showIcon message="请确认本次启动将使用以下执行参数" />
-                <div className="rounded-2xl border border-gray-200 bg-gray-50 p-3.5">
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                     {summaryRows.map((item) => (
-                      <div key={item.label} className="rounded-xl border border-gray-100 bg-white px-4 py-3">
-                        <div className="mb-1 text-xs text-gray-500">{item.label}</div>
-                        <div className="text-sm font-semibold text-gray-900">{item.value}</div>
+                      <div key={item.label} className="rounded-xl border border-slate-100 bg-white px-4 py-3">
+                        <div className="mb-1 text-xs text-slate-500">{item.label}</div>
+                        <div className="text-sm font-semibold text-slate-900">{item.value}</div>
                       </div>
                     ))}
                   </div>
@@ -241,14 +241,14 @@ const LiveTradeConfigWizard: React.FC<Props> = ({
           {step === 2 && (
             <div className="flex h-full min-h-[120px] items-center justify-center py-2 animate-in fade-in-0 zoom-in-95 duration-300">
               <div className="w-full max-w-[560px]">
-                <div className="rounded-2xl border border-green-300 bg-green-50 px-8 py-8 text-center">
+                <div className="rounded-2xl border border-emerald-300 bg-emerald-50 px-8 py-8 text-center">
                   <div className="mb-4 flex justify-center">
-                    <div className="flex h-14 w-14 items-center justify-center rounded-full bg-green-500 text-white shadow-sm">
+                    <div className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500 text-white shadow-sm">
                       <CheckCircle2 size={28} />
                     </div>
                   </div>
-                  <div className="text-[17px] font-semibold text-green-900">参数确认完成</div>
-                  <div className="mx-auto mt-3 max-w-[420px] text-sm leading-7 text-green-900/85">
+                  <div className="text-[17px] font-semibold text-emerald-900">参数确认完成</div>
+                  <div className="mx-auto mt-3 max-w-[420px] text-sm leading-7 text-emerald-900/85">
                     点击“确认启动”后，将继续执行既有交易准备度检测和启动流程。
                   </div>
                 </div>

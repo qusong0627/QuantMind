@@ -106,17 +106,17 @@ export const FactorLibrary: React.FC<Props> = ({ onLoad }) => {
   return (
     <div className="bg-white border rounded-lg p-4">
       <div className="flex items-center justify-between mb-4">
-        <h3 className="font-medium text-gray-800">因子库</h3>
+        <h3 className="font-medium text-slate-800">因子库</h3>
         <div className="flex gap-2">
-          <button onClick={() => setShowSaveDialog(true)} className="px-3 py-1.5 bg-blue-500 text-white rounded-lg hover:bg-blue-600 text-sm flex items-center gap-1">
+          <button onClick={() => setShowSaveDialog(true)} className="px-3 py-1.5 bg-indigo-500 text-white rounded-lg hover:bg-indigo-600 text-sm flex items-center gap-1">
             <Save className="w-3 h-3" />
             保存
           </button>
-          <button onClick={exportFactors} className="px-3 py-1.5 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 text-sm flex items-center gap-1">
+          <button onClick={exportFactors} className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 text-sm flex items-center gap-1">
             <Download className="w-3 h-3" />
             导出
           </button>
-          <label className="px-3 py-1.5 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 text-sm flex items-center gap-1 cursor-pointer">
+          <label className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 text-sm flex items-center gap-1 cursor-pointer">
             <Upload className="w-3 h-3" />
             导入
             <input type="file" accept=".json" onChange={importFactors} className="hidden" />
@@ -125,31 +125,31 @@ export const FactorLibrary: React.FC<Props> = ({ onLoad }) => {
       </div>
 
       {showSaveDialog && (
-        <div className="mb-4 bg-blue-50 border border-blue-200 rounded-lg p-3 space-y-2">
+        <div className="mb-4 bg-indigo-50 border border-indigo-200 rounded-lg p-3 space-y-2">
           <input type="text" value={newFactor.name} onChange={(e) => setNewFactor({ ...newFactor, name: e.target.value })} placeholder="因子名称" className="w-full px-3 py-2 border rounded text-sm" />
           <textarea value={newFactor.expression} onChange={(e) => setNewFactor({ ...newFactor, expression: e.target.value })} placeholder="因子表达式" rows={2} className="w-full px-3 py-2 border rounded text-sm font-mono" />
           <input type="text" value={newFactor.description} onChange={(e) => setNewFactor({ ...newFactor, description: e.target.value })} placeholder="描述（可选）" className="w-full px-3 py-2 border rounded text-sm" />
           <div className="flex gap-2">
-            <button onClick={saveFactor} className="px-3 py-1.5 bg-blue-500 text-white rounded text-sm">保存</button>
-            <button onClick={() => setShowSaveDialog(false)} className="px-3 py-1.5 bg-gray-200 text-gray-700 rounded text-sm">取消</button>
+            <button onClick={saveFactor} className="px-3 py-1.5 bg-indigo-500 text-white rounded text-sm">保存</button>
+            <button onClick={() => setShowSaveDialog(false)} className="px-3 py-1.5 bg-slate-200 text-slate-700 rounded text-sm">取消</button>
           </div>
         </div>
       )}
 
       <div className="space-y-2 max-h-60 overflow-y-auto">
         {savedFactors.length === 0 ? (
-          <div className="text-center text-gray-400 py-8">
+          <div className="text-center text-slate-400 py-8">
             <FolderOpen className="w-12 h-12 mx-auto mb-2 opacity-50" />
             <p className="text-sm">暂无保存的因子</p>
           </div>
         ) : (
           savedFactors.map((factor) => (
-            <div key={factor.id} className="bg-gray-50 border rounded-lg p-3 hover:bg-gray-100 transition-colors">
+            <div key={factor.id} className="bg-slate-50 border rounded-lg p-3 hover:bg-slate-100 transition-colors">
               <div className="flex items-start justify-between">
                 <div className="flex-1">
-                  <div className="font-medium text-sm text-gray-800">{factor.name}</div>
-                  <div className="text-xs text-gray-600 font-mono mt-1">{factor.expression}</div>
-                  {factor.description && <div className="text-xs text-gray-500 mt-1">{factor.description}</div>}
+                  <div className="font-medium text-sm text-slate-800">{factor.name}</div>
+                  <div className="text-xs text-slate-600 font-mono mt-1">{factor.expression}</div>
+                  {factor.description && <div className="text-xs text-slate-500 mt-1">{factor.description}</div>}
                 </div>
                 <div className="flex gap-1">
                   <button
@@ -157,7 +157,7 @@ export const FactorLibrary: React.FC<Props> = ({ onLoad }) => {
                     onClick={() => onLoad(factor.expression, factor.name)}
                     aria-label={`加载 ${factor.name}`}
                     title={`加载 ${factor.name}`}
-                    className="p-1 text-blue-600 hover:bg-blue-50 rounded"
+                    className="p-1 text-indigo-600 hover:bg-indigo-50 rounded"
                   >
                     <FolderOpen className="w-4 h-4" />
                   </button>

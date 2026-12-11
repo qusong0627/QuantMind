@@ -149,12 +149,12 @@ export const ModelHubPage: React.FC = () => {
           <div className="flex items-center gap-3">
             <Button
               icon={<ArrowLeft size={16} />}
-              className="rounded-xl border-slate-200 hover:text-blue-600 font-bold text-xs"
+              className="rounded-xl border-slate-200 hover:text-indigo-600 font-bold text-xs"
               onClick={() => navigate('/model-registry')}
             >
               返回模型管理
             </Button>
-            <div className="w-9 h-9 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shadow-inner">
+            <div className="w-9 h-9 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shadow-inner">
               <Compass size={20} />
             </div>
             <div>
@@ -186,7 +186,7 @@ export const ModelHubPage: React.FC = () => {
             <Button
               type="primary"
               icon={<Sparkles size={14} />}
-              className="rounded-xl bg-blue-600 hover:bg-blue-500 font-bold text-xs h-9 border-none shadow-sm flex items-center gap-1"
+              className="rounded-xl bg-indigo-600 hover:bg-indigo-500 font-bold text-xs h-9 border-none shadow-sm flex items-center gap-1"
               onClick={() => setShowPublishModal(true)}
             >
               发布我的模型
@@ -207,7 +207,7 @@ export const ModelHubPage: React.FC = () => {
           {/* 左侧维度选择 */}
           <div className="flex flex-wrap items-center gap-3 text-xs">
             <div className="flex items-center gap-1.5 text-slate-500 font-bold">
-              <Filter size={13} className="text-blue-500" />
+              <Filter size={13} className="text-indigo-500" />
               <span>筛选:</span>
             </div>
 
@@ -263,7 +263,7 @@ export const ModelHubPage: React.FC = () => {
                   className={clsx(
                     'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-bold text-xs transition-all',
                     sortBy === sortItem.key
-                      ? 'bg-white text-blue-600 shadow-xs'
+                      ? 'bg-white text-indigo-600 shadow-xs'
                       : 'text-slate-500 hover:text-slate-800'
                   )}
                 >
@@ -299,7 +299,7 @@ export const ModelHubPage: React.FC = () => {
           </div>
         ) : models.length === 0 ? (
           <div className="bg-white rounded-3xl p-16 text-center border border-slate-200/80 shadow-sm flex flex-col items-center justify-center gap-4">
-            <div className="w-16 h-16 rounded-3xl bg-blue-50 text-blue-500 flex items-center justify-center">
+            <div className="w-16 h-16 rounded-3xl bg-indigo-50 text-indigo-500 flex items-center justify-center">
               <Compass size={32} />
             </div>
             <div>
@@ -309,7 +309,7 @@ export const ModelHubPage: React.FC = () => {
             <Button
               type="primary"
               icon={<Sparkles size={14} />}
-              className="rounded-xl bg-blue-600 font-bold mt-2"
+              className="rounded-xl bg-indigo-600 font-bold mt-2"
               onClick={() => setShowPublishModal(true)}
             >
               发布我的第一个模型

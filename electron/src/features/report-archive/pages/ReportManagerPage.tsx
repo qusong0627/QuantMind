@@ -409,7 +409,7 @@ const ReportManagerPage: React.FC<ReportManagerPageProps> = ({
           style={{ accentColor: '#6366f1', flexShrink: 0 }}
         />
         {isPdf ? (
-          <FileText style={{ width: 15, height: 15, color: isMd ? '#3b82f6' : '#ef4444', flexShrink: 0 }} />
+          <FileText style={{ width: 15, height: 15, color: isMd ? '#4f46e5' : '#dc2626', flexShrink: 0 }} />
         ) : (
           <FileIcon style={{ width: 15, height: 15, color: '#94a3b8', flexShrink: 0 }} />
         )}
@@ -450,15 +450,15 @@ const ReportManagerPage: React.FC<ReportManagerPageProps> = ({
       {/* 主一体化框架 (32px 大圆角，嵌入模式由外层容器提供) */}
       <div
         className={`w-full h-full flex overflow-hidden ${
-          embedded ? '' : 'bg-white border border-gray-200 shadow-sm rounded-[32px]'
+          embedded ? '' : 'bg-white border border-slate-200 shadow-sm rounded-[32px]'
         }`}
       >
         <div
           className={`shrink-0 flex flex-col bg-white overflow-hidden ${
-            previewMode === 'modal' ? 'w-full flex-1' : 'w-80 border-r border-gray-200'
+            previewMode === 'modal' ? 'w-full flex-1' : 'w-80 border-r border-slate-200'
           }`}
         >
-          <div className="p-4 border-b border-gray-200">
+          <div className="p-4 border-b border-slate-200">
             <div className="text-sm font-bold text-slate-800 flex items-center gap-2">
               <div className="w-7 h-7 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
                 <FileText className="w-4 h-4" />
@@ -775,10 +775,10 @@ const ReportManagerPage: React.FC<ReportManagerPageProps> = ({
           </div>
         </div>
         {previewMode !== 'modal' && (
-        <div className="flex-1 min-w-0 flex flex-col bg-gray-50/50 overflow-hidden">
+        <div className="flex-1 min-w-0 flex flex-col bg-slate-50/50 overflow-hidden">
           {selected ? (
             <>
-              <div className="flex items-center gap-2 px-5 py-3 border-b border-gray-200 bg-white shrink-0">
+              <div className="flex items-center gap-2 px-5 py-3 border-b border-slate-200 bg-white shrink-0">
                 <FileText className="w-4 h-4 text-indigo-600" />
                 <span className="text-xs font-bold text-slate-800">{selected}</span>
                 {!/\.md$/i.test(selected) && (
@@ -799,7 +799,7 @@ const ReportManagerPage: React.FC<ReportManagerPageProps> = ({
                   ) : mdError ? (
                     <div style={{ padding: 40, color: '#ef4444', fontSize: 13 }}>{mdError}</div>
                   ) : (
-                    <article className="w-full max-w-3xl bg-white border border-gray-200 rounded-xl p-8 text-sm text-slate-800 leading-relaxed select-text [&_h1]:text-xl [&_h1]:font-bold [&_h1]:mb-3 [&_h2]:text-lg [&_h2]:font-bold [&_h2]:mt-5 [&_h2]:mb-2 [&_h3]:font-bold [&_h3]:mt-4 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2 [&_table]:border-collapse [&_td]:border [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:px-2 [&_th]:py-1 [&_th]:bg-slate-50">
+                    <article className="w-full max-w-3xl bg-white border border-slate-200 rounded-xl p-8 text-sm text-slate-800 leading-relaxed select-text [&_h1]:text-xl [&_h1]:font-bold [&_h1]:mb-3 [&_h2]:text-lg [&_h2]:font-bold [&_h2]:mt-5 [&_h2]:mb-2 [&_h3]:font-bold [&_h3]:mt-4 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2 [&_table]:border-collapse [&_td]:border [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:px-2 [&_th]:py-1 [&_th]:bg-slate-50">
                       <ReactMarkdown
                         skipHtml
                         components={{ a: ({ children }) => <span>{children}</span>, img: () => null }}
@@ -821,7 +821,7 @@ const ReportManagerPage: React.FC<ReportManagerPageProps> = ({
             </>
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center text-center p-10">
-              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center mb-4 shadow-md text-white">
+              <div className="w-16 h-16 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center mb-4 text-indigo-600">
                 <FileText className="w-8 h-8" />
               </div>
               <div className="text-base font-black text-slate-800 mb-2">

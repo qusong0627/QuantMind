@@ -382,7 +382,7 @@ export const TaskCenterPage: React.FC = () => {
                       {item.task_id.slice(0, 8)}…
                     </button>
                     <div className="mt-0.5 truncate text-muted-foreground" title={item.direction || ''}>{item.direction || '—'}</div>
-                    {item.batch_id && <div className="mt-0.5 text-[11px] text-blue-600" title={item.batch_id}>批次 {item.batch_id.slice(0, 8)}{typeof item.batch_index === 'number' && typeof item.batch_size === 'number' ? ` · 方向 ${item.batch_index + 1}/${item.batch_size}` : ''}</div>}
+                    {item.batch_id && <div className="mt-0.5 text-[11px] text-indigo-600" title={item.batch_id}>批次 {item.batch_id.slice(0, 8)}{typeof item.batch_index === 'number' && typeof item.batch_size === 'number' ? ` · 方向 ${item.batch_index + 1}/${item.batch_size}` : ''}</div>}
                     {item.source_doc_id && <div className="mt-0.5 text-[11px] text-muted-foreground" title={item.source_doc_id}>来自本人研究文档</div>}
                     {item.seed_factor_ids?.length > 0 && <div className="mt-0.5 truncate text-[11px] text-muted-foreground" title={item.seed_factor_ids.join('、')}>父本：{item.seed_factor_ids.map((id) => id.slice(0, 8)).join('、')}</div>}
                   </td>
@@ -552,7 +552,7 @@ export const TaskCenterPage: React.FC = () => {
                     {details.statisticalResult.variant_context_id && details.statisticalResult.universe && (
                       <div className="space-y-1 text-xs text-muted-foreground">
                         <p>本轮按冻结冷却名单跳过 {details.statisticalResult.cooled_keys?.length ?? 0} 个变体{details.statisticalResult.cooled_keys?.length ? `：${details.statisticalResult.cooled_keys.join('、')}` : ''}；多重检验按实际评估候选数计算。</p>
-                        <button type="button" className="text-blue-600" onClick={() => {
+                        <button type="button" className="text-indigo-600" onClick={() => {
                           const result = details.statisticalResult;
                           if (result?.universe && result.variant_context_id) setVariantContext({ universe: result.universe, contextId: result.variant_context_id });
                         }}>查看本次研究环境的变体台账</button>

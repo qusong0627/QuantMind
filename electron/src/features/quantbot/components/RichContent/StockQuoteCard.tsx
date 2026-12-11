@@ -59,13 +59,13 @@ const StockQuoteCard: React.FC<StockQuoteProps> = ({
     <motion.div
       initial={{ opacity: 0, scale: 0.95 }}
       animate={{ opacity: 1, scale: 1 }}
-      className="bg-white rounded-xl shadow-lg border border-gray-100 overflow-hidden"
+      className="bg-white rounded-xl shadow-lg border border-slate-100 overflow-hidden"
     >
       {/* 头部 - 股票信息 */}
       <div className={`p-4 ${
         isPositive
-          ? 'bg-gradient-to-r from-red-500 to-red-600'
-          : 'bg-gradient-to-r from-green-500 to-green-600'
+          ? 'bg-red-600'
+          : 'bg-emerald-600'
       } text-white`}>
         <div className="flex items-start justify-between">
           <div>
@@ -103,8 +103,8 @@ const StockQuoteCard: React.FC<StockQuoteProps> = ({
       <div className="p-4 grid grid-cols-2 gap-4">
         {open !== undefined && (
           <div className="flex flex-col">
-            <span className="text-xs text-gray-500">今开</span>
-            <span className="text-sm font-semibold text-gray-900 mt-1">
+            <span className="text-xs text-slate-500">今开</span>
+            <span className="text-sm font-semibold text-slate-900 mt-1">
               {formatNumber(open)}
             </span>
           </div>
@@ -112,8 +112,8 @@ const StockQuoteCard: React.FC<StockQuoteProps> = ({
 
         {close !== undefined && (
           <div className="flex flex-col">
-            <span className="text-xs text-gray-500">昨收</span>
-            <span className="text-sm font-semibold text-gray-900 mt-1">
+            <span className="text-xs text-slate-500">昨收</span>
+            <span className="text-sm font-semibold text-slate-900 mt-1">
               {formatNumber(close)}
             </span>
           </div>
@@ -121,7 +121,7 @@ const StockQuoteCard: React.FC<StockQuoteProps> = ({
 
         {high !== undefined && (
           <div className="flex flex-col">
-            <span className="text-xs text-gray-500">最高</span>
+            <span className="text-xs text-slate-500">最高</span>
             <span className="text-sm font-semibold text-red-600 mt-1">
               {formatNumber(high)}
             </span>
@@ -130,8 +130,8 @@ const StockQuoteCard: React.FC<StockQuoteProps> = ({
 
         {low !== undefined && (
           <div className="flex flex-col">
-            <span className="text-xs text-gray-500">最低</span>
-            <span className="text-sm font-semibold text-green-600 mt-1">
+            <span className="text-xs text-slate-500">最低</span>
+            <span className="text-sm font-semibold text-emerald-600 mt-1">
               {formatNumber(low)}
             </span>
           </div>
@@ -139,8 +139,8 @@ const StockQuoteCard: React.FC<StockQuoteProps> = ({
 
         {volume !== undefined && (
           <div className="flex flex-col">
-            <span className="text-xs text-gray-500">成交量</span>
-            <span className="text-sm font-semibold text-gray-900 mt-1">
+            <span className="text-xs text-slate-500">成交量</span>
+            <span className="text-sm font-semibold text-slate-900 mt-1">
               {formatVolume(volume)}
             </span>
           </div>
@@ -148,8 +148,8 @@ const StockQuoteCard: React.FC<StockQuoteProps> = ({
 
         {turnover !== undefined && (
           <div className="flex flex-col">
-            <span className="text-xs text-gray-500">成交额</span>
-            <span className="text-sm font-semibold text-gray-900 mt-1">
+            <span className="text-xs text-slate-500">成交额</span>
+            <span className="text-sm font-semibold text-slate-900 mt-1">
               {formatVolume(turnover)}元
             </span>
           </div>

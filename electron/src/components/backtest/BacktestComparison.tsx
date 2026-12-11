@@ -143,12 +143,12 @@ export const BacktestComparison: React.FC<BacktestComparisonProps> = ({
   const comparisonReady = Boolean(comparison?.backtest1 && comparison?.backtest2);
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
+    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
       {/* 头部 */}
-      <div className="p-6 border-b border-gray-200">
+      <div className="p-6 border-b border-slate-200">
         <div className="flex items-center gap-3 mb-4">
-          <GitCompare className="w-6 h-6 text-purple-500" />
-          <h2 className="text-xl font-bold text-gray-800">策略对比</h2>
+          <GitCompare className="w-6 h-6 text-indigo-500" />
+          <h2 className="text-xl font-bold text-slate-800">策略对比</h2>
         </div>
 
         {/* 选择器 */}
@@ -237,24 +237,24 @@ const BacktestSelector: React.FC<BacktestSelectorProps> = ({
 }) => {
   return (
     <div className="relative">
-      <label className="block text-sm text-gray-600 mb-2">{label}</label>
+      <label className="block text-sm text-slate-600 mb-2">{label}</label>
       {selectedId ? (
-        <div className="flex items-center gap-2 p-3 bg-gray-50 border border-gray-200 rounded-2xl">
-          <BarChart3 className="w-4 h-4 text-blue-500" />
-          <span className="flex-1 text-sm text-gray-800 truncate">
+        <div className="flex items-center gap-2 p-3 bg-slate-50 border border-slate-200 rounded-2xl">
+          <BarChart3 className="w-4 h-4 text-indigo-500" />
+          <span className="flex-1 text-sm text-slate-800 truncate">
             {selectedName || selectedId.slice(0, 8)}
           </span>
           <button
             onClick={onClear}
-            className="p-1 hover:bg-gray-200 rounded-2xl transition-colors"
+            className="p-1 hover:bg-slate-200 rounded-2xl transition-colors"
           >
-            <X className="w-4 h-4 text-gray-600" />
+            <X className="w-4 h-4 text-slate-600" />
           </button>
         </div>
       ) : (
         <button
           onClick={onSelect}
-          className="w-full p-3 border-2 border-dashed border-gray-300 rounded-2xl hover:border-blue-500 hover:bg-blue-50 transition-colors text-gray-600 hover:text-blue-600"
+          className="w-full p-3 border-2 border-dashed border-slate-300 rounded-2xl hover:border-indigo-500 hover:bg-indigo-50 transition-colors text-slate-600 hover:text-indigo-600"
         >
           点击选择回测
         </button>
@@ -312,29 +312,29 @@ const BacktestSelectorModal: React.FC<BacktestSelectorModalProps> = ({
         animate={{ scale: 1, y: 0 }}
         exit={{ scale: 0.9, y: 20 }}
         onClick={(e) => e.stopPropagation()}
-        className="bg-white rounded-2xl border border-gray-200 w-full max-w-2xl max-h-[80vh] overflow-hidden flex flex-col"
+        className="bg-white rounded-2xl border border-slate-200 w-full max-w-2xl max-h-[80vh] overflow-hidden flex flex-col"
       >
         {/* 头部 */}
-        <div className="p-6 border-b border-gray-200">
+        <div className="p-6 border-b border-slate-200">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-xl font-bold text-gray-800">选择回测</h3>
+            <h3 className="text-xl font-bold text-slate-800">选择回测</h3>
             <button
               onClick={onClose}
-              className="p-2 hover:bg-gray-50 rounded-2xl transition-colors"
+              className="p-2 hover:bg-slate-50 rounded-2xl transition-colors"
             >
-              <X className="w-5 h-5 text-gray-600" />
+              <X className="w-5 h-5 text-slate-600" />
             </button>
           </div>
 
           {/* 搜索框 */}
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
               type="text"
               placeholder="搜索策略名称、股票代码或回测ID..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-2xl text-gray-800 placeholder-gray-500 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+              className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-2xl text-slate-800 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
             />
           </div>
         </div>
@@ -342,7 +342,7 @@ const BacktestSelectorModal: React.FC<BacktestSelectorModalProps> = ({
         {/* 列表 */}
         <div className="flex-1 overflow-auto p-4">
           {filteredHistory.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 text-gray-600">
+            <div className="flex flex-col items-center justify-center py-12 text-slate-600">
               <AlertCircle className="w-12 h-12 mb-4 opacity-50" />
               <p>没有可用的回测记录</p>
             </div>
@@ -352,17 +352,17 @@ const BacktestSelectorModal: React.FC<BacktestSelectorModalProps> = ({
                 <button
                   key={backtest.backtest_id}
                   onClick={() => onSelect(backtest.backtest_id, resolveStrategyName(backtest))}
-                  className="w-full p-4 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-2xl transition-colors text-left"
+                  className="w-full p-4 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-2xl transition-colors text-left"
                 >
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-medium text-gray-800">
+                    <span className="text-sm font-medium text-slate-800">
                       {resolveStrategyName(backtest)}
                     </span>
-                    <span className="text-xs text-gray-600">
+                    <span className="text-xs text-slate-600">
                       {format(new Date(backtest.created_at || ''), 'yyyy-MM-dd', { locale: zhCN })}
                     </span>
                   </div>
-                  <div className="flex items-center gap-4 text-xs text-gray-600">
+                  <div className="flex items-center gap-4 text-xs text-slate-600">
                     <span>收益: {((backtest.total_return || 0) * 100).toFixed(2)}%</span>
                     <span>夏普: {(backtest.sharpe_ratio || 0).toFixed(2)}</span>
                     <span className="font-mono opacity-50">{backtest.backtest_id.slice(0, 8)}</span>
@@ -417,26 +417,26 @@ const BacktestCard: React.FC<BacktestCardProps> = ({ backtest, label }) => {
   const isProfit = totalReturn > 0;
 
   return (
-    <div className="bg-gray-50 rounded-2xl p-6 border border-gray-200 flex flex-col items-center text-center">
-      <div className="text-xs font-medium text-gray-500 mb-2 uppercase tracking-wider">{label}</div>
-      <div className="text-xl font-bold text-gray-800 mb-4 truncate w-full" title={resolveStrategyName(backtest)}>
+    <div className="bg-slate-50 rounded-2xl p-6 border border-slate-200 flex flex-col items-center text-center">
+      <div className="text-xs font-medium text-slate-500 mb-2 uppercase tracking-wider">{label}</div>
+      <div className="text-xl font-bold text-slate-800 mb-4 truncate w-full" title={resolveStrategyName(backtest)}>
         {resolveStrategyName(backtest)}
       </div>
       <div className="flex items-center justify-center gap-2 mb-3">
         {isProfit ? (
           <TrendingUp className="w-6 h-6 text-red-500" />
         ) : (
-          <TrendingDown className="w-6 h-6 text-green-500" />
+          <TrendingDown className="w-6 h-6 text-emerald-500" />
         )}
-        <span className={`text-3xl font-black ${isProfit ? 'text-red-500' : 'text-green-500'}`}>
+        <span className={`text-3xl font-black ${isProfit ? 'text-red-500' : 'text-emerald-500'}`}>
           {(totalReturn * 100).toFixed(2)}%
         </span>
       </div>
-      <div className="text-sm text-gray-500">
+      <div className="text-sm text-slate-500">
         {resolveBacktestPeriod(backtest)}
       </div>
       {resolveModelName(backtest) && (
-        <div className="mt-2 px-2 py-1 bg-gray-100 rounded-lg text-[10px] font-mono text-gray-400 truncate max-w-[90%]" title={resolveModelName(backtest)!}>
+        <div className="mt-2 px-2 py-1 bg-slate-100 rounded-lg text-[10px] font-mono text-slate-400 truncate max-w-[90%]" title={resolveModelName(backtest)!}>
           {resolveModelName(backtest)}
         </div>
       )}
@@ -462,29 +462,29 @@ interface MetricsComparisonTableProps {
 
 const MetricsComparisonTable: React.FC<MetricsComparisonTableProps> = ({ metrics }) => {
   return (
-    <div className="bg-gray-50 rounded-2xl border border-gray-200 p-4">
-      <h3 className="text-lg font-semibold text-gray-800 mb-4">关键指标对比</h3>
+    <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4">
+      <h3 className="text-lg font-semibold text-slate-800 mb-4">关键指标对比</h3>
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {metrics.map((metric) => (
-          <div key={metric.metric} className="bg-white rounded-2xl border border-gray-200 p-5 flex flex-col items-center text-center">
+          <div key={metric.metric} className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col items-center text-center">
             <div className="w-full flex items-center justify-between mb-4">
-              <span className="text-sm font-semibold text-gray-700">{metric.label}</span>
+              <span className="text-sm font-semibold text-slate-700">{metric.label}</span>
               {metric.better === 1 ? (
                 <span className="px-2 py-0.5 text-xs font-medium bg-red-100 text-red-700 rounded-full">A 更优</span>
               ) : metric.better === 2 ? (
-                <span className="px-2 py-0.5 text-xs font-medium bg-blue-100 text-blue-700 rounded-full">B 更优</span>
+                <span className="px-2 py-0.5 text-xs font-medium bg-indigo-100 text-indigo-700 rounded-full">B 更优</span>
               ) : (
-                <span className="px-2 py-0.5 text-xs font-medium bg-gray-100 text-gray-600 rounded-full">持平</span>
+                <span className="px-2 py-0.5 text-xs font-medium bg-slate-100 text-slate-600 rounded-full">持平</span>
               )}
             </div>
             <div className="grid grid-cols-2 gap-4 w-full">
               <div className="space-y-1">
-                <p className="text-[10px] text-gray-400 uppercase font-bold tracking-tight">策略 A</p>
-                <p className="text-lg font-bold text-gray-800">{formatMetricValue(metric.metric, metric.value1)}</p>
+                <p className="text-[10px] text-slate-400 uppercase font-bold tracking-tight">策略 A</p>
+                <p className="text-lg font-bold text-slate-800">{formatMetricValue(metric.metric, metric.value1)}</p>
               </div>
               <div className="space-y-1">
-                <p className="text-[10px] text-gray-400 uppercase font-bold tracking-tight">策略 B</p>
-                <p className="text-lg font-bold text-gray-800">{formatMetricValue(metric.metric, metric.value2)}</p>
+                <p className="text-[10px] text-slate-400 uppercase font-bold tracking-tight">策略 B</p>
+                <p className="text-lg font-bold text-slate-800">{formatMetricValue(metric.metric, metric.value2)}</p>
               </div>
             </div>
           </div>
@@ -499,7 +499,7 @@ const MetricsComparisonTable: React.FC<MetricsComparisonTableProps> = ({ metrics
 // ============================================================================
 
 const EmptyState = () => (
-  <div className="flex flex-col items-center justify-center py-20 text-gray-400">
+  <div className="flex flex-col items-center justify-center py-20 text-slate-400">
     <GitCompare className="w-16 h-16 mb-4 opacity-50" />
     <p className="text-lg mb-2">选择两个回测进行对比</p>
     <p className="text-sm">点击上方按钮选择回测记录</p>
@@ -508,7 +508,7 @@ const EmptyState = () => (
 
 const LoadingState = () => (
   <div className="flex items-center justify-center py-20">
-    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-400"></div>
+    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-400"></div>
   </div>
 );
 
@@ -516,7 +516,7 @@ const ErrorState: React.FC<{ error: string }> = ({ error }) => (
   <div className="flex flex-col items-center justify-center py-20 text-red-400">
     <AlertCircle className="w-12 h-12 mb-4" />
     <p className="text-lg mb-2">加载失败</p>
-    <p className="text-sm text-gray-400">{error}</p>
+    <p className="text-sm text-slate-400">{error}</p>
   </div>
 );
 

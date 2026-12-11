@@ -70,7 +70,7 @@ export const DeviceManagement: React.FC<DeviceManagementProps> = ({ userId }) =>
     };
 
     return (
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
             <div className="flex justify-between items-center mb-6">
                 <div>
                     <h3 className="text-lg font-bold text-slate-800">设备管理</h3>
@@ -102,7 +102,7 @@ export const DeviceManagement: React.FC<DeviceManagementProps> = ({ userId }) =>
                     >
                         <List.Item.Meta
                             avatar={
-                                <div className={`p-3 rounded-xl flex items-center justify-center text-xl ${item.is_current ? 'bg-blue-100 text-blue-600' : 'bg-slate-100 text-slate-500'
+                                <div className={`p-3 rounded-xl flex items-center justify-center text-xl ${item.is_current ? 'bg-indigo-100 text-indigo-600' : 'bg-slate-100 text-slate-500'
                                     }`}>
                                     {getIcon(item.device_type || 'desktop')}
                                 </div>

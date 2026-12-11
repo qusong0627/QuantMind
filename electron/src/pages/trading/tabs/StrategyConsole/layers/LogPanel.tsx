@@ -79,7 +79,7 @@ const LogPanel: React.FC<LogPanelProps> = ({ taskId, open, onToggle }) => {
                     {!taskId ? (
                         <div className="text-slate-400 text-center text-xs py-12">暂无最新任务运行日志</div>
                     ) : error ? (
-                        <div className="text-rose-500 text-center text-xs py-12">任务日志拉取失败：{error}</div>
+                        <div className="text-red-500 text-center text-xs py-12">任务日志拉取失败：{error}</div>
                     ) : lines.length === 0 ? (
                         <div className="text-slate-400 animate-pulse text-center mt-20 flex items-center justify-center gap-2">
                             <Square size={12} /> Waiting for logs...

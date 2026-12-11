@@ -76,7 +76,7 @@ export const AdminUserTable: React.FC = () => {
             key: 'is_active',
             render: (isActive: boolean) => (
                 <Space size="small">
-                    <span className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                    <span className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-red-500'}`} />
                     <span className="text-xs">{isActive ? '正常' : '禁用'}</span>
                 </Space>
             )

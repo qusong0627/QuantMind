@@ -74,7 +74,7 @@ export const FeatureSelector: React.FC<FeatureSelectorProps> = ({
         <SectionHeader
           title="第一步：选择特征维度"
           desc="按大类折叠选择模型输入特征，默认展开动量模块。点击其他模块标题后，当前模块会自动收起，始终只保留一个展开内容。"
-          icon={<Database size={18} className="text-blue-500" />}
+          icon={<Database size={18} className="text-indigo-500" />}
         />
         <Divider className="my-4" />
         <div className="space-y-2.5">
@@ -100,31 +100,31 @@ export const FeatureSelector: React.FC<FeatureSelectorProps> = ({
             const isExpanded = expandedId === category.id;
             
             return (
-              <div key={category.id} className="relative overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition-shadow hover:shadow-md">
-                {isExpanded ? <div className="absolute left-0 top-0 h-full w-1 bg-blue-500" /> : null}
+              <div key={category.id} className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md">
+                {isExpanded ? <div className="absolute left-0 top-0 h-full w-1 bg-indigo-500" /> : null}
                 <button
                   type="button"
                   onClick={() => setExpandedId(isExpanded ? '' : category.id)}
                   className={clsx(
                     'relative w-full flex items-center justify-between gap-3 px-5 py-4 text-left transition-colors',
-                    isExpanded ? 'bg-blue-50' : 'bg-white hover:bg-gray-50',
+                    isExpanded ? 'bg-indigo-50' : 'bg-white hover:bg-slate-50',
                   )}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className={clsx(
                       'flex h-9 w-9 items-center justify-center rounded-2xl shrink-0 transition-colors',
-                      isExpanded ? 'bg-blue-500/10 text-blue-600 shadow-sm' : 'bg-gray-100 text-gray-600',
+                      isExpanded ? 'bg-indigo-500/10 text-indigo-600 shadow-sm' : 'bg-slate-100 text-slate-600',
                     )}>
                       <span className="flex items-center justify-center [&_svg]:h-4 [&_svg]:w-4">
                         {category.icon}
                       </span>
                     </div>
                     <div className="min-w-0">
-                      <div className="font-medium text-gray-900 flex items-center gap-2">
+                      <div className="font-medium text-slate-900 flex items-center gap-2">
                         <span>{category.name}</span>
-                        {isExpanded && <Tag className="m-0 rounded-full border-0 bg-blue-100 text-blue-600">展开中</Tag>}
+                        {isExpanded && <Tag className="m-0 rounded-full border-0 bg-indigo-100 text-indigo-600">展开中</Tag>}
                       </div>
-                      <div className="text-xs text-gray-500">
+                      <div className="text-xs text-slate-500">
                         {category.features.length} 个候选特征 · 已选 {categorySelectedCount} 项
                       </div>
                     </div>
@@ -132,11 +132,11 @@ export const FeatureSelector: React.FC<FeatureSelectorProps> = ({
                   <div className="flex items-center gap-2 shrink-0">
                     <Tag className={clsx(
                       'm-0 rounded-full border-0 px-2.5 py-0.5',
-                      isExpanded ? 'bg-blue-50 text-blue-600' : 'bg-gray-100 text-gray-500',
+                      isExpanded ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-100 text-slate-500',
                     )}>
                       已选 {categorySelectedCount}
                     </Tag>
-                    <ChevronRight className={clsx('w-4 h-4 text-gray-400 transition-transform', isExpanded && 'rotate-90 text-blue-500')} />
+                    <ChevronRight className={clsx('w-4 h-4 text-slate-400 transition-transform', isExpanded && 'rotate-90 text-indigo-500')} />
                   </div>
                 </button>
 
@@ -150,7 +150,7 @@ export const FeatureSelector: React.FC<FeatureSelectorProps> = ({
                       transition={{ duration: 0.18 }}
                       className="overflow-hidden"
                     >
-                      <div className="border-t border-gray-100 bg-gray-50/70 px-5 py-4">
+                      <div className="border-t border-slate-100 bg-slate-50/70 px-5 py-4">
                         <div className="mb-3 flex items-center justify-between">
                           <Checkbox
                             checked={category.features.every((f) => selectedFeatures.includes(f.key))}
@@ -179,8 +179,8 @@ export const FeatureSelector: React.FC<FeatureSelectorProps> = ({
                                   'flex items-center gap-2.5 rounded-2xl border px-3 py-2.5 transition-colors select-none',
                                   isMandatory ? 'cursor-not-allowed opacity-80' : 'cursor-pointer',
                                   checked
-                                    ? 'border-blue-200 bg-blue-50/80 shadow-sm'
-                                    : 'border-gray-200 bg-white hover:border-blue-200 hover:bg-blue-50/40',
+                                    ? 'border-indigo-200 bg-indigo-50/80 shadow-sm'
+                                    : 'border-slate-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/40',
                                 )}
                                 onClick={() => !isMandatory && toggleFeature(value)}
                               >
@@ -192,11 +192,11 @@ export const FeatureSelector: React.FC<FeatureSelectorProps> = ({
                                   className="m-0 shrink-0"
                                 />
                                 <div className="flex-1 flex items-center justify-between min-w-0 gap-2">
-                                  <span className={clsx('text-xs truncate', checked ? 'text-blue-700 font-medium' : 'text-gray-600')}>
+                                  <span className={clsx('text-xs truncate', checked ? 'text-indigo-700 font-medium' : 'text-slate-600')}>
                                     {feature.label}
                                   </span>
                                   {isMandatory && (
-                                    <Tag className="m-0 px-1 py-0 border-0 bg-blue-100 text-blue-600 text-[10px] scale-90 flex items-center gap-0.5">
+                                    <Tag className="m-0 px-1 py-0 border-0 bg-indigo-100 text-indigo-600 text-[10px] scale-90 flex items-center gap-0.5">
                                       <Lock size={8} /> 必选
                                     </Tag>
                                   )}
@@ -251,7 +251,7 @@ export const FeatureSelector: React.FC<FeatureSelectorProps> = ({
                           className={clsx(
                             "m-0 rounded-lg text-[10px] py-0.5 flex items-center gap-1",
                             TRAINING_BASE_FEATURES.includes(item.key) 
-                              ? "border-blue-100 bg-blue-50 text-blue-600 font-bold" 
+                              ? "border-indigo-100 bg-indigo-50 text-indigo-600 font-bold" 
                               : "border-slate-100 bg-slate-50 text-slate-600"
                           )}
                         >

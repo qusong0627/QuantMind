@@ -121,7 +121,7 @@ const ForgotPasswordPage: React.FC = () => {
 
   const containerStyle = useMemo(() => ({
     minHeight: '100vh',
-    background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+    background: '#f4f6f8',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -185,7 +185,7 @@ const ForgotPasswordPage: React.FC = () => {
                 onClick={handleResendEmail}
                 loading={isLoading}
                 style={{
-                  background: 'linear-gradient(135deg, #1890ff, #722ed1)',
+                  background: '#4f46e5',
                   border: 'none',
                 }}
               >
@@ -205,7 +205,7 @@ const ForgotPasswordPage: React.FC = () => {
                 style={{
                   width: isMobile ? '48px' : '64px',
                   height: isMobile ? '48px' : '64px',
-                  background: 'linear-gradient(135deg, #1890ff, #722ed1)',
+                  background: '#4f46e5',
                   borderRadius: '50%',
                   display: 'flex',
                   alignItems: 'center',
@@ -286,7 +286,7 @@ const ForgotPasswordPage: React.FC = () => {
                   style={{
                     height: isMobile ? '44px' : '48px',
                     borderRadius: '8px',
-                    background: 'linear-gradient(135deg, #1890ff, #722ed1)',
+                    background: '#4f46e5',
                     border: 'none',
                     fontSize: isMobile ? '16px' : '16px',
                     fontWeight: 'bold',

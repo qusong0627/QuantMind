@@ -7,10 +7,10 @@ export const DashboardSkeleton: React.FC = () => {
         <div className="w-full h-full relative overflow-hidden flex flex-col" style={{ background: 'var(--bg-gradient)' }}>
             {/* 顶部标题栏 Skeleton */}
             <div className="h-20 w-full px-6 flex items-center justify-between border-b border-[var(--border-primary)]/10 bg-[var(--nav-bg)] backdrop-blur-md">
-                <div className="h-8 w-48 bg-gray-200/20 rounded animate-pulse" />
+                <div className="h-8 w-48 bg-slate-200/20 rounded animate-pulse" />
                 <div className="flex gap-4">
-                    <div className="h-8 w-8 bg-gray-200/20 rounded-full animate-pulse" />
-                    <div className="h-8 w-8 bg-gray-200/20 rounded-full animate-pulse" />
+                    <div className="h-8 w-8 bg-slate-200/20 rounded-full animate-pulse" />
+                    <div className="h-8 w-8 bg-slate-200/20 rounded-full animate-pulse" />
                 </div>
             </div>
 
@@ -30,10 +30,10 @@ export const DashboardSkeleton: React.FC = () => {
                     >
                         <div className="w-full h-full flex flex-col p-4 space-y-4">
                             {/* 卡片标题 */}
-                            <div className="w-1/3 h-6 bg-gray-200/10 rounded animate-pulse" />
+                            <div className="w-1/3 h-6 bg-slate-200/10 rounded animate-pulse" />
 
                             {/* 卡片内容区 */}
-                            <div className="flex-1 w-full bg-gray-200/5 rounded-xl animate-pulse" />
+                            <div className="flex-1 w-full bg-slate-200/5 rounded-xl animate-pulse" />
                         </div>
                     </div>
                 ))}

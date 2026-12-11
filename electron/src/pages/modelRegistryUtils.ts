@@ -212,7 +212,7 @@ export function getStatusConfig(status: string) {
     case 'ready':
       return { color: 'text-emerald-600', bg: 'bg-emerald-50', border: 'border-emerald-200', label: '已就绪', icon: React.createElement(CheckCircle2, { size: 9 }) };
     case 'candidate':
-      return { color: 'text-blue-600', bg: 'bg-blue-50', border: 'border-blue-200', label: '候选', icon: React.createElement(Clock, { size: 9 }) };
+      return { color: 'text-indigo-600', bg: 'bg-indigo-50', border: 'border-indigo-200', label: '候选', icon: React.createElement(Clock, { size: 9 }) };
     case 'syncing':
       return { color: 'text-indigo-600', bg: 'bg-indigo-50', border: 'border-indigo-200', label: '同步中', icon: React.createElement(Clock, { size: 9 }) };
     case 'failed':

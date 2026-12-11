@@ -65,7 +65,7 @@ export const DEFAULT_RESEARCH_FILTERS: ResearchFiltersState = {
 
 export const BUTTON_STYLES = {
   headerRefresh:
-    'h-9 rounded-xl border-slate-200 bg-white px-4 text-xs font-bold text-slate-600 shadow-sm transition-all hover:border-blue-400 hover:text-blue-500 hover:shadow-md active:scale-95',
+    'h-9 rounded-xl border-slate-200 bg-white px-4 text-xs font-bold text-slate-600 shadow-sm transition-all hover:border-indigo-400 hover:text-indigo-500 hover:shadow-md active:scale-95',
   headerSave:
     'h-9 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 shadow-sm transition-all hover:border-slate-300 hover:text-slate-900 active:scale-95',
   applyFilters:
@@ -82,8 +82,8 @@ export const FIELD_STYLES = {
 };
 
 export const TEMPLATE_BUTTON_STYLES = {
-  idle: 'bg-slate-50 text-slate-500 border-slate-200 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-500',
-  active: 'bg-blue-600 text-white border-blue-600 shadow-md shadow-blue-500/20',
+  idle: 'bg-slate-50 text-slate-500 border-slate-200 hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-500',
+  active: 'bg-indigo-600 text-white border-indigo-600 shadow-sm',
 };
 
 // Column group definitions（固定列：候选池只展示 50 维宽表 features_daily

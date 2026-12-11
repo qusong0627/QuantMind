@@ -98,8 +98,8 @@ const TopologyConsole: React.FC<TopologyConsoleProps> = ({
                         </div>
                         <div className="flex items-center gap-4 text-slate-500 text-xs">
                             <span className="flex items-center gap-1.5">
-                                <Activity size={13} className={isSim ? 'text-indigo-500' : 'text-rose-500'} />
-                                模式: <span className={`font-bold ${isSim ? 'text-indigo-600' : 'text-rose-600'}`}>
+                                <Activity size={13} className={isSim ? 'text-indigo-500' : 'text-red-500'} />
+                                模式: <span className={`font-bold ${isSim ? 'text-indigo-600' : 'text-red-600'}`}>
                                     {isSim ? '实盘模拟运行' : (MARKET_BROKER_LABEL[currentMarket] || '通达信实盘交易')}
                                 </span>
                             </span>
@@ -136,7 +136,7 @@ const TopologyConsole: React.FC<TopologyConsoleProps> = ({
                                 </div>
                                 <button
                                     onClick={() => void overview.ensureStrategies()}
-                                    className="p-2 text-slate-400 hover:text-blue-600 border border-slate-200 rounded-xl"
+                                    className="p-2 text-slate-400 hover:text-indigo-600 border border-slate-200 rounded-xl"
                                     title="刷新策略列表"
                                 >
                                     <RefreshCw size={16} className={overview.strategiesLoading ? 'animate-spin' : ''} />
@@ -144,7 +144,7 @@ const TopologyConsole: React.FC<TopologyConsoleProps> = ({
                                 <button
                                     onClick={handleDeploy}
                                     disabled={isDeployDisabled}
-                                    className={`px-6 py-2 rounded-xl text-xs font-bold text-white transition-all ${isDeployDisabled ? 'bg-slate-300' : (isSim ? 'bg-indigo-500 hover:bg-indigo-600' : 'bg-blue-600 hover:bg-blue-700')}`}
+                                    className={`px-6 py-2 rounded-xl text-xs font-bold text-white transition-all ${isDeployDisabled ? 'bg-slate-300' : (isSim ? 'bg-indigo-500 hover:bg-indigo-600' : 'bg-indigo-600 hover:bg-indigo-700')}`}
                                 >
                                     <Play size={16} className="inline mr-1.5" />
                                     {selectedStrategy?.is_verified ? (isSim ? '开启实时模拟' : '启动模拟交易') : '未经验证'}
@@ -153,7 +153,7 @@ const TopologyConsole: React.FC<TopologyConsoleProps> = ({
                         ) : (
                             <button
                                 onClick={() => void onStop()}
-                                className="px-8 py-2.5 bg-rose-500 hover:bg-rose-600 text-white rounded-xl font-bold shadow-lg shadow-rose-100 flex items-center gap-2 text-xs"
+                                className="px-8 py-2.5 bg-red-500 hover:bg-red-600 text-white rounded-xl font-bold shadow-sm flex items-center gap-2 text-xs"
                             >
                                 <Square size={16} fill="currentColor" /> 停止运行
                             </button>

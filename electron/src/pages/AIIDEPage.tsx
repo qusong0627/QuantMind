@@ -183,12 +183,12 @@ const ChatComposer = React.forwardRef<ChatComposerHandle, {
                     }
                 }}
                 placeholder="补充需求、问题或修改说明...(Enter 发送)"
-                className="w-full bg-white border border-gray-200 rounded-xl p-3 pr-20 text-xs focus:ring-4 focus:ring-blue-500/10 resize-none min-h-[110px] transition-all"
+                className="w-full bg-white border border-slate-200 rounded-xl p-3 pr-20 text-xs focus:ring-4 focus:ring-indigo-500/10 resize-none min-h-[110px] transition-all"
             />
             <button
                 onClick={submit}
                 disabled={!input.trim() || isAITyping}
-                className="absolute right-2 bottom-2 px-4 py-2 bg-blue-600 text-white text-[10px] font-bold rounded-full hover:bg-blue-700 disabled:opacity-50 transition-all shadow-md active:scale-95"
+                className="absolute right-2 bottom-2 px-4 py-2 bg-indigo-600 text-white text-[10px] font-bold rounded-full hover:bg-indigo-700 disabled:opacity-50 transition-all shadow-md active:scale-95"
             >
                 {isAITyping ? '思考中...' : '发送'}
             </button>
@@ -1073,48 +1073,48 @@ const AIIDEPage: React.FC = () => {
 
         const badgeClass =
             finalResultSummary.status === 'completed'
-                ? 'bg-green-100 text-green-700'
+                ? 'bg-emerald-100 text-emerald-700'
                 : finalResultSummary.status === 'failed'
                     ? 'bg-red-100 text-red-700'
-                    : 'bg-blue-100 text-blue-700';
+                    : 'bg-indigo-100 text-indigo-700';
 
         return (
-            <div className="mb-3 rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 via-white to-white shadow-sm overflow-hidden">
-                <div className="flex items-center justify-between px-4 py-3 border-b border-blue-100/80">
+            <div className="mb-3 rounded-2xl border border-indigo-100 bg-indigo-50 shadow-sm overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-3 border-b border-indigo-100/80">
                     <div className="flex items-center gap-3">
                         <div className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${badgeClass}`}>
                             {finalResultSummary.status === 'completed' ? '已完成' : finalResultSummary.status || 'completed'}
                         </div>
-                        <div className="text-sm font-bold text-gray-800">运行结果</div>
+                        <div className="text-sm font-bold text-slate-800">运行结果</div>
                     </div>
-                    <div className="text-[10px] text-gray-400 font-mono">
+                    <div className="text-[10px] text-slate-400 font-mono">
                         {finalResultSummary.backtestId ? `job_id=${finalResultSummary.backtestId}` : ''}
                     </div>
                 </div>
                 <div className="px-4 py-3 space-y-3">
-                    <div className="grid grid-cols-2 gap-2 text-[11px] text-gray-600">
+                    <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600">
                         {finalResultSummary.strategyName && (
-                            <div className="flex items-center justify-between rounded-xl bg-gray-50 px-3 py-2">
-                                <span className="text-gray-400">策略</span>
-                                <span className="font-medium text-gray-700 truncate ml-3">{finalResultSummary.strategyName}</span>
+                            <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
+                                <span className="text-slate-400">策略</span>
+                                <span className="font-medium text-slate-700 truncate ml-3">{finalResultSummary.strategyName}</span>
                             </div>
                         )}
                         {finalResultSummary.symbol && (
-                            <div className="flex items-center justify-between rounded-xl bg-gray-50 px-3 py-2">
-                                <span className="text-gray-400">标的</span>
-                                <span className="font-medium text-gray-700">{finalResultSummary.symbol}</span>
+                            <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
+                                <span className="text-slate-400">标的</span>
+                                <span className="font-medium text-slate-700">{finalResultSummary.symbol}</span>
                             </div>
                         )}
                         {finalResultSummary.benchmarkSymbol && (
-                            <div className="flex items-center justify-between rounded-xl bg-gray-50 px-3 py-2">
-                                <span className="text-gray-400">基准</span>
-                                <span className="font-medium text-gray-700">{finalResultSummary.benchmarkSymbol}</span>
+                            <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
+                                <span className="text-slate-400">基准</span>
+                                <span className="font-medium text-slate-700">{finalResultSummary.benchmarkSymbol}</span>
                             </div>
                         )}
                         {finalResultSummary.executionTime && (
-                            <div className="flex items-center justify-between rounded-xl bg-gray-50 px-3 py-2">
-                                <span className="text-gray-400">耗时</span>
-                                <span className="font-medium text-gray-700">{finalResultSummary.executionTime}</span>
+                            <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
+                                <span className="text-slate-400">耗时</span>
+                                <span className="font-medium text-slate-700">{finalResultSummary.executionTime}</span>
                             </div>
                         )}
                     </div>
@@ -1124,9 +1124,9 @@ const AIIDEPage: React.FC = () => {
                             {finalResultSummary.tradeStats.map((item) => (
                                 <span
                                     key={item.label}
-                                    className="inline-flex items-center gap-1 rounded-full bg-green-50 px-3 py-1 text-[11px] text-green-700 border border-green-100"
+                                    className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-[11px] text-emerald-700 border border-emerald-100"
                                 >
-                                    <span className="text-green-400">{item.label}</span>
+                                    <span className="text-emerald-400">{item.label}</span>
                                     <span className="font-semibold">{item.value}</span>
                                 </span>
                             ))}
@@ -1136,22 +1136,22 @@ const AIIDEPage: React.FC = () => {
                     {getVisibleMetrics(finalResultSummary.metrics, coreMetricLabels).length > 0 && (
                         <div className="grid grid-cols-2 gap-2">
                             {getVisibleMetrics(finalResultSummary.metrics, coreMetricLabels).map((item) => (
-                                <div key={item.label} className="rounded-xl border border-blue-100 bg-white px-3 py-2">
-                                    <div className="text-[10px] text-gray-400 mb-0.5">{item.label}</div>
-                                    <div className="text-sm font-semibold text-gray-800">{item.value}</div>
+                                <div key={item.label} className="rounded-xl border border-indigo-100 bg-white px-3 py-2">
+                                    <div className="text-[10px] text-slate-400 mb-0.5">{item.label}</div>
+                                    <div className="text-sm font-semibold text-slate-800">{item.value}</div>
                                 </div>
                             ))}
                         </div>
                     )}
 
                     {getVisibleMetrics(finalResultSummary.metrics, referenceMetricLabels).length > 0 && (
-                        <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-3 py-2">
-                            <div className="text-[10px] font-semibold text-gray-500 mb-2">参考指标</div>
+                        <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3 py-2">
+                            <div className="text-[10px] font-semibold text-slate-500 mb-2">参考指标</div>
                             <div className="flex flex-wrap gap-2">
                                 {getVisibleMetrics(finalResultSummary.metrics, referenceMetricLabels).map((item) => (
-                                    <span key={item.label} className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] text-gray-600 border border-gray-200">
-                                        <span className="text-gray-400">{item.label}</span>
-                                        <span className="font-semibold text-gray-800">{item.value}</span>
+                                    <span key={item.label} className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] text-slate-600 border border-slate-200">
+                                        <span className="text-slate-400">{item.label}</span>
+                                        <span className="font-semibold text-slate-800">{item.value}</span>
                                     </span>
                                 ))}
                             </div>
@@ -1159,9 +1159,9 @@ const AIIDEPage: React.FC = () => {
                     )}
 
                     {finalResultSummary.points.length > 0 && (
-                        <div className="flex flex-wrap gap-2 text-[10px] text-gray-500">
+                        <div className="flex flex-wrap gap-2 text-[10px] text-slate-500">
                             {finalResultSummary.points.map((item) => (
-                                <span key={item.label} className="rounded-full bg-gray-100 px-2.5 py-1">
+                                <span key={item.label} className="rounded-full bg-slate-100 px-2.5 py-1">
                                     {item.label}: {item.value}
                                 </span>
                             ))}
@@ -1821,14 +1821,14 @@ const AIIDEPage: React.FC = () => {
                         一键应用
                     </button>
                 </div>
-                <div className="p-0 text-[10px] grid grid-cols-[minmax(0,1fr)] divide-y divide-gray-100 min-w-0 w-full">
+                <div className="p-0 text-[10px] grid grid-cols-[minmax(0,1fr)] divide-y divide-slate-100 min-w-0 w-full">
                     <div className="p-3 bg-red-50/30 overflow-hidden min-w-0 w-full">
                         <div className="text-[9px] text-red-400 font-bold mb-1">移除:</div>
                         <pre className="text-red-700 line-through opacity-70 overflow-x-auto custom-scrollbar pb-1 max-w-full w-full"><code>{search}</code></pre>
                     </div>
-                    <div className="p-3 bg-green-50/30 overflow-hidden min-w-0 w-full">
-                        <div className="text-[9px] text-green-500 font-bold mb-1">新增:</div>
-                        <pre className="text-green-800 overflow-x-auto custom-scrollbar pb-1 max-w-full w-full"><code>{replace}</code></pre>
+                    <div className="p-3 bg-emerald-50/30 overflow-hidden min-w-0 w-full">
+                        <div className="text-[9px] text-emerald-500 font-bold mb-1">新增:</div>
+                        <pre className="text-emerald-800 overflow-x-auto custom-scrollbar pb-1 max-w-full w-full"><code>{replace}</code></pre>
                     </div>
                 </div>
             </div>
@@ -1849,19 +1849,19 @@ const AIIDEPage: React.FC = () => {
         }
 
         return (
-            <div className="bg-white border border-gray-200 rounded-lg overflow-hidden my-2 max-w-full min-w-0 grid grid-cols-[minmax(0,1fr)]">
-                <div className="flex items-center justify-between px-3 py-2 text-[10px] bg-gray-50 border-b border-gray-200">
-                    <span className="font-bold text-gray-500 uppercase">{lang}</span>
+            <div className="bg-white border border-slate-200 rounded-lg overflow-hidden my-2 max-w-full min-w-0 grid grid-cols-[minmax(0,1fr)]">
+                <div className="flex items-center justify-between px-3 py-2 text-[10px] bg-slate-50 border-b border-slate-200">
+                    <span className="font-bold text-slate-500 uppercase">{lang}</span>
                     <div className="flex items-center gap-2">
                         <button
                             onClick={() => handleInsertCode(code)}
-                            className="px-2 py-1 bg-blue-600 text-white rounded-md text-[10px] font-bold hover:bg-blue-700 transition-all"
+                            className="px-2 py-1 bg-indigo-600 text-white rounded-md text-[10px] font-bold hover:bg-indigo-700 transition-all"
                         >
                             插入编辑器
                         </button>
                         <button
                             onClick={() => handleCopyCode(code)}
-                            className="px-2 py-1 bg-white border border-gray-200 text-gray-600 rounded-md text-[10px] font-bold hover:bg-gray-50 transition-all"
+                            className="px-2 py-1 bg-white border border-slate-200 text-slate-600 rounded-md text-[10px] font-bold hover:bg-slate-50 transition-all"
                         >
                             复制
                         </button>
@@ -1930,7 +1930,7 @@ const AIIDEPage: React.FC = () => {
 
                             // 修复行内代码样式
                             if (isInline) {
-                                return <code className="bg-gray-100 px-1.5 py-0.5 rounded text-[12px] font-mono break-words whitespace-pre-wrap text-gray-800">{raw}</code>;
+                                return <code className="bg-slate-100 px-1.5 py-0.5 rounded text-[12px] font-mono break-words whitespace-pre-wrap text-slate-800">{raw}</code>;
                             }
 
                             // 渲染代码块 (如果是 text 类型且是大块代码，renderCodeBlock 会尝试高亮或显示为纯文本但保留格式)
@@ -1977,8 +1977,8 @@ const AIIDEPage: React.FC = () => {
         <div className="flex h-full bg-[#f8fafc] overflow-hidden p-6 gap-6">
             {createMode && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
-                    <div className="w-[360px] bg-white rounded-2xl shadow-xl border border-gray-200 p-5">
-                        <div className="text-sm font-bold text-gray-800 mb-3">
+                    <div className="w-[360px] bg-white rounded-2xl shadow-xl border border-slate-200 p-5">
+                        <div className="text-sm font-bold text-slate-800 mb-3">
                             {createMode === 'folder' ? '新建文件夹' : '新建文件'}
                         </div>
                         <input
@@ -1990,18 +1990,18 @@ const AIIDEPage: React.FC = () => {
                                 if (e.key === 'Escape') handleCancelCreate();
                             }}
                             placeholder={createMode === 'folder' ? '请输入文件夹名' : '请输入文件名（可省略 .py）'}
-                            className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-blue-500/20"
+                            className="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500/20"
                         />
                         <div className="mt-4 flex justify-end gap-2">
                             <button
                                 onClick={handleCancelCreate}
-                                className="px-3 py-1.5 text-xs rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50"
+                                className="px-3 py-1.5 text-xs rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
                             >
                                 取消
                             </button>
                             <button
                                 onClick={handleConfirmCreate}
-                                className="px-3 py-1.5 text-xs rounded-lg bg-blue-600 text-white hover:bg-blue-700"
+                                className="px-3 py-1.5 text-xs rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
                             >
                                 确认
                             </button>
@@ -2010,14 +2010,14 @@ const AIIDEPage: React.FC = () => {
                 </div>
             )}
             {/* 1. File Management Panel */}
-            <aside className="w-[280px] flex-shrink-0 bg-white border border-gray-200 flex flex-col rounded-[32px] shadow-sm transition-all duration-500 overflow-hidden">
-                <div className="p-4 border-b border-gray-100">
-                    <div className="flex bg-gray-100 p-1 rounded-lg mb-4">
+            <aside className="w-[280px] flex-shrink-0 bg-white border border-slate-200 flex flex-col rounded-[32px] shadow-sm transition-all duration-500 overflow-hidden">
+                <div className="p-4 border-b border-slate-100">
+                    <div className="flex bg-slate-100 p-1 rounded-lg mb-4">
                         <button
                             onClick={() => setActiveTab('local')}
                             className={clsx(
                                 "flex-1 py-1.5 text-xs font-medium rounded-md transition-all",
-                                activeTab === 'local' ? "bg-white text-blue-600 shadow-sm" : "text-gray-500 hover:text-gray-700"
+                                activeTab === 'local' ? "bg-white text-indigo-600 shadow-sm" : "text-slate-500 hover:text-slate-700"
                             )}
                         >
                             工作空间
@@ -2026,20 +2026,20 @@ const AIIDEPage: React.FC = () => {
                             onClick={() => setActiveTab('remote')}
                             className={clsx(
                                 "flex-1 py-1.5 text-xs font-medium rounded-md transition-all",
-                                activeTab === 'remote' ? "bg-white text-blue-600 shadow-sm" : "text-gray-500 hover:text-gray-700"
+                                activeTab === 'remote' ? "bg-white text-indigo-600 shadow-sm" : "text-slate-500 hover:text-slate-700"
                             )}
                         >
                             策略中心
                         </button>
                     </div>
                     <div className="relative mb-4">
-                        <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-gray-400" />
+                        <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
                         <input
                             type="text"
                             placeholder="搜索文件..."
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            className="w-full bg-gray-50 border-none rounded-lg py-2 pl-9 pr-4 text-xs focus:ring-2 focus:ring-blue-500/10 transition-all"
+                            className="w-full bg-slate-50 border-none rounded-lg py-2 pl-9 pr-4 text-xs focus:ring-2 focus:ring-indigo-500/10 transition-all"
                         />
                     </div>
 
@@ -2047,7 +2047,7 @@ const AIIDEPage: React.FC = () => {
                         <>
 
                             <div className="flex items-center justify-between mb-3">
-                                <div className="text-[10px] text-gray-500 truncate max-w-[160px]" title={currentDir || '/'}>
+                                <div className="text-[10px] text-slate-500 truncate max-w-[160px]" title={currentDir || '/'}>
                                     当前: {currentDir || '/'}
                                 </div>
                                 <button
@@ -2056,8 +2056,8 @@ const AIIDEPage: React.FC = () => {
                                     className={clsx(
                                         "text-[10px] px-2 py-1 rounded transition-all",
                                         !parentDir && parentDir !== ''
-                                            ? "bg-gray-100 text-gray-300 cursor-not-allowed"
-                                            : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                                            ? "bg-slate-100 text-slate-300 cursor-not-allowed"
+                                            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                                     )}
                                 >
                                     返回上级
@@ -2067,7 +2067,7 @@ const AIIDEPage: React.FC = () => {
                     )}
 
                     <div className="flex items-center justify-between">
-                        <h2 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest flex items-center gap-2">
+                        <h2 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
                             <FolderTree className="w-3.5 h-3.5" />
                             策略库
                         </h2>
@@ -2075,14 +2075,14 @@ const AIIDEPage: React.FC = () => {
                             <div className="flex items-center gap-1">
                                 <button
                                     onClick={handleCreateFile}
-                                    className="p-1 hover:bg-gray-100 rounded transition-colors text-gray-500 hover:text-blue-600"
+                                    className="p-1 hover:bg-slate-100 rounded transition-colors text-slate-500 hover:text-indigo-600"
                                     title="新建文件"
                                 >
                                     <FilePlus className="w-3.5 h-3.5" />
                                 </button>
                                 <button
                                     onClick={handleCreateFolder}
-                                    className="p-1 hover:bg-gray-100 rounded transition-colors text-gray-500 hover:text-blue-600"
+                                    className="p-1 hover:bg-slate-100 rounded transition-colors text-slate-500 hover:text-indigo-600"
                                     title="新建文件夹"
                                 >
                                     <FolderPlus className="w-3.5 h-3.5" />
@@ -2091,7 +2091,7 @@ const AIIDEPage: React.FC = () => {
                         ) : (
                             <button
                                 onClick={fetchRemoteStrategies}
-                                className="p-1 hover:bg-gray-100 rounded transition-colors text-gray-500 hover:text-blue-600"
+                                className="p-1 hover:bg-slate-100 rounded transition-colors text-slate-500 hover:text-indigo-600"
                                 title="刷新列表"
                             >
                                 <RefreshCw className="w-3.5 h-3.5" />
@@ -2104,13 +2104,13 @@ const AIIDEPage: React.FC = () => {
                     {isLoadingFiles && activeTab === 'local' ? (
                         <div className="space-y-2">
                             {[1, 2, 3, 4, 5].map((i) => (
-                                <div key={i} className="h-10 bg-gray-100 rounded-lg animate-pulse" />
+                                <div key={i} className="h-10 bg-slate-100 rounded-lg animate-pulse" />
                             ))}
                         </div>
                     ) : isLoadingRemote && activeTab === 'remote' ? (
                         <div className="space-y-2">
                             {[1, 2, 3, 4, 5].map((i) => (
-                                <div key={i} className="h-10 bg-gray-100 rounded-lg animate-pulse" />
+                                <div key={i} className="h-10 bg-slate-100 rounded-lg animate-pulse" />
                             ))}
                         </div>
                     ) : activeTab === 'local' ? (
@@ -2129,23 +2129,23 @@ const AIIDEPage: React.FC = () => {
                                     }}
                                     className={clsx(
                                         "flex items-center gap-3 p-2 rounded-xl cursor-pointer flex-1 transition-all",
-                                        selectedFile?.id === file.id ? "bg-blue-50" : "hover:bg-blue-50/50"
+                                        selectedFile?.id === file.id ? "bg-indigo-50" : "hover:bg-indigo-50/50"
                                     )}
                                 >
                                     {file.is_dir || file.type === 'dir' ? (
                                         <FolderTree className={clsx(
                                             "h-4 w-4",
-                                            selectedFile?.id === file.id ? "text-blue-600" : "text-blue-500/70"
+                                            selectedFile?.id === file.id ? "text-indigo-600" : "text-indigo-500/70"
                                         )} />
                                     ) : (
                                         <FileCode className={clsx(
                                             "h-4 w-4",
-                                            selectedFile?.id === file.id ? "text-blue-600" : "text-blue-500/70"
+                                            selectedFile?.id === file.id ? "text-indigo-600" : "text-indigo-500/70"
                                         )} />
                                     )}
                                     <span className={clsx(
                                         "text-xs uppercase tracking-tight transition-colors",
-                                        selectedFile?.id === file.id ? "text-blue-600 font-bold" : "text-gray-600 group-hover:text-blue-600"
+                                        selectedFile?.id === file.id ? "text-indigo-600 font-bold" : "text-slate-600 group-hover:text-indigo-600"
                                     )}>
                                         {file.name}
                                     </span>
@@ -2153,14 +2153,14 @@ const AIIDEPage: React.FC = () => {
                                 <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-all">
                                     <button
                                         onClick={(e) => handleRenameItem(file, e)}
-                                        className="p-1 hover:bg-blue-100 rounded text-gray-400 hover:text-blue-600 transition-all"
+                                        className="p-1 hover:bg-indigo-100 rounded text-slate-400 hover:text-indigo-600 transition-all"
                                         title="重命名"
                                     >
                                         <Edit2 className="h-3 w-3" />
                                     </button>
                                     <button
                                         onClick={(e) => handleDeleteFile(file.path, e)}
-                                        className="p-1 hover:bg-red-50 rounded text-gray-400 hover:text-red-500 transition-all"
+                                        className="p-1 hover:bg-red-50 rounded text-slate-400 hover:text-red-500 transition-all"
                                         title="删除文件"
                                     >
                                         <Trash2 className="h-3.5 w-3.5" />
@@ -2181,22 +2181,22 @@ const AIIDEPage: React.FC = () => {
                                     }}
                                     className={clsx(
                                         "flex items-center gap-3 p-2 rounded-xl cursor-pointer flex-1 transition-all",
-                                        selectedRemote?.id === item.id ? "bg-blue-50" : "hover:bg-blue-50/50"
+                                        selectedRemote?.id === item.id ? "bg-indigo-50" : "hover:bg-indigo-50/50"
                                     )}
                                 >
                                     <FileCode className={clsx(
                                         "h-4 w-4",
-                                        selectedRemote?.id === item.id ? "text-blue-600" : "text-blue-500/70"
+                                        selectedRemote?.id === item.id ? "text-indigo-600" : "text-indigo-500/70"
                                     )} />
                                     <div className="flex flex-col">
                                         <span className={clsx(
                                             "text-xs uppercase tracking-tight transition-colors",
-                                            selectedRemote?.id === item.id ? "text-blue-600 font-bold" : "text-gray-600 group-hover:text-blue-600"
+                                            selectedRemote?.id === item.id ? "text-indigo-600 font-bold" : "text-slate-600 group-hover:text-indigo-600"
                                         )}>
                                             {item.name || item.id}
                                         </span>
                                         {item.updated_at && (
-                                            <span className="text-[10px] text-gray-400">更新: {item.updated_at}</span>
+                                            <span className="text-[10px] text-slate-400">更新: {item.updated_at}</span>
                                         )}
                                     </div>
                                 </div>
@@ -2209,23 +2209,23 @@ const AIIDEPage: React.FC = () => {
             {/* 2. Main Editor & Log Area */}
             <main className="flex-1 flex flex-col min-w-0 gap-4">
                 {/* Editor Toolbar - Double Row Structure */}
-                <div className="flex-shrink-0 bg-white border border-gray-200 rounded-[24px] shadow-sm flex flex-col justify-between p-3 px-5 gap-2.5 relative z-10">
+                <div className="flex-shrink-0 bg-white border border-slate-200 rounded-[24px] shadow-sm flex flex-col justify-between p-3 px-5 gap-2.5 relative z-10">
                     {/* Row 1: File & Environment Meta */}
-                    <div className="flex items-center justify-between min-w-0 gap-3 border-b border-gray-100 pb-2">
+                    <div className="flex items-center justify-between min-w-0 gap-3 border-b border-slate-100 pb-2">
                         <div className="flex items-center gap-2 min-w-0">
-                            <div className="p-1 rounded-lg bg-blue-50 text-blue-600 shrink-0">
+                            <div className="p-1 rounded-lg bg-indigo-50 text-indigo-600 shrink-0">
                                 <FileCode className="h-3.5 w-3.5" />
                             </div>
                             <div className="flex items-center gap-2 min-w-0">
                                 <span
-                                    className="font-bold text-gray-800 text-xs truncate max-w-[260px]"
+                                    className="font-bold text-slate-800 text-xs truncate max-w-[260px]"
                                     title={activeTab === 'local' ? (selectedFile?.name || '未选择文件') : (selectedRemote?.name || '未选择策略')}
                                 >
                                     {activeTab === 'local'
                                         ? (selectedFile?.name || '未选择文件')
                                         : (selectedRemote?.name || '未选择策略')}
                                 </span>
-                                <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-medium bg-gray-100 text-gray-500 border border-gray-200/60">
+                                <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-500 border border-slate-200/60">
                                     {activeTab === 'local' ? '本地工作区' : '云端策略库'}
                                 </span>
                                 <span className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-mono text-emerald-600 bg-emerald-50 border border-emerald-100">
@@ -2233,7 +2233,7 @@ const AIIDEPage: React.FC = () => {
                                 </span>
                                 {defaultModelName && (
                                     <span
-                                        className="shrink-0 px-1.5 py-0.5 rounded text-[10px] text-blue-600 bg-blue-50 border border-blue-100 truncate max-w-[180px]"
+                                        className="shrink-0 px-1.5 py-0.5 rounded text-[10px] text-indigo-600 bg-indigo-50 border border-indigo-100 truncate max-w-[180px]"
                                         title={`执行默认使用的模型：${defaultModelName}`}
                                     >
                                         执行模型: {defaultModelName}
@@ -2244,8 +2244,8 @@ const AIIDEPage: React.FC = () => {
 
                         <div className="flex items-center gap-2 shrink-0">
                             {isCheckingSyntax ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gray-50 text-gray-400 border border-gray-100 text-[10px] whitespace-nowrap">
-                                    <RefreshCw className="h-2.5 w-2.5 animate-spin text-gray-400" />
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-50 text-slate-400 border border-slate-100 text-[10px] whitespace-nowrap">
+                                    <RefreshCw className="h-2.5 w-2.5 animate-spin text-slate-400" />
                                     校验中
                                 </span>
                             ) : syntaxError ? (
@@ -2268,17 +2268,17 @@ const AIIDEPage: React.FC = () => {
                             <button
                                 onClick={handleSendSelectedCode}
                                 disabled={activeTab === 'local' ? !selectedFile : !selectedRemote}
-                                className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium bg-gray-50 border border-gray-200 text-gray-700 rounded-full hover:bg-gray-100 hover:text-blue-600 transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shadow-2xs"
+                                className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium bg-slate-50 border border-slate-200 text-slate-700 rounded-full hover:bg-slate-100 hover:text-indigo-600 transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shadow-2xs"
                                 title="将编辑器中选中的代码注入右侧 AI 对话框"
                             >
-                                <Code2 className="h-3.5 w-3.5 text-blue-500 shrink-0" />
+                                <Code2 className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
                                 <span>填入选中代码</span>
                             </button>
 
                             {activeTab === 'local' && selectedFile && (
                                 <button
                                     onClick={handleUploadToCloud}
-                                    className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium bg-white border border-gray-200 text-gray-700 rounded-full hover:bg-gray-50 hover:text-blue-600 transition-all hover:scale-[1.02] active:scale-95 whitespace-nowrap shadow-2xs"
+                                    className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-full hover:bg-slate-50 hover:text-indigo-600 transition-all hover:scale-[1.02] active:scale-95 whitespace-nowrap shadow-2xs"
                                     title="保存到云端策略库"
                                 >
                                     <CloudUpload className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
@@ -2305,7 +2305,7 @@ const AIIDEPage: React.FC = () => {
                                     className={clsx(
                                         "flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium rounded-full transition-all hover:scale-[1.02] active:scale-95 whitespace-nowrap border shadow-2xs",
                                         syntaxError !== null || (activeTab === 'local' && !selectedFile)
-                                            ? "bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed opacity-60"
+                                            ? "bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-60"
                                             : "bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700"
                                     )}
                                     title="运行当前代码 (F5)"
@@ -2321,12 +2321,12 @@ const AIIDEPage: React.FC = () => {
                                 className={clsx(
                                     "flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium rounded-full transition-all hover:scale-[1.02] active:scale-95 whitespace-nowrap border shadow-2xs",
                                     isSaving || (activeTab === 'local' && !selectedFile)
-                                        ? "bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed opacity-60"
-                                        : "bg-white border-gray-200 text-gray-700 hover:bg-gray-50 hover:border-gray-300"
+                                        ? "bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-60"
+                                        : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-slate-300"
                                 )}
                                 title="保存代码 (Ctrl+S / Cmd+S)"
                             >
-                                {isSaving ? <CheckCircle className="h-3.5 w-3.5 text-green-500 shrink-0" /> : <Save className="h-3.5 w-3.5 text-gray-500 shrink-0" />}
+                                {isSaving ? <CheckCircle className="h-3.5 w-3.5 text-emerald-500 shrink-0" /> : <Save className="h-3.5 w-3.5 text-slate-500 shrink-0" />}
                                 <span>{isSaving ? '已保存' : '保存'}</span>
                             </button>
                         </div>
@@ -2334,7 +2334,7 @@ const AIIDEPage: React.FC = () => {
                 </div>
 
                 {/* Monaco Editor Container */}
-                <div className="flex-1 bg-white border border-gray-200 rounded-[32px] shadow-sm overflow-hidden relative">
+                <div className="flex-1 bg-white border border-slate-200 rounded-[32px] shadow-sm overflow-hidden relative">
                     <Editor
                         height="100%"
                         defaultLanguage="python"
@@ -2357,30 +2357,30 @@ const AIIDEPage: React.FC = () => {
                 </div>
 
                 {/* 3. Log Output Area */}
-                <div className="h-[330px] flex-shrink-0 bg-white border border-gray-200 rounded-[32px] shadow-sm flex flex-col overflow-hidden relative">
+                <div className="h-[330px] flex-shrink-0 bg-white border border-slate-200 rounded-[32px] shadow-sm flex flex-col overflow-hidden relative">
                     {/* Progress Bar */}
                     {isRunning && progress && progress.percent >= 0 && (
-                        <div className="absolute top-0 left-0 right-0 h-1 bg-gray-100 z-10">
+                        <div className="absolute top-0 left-0 right-0 h-1 bg-slate-100 z-10">
                             <div
-                                className="h-full bg-blue-600 transition-all duration-300 ease-out"
+                                className="h-full bg-indigo-600 transition-all duration-300 ease-out"
                                 style={{ width: `${progress.percent}%` }}
                             />
                         </div>
                     )}
-                    <div className="flex items-center justify-between px-4 h-10 border-b border-gray-100 bg-gray-50/50">
+                    <div className="flex items-center justify-between px-4 h-10 border-b border-slate-100 bg-slate-50/50">
                         <div className="flex gap-4 items-center">
                             <button
                                 onClick={() => setLogTab('result')}
                                 className={clsx(
                                     "text-xs font-medium border-b-2 transition-all h-10 flex items-center gap-1.5",
-                                    logTab === 'result' ? "border-blue-600 text-blue-600 font-semibold" : "border-transparent text-gray-500 hover:text-gray-700"
+                                    logTab === 'result' ? "border-indigo-600 text-indigo-600 font-semibold" : "border-transparent text-slate-500 hover:text-slate-700"
                                 )}
                             >
                                 运行结果
-                                {logs.length > 0 && <span className="w-4 h-4 rounded-full bg-blue-100 text-[10px] flex items-center justify-center font-bold">{logs.length}</span>}
+                                {logs.length > 0 && <span className="w-4 h-4 rounded-full bg-indigo-100 text-[10px] flex items-center justify-center font-bold">{logs.length}</span>}
                             </button>
                             {isRunning && progress && (
-                                <span className="inline-flex items-center h-10 text-[10px] text-blue-600 font-mono animate-pulse leading-none self-center">
+                                <span className="inline-flex items-center h-10 text-[10px] text-indigo-600 font-mono animate-pulse leading-none self-center">
                                     {progress.message}
                                 </span>
                             )}
@@ -2388,7 +2388,7 @@ const AIIDEPage: React.FC = () => {
                                 onClick={() => setLogTab('error')}
                                 className={clsx(
                                     "text-xs font-medium border-b-2 transition-all h-10 flex items-center gap-1.5",
-                                    logTab === 'error' ? "border-red-500 text-red-500" : "border-transparent text-gray-500 hover:text-gray-700"
+                                    logTab === 'error' ? "border-red-500 text-red-500" : "border-transparent text-slate-500 hover:text-slate-700"
                                 )}
                             >
                                 错误信息
@@ -2403,7 +2403,7 @@ const AIIDEPage: React.FC = () => {
                                             current_code: editorContent
                                         });
                                     }}
-                                    className="px-2 py-0.5 text-xs bg-purple-100 text-purple-700 rounded-md hover:bg-purple-200 flex items-center gap-1 transition-colors"
+                                    className="px-2 py-0.5 text-xs bg-indigo-100 text-indigo-700 rounded-md hover:bg-indigo-200 flex items-center gap-1 transition-colors"
                                 >
                                     <Bot className="w-3 h-3" />
                                     AI Fix
@@ -2416,7 +2416,7 @@ const AIIDEPage: React.FC = () => {
                                 disabled={!isRunning}
                                 className={clsx(
                                     "p-1 rounded transition-all hover:scale-110",
-                                    isRunning ? "text-red-500 hover:bg-red-50" : "text-gray-300 cursor-not-allowed"
+                                    isRunning ? "text-red-500 hover:bg-red-50" : "text-slate-300 cursor-not-allowed"
                                 )}
                                 title="停止执行"
                             >
@@ -2424,33 +2424,33 @@ const AIIDEPage: React.FC = () => {
                             </button>
                             <button
                                 onClick={() => { setLogs([]); setErrors([]); setProgress(null); setFinalResultSummary(null); resetExecuteResultSummary(); }}
-                                className="p-1 hover:bg-gray-100 rounded text-gray-400 transition-all hover:scale-110"
+                                className="p-1 hover:bg-slate-100 rounded text-slate-400 transition-all hover:scale-110"
                                 title="清除日志"
                             >
                                 <Trash2 className="h-3.5 w-3.5" />
                             </button>
                             <button
                                 onClick={handleCopyLogs}
-                                className="p-1 hover:bg-gray-100 rounded text-gray-400 transition-all hover:scale-110"
+                                className="p-1 hover:bg-slate-100 rounded text-slate-400 transition-all hover:scale-110"
                                 title="复制当前日志"
                             >
                                 <Copy className="h-3.5 w-3.5" />
                             </button>
                         </div>
                     </div>
-                    <div className="flex-1 p-4 font-mono text-xs overflow-auto text-gray-600 custom-scrollbar bg-gray-50/30">
+                    <div className="flex-1 p-4 font-mono text-xs overflow-auto text-slate-600 custom-scrollbar bg-slate-50/30">
                         {logTab === 'result' ? (
                             <div className="space-y-1">
                                 {renderResultSummaryCard()}
-                                {logs.length === 0 && !isRunning && <p className="text-gray-400 italic">暂无运行数据</p>}
+                                {logs.length === 0 && !isRunning && <p className="text-slate-400 italic">暂无运行数据</p>}
                                 {logs.map((log, i) => (
-                                    <div key={i} className="flex gap-3 px-2 py-0.5 hover:bg-gray-100/50 rounded transition-colors group">
-                                        <span className="text-gray-300 text-[10px] w-6 text-right font-mono mt-0.5 select-none">{i + 1}</span>
-                                        <span className="text-[11px] text-gray-600 font-mono whitespace-pre-wrap flex-1 leading-relaxed">{log}</span>
+                                    <div key={i} className="flex gap-3 px-2 py-0.5 hover:bg-slate-100/50 rounded transition-colors group">
+                                        <span className="text-slate-300 text-[10px] w-6 text-right font-mono mt-0.5 select-none">{i + 1}</span>
+                                        <span className="text-[11px] text-slate-600 font-mono whitespace-pre-wrap flex-1 leading-relaxed">{log}</span>
                                     </div>
                                 ))}
                                 {isRunning && (
-                                    <div className="flex items-center gap-2 p-2 text-blue-600 text-[11px] font-bold animate-pulse">
+                                    <div className="flex items-center gap-2 p-2 text-indigo-600 text-[11px] font-bold animate-pulse">
                                         <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                                         <span>正在运行中...</span>
                                     </div>
@@ -2459,7 +2459,7 @@ const AIIDEPage: React.FC = () => {
                             </div>
                         ) : (
                             <div className="space-y-1 text-red-500">
-                                {errors.length === 0 && <p className="text-gray-400 italic">暂无错误记录</p>}
+                                {errors.length === 0 && <p className="text-slate-400 italic">暂无错误记录</p>}
                                 {errors.map((error, i) => (
                                     <div key={i} className="flex gap-2 p-2 bg-red-50 rounded-lg">
                                         <AlertCircle className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" />
@@ -2475,11 +2475,11 @@ const AIIDEPage: React.FC = () => {
             </main>
 
             {/* 4. LLM Chat Panel */}
-            <aside className="w-[440px] flex-shrink-0 bg-white border border-gray-200 flex flex-col rounded-[32px] shadow-sm transition-all duration-500 overflow-hidden">
-                <div className="p-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
+            <aside className="w-[440px] flex-shrink-0 bg-white border border-slate-200 flex flex-col rounded-[32px] shadow-sm transition-all duration-500 overflow-hidden">
+                <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
                     <div className="flex flex-col gap-1">
-                        <div className="flex items-center gap-2 text-sm font-bold text-gray-800 tracking-tight">
-                            <Bot className="h-4 w-4 text-blue-600" />
+                        <div className="flex items-center gap-2 text-sm font-bold text-slate-800 tracking-tight">
+                            <Bot className="h-4 w-4 text-indigo-600" />
                             AI 智能助手
                         </div>
                         <div className="flex gap-1.5 text-[10px]">
@@ -2488,8 +2488,8 @@ const AIIDEPage: React.FC = () => {
                                 className={clsx(
                                     "px-2 py-0.5 rounded-full border transition-all flex items-center gap-1",
                                     assistantRole === 'quant_analyst'
-                                        ? "bg-blue-50 text-blue-700 border-blue-200 font-bold"
-                                        : "bg-gray-50 text-gray-400 border-gray-100 hover:text-gray-600"
+                                        ? "bg-indigo-50 text-indigo-700 border-indigo-200 font-bold"
+                                        : "bg-slate-50 text-slate-400 border-slate-100 hover:text-slate-600"
                                 )}
                                 title="量化策略设计、因子推荐、回测分析"
                             >
@@ -2501,7 +2501,7 @@ const AIIDEPage: React.FC = () => {
                                     "px-2 py-0.5 rounded-full border transition-all flex items-center gap-1",
                                     assistantRole === 'bug_fixer'
                                         ? "bg-amber-50 text-amber-700 border-amber-200 font-bold"
-                                        : "bg-gray-50 text-gray-400 border-gray-100 hover:text-gray-600"
+                                        : "bg-slate-50 text-slate-400 border-slate-100 hover:text-slate-600"
                                 )}
                                 title="错误排查、堆栈分析、根因定位"
                             >
@@ -2512,8 +2512,8 @@ const AIIDEPage: React.FC = () => {
                                 className={clsx(
                                     "px-2 py-0.5 rounded-full border transition-all flex items-center gap-1",
                                     assistantRole === 'code_reviewer'
-                                        ? "bg-violet-50 text-violet-700 border-violet-200 font-bold"
-                                        : "bg-gray-50 text-gray-400 border-gray-100 hover:text-gray-600"
+                                        ? "bg-indigo-50 text-indigo-700 border-indigo-200 font-bold"
+                                        : "bg-slate-50 text-slate-400 border-slate-100 hover:text-slate-600"
                                 )}
                                 title="代码审查、性能优化、安全检查"
                             >
@@ -2525,7 +2525,7 @@ const AIIDEPage: React.FC = () => {
                         onClick={() => { void resetAgentSession(); }}
                         disabled={isAITyping}
                         title={isAITyping ? '请等待当前回复完成' : '开始新会话'}
-                        className="p-1.5 hover:bg-gray-200 rounded-lg text-gray-400 transition-all hover:rotate-90 disabled:opacity-50"
+                        className="p-1.5 hover:bg-slate-200 rounded-lg text-slate-400 transition-all hover:rotate-90 disabled:opacity-50"
                     >
                         <RefreshCw className="h-4 w-4" />
                     </button>
@@ -2540,17 +2540,17 @@ const AIIDEPage: React.FC = () => {
                             <div className={clsx(
                                 "min-w-0 max-w-full p-3 rounded-2xl text-xs leading-relaxed",
                                 msg.role === 'user'
-                                    ? "bg-blue-600 text-white rounded-tr-none shadow-sm"
-                                    : "bg-gray-100 text-gray-800 rounded-tl-none border border-gray-200/50"
+                                    ? "bg-indigo-600 text-white rounded-tr-none shadow-sm"
+                                    : "bg-slate-100 text-slate-800 rounded-tl-none border border-slate-200/50"
                             )}>
                                 {renderMessageContent(msg)}
                                 {(msg.tools || []).map((tool, index) => (
-                                    <div key={`${msg.id}-tool-${tool.id || index}`} className="mt-2 rounded-lg border border-gray-200 bg-white p-2 text-[11px] text-gray-600">
+                                    <div key={`${msg.id}-tool-${tool.id || index}`} className="mt-2 rounded-lg border border-slate-200 bg-white p-2 text-[11px] text-slate-600">
                                         <div className="flex items-center justify-between gap-2">
                                             <span className="font-mono">{tool.name} {tool.path || ''}</span>
                                             <span className={clsx(
                                                 "text-[10px] font-medium",
-                                                tool.status === 'ok' ? "text-emerald-600" : tool.status === 'error' ? "text-red-600" : "text-gray-400"
+                                                tool.status === 'ok' ? "text-emerald-600" : tool.status === 'error' ? "text-red-600" : "text-slate-400"
                                             )}>
                                                 {tool.status === 'ok'
                                                     ? (['create_file', 'write_file', 'apply_patch'].includes(tool.name || '') ? '已写入' : '已完成')
@@ -2570,12 +2570,12 @@ const AIIDEPage: React.FC = () => {
                                             </div>
                                         )}
                                         {tool.diff ? (
-                                            <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap text-[10px] text-gray-500">{tool.diff}</pre>
+                                            <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap text-[10px] text-slate-500">{tool.diff}</pre>
                                         ) : null}
                                         {tool.undoable && tool.id ? (
                                             <button
                                                 onClick={() => { void handleUndoTool(tool.id); }}
-                                                className="mt-1 text-[10px] font-bold text-blue-600 hover:text-blue-700 hover:underline"
+                                                className="mt-1 text-[10px] font-bold text-indigo-600 hover:text-indigo-700 hover:underline"
                                             >
                                                 撤销
                                             </button>
@@ -2584,21 +2584,21 @@ const AIIDEPage: React.FC = () => {
                                 ))}
                             </div>
                             {isAITyping && msg.id === messages[messages.length - 1].id && (
-                                <span className="inline-block w-1.5 h-3.5 bg-blue-400 animate-pulse ml-1 align-middle" />
+                                <span className="inline-block w-1.5 h-3.5 bg-indigo-400 animate-pulse ml-1 align-middle" />
                             )}
                         </div>
                     ))}
                 </div>
 
-                <div className="p-4 border-t border-gray-100 bg-gray-50/50">
+                <div className="p-4 border-t border-slate-100 bg-slate-50/50">
                     <ChatComposer ref={chatComposerRef} isAITyping={isAITyping} onSend={sendMessage} />
 
                     {/* Status Bar Right Part */}
-                    <div className="mt-4 text-[10px] text-gray-500 font-medium px-1 flex flex-col items-end gap-1">
+                    <div className="mt-4 text-[10px] text-slate-500 font-medium px-1 flex flex-col items-end gap-1">
                         <div className="flex items-center gap-3 justify-end w-full">
-                            <span className="bg-gray-100 px-1.5 py-0.5 rounded text-gray-400">UTF-8</span>
+                            <span className="bg-slate-100 px-1.5 py-0.5 rounded text-slate-400">UTF-8</span>
                             {isCheckingSyntax ? (
-                                <div className="flex items-center gap-1 text-gray-400">
+                                <div className="flex items-center gap-1 text-slate-400">
                                     <RefreshCw className="h-2.5 w-2.5 animate-spin" />
                                     检查中...
                                 </div>
@@ -2608,7 +2608,7 @@ const AIIDEPage: React.FC = () => {
                                     {syntaxError}
                                 </div>
                             ) : (
-                                <div className="flex items-center gap-1 text-green-600">
+                                <div className="flex items-center gap-1 text-emerald-600">
                                     <CheckCircle className="h-2.5 w-2.5" />
                                     语法检查通过
                                 </div>

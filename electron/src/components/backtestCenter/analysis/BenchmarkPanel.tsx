@@ -50,8 +50,8 @@ export const BenchmarkPanel: React.FC<BenchmarkPanelProps> = ({ backtestId }) =>
     return (
       <div className="flex items-center justify-center h-64">
         <div className="text-center">
-          <RefreshCw className="w-8 h-8 text-blue-500 animate-spin mx-auto mb-2" />
-          <p className="text-sm text-gray-600">正在分析...</p>
+          <RefreshCw className="w-8 h-8 text-indigo-500 animate-spin mx-auto mb-2" />
+          <p className="text-sm text-slate-600">正在分析...</p>
         </div>
       </div>
     );
@@ -79,7 +79,7 @@ export const BenchmarkPanel: React.FC<BenchmarkPanelProps> = ({ backtestId }) =>
 
   if (!data) {
     return (
-      <div className="text-center text-gray-500 py-12">
+      <div className="text-center text-slate-500 py-12">
         <Info className="w-12 h-12 mx-auto mb-2 opacity-50" />
         <p>选择回测结果后开始分析</p>
       </div>
@@ -111,26 +111,26 @@ export const BenchmarkPanel: React.FC<BenchmarkPanelProps> = ({ backtestId }) =>
 
   return (
     <div className="space-y-6">
-      <div className="bg-purple-50 border border-purple-200 rounded-2xl p-4">
+      <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-4">
         <div className="flex items-start gap-2">
-          <Info className="w-4 h-4 text-purple-600 mt-0.5 flex-shrink-0" />
-          <div className="text-xs text-purple-700">
+          <Info className="w-4 h-4 text-indigo-600 mt-0.5 flex-shrink-0" />
+          <div className="text-xs text-indigo-700">
             <div className="font-medium mb-1">基准对比</div>
             <div>选择基准指数，对比收益与风险暴露。</div>
           </div>
         </div>
       </div>
 
-      <div className="bg-white rounded-2xl border border-gray-200 p-4">
-        <label className="text-xs font-medium text-gray-600">基准指数</label>
+      <div className="bg-white rounded-2xl border border-slate-200 p-4">
+        <label className="text-xs font-medium text-slate-600">基准指数</label>
         <div className="mt-2 flex flex-wrap gap-2">
           {BENCHMARK_OPTIONS.map((option) => (
             <button
               key={option.id}
               onClick={() => setBenchmarkId(option.id)}
               className={`px-3 py-1 rounded-full text-xs border transition-colors ${benchmarkId === option.id
-                ? 'bg-purple-600 text-white border-purple-600'
-                : 'bg-white text-gray-600 border-gray-200 hover:border-purple-300'
+                ? 'bg-indigo-600 text-white border-indigo-600'
+                : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-300'
                 }`}
             >
               {option.name}
@@ -177,8 +177,8 @@ export const BenchmarkPanel: React.FC<BenchmarkPanelProps> = ({ backtestId }) =>
 
 const ChartCard: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => {
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 p-4">
-      <h3 className="text-sm font-medium text-gray-700 mb-4">{title}</h3>
+    <div className="bg-white rounded-2xl border border-slate-200 p-4">
+      <h3 className="text-sm font-medium text-slate-700 mb-4">{title}</h3>
       {children}
     </div>
   );
@@ -318,9 +318,9 @@ const MetricCard: React.FC<MetricCardProps> = ({
     ? value > 0
       ? 'text-red-600 bg-red-50'
       : value < 0
-        ? 'text-green-600 bg-green-50'
-        : 'text-gray-600 bg-gray-50'
-    : 'text-gray-400 bg-gray-50';
+        ? 'text-emerald-600 bg-emerald-50'
+        : 'text-slate-600 bg-slate-50'
+    : 'text-slate-400 bg-slate-50';
   const neutralColor = 'text-orange-600 bg-orange-50';
   const appliedColor = hasFiniteValue ? (useMarketColor ? marketColor : neutralColor) : marketColor;
 
@@ -331,13 +331,13 @@ const MetricCard: React.FC<MetricCardProps> = ({
       : value.toFixed(decimals);
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 p-4 hover:shadow-md transition-shadow flex flex-col items-center text-center relative overflow-hidden">
+    <div className="bg-white rounded-2xl border border-slate-200 p-4 hover:shadow-md transition-shadow flex flex-col items-center text-center relative overflow-hidden">
       {Icon && (
         <div className={`absolute top-3 right-3 w-6 h-6 rounded-lg ${appliedColor} flex items-center justify-center`}>
           <Icon className="w-3 h-3" />
         </div>
       )}
-      <span className="text-xs text-gray-500 mb-1">{label}</span>
+      <span className="text-xs text-slate-500 mb-1">{label}</span>
       <div className={`text-2xl font-bold ${appliedColor.split(' ')[0]}`}>
         {formattedValue}
       </div>

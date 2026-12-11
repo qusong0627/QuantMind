@@ -47,7 +47,7 @@ export const ModelScoreCurveGrid: React.FC<ModelScoreCurveGridProps> = ({
     <div className="flex flex-col h-full bg-white/70 backdrop-blur-md rounded-2xl p-5 border border-white/80 shadow-sm">
       <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600">
+          <div className="w-7 h-7 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
             <Layers className="w-4 h-4" />
           </div>
           <div>
@@ -56,9 +56,9 @@ export const ModelScoreCurveGrid: React.FC<ModelScoreCurveGridProps> = ({
           </div>
         </div>
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1.5 bg-blue-50 border border-blue-100 px-3 py-1 rounded-xl">
+          <div className="flex items-center gap-1.5 bg-indigo-50 border border-indigo-100 px-3 py-1 rounded-xl">
             <span className="text-[11px] text-slate-700 font-semibold">平均分:</span>
-            <span className={`text-sm font-black font-mono ${avgScore >= 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+            <span className={`text-sm font-black font-mono ${avgScore >= 0 ? 'text-red-600' : 'text-emerald-600'}`}>
               {avgScore.toFixed(4)}
             </span>
             <span className="text-[10px] text-slate-600 font-mono">({consensus.length}个模型)</span>
@@ -79,7 +79,7 @@ export const ModelScoreCurveGrid: React.FC<ModelScoreCurveGridProps> = ({
 
       {Number(selectedCount) > 0 && consensus.length > 0 && (
         <div className="flex items-center gap-1 text-[10px] text-slate-600 -mt-1 mb-1">
-          <span className="font-bold text-violet-600">自选模式</span>
+          <span className="font-bold text-indigo-600">自选模式</span>
           <span>已匹配 {consensus.length}/{selectedCount} 个模型当日分数</span>
           <span className="text-slate-600">· 看多占比 {consensusScore.toFixed(1)}%</span>
         </div>
@@ -104,12 +104,12 @@ export const ModelScoreCurveGrid: React.FC<ModelScoreCurveGridProps> = ({
               >
                 <div className="flex items-center justify-between px-3 pt-2 pb-1">
                   <div className="flex items-center gap-1.5 min-w-0 pr-2">
-                    <div className={`w-2 h-2 rounded-full shrink-0 ${item.score >= 0 ? 'bg-rose-500' : 'bg-emerald-500'}`} />
+                    <div className={`w-2 h-2 rounded-full shrink-0 ${item.score >= 0 ? 'bg-red-500' : 'bg-emerald-500'}`} />
                     <span className="text-xs font-bold text-slate-800 truncate" title={item.model_name}>
                       {item.model_name}
                     </span>
                   </div>
-                  <span className={`text-xs font-black font-mono shrink-0 ${item.score >= 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                  <span className={`text-xs font-black font-mono shrink-0 ${item.score >= 0 ? 'text-red-600' : 'text-emerald-600'}`}>
                     {Number(item.score).toFixed(4)}
                   </span>
                 </div>
@@ -129,7 +129,7 @@ export const ModelScoreCurveGrid: React.FC<ModelScoreCurveGridProps> = ({
                     <span className="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px]">{item.model_type || '—'}</span>
                     <span className="font-mono">T+{item.horizon || 5}</span>
                   </span>
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${item.rating === 'STRONG_BUY' ? 'bg-rose-50 text-rose-700 border-rose-200' : item.rating === 'BUY' ? 'bg-red-50 text-red-600 border-red-200' : item.rating === 'SELL' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${item.rating === 'STRONG_BUY' ? 'bg-red-50 text-red-700 border-red-200' : item.rating === 'BUY' ? 'bg-red-50 text-red-600 border-red-200' : item.rating === 'SELL' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
                     {item.rating}
                   </span>
                 </div>

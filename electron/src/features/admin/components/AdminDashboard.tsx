@@ -78,7 +78,7 @@ export const AdminDashboard: React.FC = () => {
     const handleUpdateSystem = () => {
         Modal.confirm({
             title: '确认强制更新系统？',
-            icon: <CloudSyncOutlined className="text-blue-500" />,
+            icon: <CloudSyncOutlined className="text-indigo-500" />,
             content: (
                 <div className="text-sm space-y-2">
                     <p className="m-0">
@@ -315,7 +315,7 @@ export const AdminDashboard: React.FC = () => {
                             <Card className="rounded-2xl border-slate-200 shadow-sm hover:shadow-md transition-all">
                                 <div className="flex items-center justify-between mb-4">
                                     <div className="flex items-center gap-3">
-                                        <div className={`w-10 h-10 rounded-xl ${isHealthy ? 'bg-emerald-50' : isUnreachable ? 'bg-rose-50' : 'bg-amber-50'} flex items-center justify-center ${isHealthy ? 'text-emerald-600' : isUnreachable ? 'text-rose-500' : 'text-amber-500'} border ${isHealthy ? 'border-emerald-100' : isUnreachable ? 'border-rose-100' : 'border-amber-100'}`}>
+                                        <div className={`w-10 h-10 rounded-xl ${isHealthy ? 'bg-emerald-50' : isUnreachable ? 'bg-red-50' : 'bg-amber-50'} flex items-center justify-center ${isHealthy ? 'text-emerald-600' : isUnreachable ? 'text-red-500' : 'text-amber-500'} border ${isHealthy ? 'border-emerald-100' : isUnreachable ? 'border-red-100' : 'border-amber-100'}`}>
                                             {iconMap[s.service] || <ApiOutlined />}
                                         </div>
                                         <div>
@@ -335,11 +335,11 @@ export const AdminDashboard: React.FC = () => {
                                 <div className="space-y-1.5">
                                     <div className="flex justify-between items-center text-[10px] font-black mb-1">
                                         <span className="text-slate-400">健康评分</span>
-                                        <span className={s.score < 60 ? "text-rose-500" : s.score < 90 ? "text-amber-500" : "text-emerald-600"}>{s.score}%</span>
+                                        <span className={s.score < 60 ? "text-red-500" : s.score < 90 ? "text-amber-500" : "text-emerald-600"}>{s.score}%</span>
                                     </div>
                                     <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
                                         <div
-                                            className={`h-full rounded-full transition-all duration-1000 ${s.score < 60 ? 'bg-rose-500' : s.score < 90 ? 'bg-amber-500' : 'bg-emerald-500'}`}
+                                            className={`h-full rounded-full transition-all duration-1000 ${s.score < 60 ? 'bg-red-500' : s.score < 90 ? 'bg-amber-500' : 'bg-emerald-500'}`}
                                             style={{ width: `${s.score}%` }}
                                         />
                                     </div>
@@ -420,7 +420,7 @@ export const AdminDashboard: React.FC = () => {
                                                     avatar={
                                                         <div className={`mt-1.5 w-2 h-2 rounded-full ${
                                                             item.type === 'success' ? 'bg-emerald-500' : 
-                                                            item.type === 'warning' ? 'bg-rose-500' : 'bg-blue-500'
+                                                            item.type === 'warning' ? 'bg-red-500' : 'bg-indigo-500'
                                                         }`} />
                                                     }
                                                     title={<span className="text-xs font-bold text-slate-700">{item.title}</span>}

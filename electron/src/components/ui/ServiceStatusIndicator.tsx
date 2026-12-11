@@ -19,18 +19,18 @@ export const ServiceStatusIndicator: React.FC<ServiceStatusIndicatorProps> = ({
   const getStatusDisplay = () => {
     if (!serviceStatus) {
       return {
-        icon: <Activity className="w-4 h-4 text-gray-500 animate-pulse" />,
+        icon: <Activity className="w-4 h-4 text-slate-500 animate-pulse" />,
         text: '检测中...',
-        color: 'text-gray-500'
+        color: 'text-slate-500'
       };
     }
 
     switch (serviceStatus.status) {
       case 'online':
         return {
-          icon: <Wifi className="w-4 h-4 text-green-600" />,
+          icon: <Wifi className="w-4 h-4 text-emerald-600" />,
           text: '服务就绪',
-          color: 'text-green-600'
+          color: 'text-emerald-600'
         };
       case 'offline':
         return {
@@ -40,15 +40,15 @@ export const ServiceStatusIndicator: React.FC<ServiceStatusIndicatorProps> = ({
         };
       case 'checking':
         return {
-          icon: <Activity className="w-4 h-4 text-gray-500 animate-pulse" />,
+          icon: <Activity className="w-4 h-4 text-slate-500 animate-pulse" />,
           text: '检测中...',
-          color: 'text-gray-500'
+          color: 'text-slate-500'
         };
       default:
         return {
-          icon: <WifiOff className="w-4 h-4 text-gray-400" />,
+          icon: <WifiOff className="w-4 h-4 text-slate-400" />,
           text: '未知状态',
-          color: 'text-gray-400'
+          color: 'text-slate-400'
         };
     }
   };
@@ -64,7 +64,7 @@ export const ServiceStatusIndicator: React.FC<ServiceStatusIndicatorProps> = ({
         </span>
       )}
       {serviceStatus?.responseTime && (
-        <span className="text-xs text-gray-400">
+        <span className="text-xs text-slate-400">
           ({serviceStatus.responseTime}ms)
         </span>
       )}

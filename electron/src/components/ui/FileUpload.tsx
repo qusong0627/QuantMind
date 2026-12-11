@@ -46,11 +46,11 @@ export const FileUpload: React.FC<FileUploadProps> = ({
   // 获取文件类型图标
   const getFileIcon = (type: string) => {
     if (type.startsWith('image/')) {
-      return <Image className="w-4 h-4 text-green-500" />;
+      return <Image className="w-4 h-4 text-emerald-500" />;
     } else if (type.includes('pdf') || type.includes('document') || type.includes('text')) {
-      return <FileText className="w-4 h-4 text-blue-500" />;
+      return <FileText className="w-4 h-4 text-indigo-500" />;
     } else {
-      return <File className="w-4 h-4 text-gray-500" />;
+      return <File className="w-4 h-4 text-slate-500" />;
     }
   };
 
@@ -245,10 +245,10 @@ export const FileUpload: React.FC<FileUploadProps> = ({
       {/* 上传区域 */}
       <div
         className={`relative border-2 border-dashed rounded-lg p-6 text-center transition-colors ${dragOver
-            ? 'border-blue-500 bg-blue-50'
+            ? 'border-indigo-500 bg-indigo-50'
             : disabled
-              ? 'border-gray-300 bg-gray-100 cursor-not-allowed'
-              : 'border-gray-300 hover:border-gray-400 bg-white'
+              ? 'border-slate-300 bg-slate-100 cursor-not-allowed'
+              : 'border-slate-300 hover:border-slate-400 bg-white'
           }`}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
@@ -268,18 +268,18 @@ export const FileUpload: React.FC<FileUploadProps> = ({
         />
 
         <div className="flex flex-col items-center space-y-2">
-          <Upload className={`w-8 h-8 ${uploading ? 'text-blue-500 animate-pulse' : 'text-gray-400'}`} />
+          <Upload className={`w-8 h-8 ${uploading ? 'text-indigo-500 animate-pulse' : 'text-slate-400'}`} />
 
           {uploading ? (
-            <div className="text-sm text-blue-600">
+            <div className="text-sm text-indigo-600">
               正在上传...
             </div>
           ) : (
             <>
-              <div className="text-sm text-gray-600">
+              <div className="text-sm text-slate-600">
                 拖拽文件到此处，或
                 <button
-                  className="ml-1 text-blue-600 hover:text-blue-700 underline"
+                  className="ml-1 text-indigo-600 hover:text-indigo-700 underline"
                   onClick={() => {
                     const input = document.createElement('input');
                     input.type = 'file';
@@ -295,16 +295,16 @@ export const FileUpload: React.FC<FileUploadProps> = ({
               </div>
 
               {description && (
-                <div className="text-xs text-gray-500">{description}</div>
+                <div className="text-xs text-slate-500">{description}</div>
               )}
 
               {accept && (
-                <div className="text-xs text-gray-400">
+                <div className="text-xs text-slate-400">
                   支持格式: {accept}
                 </div>
               )}
 
-              <div className="text-xs text-gray-400">
+              <div className="text-xs text-slate-400">
                 最大文件大小: {maxSize}MB
                 {multiple && ` | 最多 ${maxFiles} 个文件`}
               </div>
@@ -318,15 +318,15 @@ export const FileUpload: React.FC<FileUploadProps> = ({
         <div className="space-y-2">
           {Object.entries(uploadProgress).map(([fileName, progress]) => (
             <div key={fileName} className="flex items-center space-x-2">
-              <span className="text-sm text-gray-600 flex-1 truncate">{fileName}</span>
+              <span className="text-sm text-slate-600 flex-1 truncate">{fileName}</span>
               <div className="flex items-center space-x-2">
-                <div className="w-32 bg-gray-200 rounded-full h-2">
+                <div className="w-32 bg-slate-200 rounded-full h-2">
                   <div
-                    className="bg-blue-500 h-2 rounded-full transition-all duration-300"
+                    className="bg-indigo-500 h-2 rounded-full transition-all duration-300"
                     style={{ width: `${progress}%` }}
                   />
                 </div>
-                <span className="text-xs text-gray-500">{progress}%</span>
+                <span className="text-xs text-slate-500">{progress}%</span>
               </div>
             </div>
           ))}
@@ -336,7 +336,7 @@ export const FileUpload: React.FC<FileUploadProps> = ({
       {/* 已上传文件列表 */}
       {files.length > 0 && (
         <div className="space-y-2">
-          <div className="text-sm font-medium text-gray-700">
+          <div className="text-sm font-medium text-slate-700">
             已上传文件 ({files.length})
           </div>
 
@@ -344,26 +344,26 @@ export const FileUpload: React.FC<FileUploadProps> = ({
             {files.map((file) => (
               <div
                 key={file.id}
-                className="flex items-center justify-between p-3 bg-white border border-gray-200 rounded-lg hover:bg-gray-50"
+                className="flex items-center justify-between p-3 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
               >
                 <div className="flex items-center space-x-3 flex-1 min-w-0">
                   {getFileIcon(file.type)}
 
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm font-medium text-gray-900 truncate">
+                    <div className="text-sm font-medium text-slate-900 truncate">
                       {file.originalName}
                     </div>
-                    <div className="text-xs text-gray-500">
+                    <div className="text-xs text-slate-500">
                       {formatFileSize(file.size)} • {file.category}
                     </div>
                   </div>
 
-                  <CheckCircle className="w-4 h-4 text-green-500 flex-shrink-0" />
+                  <CheckCircle className="w-4 h-4 text-emerald-500 flex-shrink-0" />
                 </div>
 
                 <div className="flex items-center space-x-2 ml-4">
                   <button
-                    className="p-1 text-gray-400 hover:text-blue-600 transition-colors"
+                    className="p-1 text-slate-400 hover:text-indigo-600 transition-colors"
                     onClick={() => window.open(file.url, '_blank')}
                     title="查看文件"
                   >
@@ -371,7 +371,7 @@ export const FileUpload: React.FC<FileUploadProps> = ({
                   </button>
 
                   <button
-                    className="p-1 text-gray-400 hover:text-red-600 transition-colors"
+                    className="p-1 text-slate-400 hover:text-red-600 transition-colors"
                     onClick={() => removeFile(file.id)}
                     title="删除文件"
                   >

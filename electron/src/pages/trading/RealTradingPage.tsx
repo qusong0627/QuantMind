@@ -683,13 +683,13 @@ const RealTradingPage: React.FC = () => {
             >
                 {preflightLoading ? (
                     <div className="space-y-3">
-                        <div className="text-sm text-gray-600">
+                        <div className="text-sm text-slate-600">
                             模式：<span className="font-mono">{preflightMode || '-'}</span>，
                             结论：<Tag color="processing" className="ml-2">检测中</Tag>
                         </div>
-                        <div className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3">
+                        <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
                             <Spin size="small" />
-                            <span className="ml-2 text-sm text-gray-600">
+                            <span className="ml-2 text-sm text-slate-600">
                                 {preflightMode === 'SIMULATION'
                                     ? '正在检查数据库、默认模型、进程池、行情与信号...'
                                     : preflightStage === 'trading-readiness'
@@ -700,7 +700,7 @@ const RealTradingPage: React.FC = () => {
                     </div>
                 ) : preflightLoadError ? (
                     <div className="space-y-3">
-                        <div className="text-sm text-gray-600">
+                        <div className="text-sm text-slate-600">
                             模式：<span className="font-mono">{preflightMode || '-'}</span>，
                             结论：<Tag color="error" className="ml-2">检测失败</Tag>
                         </div>
@@ -710,7 +710,7 @@ const RealTradingPage: React.FC = () => {
                     </div>
                 ) : preflightStage === 'trading-readiness' && tradingReadinessResult ? (
                     <div className="space-y-3">
-                        <div className="text-sm text-gray-600">
+                        <div className="text-sm text-slate-600">
                             模式：<span className="font-mono">{preflightMode || '-'}</span>，
                             结论：
                             <Tag color={tradingReadinessResult.passed ? 'success' : 'error'} className="ml-2">
@@ -719,7 +719,7 @@ const RealTradingPage: React.FC = () => {
                             {permissionTag(tradingReadinessResult.trading_permission)}
                         </div>
                         {tradingReadinessResult.trading_permission === 'observe_only' && (
-                            <div className="rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-700">
+                            <div className="rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-700">
                                 {tradingReadinessResult.signal_readiness?.message || '当前缺少可交易信号，本次启动将只运行观察链路，不会自动下单。'}
                             </div>
                         )}
@@ -756,12 +756,12 @@ const RealTradingPage: React.FC = () => {
                                         ),
                                         children: (
                                             <div className="space-y-2">
-                                                <div className="text-sm text-gray-600">{item.message}</div>
+                                                <div className="text-sm text-slate-600">{item.message}</div>
                                                 {item.details && Object.keys(item.details).length > 0 && (
-                                                    <div className="rounded-md border border-gray-200 bg-gray-50 p-2">
+                                                    <div className="rounded-md border border-slate-200 bg-slate-50 p-2">
                                                         {Object.entries(item.details).map(([k, v]) => (
-                                                            <div key={k} className="text-xs text-gray-500 break-all">
-                                                                <span className="font-mono text-gray-700">{k}</span>: {typeof v === 'object' ? JSON.stringify(v) : String(v)}
+                                                            <div key={k} className="text-xs text-slate-500 break-all">
+                                                                <span className="font-mono text-slate-700">{k}</span>: {typeof v === 'object' ? JSON.stringify(v) : String(v)}
                                                             </div>
                                                         ))}
                                                     </div>
@@ -772,16 +772,16 @@ const RealTradingPage: React.FC = () => {
                                 />
                             ))}
                             {isRevealing && revealedItemCount < visiblePreflightChecks.length && (
-                                <div className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3">
+                                <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
                                     <Spin size="small" />
-                                    <span className="ml-2 text-sm text-gray-500">正在逐一确认检测项...</span>
+                                    <span className="ml-2 text-sm text-slate-500">正在逐一确认检测项...</span>
                                 </div>
                             )}
                         </div>
                     </div>
                 ) : preflightResult ? (
                     <div className="space-y-3">
-                        <div className="text-sm text-gray-600">
+                        <div className="text-sm text-slate-600">
                             模式：<span className="font-mono">{preflightResult.mode}</span>，
                             结论：
                             <Tag color={preflightResult.ready ? 'success' : 'error'} className="ml-2">
@@ -790,12 +790,12 @@ const RealTradingPage: React.FC = () => {
                             {permissionTag(preflightResult.trading_permission)}
                         </div>
                         {preflightResult.trading_permission === 'observe_only' && (
-                            <div className="rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-700">
+                            <div className="rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-700">
                                 {preflightResult.signal_readiness?.message || '当前缺少可交易信号，确认启动后将进入观察态，不会自动下单。'}
                             </div>
                         )}
                         {preflightResult.ready && pendingDeploy && (
-                            <div className="rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-700">
+                            <div className="rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-700">
                                 全部检测项已通过，请在底部点击确认启动。
                             </div>
                         )}
@@ -832,12 +832,12 @@ const RealTradingPage: React.FC = () => {
                                         ),
                                         children: (
                                             <div className="space-y-2">
-                                                <div className="text-sm text-gray-600">{item.message}</div>
+                                                <div className="text-sm text-slate-600">{item.message}</div>
                                                 {item.details && Object.keys(item.details).length > 0 && (
-                                                    <div className="rounded-md border border-gray-200 bg-gray-50 p-2">
+                                                    <div className="rounded-md border border-slate-200 bg-slate-50 p-2">
                                                         {Object.entries(item.details).map(([k, v]) => (
-                                                            <div key={k} className="text-xs text-gray-500 break-all">
-                                                                <span className="font-mono text-gray-700">{k}</span>: {typeof v === 'object' ? JSON.stringify(v) : String(v)}
+                                                            <div key={k} className="text-xs text-slate-500 break-all">
+                                                                <span className="font-mono text-slate-700">{k}</span>: {typeof v === 'object' ? JSON.stringify(v) : String(v)}
                                                             </div>
                                                         ))}
                                                     </div>
@@ -848,15 +848,15 @@ const RealTradingPage: React.FC = () => {
                                 />
                             ))}
                             {isRevealing && revealedItemCount < visiblePreflightChecks.length && (
-                                <div className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3">
+                                <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
                                     <Spin size="small" />
-                                    <span className="ml-2 text-sm text-gray-500">正在逐一确认检测项...</span>
+                                    <span className="ml-2 text-sm text-slate-500">正在逐一确认检测项...</span>
                                 </div>
                             )}
                         </div>
                     </div>
                 ) : (
-                    <div className="text-sm text-gray-500">暂无自检结果</div>
+                    <div className="text-sm text-slate-500">暂无自检结果</div>
                 )}
             </Modal>
             <LiveTradeConfigWizard

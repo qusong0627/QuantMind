@@ -324,14 +324,7 @@ const LoginPage: React.FC = () => {
 
   const containerStyle = useMemo(() => ({
     minHeight: '100vh',
-    background: `linear-gradient(135deg,
-      #667eea 0%,
-      #764ba2 25%,
-      #f093fb 50%,
-      #f5576c 75%,
-      #4facfe 100%)`,
-    backgroundSize: '400% 400%',
-    animation: 'gradientShift 15s ease infinite',
+    background: '#f4f6f8',
     display: 'flex',
     alignItems: isMobile ? 'flex-end' : 'center',
     justifyContent: 'center',
@@ -343,32 +336,15 @@ const LoginPage: React.FC = () => {
   useEffect(() => {
     const style = document.createElement('style');
     style.textContent = `
-      @keyframes gradientShift {
-        0% { background-position: 0% 50%; }
-        50% { background-position: 100% 50%; }
-        100% { background-position: 0% 50%; }
-      }
-
       .submit-button {
-        background: linear-gradient(135deg, #1890ff, #722ed1) !important;
+        background: #4f46e5 !important;
         border: none !important;
         position: relative;
         overflow: hidden;
       }
 
-      .submit-button::before {
-        content: '';
-        position: absolute;
-        top: 0;
-        left: -100%;
-        width: 100%;
-        height: 100%;
-        background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
-        transition: left 0.6s;
-      }
-
-      .submit-button:hover::before {
-        left: 100%;
+      .submit-button:hover {
+        background: #4338ca !important;
       }
 
       .login-card.ant-card {
@@ -477,7 +453,7 @@ const LoginPage: React.FC = () => {
           textAlign: 'center',
           marginBottom: isMobile ? 10 : 18,
         }}>
-          <Title level={isMobile ? 4 : 2} style={{ margin: 0, fontWeight: 800, background: 'linear-gradient(90deg, #2f80ed, #7b61ff)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', fontSize: isMobile ? 20 : 32, letterSpacing: '-0.5px' } as any}>QuantMind</Title>
+          <Title level={isMobile ? 4 : 2} style={{ margin: 0, fontWeight: 800, color: '#1e293b', fontSize: isMobile ? 20 : 32, letterSpacing: '-0.5px' } as any}>QuantMind</Title>
           <Text style={{ display: 'block', marginTop: 6, color: 'rgba(0,0,0,0.45)', fontSize: isMobile ? 12 : 14 }}>{'登录系统，轻松开启量化投资之路'}</Text>
         </div>
 

@@ -13,7 +13,7 @@ export const ParameterOptimizationModule: React.FC = () => {
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.25 }}
-        className="bg-white rounded-2xl border border-gray-200 shadow-sm p-4 h-full overflow-hidden"
+        className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 h-full overflow-hidden"
       >
         <ParameterOptimization />
       </motion.div>

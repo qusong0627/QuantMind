@@ -22,7 +22,7 @@ const TaskPanelContainer: React.FC = () => {
     <div className="flex flex-col h-full">
       <SessionHeader onNewChat={handleNewChat} loading={loading} />
 
-      <div className="px-4 py-3 text-xs text-gray-500 border-b border-gray-100 bg-gray-50/60">
+      <div className="px-4 py-3 text-xs text-slate-500 border-b border-slate-100 bg-slate-50/60">
         当前右侧面板用于管理会话列表；任务系统将在后续能力恢复后单独接入。
       </div>
 

@@ -43,8 +43,8 @@ export const PositionPanel: React.FC<PositionPanelProps> = ({ backtestId }) => {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="text-center">
-          <RefreshCw className="w-8 h-8 text-blue-500 animate-spin mx-auto mb-2" />
-          <p className="text-sm text-gray-600">正在分析...</p>
+          <RefreshCw className="w-8 h-8 text-indigo-500 animate-spin mx-auto mb-2" />
+          <p className="text-sm text-slate-600">正在分析...</p>
         </div>
       </div>
     );
@@ -72,7 +72,7 @@ export const PositionPanel: React.FC<PositionPanelProps> = ({ backtestId }) => {
 
   if (!data) {
     return (
-      <div className="text-center text-gray-500 py-12">
+      <div className="text-center text-slate-500 py-12">
         <Info className="w-12 h-12 mx-auto mb-2 opacity-50" />
         <p>选择回测结果后开始分析</p>
       </div>
@@ -179,8 +179,8 @@ export const PositionPanel: React.FC<PositionPanelProps> = ({ backtestId }) => {
 
 const ChartCard: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => {
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 p-4">
-      <h3 className="text-sm font-medium text-gray-700 mb-4">{title}</h3>
+    <div className="bg-white rounded-2xl border border-slate-200 p-4">
+      <h3 className="text-sm font-medium text-slate-700 mb-4">{title}</h3>
       {children}
     </div>
   );
@@ -278,12 +278,12 @@ const MetricCard: React.FC<MetricCardProps> = ({
   suffix = '',
 }) => {
   const colorClasses = {
-    blue: 'text-blue-600 bg-blue-50',
-    green: 'text-green-600 bg-green-50',
+    blue: 'text-indigo-600 bg-indigo-50',
+    green: 'text-emerald-600 bg-emerald-50',
     red: 'text-red-600 bg-red-50',
     orange: 'text-orange-600 bg-orange-50',
-    purple: 'text-purple-600 bg-purple-50',
-    gray: 'text-gray-600 bg-gray-50',
+    purple: 'text-indigo-600 bg-indigo-50',
+    gray: 'text-slate-600 bg-slate-50',
   };
 
   const formattedValue = format === 'percent'
@@ -291,9 +291,9 @@ const MetricCard: React.FC<MetricCardProps> = ({
     : value.toFixed(decimals);
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 p-4 hover:shadow-md transition-shadow">
+    <div className="bg-white rounded-2xl border border-slate-200 p-4 hover:shadow-md transition-shadow">
       <div className="flex items-center justify-between mb-2">
-        <span className="text-xs text-gray-600">{label}</span>
+        <span className="text-xs text-slate-600">{label}</span>
         {Icon && (
           <div className={`w-8 h-8 rounded-2xl ${colorClasses[color]} flex items-center justify-center`}>
             <Icon className="w-4 h-4" />
@@ -309,7 +309,7 @@ const MetricCard: React.FC<MetricCardProps> = ({
 
 const EmptyChart: React.FC = () => {
   return (
-    <div className="h-[320px] rounded-2xl border border-dashed border-gray-200 flex items-center justify-center text-sm text-gray-400">
+    <div className="h-[320px] rounded-2xl border border-dashed border-slate-200 flex items-center justify-center text-sm text-slate-400">
       暂无数据
     </div>
   );

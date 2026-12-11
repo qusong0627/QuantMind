@@ -157,10 +157,8 @@ const TopBar: React.FC<TopBarProps> = ({
             </div>
 
             <div className="relative grid grid-cols-1 gap-3 xl:grid-cols-[1.12fr_1.35fr_0.78fr]">
-                {/* 总资产：浅色渐变主卡（靛蓝，左上更深） */}
-                <section className="relative min-h-[164px] overflow-hidden rounded-[22px] border border-indigo-100 bg-[linear-gradient(135deg,#e6ebff_0%,#f4f7ff_45%,#ffffff_100%)] px-6 py-5 text-slate-900 shadow-[0_8px_28px_-20px_rgba(15,23,42,0.25)]">
-                    <div className="pointer-events-none absolute -right-12 -top-20 h-56 w-56 rounded-full bg-indigo-200/40 blur-2xl" />
-                    <div className="pointer-events-none absolute bottom-0 right-0 h-24 w-48 bg-gradient-to-tl from-indigo-50/60 to-transparent" />
+                {/* 总资产：浅色主卡 */}
+                <section className="relative min-h-[164px] overflow-hidden rounded-[22px] border border-slate-200/80 bg-white px-6 py-5 text-slate-900 shadow-sm">
                     <div className="relative flex h-full flex-col">
                         <div className="flex items-center justify-between">
                             <span className="text-[12px] font-semibold tracking-[0.14em] text-slate-500">TOTAL EQUITY · 总资产</span>

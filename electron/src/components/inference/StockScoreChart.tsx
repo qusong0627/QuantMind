@@ -127,7 +127,7 @@ async function fetchShanghaiIndex(days: number): Promise<{
 
 /** 普通量纲分档（非融合宽幅）：图例与 annotateScore 共用同一份定义，避免两处口径漂移 */
 const NORMAL_SCORE_BUCKETS: Array<{ min: number; label: string; color: string; chip: string }> = [
-  { min: 0.20, label: '高分区', color: '#f43f5e', chip: 'bg-rose-50 text-rose-600' },
+  { min: 0.20, label: '高分区', color: '#f43f5e', chip: 'bg-red-50 text-red-600' },
   { min: 0.15, label: '较高分区', color: '#f97316', chip: 'bg-orange-50 text-orange-600' },
   { min: 0.12, label: '中等偏高', color: '#f59e0b', chip: 'bg-amber-50 text-amber-600' },
   { min: 0.10, label: '中等分区', color: '#10b981', chip: 'bg-emerald-50 text-emerald-600' },
@@ -136,7 +136,7 @@ const NORMAL_SCORE_BUCKETS: Array<{ min: number; label: string; color: string; c
 
 /** 融合模型宽幅分档（分数可达 ±1 以上） */
 const WIDE_SCORE_BUCKETS: Array<{ min: number; label: string; color: string; chip: string }> = [
-  { min: 0.50, label: '最高分', color: '#f43f5e', chip: 'bg-rose-50 text-rose-600' },
+  { min: 0.50, label: '最高分', color: '#f43f5e', chip: 'bg-red-50 text-red-600' },
   { min: 0.20, label: '高分区', color: '#f97316', chip: 'bg-orange-50 text-orange-600' },
   { min: 0.05, label: '中高分', color: '#f59e0b', chip: 'bg-amber-50 text-amber-600' },
   { min: -0.05, label: '中低分', color: '#94a3b8', chip: 'bg-slate-100 text-slate-600' },
@@ -145,8 +145,8 @@ const WIDE_SCORE_BUCKETS: Array<{ min: number; label: string; color: string; chi
 
 /** 负向分档：按「越低越差」依次判定 */
 const NEGATIVE_SCORE_BUCKETS: Array<{ max: number; label: string; color: string; chip: string }> = [
-  { max: -0.20, label: '低分区', color: '#e11d48', chip: 'bg-rose-50 text-rose-700' },
-  { max: -0.15, label: '较低分区', color: '#f43f5e', chip: 'bg-rose-50 text-rose-600' },
+  { max: -0.20, label: '低分区', color: '#e11d48', chip: 'bg-red-50 text-red-700' },
+  { max: -0.15, label: '较低分区', color: '#f43f5e', chip: 'bg-red-50 text-red-600' },
   { max: -0.06, label: '低分区', color: '#f97316', chip: 'bg-orange-50 text-orange-600' },
 ];
 
@@ -663,7 +663,7 @@ export const StockScoreChart: React.FC<Props> = ({ symbol, name, stockInfo, mark
         </div>
         <div className="text-center">
           <Text className="block text-[11px] text-slate-400 font-black uppercase">当前分数</Text>
-          <Text className={clsx('block text-xs font-black', (stockInfo?.score ?? 0) >= 0 ? 'text-rose-600' : 'text-emerald-600')}>
+          <Text className={clsx('block text-xs font-black', (stockInfo?.score ?? 0) >= 0 ? 'text-red-600' : 'text-emerald-600')}>
             {stockInfo?.score?.toFixed(4) ?? '—'}
           </Text>
         </div>
@@ -687,7 +687,7 @@ export const StockScoreChart: React.FC<Props> = ({ symbol, name, stockInfo, mark
 
         {/* 大盘状态：上证指数 vs MA20 */}
         {indexData && indexData.latest_close != null && (
-          <span className={clsx('m-0 rounded-full text-[11px] font-bold px-2', indexData.below_ma20 ? 'bg-rose-50 text-rose-600 border-rose-200' : 'bg-emerald-50 text-emerald-600 border-emerald-200')}>
+          <span className={clsx('m-0 rounded-full text-[11px] font-bold px-2', indexData.below_ma20 ? 'bg-red-50 text-red-600 border-red-200' : 'bg-emerald-50 text-emerald-600 border-emerald-200')}>
             上证{indexData.latest_close}{indexData.latest_ma20 != null ? ` / MA20 ${indexData.latest_ma20}` : ''} · 指数{indexData.below_ma20 ? '低于' : '高于'}MA20
           </span>
         )}
@@ -797,9 +797,9 @@ export const StockScoreChart: React.FC<Props> = ({ symbol, name, stockInfo, mark
                 <Text className="block text-xs text-emerald-600 font-black">开盘价（买入价）</Text>
                 <Text className="block font-black font-mono text-lg text-emerald-700">{tradeModal.open.toFixed(2)}</Text>
               </div>
-              <div className="rounded-xl bg-rose-50 border border-rose-100 py-2">
-                <Text className="block text-xs text-rose-600 font-black">收盘价（卖出价）</Text>
-                <Text className="block font-black font-mono text-lg text-rose-700">{tradeModal.close.toFixed(2)}</Text>
+              <div className="rounded-xl bg-red-50 border border-red-100 py-2">
+                <Text className="block text-xs text-red-600 font-black">收盘价（卖出价）</Text>
+                <Text className="block font-black font-mono text-lg text-red-700">{tradeModal.close.toFixed(2)}</Text>
               </div>
             </div>
             <div>
@@ -915,7 +915,7 @@ export const StockScoreChart: React.FC<Props> = ({ symbol, name, stockInfo, mark
             <Button
               size="small"
               type="primary"
-              className="rounded-lg text-xs font-bold bg-blue-600"
+              className="rounded-lg text-xs font-bold bg-indigo-600"
               onClick={() => setShowRefLineModal(false)}
             >
               完成
@@ -1025,7 +1025,7 @@ const ScoreCalendar: React.FC<{
                 it && onSelectDate ? 'cursor-pointer hover:ring-2 hover:ring-indigo-300 transition-shadow' : '',
                 it
                   ? Number(it.fusion_score) >= 0
-                    ? 'border-rose-200 bg-rose-50/70'
+                    ? 'border-red-200 bg-red-50/70'
                     : 'border-emerald-200 bg-emerald-50/70'
                   : 'border-slate-100 bg-white/50',
               )}
@@ -1035,7 +1035,7 @@ const ScoreCalendar: React.FC<{
               </div>
               {it ? (
                 <>
-                  <Text className={clsx('block font-black font-mono text-xs mt-0.5', Number(it.fusion_score) >= 0 ? 'text-rose-600' : 'text-emerald-600')}>
+                  <Text className={clsx('block font-black font-mono text-xs mt-0.5', Number(it.fusion_score) >= 0 ? 'text-red-600' : 'text-emerald-600')}>
                     {Number(it.fusion_score).toFixed(3)}
                   </Text>
                   <Text className="block text-[7px] font-bold truncate" style={{ color: annotateScore(Number(it.fusion_score), wideScale)?.color }}>

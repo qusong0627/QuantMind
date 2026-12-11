@@ -510,7 +510,7 @@ export const AdminTagManagement: React.FC = () => {
       <Modal
         title={
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600">
+            <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
               <CloudUploadOutlined />
             </div>
             <span className="font-black text-slate-800">导入词条 CSV</span>

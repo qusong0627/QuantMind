@@ -12,7 +12,7 @@ import { formatBackendTime } from '../../utils/format';
 
 // 图表区域占位 shimmer
 const ChartShimmer: React.FC<{ className?: string }> = ({ className = '' }) => (
-  <div className={`animate-pulse bg-gray-100/80 rounded-lg ${className}`} />
+  <div className={`animate-pulse bg-slate-100/80 rounded-lg ${className}`} />
 );
 
 const IntelligenceChartsCard: React.FC = () => {
@@ -110,7 +110,7 @@ const IntelligenceChartsCard: React.FC = () => {
 
       <div className="flex items-center justify-between text-xs text-slate-500 mt-2 px-2 py-1 min-h-[28px] bg-white/30 border border-white/40 rounded-xl">
         <div className="flex items-center">
-          {isConnected ? <Wifi size={14} className="text-emerald-500" /> : <WifiOff size={14} className="text-rose-500" />}
+          {isConnected ? <Wifi size={14} className="text-emerald-500" /> : <WifiOff size={14} className="text-red-500" />}
           <span className="ml-1.5">{status}</span>
           {(error || isStale) && <span className="ml-2 text-amber-500">数据延迟</span>}
         </div>

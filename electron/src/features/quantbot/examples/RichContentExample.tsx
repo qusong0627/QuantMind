@@ -53,31 +53,31 @@ const RichContentExample: React.FC = () => {
   ];
 
   return (
-    <div className="w-full h-screen bg-gray-50 p-6 overflow-auto">
+    <div className="w-full h-screen bg-slate-50 p-6 overflow-auto">
       <div className="max-w-7xl mx-auto">
         {/* 标题 */}
         <div className="mb-6">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">富文本内容示例</h1>
-          <p className="text-gray-600">展示QuantBot支持的各种富文本渲染组件</p>
+          <h1 className="text-3xl font-bold text-slate-900 mb-2">富文本内容示例</h1>
+          <p className="text-slate-600">展示QuantBot支持的各种富文本渲染组件</p>
         </div>
 
         {/* 选项卡 */}
-        <div className="flex gap-2 mb-6 border-b border-gray-200">
+        <div className="flex gap-2 mb-6 border-b border-slate-200">
           {tabs.map((tab) => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id as any)}
               className={`px-4 py-2 font-medium transition-colors relative ${
                 activeTab === tab.id
-                  ? 'text-blue-600'
-                  : 'text-gray-600 hover:text-gray-900'
+                  ? 'text-indigo-600'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               {tab.label}
               {activeTab === tab.id && (
                 <motion.div
                   layoutId="activeTab"
-                  className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-600"
+                  className="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-600"
                 />
               )}
             </button>
@@ -103,8 +103,8 @@ const RichContentExample: React.FC = () => {
               />
 
               <div className="space-y-4">
-                <h3 className="text-lg font-semibold text-gray-800">使用说明</h3>
-                <div className="bg-white rounded-lg p-4 border border-gray-200 text-sm text-gray-700 space-y-2">
+                <h3 className="text-lg font-semibold text-slate-800">使用说明</h3>
+                <div className="bg-white rounded-lg p-4 border border-slate-200 text-sm text-slate-700 space-y-2">
                   <p><strong>FinancialCard</strong> 组件用于展示财务数据卡片</p>
                   <p>• 支持多个财务指标展示</p>
                   <p>• 可显示变化率和趋势方向</p>
@@ -133,8 +133,8 @@ const RichContentExample: React.FC = () => {
               />
 
               <div className="space-y-4">
-                <h3 className="text-lg font-semibold text-gray-800">使用说明</h3>
-                <div className="bg-white rounded-lg p-4 border border-gray-200 text-sm text-gray-700 space-y-2">
+                <h3 className="text-lg font-semibold text-slate-800">使用说明</h3>
+                <div className="bg-white rounded-lg p-4 border border-slate-200 text-sm text-slate-700 space-y-2">
                   <p><strong>StockQuoteCard</strong> 组件用于展示股票实时行情</p>
                   <p>• 显示当前价格和涨跌幅</p>
                   <p>• 涨跌用不同颜色区分（红涨绿跌）</p>
@@ -171,9 +171,9 @@ const RichContentExample: React.FC = () => {
                 height={300}
               />
 
-              <div className="bg-white rounded-lg p-4 border border-gray-200">
-                <h3 className="text-lg font-semibold text-gray-800 mb-3">使用说明</h3>
-                <div className="text-sm text-gray-700 space-y-2">
+              <div className="bg-white rounded-lg p-4 border border-slate-200">
+                <h3 className="text-lg font-semibold text-slate-800 mb-3">使用说明</h3>
+                <div className="text-sm text-slate-700 space-y-2">
                   <p><strong>TrendChart</strong> 组件基于 Recharts，支持多种图表类型</p>
                   <p>• <strong>line</strong>: 折线图，适合展示趋势</p>
                   <p>• <strong>area</strong>: 面积图，强调数值变化</p>
@@ -194,9 +194,9 @@ const RichContentExample: React.FC = () => {
                 height={500}
               />
 
-              <div className="bg-white rounded-lg p-4 border border-gray-200">
-                <h3 className="text-lg font-semibold text-gray-800 mb-3">使用说明</h3>
-                <div className="text-sm text-gray-700 space-y-2">
+              <div className="bg-white rounded-lg p-4 border border-slate-200">
+                <h3 className="text-lg font-semibold text-slate-800 mb-3">使用说明</h3>
+                <div className="text-sm text-slate-700 space-y-2">
                   <p><strong>KLineChart</strong> 组件基于 ECharts，专门用于展示K线图</p>
                   <p>• 显示开盘、收盘、最高、最低价格</p>
                   <p>• 包含成交量柱状图</p>

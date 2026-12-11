@@ -42,7 +42,7 @@ const RankRow: React.FC<{ item: InferenceRankingItem; onOpen: (item: InferenceRa
   return (
     <div
       onClick={() => onOpen(item)}
-      className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-slate-50/70 border border-slate-100/60 hover:bg-blue-50/40 transition-colors cursor-pointer"
+      className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-slate-50/70 border border-slate-100/60 hover:bg-indigo-50/40 transition-colors cursor-pointer"
     >
       <span className="w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold shrink-0 bg-slate-200 text-slate-600">
         {item.rank}
@@ -57,11 +57,11 @@ const RankRow: React.FC<{ item: InferenceRankingItem; onOpen: (item: InferenceRa
         )}
       </div>
       <div className="flex flex-col items-end shrink-0">
-        <Text className={clsx('text-sm font-mono font-bold', s >= 0 ? 'text-rose-600' : 'text-emerald-600')}>
+        <Text className={clsx('text-sm font-mono font-bold', s >= 0 ? 'text-red-600' : 'text-emerald-600')}>
           {s >= 0 ? '+' : ''}{s.toFixed(4)}
         </Text>
         {item.signal === 'buy' ? (
-          <Text className="text-xs font-bold text-rose-500">↑</Text>
+          <Text className="text-xs font-bold text-red-500">↑</Text>
         ) : item.signal === 'sell' ? (
           <Text className="text-xs font-bold text-emerald-500">↓</Text>
         ) : null}
@@ -206,7 +206,7 @@ export const InferenceRunDetailView: React.FC<Props> = ({ runId, result, loading
           >
             返回列表
           </Button>
-          <div className="w-10 h-10 bg-blue-50 rounded-2xl flex items-center justify-center text-blue-600 shadow-sm border border-blue-100/50 flex-shrink-0">
+          <div className="w-10 h-10 bg-indigo-50 rounded-2xl flex items-center justify-center text-indigo-600 shadow-sm border border-indigo-100/50 flex-shrink-0">
             <TrendingUp size={18} />
           </div>
           <div className="flex flex-col min-w-0 flex-1">
@@ -267,13 +267,13 @@ export const InferenceRunDetailView: React.FC<Props> = ({ runId, result, loading
           {/* 4 指标 */}
           <div className="glass-panel rounded-3xl p-5 border border-slate-100/50">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              <MetricCell label="正分标的" value={String(distStats.pos)} valueClass="text-rose-600" sub={`共 ${distStats.total} 只`} />
+              <MetricCell label="正分标的" value={String(distStats.pos)} valueClass="text-red-600" sub={`共 ${distStats.total} 只`} />
               <MetricCell label="负分标的" value={String(distStats.neg)} valueClass="text-emerald-600" />
               <MetricCell label="平分标的" value={String(distStats.zero)} />
               <MetricCell
                 label="平均分"
                 value={distStats.mean === null ? '—' : distStats.mean.toFixed(4)}
-                valueClass={distStats.mean === null ? undefined : distStats.mean >= 0 ? 'text-rose-600' : 'text-emerald-600'}
+                valueClass={distStats.mean === null ? undefined : distStats.mean >= 0 ? 'text-red-600' : 'text-emerald-600'}
               />
             </div>
           </div>
@@ -283,7 +283,7 @@ export const InferenceRunDetailView: React.FC<Props> = ({ runId, result, loading
             <div className="glass-panel rounded-3xl p-5 border border-slate-100/50 flex flex-col overflow-hidden">
               <div className="flex items-center justify-between mb-3 shrink-0">
                 <Text className="text-xs font-bold text-slate-500">正分 Top100</Text>
-                <Tag className="m-0 border-0 text-xs font-bold px-2 rounded-md bg-rose-50 text-rose-600">
+                <Tag className="m-0 border-0 text-xs font-bold px-2 rounded-md bg-red-50 text-red-600">
                   {distStats.pos} 只 · 显示前 {positiveTop100.length}
                 </Tag>
               </div>
@@ -412,7 +412,7 @@ export const InferenceRunDetailView: React.FC<Props> = ({ runId, result, loading
                         </div>
                         <div className="rounded-2xl border border-slate-100 bg-white p-3 sm:col-span-2">
                           <Text className="text-xs text-slate-400 font-black uppercase block">错误信息</Text>
-                          <Text className="text-xs font-black text-rose-600 break-all">
+                          <Text className="text-xs font-black text-red-600 break-all">
                             {result.summary.error_message || result.summary.error_msg || '—'}
                           </Text>
                         </div>
@@ -437,7 +437,7 @@ export const InferenceRunDetailView: React.FC<Props> = ({ runId, result, loading
                             <Tag className="m-0 rounded-full border-0 bg-slate-100 text-slate-600 font-bold">
                               {precheck.effective_model_id || precheck.model_id || '—'}
                             </Tag>
-                            <Tag className="m-0 rounded-full border-0 bg-blue-50 text-blue-700 font-bold">
+                            <Tag className="m-0 rounded-full border-0 bg-indigo-50 text-indigo-700 font-bold">
                               {precheck.prediction_trade_date || '—'}
                             </Tag>
                           </div>
@@ -447,14 +447,14 @@ export const InferenceRunDetailView: React.FC<Props> = ({ runId, result, loading
                                 key={item.key}
                                 className={clsx(
                                   'flex items-start justify-between gap-3 rounded-2xl border px-3 py-2',
-                                  item.passed ? 'border-slate-100 bg-white' : 'border-rose-100 bg-rose-50/60',
+                                  item.passed ? 'border-slate-100 bg-white' : 'border-red-100 bg-red-50/60',
                                 )}
                               >
                                 <div className="min-w-0">
                                   <div className="flex items-center gap-2">
-                                    {item.passed ? <CheckCircle2 size={11} className="text-emerald-500 flex-shrink-0" /> : <XCircle size={11} className="text-rose-500 flex-shrink-0" />}
+                                    {item.passed ? <CheckCircle2 size={11} className="text-emerald-500 flex-shrink-0" /> : <XCircle size={11} className="text-red-500 flex-shrink-0" />}
                                     <Text className="text-xs font-black text-slate-800">{item.label}</Text>
-                                    <Tag className={clsx('m-0 rounded-full border-0 text-[11px] font-bold', item.severity === 'hard' ? 'bg-rose-50 text-rose-500' : 'bg-slate-100 text-slate-500')}>
+                                    <Tag className={clsx('m-0 rounded-full border-0 text-[11px] font-bold', item.severity === 'hard' ? 'bg-red-50 text-red-500' : 'bg-slate-100 text-slate-500')}>
                                       {item.severity === 'hard' ? '硬门禁' : '提示'}
                                     </Tag>
                                   </div>
@@ -494,8 +494,8 @@ export const InferenceRunDetailView: React.FC<Props> = ({ runId, result, loading
                     children: (() => {
                       const logs = splitInferenceLogs(result.summary?.stdout, result.summary?.stderr);
                       return logs.stderr ? (
-                        <div className="rounded-2xl border border-rose-100 bg-rose-50/70 p-3">
-                          <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all text-xs leading-relaxed text-rose-700 custom-scrollbar">
+                        <div className="rounded-2xl border border-red-100 bg-red-50/70 p-3">
+                          <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all text-xs leading-relaxed text-red-700 custom-scrollbar">
                             {logs.stderr}
                           </pre>
                         </div>

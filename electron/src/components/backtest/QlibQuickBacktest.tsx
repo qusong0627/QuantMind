@@ -506,16 +506,16 @@ export const QlibQuickBacktest: React.FC = () => {
     >
       <div className="flex-1 flex flex-col xl:flex-row overflow-hidden">
         {/* 左侧配置栏 */}
-        <div className="w-full xl:w-[520px] xl:min-w-[480px] xl:max-w-[560px] xl:border-r border-gray-200 bg-white/95 overflow-y-auto custom-scrollbar p-6 space-y-7 flex flex-col h-full">
+        <div className="w-full xl:w-[520px] xl:min-w-[480px] xl:max-w-[560px] xl:border-r border-slate-200 bg-white/95 overflow-y-auto custom-scrollbar p-6 space-y-7 flex flex-col h-full">
 
           <motion.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.25, delay: 0.05 }}
-            className="p-4 rounded-2xl border bg-gradient-to-r from-blue-50 to-indigo-50 border-blue-100 flex items-start gap-3 shadow-sm"
+            className="p-4 rounded-2xl border bg-indigo-50 border-indigo-100 flex items-start gap-3 shadow-sm"
           >
-            <div className="w-9 h-9 rounded-2xl bg-blue-500/10 flex items-center justify-center shrink-0">
-              <Info className="w-4 h-4 text-blue-600" />
+            <div className="w-9 h-9 rounded-2xl bg-indigo-500/10 flex items-center justify-center shrink-0">
+              <Info className="w-4 h-4 text-indigo-600" />
             </div>
             <div>
               <div className="text-lg font-bold text-slate-800 tracking-tight">快速回测（标准参数模式）</div>
@@ -530,7 +530,7 @@ export const QlibQuickBacktest: React.FC = () => {
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.25, delay: 0.1 }}
-            className="rounded-2xl border border-gray-200 bg-white shadow-sm"
+            className="rounded-2xl border border-slate-200 bg-white shadow-sm"
           >
             <button
               type="button"
@@ -541,18 +541,18 @@ export const QlibQuickBacktest: React.FC = () => {
                 <span className="w-8 h-8 rounded-xl bg-indigo-500/10 flex items-center justify-center"><Cpu className="w-4 h-4 text-indigo-600" /></span>
                 Signal Model
               </div>
-              <ChevronDown className={`w-5 h-5 text-gray-400 transition-transform ${signalModelOpen ? '' : '-rotate-90'}`} />
+              <ChevronDown className={`w-5 h-5 text-slate-400 transition-transform ${signalModelOpen ? '' : '-rotate-90'}`} />
             </button>
             {signalModelOpen && (
               <div className="space-y-3 px-5 pb-5">
-                <p className="text-xs text-gray-500 -mt-1">
+                <p className="text-xs text-slate-500 -mt-1">
                   选择训练好的 ML 模型，其预测分数将作为策略信号（signal=&lt;PRED&gt;）
                 </p>
                 <select
                   value={selectedModelId}
                   onChange={(e) => setSelectedModelId(e.target.value)}
                   disabled={modelsLoading}
-                  className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-blue-500"
+                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-indigo-500"
                 >
                   {modelsLoading && <option value="">加载中...</option>}
                   {!modelsLoading && filteredModels.length === 0 && <option value="">暂无可用模型</option>}
@@ -641,7 +641,7 @@ export const QlibQuickBacktest: React.FC = () => {
                         <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 font-bold text-[9px]">DEFAULT</span>
                       )}
                       {mkt && (
-                        <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-600 font-bold text-[9px]">{mktLabel}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 font-bold text-[9px]">{mktLabel}</span>
                       )}
                     </div>
                   </div>
@@ -699,7 +699,7 @@ export const QlibQuickBacktest: React.FC = () => {
                       {valICIR != null && (
                         <div className="mt-1.5 flex items-center gap-2">
                           <span className="text-[10px] text-slate-400">ICIR (Valid)</span>
-                          <span className={`font-mono font-bold ${Number(valICIR) > 0.5 ? 'text-green-600' : Number(valICIR) > 0 ? 'text-yellow-600' : 'text-red-500'}`}>
+                          <span className={`font-mono font-bold ${Number(valICIR) > 0.5 ? 'text-emerald-600' : Number(valICIR) > 0 ? 'text-amber-600' : 'text-red-500'}`}>
                             {Number(valICIR).toFixed(2)}
                           </span>
                         </div>
@@ -753,7 +753,7 @@ export const QlibQuickBacktest: React.FC = () => {
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.25, delay: 0.15 }}
-            className="rounded-2xl border border-gray-200 bg-white p-1 shadow-sm"
+            className="rounded-2xl border border-slate-200 bg-white p-1 shadow-sm"
           >
             <StrategyPicker
               onStrategySelected={handleStrategySelected}
@@ -766,19 +766,19 @@ export const QlibQuickBacktest: React.FC = () => {
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.25, delay: 0.2 }}
-            className="space-y-5 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm"
+            className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-1">Run Setup</div>
+                <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Run Setup</div>
                 <h3 className="flex items-center gap-2 text-lg font-bold text-slate-800 tracking-tight">
-                  <span className="w-8 h-8 rounded-xl bg-blue-500/10 flex items-center justify-center"><Settings2 className="w-4 h-4 text-blue-600" /></span> 基础配置
+                  <span className="w-8 h-8 rounded-xl bg-indigo-500/10 flex items-center justify-center"><Settings2 className="w-4 h-4 text-indigo-600" /></span> 基础配置
                 </h3>
               </div>
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-600 mb-2">股票池 (Symbols)</label>
+              <label className="block text-sm font-medium text-slate-600 mb-2">股票池 (Symbols)</label>
               <div className="grid grid-cols-5 gap-2">
                 {UNIVERSE_PRESETS.map((preset) => {
                   if (preset.custom) {
@@ -790,8 +790,8 @@ export const QlibQuickBacktest: React.FC = () => {
                         title="从自定义股票池中选择"
                         className={`px-2 py-2 text-xs font-medium rounded-xl border transition-all flex items-center justify-center gap-1 truncate ${
                           customPoolActive
-                            ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                            : 'bg-white text-gray-600 border-gray-300 hover:border-blue-300 hover:text-blue-600'
+                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                            : 'bg-white text-slate-600 border-slate-300 hover:border-indigo-300 hover:text-indigo-600'
                         }`}
                       >
                         <Layers className="w-3 h-3 shrink-0" />
@@ -809,8 +809,8 @@ export const QlibQuickBacktest: React.FC = () => {
                       onClick={() => setUniversePath(preset.value)}
                       className={`px-2 py-2 text-xs font-medium rounded-xl border transition-all ${
                         active
-                          ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                          : 'bg-white text-gray-600 border-gray-300 hover:border-blue-300 hover:text-blue-600'
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                          : 'bg-white text-slate-600 border-slate-300 hover:border-indigo-300 hover:text-indigo-600'
                       }`}
                     >
                       {preset.label}
@@ -832,26 +832,26 @@ export const QlibQuickBacktest: React.FC = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-600 mb-2">开始日期 (Start Date)</label>
+                <label className="block text-sm font-medium text-slate-600 mb-2">开始日期 (Start Date)</label>
                 <input
                   type="date"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
                   min={dataMinDate || BACKTEST_CONFIG.QLIB.DATA_START}
                   max={dataMaxDate || BACKTEST_CONFIG.QLIB.DATA_END}
-                  className="w-full px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:border-blue-500 premium-date-picker"
+                  className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-indigo-500 premium-date-picker"
                   style={{ colorScheme: 'light' }}
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-600 mb-2">结束日期 (End Date)</label>
+                <label className="block text-sm font-medium text-slate-600 mb-2">结束日期 (End Date)</label>
                 <input
                   type="date"
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
                   min={dataMinDate || BACKTEST_CONFIG.QLIB.DATA_START}
                   max={dataMaxDate || BACKTEST_CONFIG.QLIB.DATA_END}
-                  className="w-full px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:border-blue-500 premium-date-picker"
+                  className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-indigo-500 premium-date-picker"
                   style={{ colorScheme: 'light' }}
                 />
               </div>
@@ -859,20 +859,20 @@ export const QlibQuickBacktest: React.FC = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-600 mb-2">初始资金 (Capital)</label>
+                <label className="block text-sm font-medium text-slate-600 mb-2">初始资金 (Capital)</label>
                 <input
                   type="number"
                   value={initialCapital}
                   onChange={(e) => setInitialCapital(Number(e.target.value))}
-                  className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-blue-500"
+                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-indigo-500"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-600 mb-2">调仓周期 (Rebalance)</label>
+                <label className="block text-sm font-medium text-slate-600 mb-2">调仓周期 (Rebalance)</label>
                 <select
                   value={strategyParams.rebalance_days || 3}
                   onChange={(e) => setStrategyParams({ ...strategyParams, rebalance_days: Number(e.target.value) })}
-                  className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-blue-500"
+                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-indigo-500"
                 >
                   {QLIB_REBALANCE_DAY_OPTIONS.map((item) => (
                     <option key={item.value} value={item.value}>
@@ -885,8 +885,8 @@ export const QlibQuickBacktest: React.FC = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-600 mb-2">基准指数 (Benchmark)</label>
-                <select value={benchmark} onChange={(e) => setBenchmark(e.target.value)} className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-blue-500">
+                <label className="block text-sm font-medium text-slate-600 mb-2">基准指数 (Benchmark)</label>
+                <select value={benchmark} onChange={(e) => setBenchmark(e.target.value)} className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-indigo-500">
                   {MARKET_BENCHMARKS.map((bm) => (
                     <option key={bm.code} value={bm.code}>{bm.name} ({bm.code})</option>
                   ))}
@@ -894,12 +894,12 @@ export const QlibQuickBacktest: React.FC = () => {
               </div>
               <div>
                 <div className="flex items-center gap-2 mb-2">
-                  <label className="text-sm font-medium text-gray-600">成交价格 (Deal Price)</label>
+                  <label className="text-sm font-medium text-slate-600">成交价格 (Deal Price)</label>
                 </div>
                 <select
                   value={dealPrice}
                   onChange={(e) => setDealPrice(e.target.value as 'open' | 'close')}
-                  className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-blue-500"
+                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-indigo-500"
                 >
                   <option value="open">开盘价成交 (Open)</option>
                   <option value="close">收盘价成交 (Close)</option>
@@ -912,7 +912,7 @@ export const QlibQuickBacktest: React.FC = () => {
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.25, delay: 0.25 }}
-            className="rounded-2xl border border-gray-200 bg-white p-1 shadow-sm"
+            className="rounded-2xl border border-slate-200 bg-white p-1 shadow-sm"
           >
             <QlibStrategyConfigurator
               strategyType={strategyType as QlibStrategyType}
@@ -954,11 +954,11 @@ export const QlibQuickBacktest: React.FC = () => {
           )}
 
 
-          <div className="sticky bottom-0 z-10 -mx-6 px-6 pt-4 pb-5 bg-gradient-to-t from-white via-white to-transparent border-t border-gray-100">
+          <div className="sticky bottom-0 z-10 -mx-6 px-6 pt-4 pb-5 bg-white border-t border-slate-100">
             <button
               onClick={handleRun}
               disabled={isRunning}
-              className="w-full py-3.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-2xl font-bold hover:shadow-lg transition-all flex items-center justify-center gap-2"
+              className="w-full py-3.5 bg-indigo-600 text-white rounded-2xl font-bold hover:shadow-lg transition-all flex items-center justify-center gap-2"
             >
               {isRunning ? <><RefreshCw className="w-4 h-4 animate-spin" /> 回测中 {progress.toFixed(0)}%</> : <><Play className="w-4 h-4 fill-current" /> 立即执行回测</>}
             </button>
@@ -971,11 +971,11 @@ export const QlibQuickBacktest: React.FC = () => {
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.25, delay: 0.1 }}
-            className="min-h-full bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden"
+            className="min-h-full bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden"
           >
             {isRunning ? (
               <div className="flex h-full min-h-[520px] flex-col items-center justify-center">
-                <div className="w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mb-4"></div>
+                <div className="w-16 h-16 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mb-4"></div>
                 <div className="text-lg font-bold text-slate-800 tracking-tight tabular-nums">{progressMessage} {progress.toFixed(0)}%</div>
               </div>
             ) : result ? (
@@ -983,12 +983,12 @@ export const QlibQuickBacktest: React.FC = () => {
                 <QlibResultDisplay result={result} fallbackConfig={lastConfig} />
               </div>
             ) : (
-              <div className="flex items-center justify-center min-h-[520px] text-gray-400">
+              <div className="flex items-center justify-center min-h-[520px] text-slate-400">
                 <div className="text-center">
-                  <div className="w-20 h-20 mx-auto mb-4 rounded-2xl bg-blue-500/10 flex items-center justify-center">
-                    <BarChart3 className="h-10 w-10 text-blue-500 opacity-70" />
+                  <div className="w-20 h-20 mx-auto mb-4 rounded-2xl bg-indigo-500/10 flex items-center justify-center">
+                    <BarChart3 className="h-10 w-10 text-indigo-500 opacity-70" />
                   </div>
-                  <div className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-1">Backtest Output</div>
+                  <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Backtest Output</div>
                   <p className="text-lg font-bold text-slate-800 tracking-tight">配置参数后点击"立即执行回测"</p>
                   <p className="text-xs text-slate-500 mt-1">结果、权益曲线和风险指标将在这里展示</p>
                 </div>

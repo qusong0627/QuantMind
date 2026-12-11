@@ -43,14 +43,14 @@ import {
 // ---------------------------------------------------------------------------
 
 const STATUS_MAP: Record<ReplaySession['status'], { label: string; color: string }> = {
-    creating:          { label: '创建中',     color: 'bg-gray-100 text-gray-600' },
-    generating:        { label: '生成信号',   color: 'bg-blue-50 text-blue-600' },
-    ready:             { label: '就绪',       color: 'bg-green-50 text-green-700' },
-    stepping:          { label: '执行中',     color: 'bg-yellow-50 text-yellow-700' },
+    creating:          { label: '创建中',     color: 'bg-slate-100 text-slate-600' },
+    generating:        { label: '生成信号',   color: 'bg-indigo-50 text-indigo-600' },
+    ready:             { label: '就绪',       color: 'bg-emerald-50 text-emerald-700' },
+    stepping:          { label: '执行中',     color: 'bg-amber-50 text-amber-700' },
     awaiting_confirm:  { label: '待确认',     color: 'bg-amber-50 text-amber-700' },
-    finished:          { label: '已完成',     color: 'bg-gray-100 text-gray-500' },
+    finished:          { label: '已完成',     color: 'bg-slate-100 text-slate-500' },
     failed:            { label: '失败',       color: 'bg-red-50 text-red-600' },
-    discarded:         { label: '已丢弃',     color: 'bg-gray-100 text-gray-400' },
+    discarded:         { label: '已丢弃',     color: 'bg-slate-100 text-slate-400' },
 };
 
 function StatusBadge({ status }: { status: ReplaySession['status'] }) {
@@ -74,8 +74,8 @@ function ModelMetricsBadge({ metrics, label }: { metrics: Record<string, number 
     const sharpe = metrics.sharpe;
     if (ic === undefined && icir === undefined && sharpe === undefined) return null;
     return (
-        <div className="flex items-center gap-2 text-[10px] text-gray-400">
-            <span className="font-medium text-gray-500">{label}</span>
+        <div className="flex items-center gap-2 text-[10px] text-slate-400">
+            <span className="font-medium text-slate-500">{label}</span>
             {ic !== undefined && <span>IC {fmtMetric(ic)}</span>}
             {icir !== undefined && <span>ICIR {fmtMetric(icir)}</span>}
             {sharpe !== undefined && <span>Sharpe {fmtMetric(sharpe, 2)}</span>}
@@ -287,12 +287,12 @@ function CreateSessionForm({ onCreate }: { onCreate: (s: ReplaySession) => void 
                     onClick={() => setSelectedModelId(opt.id)}
                     className={`text-left px-3 py-2.5 rounded-xl border transition-all ${
                         selected
-                            ? 'border-blue-400 bg-blue-50/70 shadow-2xs'
-                            : 'border-slate-200 bg-white hover:border-blue-200 hover:bg-blue-50/30'
+                            ? 'border-indigo-400 bg-indigo-50/70 shadow-2xs'
+                            : 'border-slate-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/30'
                     }`}
                 >
                     <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className={`text-xs font-bold truncate ${selected ? 'text-blue-700' : 'text-slate-700'}`}>{opt.label}</span>
+                        <span className={`text-xs font-bold truncate ${selected ? 'text-indigo-700' : 'text-slate-700'}`}>{opt.label}</span>
                         {opt.isDefault && (
                             <span className="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-600 text-[10px] font-bold border border-emerald-200 shrink-0">默认</span>
                         )}
@@ -322,12 +322,12 @@ function CreateSessionForm({ onCreate }: { onCreate: (s: ReplaySession) => void 
                             onClick={() => setSelectedModelId(null)}
                             className={`w-full text-left px-3 py-2.5 rounded-xl border transition-all ${
                                 selectedModelId === null
-                                    ? 'border-blue-400 bg-blue-50/70 shadow-2xs'
-                                    : 'border-dashed border-slate-300 bg-slate-50/50 hover:border-blue-200 hover:bg-blue-50/30'
+                                    ? 'border-indigo-400 bg-indigo-50/70 shadow-2xs'
+                                    : 'border-dashed border-slate-300 bg-slate-50/50 hover:border-indigo-200 hover:bg-indigo-50/30'
                             }`}
                         >
                             <div className="flex items-center gap-1.5">
-                                <span className={`text-xs font-bold ${selectedModelId === null ? 'text-blue-700' : 'text-slate-600'}`}>使用默认模型</span>
+                                <span className={`text-xs font-bold ${selectedModelId === null ? 'text-indigo-700' : 'text-slate-600'}`}>使用默认模型</span>
                                 {defaultOpt && (
                                     <span className="text-[10px] text-slate-400 truncate">{defaultOpt.label}</span>
                                 )}
@@ -387,11 +387,11 @@ function CreateSessionForm({ onCreate }: { onCreate: (s: ReplaySession) => void 
                             onClick={() => setSelectedTemplateId(null)}
                             className={`w-full text-left px-3 py-2.5 rounded-xl border transition-all ${
                                 selectedTemplateId === null
-                                    ? 'border-blue-400 bg-blue-50/70 shadow-2xs'
-                                    : 'border-dashed border-slate-300 bg-slate-50/50 hover:border-blue-200 hover:bg-blue-50/30'
+                                    ? 'border-indigo-400 bg-indigo-50/70 shadow-2xs'
+                                    : 'border-dashed border-slate-300 bg-slate-50/50 hover:border-indigo-200 hover:bg-indigo-50/30'
                             }`}
                         >
-                            <span className={`text-xs font-bold ${selectedTemplateId === null ? 'text-blue-700' : 'text-slate-600'}`}>使用默认参数</span>
+                            <span className={`text-xs font-bold ${selectedTemplateId === null ? 'text-indigo-700' : 'text-slate-600'}`}>使用默认参数</span>
                         </button>
                         <div className="space-y-2 max-h-[292px] overflow-y-auto custom-scrollbar pr-1">
                         {templates.length === 0 ? (
@@ -406,12 +406,12 @@ function CreateSessionForm({ onCreate }: { onCreate: (s: ReplaySession) => void 
                                         onClick={() => setSelectedTemplateId(t.id)}
                                         className={`w-full text-left px-3 py-2.5 rounded-xl border transition-all ${
                                             selected
-                                                ? 'border-blue-400 bg-blue-50/70 shadow-2xs'
-                                                : 'border-slate-200 bg-white hover:border-blue-200 hover:bg-blue-50/30'
+                                                ? 'border-indigo-400 bg-indigo-50/70 shadow-2xs'
+                                                : 'border-slate-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/30'
                                         }`}
                                     >
                                         <div className="flex items-center gap-1.5 flex-wrap">
-                                            <span className={`text-xs font-bold ${selected ? 'text-blue-700' : 'text-slate-700'}`}>{t.name}</span>
+                                            <span className={`text-xs font-bold ${selected ? 'text-indigo-700' : 'text-slate-700'}`}>{t.name}</span>
                                             <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-500 text-[10px] font-bold border border-slate-200">{t.category}</span>
                                             <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border ${difficultyTone(t.difficulty)}`}>
                                                 {difficultyLabel(t.difficulty)}
@@ -441,7 +441,7 @@ function CreateSessionForm({ onCreate }: { onCreate: (s: ReplaySession) => void 
     // --- Params section: date range / cash / stop loss / template params ---
     const renderParamsSection = () => {
         const templateParams = selectedTemplate?.params ?? [];
-        const inputClass = "w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500 bg-white transition-all shadow-2xs font-medium text-slate-800";
+        const inputClass = "w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 bg-white transition-all shadow-2xs font-medium text-slate-800";
         return (
             <section className="h-full rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
                 <SectionTitle icon={Settings2} title="推演参数" />
@@ -531,12 +531,12 @@ function CreateSessionForm({ onCreate }: { onCreate: (s: ReplaySession) => void 
                         onClick={() => setAutoTrade(true)}
                         className={`px-3.5 py-3 rounded-xl border text-left transition-all ${
                             autoTrade
-                                ? 'border-blue-400 bg-blue-50/70 shadow-2xs'
+                                ? 'border-indigo-400 bg-indigo-50/70 shadow-2xs'
                                 : 'border-slate-200 bg-white hover:border-slate-300'
                         }`}
                     >
                         <div className="flex items-center gap-2 mb-1">
-                            <Zap size={14} className={autoTrade ? 'text-blue-600' : 'text-slate-400'} />
+                            <Zap size={14} className={autoTrade ? 'text-indigo-600' : 'text-slate-400'} />
                             <span className="text-xs font-bold text-slate-800">自动执行</span>
                         </div>
                         <p className="text-[11px] text-slate-500">按策略信号自动买卖，支持自动推进</p>
@@ -545,12 +545,12 @@ function CreateSessionForm({ onCreate }: { onCreate: (s: ReplaySession) => void 
                         onClick={() => setAutoTrade(false)}
                         className={`px-3.5 py-3 rounded-xl border text-left transition-all ${
                             !autoTrade
-                                ? 'border-purple-400 bg-purple-50/70 shadow-2xs'
+                                ? 'border-indigo-400 bg-indigo-50/70 shadow-2xs'
                                 : 'border-slate-200 bg-white hover:border-slate-300'
                         }`}
                     >
                         <div className="flex items-center gap-2 mb-1">
-                            <ShieldCheck size={14} className={!autoTrade ? 'text-purple-600' : 'text-slate-400'} />
+                            <ShieldCheck size={14} className={!autoTrade ? 'text-indigo-600' : 'text-slate-400'} />
                             <span className="text-xs font-bold text-slate-800">手动确认</span>
                         </div>
                         <p className="text-[11px] text-slate-500">逐日生成提案，勾选/改量后确认执行</p>
@@ -655,14 +655,14 @@ function TemplateParamInput({
                         min={param.min ?? undefined}
                         max={param.max ?? undefined}
                         step="any"
-                        className="w-full mt-1 px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500 bg-white transition-all shadow-2xs font-medium text-slate-800"
+                        className="w-full mt-1 px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 bg-white transition-all shadow-2xs font-medium text-slate-800"
                     />
                 ) : (
                     <input
                         type="text"
                         value={strVal}
                         onChange={e => onChange(e.target.value)}
-                        className="w-full mt-1 px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500 bg-white transition-all shadow-2xs font-medium text-slate-800"
+                        className="w-full mt-1 px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 bg-white transition-all shadow-2xs font-medium text-slate-800"
                     />
                 )}
             </div>
@@ -799,7 +799,7 @@ function ProposalTable({
                                     onClick={() => dispatch({ type: 'TOGGLE_ALL', proposals })}
                                     className="text-slate-400 hover:text-slate-600"
                                 >
-                                    {rows.every(r => r.checked) ? <CheckSquare size={14} className="text-blue-600" /> : <Square size={14} />}
+                                    {rows.every(r => r.checked) ? <CheckSquare size={14} className="text-indigo-600" /> : <Square size={14} />}
                                 </button>
                             </th>
                             <th className="py-2.5 px-2 text-left">标的</th>
@@ -824,7 +824,7 @@ function ProposalTable({
                                             disabled={!p.cancellable}
                                             className="text-slate-400 hover:text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed"
                                         >
-                                            {r.checked || isStopLoss ? <CheckSquare size={14} className="text-blue-600" /> : <Square size={14} />}
+                                            {r.checked || isStopLoss ? <CheckSquare size={14} className="text-indigo-600" /> : <Square size={14} />}
                                         </button>
                                     </td>
                                     <td className="py-2 px-2 font-mono font-medium text-slate-800">{p.symbol}</td>
@@ -844,7 +844,7 @@ function ProposalTable({
                                                 step={isBuy ? lotSize : 1}
                                                 min={0}
                                                 max={p.quantity}
-                                                className="w-20 px-2 py-1 text-right font-mono rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500 font-semibold"
+                                                className="w-20 px-2 py-1 text-right font-mono rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 font-semibold"
                                             />
                                         )}
                                     </td>
@@ -912,7 +912,7 @@ function ProposalTable({
                     <button
                         onClick={handleConfirm}
                         disabled={loading || checkedCount === 0}
-                        className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-xs font-semibold hover:from-blue-700 hover:to-indigo-700 disabled:opacity-40 shadow-xs transition-all"
+                        className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-40 shadow-xs transition-all"
                     >
                         {loading ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
                         确认执行 {checkedCount} 笔
@@ -1063,7 +1063,7 @@ function SessionCard({
                     <span className="text-sm font-bold text-slate-800">{session.name || '回放会话'}</span>
                     <StatusBadge status={session.status} />
                     {isManual && (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-purple-50 text-purple-700 text-[10px] font-bold border border-purple-200">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 text-[10px] font-bold border border-indigo-200">
                             手动确认
                         </span>
                     )}
@@ -1073,7 +1073,7 @@ function SessionCard({
                     {(session.status === 'finished' || session.sessions_done > 0) && (
                         <button
                             onClick={() => onViewReport(session.session_id)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 text-xs font-medium hover:bg-gray-50 transition-colors"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 text-xs font-medium hover:bg-slate-50 transition-colors"
                         >
                             <BarChart3 size={14} />
                             报告
@@ -1084,7 +1084,7 @@ function SessionCard({
                         <button
                             onClick={handleAutoStep}
                             disabled={!canStep || stepping}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-500 text-white text-xs font-medium hover:bg-blue-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-500 text-white text-xs font-medium hover:bg-indigo-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                         >
                             {stepping ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
                             {session.next_date ? `推演 ${session.next_date}` : '已完成'}
@@ -1095,7 +1095,7 @@ function SessionCard({
                         <button
                             onClick={() => autoAdvance.start(session)}
                             disabled={!canStep}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-green-500 text-white text-xs font-medium hover:bg-green-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 text-white text-xs font-medium hover:bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                         >
                             <FastForward size={14} />
                             自动推进
@@ -1113,7 +1113,7 @@ function SessionCard({
                     {!isManual && autoAdvance.state === 'paused' && (
                         <button
                             onClick={autoAdvance.resume}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-green-500 text-white text-xs font-medium hover:bg-green-600 transition-colors"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 text-white text-xs font-medium hover:bg-emerald-600 transition-colors"
                         >
                             <Play size={14} />
                             继续
@@ -1122,7 +1122,7 @@ function SessionCard({
                     {!isManual && (autoAdvance.state === 'running' || autoAdvance.state === 'paused') && (
                         <button
                             onClick={autoAdvance.stop}
-                            className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors"
                         >
                             <RotateCcw size={14} />
                         </button>
@@ -1132,7 +1132,7 @@ function SessionCard({
                         <select
                             value={autoAdvance.speed}
                             onChange={e => autoAdvance.setSpeed(e.target.value as AutoAdvanceSpeed)}
-                            className="px-2 py-1 rounded border border-gray-200 text-xs"
+                            className="px-2 py-1 rounded border border-slate-200 text-xs"
                         >
                             <option value="slow">慢 (2s)</option>
                             <option value="medium">中 (1s)</option>
@@ -1145,7 +1145,7 @@ function SessionCard({
                         <button
                             onClick={handlePropose}
                             disabled={!canPropose || proposing}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-500 text-white text-xs font-medium hover:bg-purple-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-500 text-white text-xs font-medium hover:bg-indigo-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                         >
                             {proposing ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
                             {session.status === 'awaiting_confirm' ? '查看提案' : `生成提案 ${session.next_date ?? ''}`}
@@ -1153,7 +1153,7 @@ function SessionCard({
                     )}
                     <button
                         onClick={() => onDelete(session.session_id)}
-                        className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors"
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors"
                     >
                         <Trash2 size={14} />
                     </button>
@@ -1165,7 +1165,7 @@ function SessionCard({
                 {/* Auto-advance progress bar */}
                 {autoAdvance.state !== 'idle' && (
                     <div className="space-y-1">
-                        <div className="flex justify-between text-xs text-gray-500">
+                        <div className="flex justify-between text-xs text-slate-500">
                             <span>
                                 {autoAdvance.state === 'running' && '自动推进中…'}
                                 {autoAdvance.state === 'paused' && '已暂停'}
@@ -1174,11 +1174,11 @@ function SessionCard({
                             </span>
                             <span>{autoAdvance.progress.done} / {autoAdvance.progress.total} 天</span>
                         </div>
-                        <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                        <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
                             <div
                                 className={`h-full rounded-full transition-all duration-300 ${
                                     autoAdvance.state === 'error' ? 'bg-red-400' :
-                                    autoAdvance.state === 'done' ? 'bg-green-400' : 'bg-blue-400'
+                                    autoAdvance.state === 'done' ? 'bg-emerald-400' : 'bg-indigo-400'
                                 }`}
                                 style={{ width: `${autoAdvance.progress.total ? (autoAdvance.progress.done / autoAdvance.progress.total) * 100 : 0}%` }}
                             />
@@ -1195,12 +1195,12 @@ function SessionCard({
                                         key={i}
                                         className={`grid grid-cols-[86px_1fr_auto] items-center gap-2 px-2 py-1 rounded text-xs ${
                                             i === autoAdvance.records.length - 1 && autoAdvance.state === 'running'
-                                                ? 'bg-blue-50 animate-pulse'
+                                                ? 'bg-indigo-50 animate-pulse'
                                                 : ''
                                         }`}
                                     >
-                                        <span className="font-mono text-gray-600">{r.trade_date}</span>
-                                        <span className="text-gray-400 font-mono">
+                                        <span className="font-mono text-slate-600">{r.trade_date}</span>
+                                        <span className="text-slate-400 font-mono">
                                             {r.sell_count || r.buy_count
                                                 ? `轮换 ${Math.min(r.sell_count, r.buy_count)} 只 (卖${r.sell_count}/买${r.buy_count})`
                                                 : '无调仓'}
@@ -1216,7 +1216,7 @@ function SessionCard({
                         {autoAdvance.state === 'done' && (
                             <button
                                 onClick={() => onViewReport(session.session_id)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-500 text-white text-xs font-medium hover:bg-blue-600 transition-colors"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-500 text-white text-xs font-medium hover:bg-indigo-600 transition-colors"
                             >
                                 <BarChart3 size={14} />
                                 查看报告
@@ -1235,7 +1235,7 @@ function SessionCard({
                         </div>
                         <div className="w-full h-1.5 bg-slate-200/80 rounded-full overflow-hidden my-1.5">
                             <div
-                                className="h-full bg-blue-600 rounded-full transition-all duration-300"
+                                className="h-full bg-indigo-600 rounded-full transition-all duration-300"
                                 style={{ width: `${session.sessions_total ? (session.sessions_done / session.sessions_total) * 100 : 0}%` }}
                             />
                         </div>
@@ -1324,7 +1324,7 @@ function SessionCard({
                     <div className="space-y-2.5 pt-1">
                         <div className="flex items-center justify-between bg-slate-50/80 px-3.5 py-2 rounded-xl border border-slate-200/60">
                             <h4 className="text-xs font-bold text-slate-700 flex items-center gap-2">
-                                <span className="w-2 h-2 rounded-full bg-blue-500"></span>
+                                <span className="w-2 h-2 rounded-full bg-indigo-500"></span>
                                 {lastResult.trade_date} 最近成交快照 ({lastResult.filled.length} 笔成交)
                             </h4>
                             <button
@@ -1454,7 +1454,7 @@ const ReplayPage: React.FC = () => {
             {/* Top Workspace Header */}
             <div className="shrink-0 px-5 py-3.5 border-b border-slate-100 bg-white/90 backdrop-blur-md flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 shadow-2xs">
+                    <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100 shadow-2xs">
                         <Clock size={18} />
                     </div>
                     <div>
@@ -1475,7 +1475,7 @@ const ReplayPage: React.FC = () => {
                         className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-xs ${
                             showCreate
                                 ? 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                                : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white'
+                                : 'bg-indigo-600 hover:bg-indigo-700 text-white'
                         }`}
                     >
                         <Plus size={15} />
@@ -1513,12 +1513,12 @@ const ReplayPage: React.FC = () => {
                     <div className="space-y-4">
                         {loading ? (
                             <div className="flex flex-col items-center justify-center py-20 gap-3">
-                                <Loader2 size={28} className="animate-spin text-blue-500" />
+                                <Loader2 size={28} className="animate-spin text-indigo-500" />
                                 <p className="text-xs font-medium text-slate-400">正在加载回放会话列表…</p>
                             </div>
                         ) : sessions.length === 0 ? (
                             <div className="max-w-md mx-auto my-12 p-8 text-center bg-white rounded-2xl border border-slate-100 shadow-xs space-y-3">
-                                <div className="w-12 h-12 mx-auto rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                                <div className="w-12 h-12 mx-auto rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
                                     <Clock size={24} />
                                 </div>
                                 <h4 className="text-sm font-bold text-slate-800">暂无回放会话</h4>
@@ -1527,7 +1527,7 @@ const ReplayPage: React.FC = () => {
                                 </p>
                                 <button
                                     onClick={() => setShowCreate(true)}
-                                    className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 transition-all shadow-xs"
+                                    className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 transition-all shadow-xs"
                                 >
                                     <Plus size={14} />
                                     立即新建回放
@@ -1547,7 +1547,7 @@ const ReplayPage: React.FC = () => {
                                                     onClick={() => setSelectedSessionId(s.session_id)}
                                                     className={`shrink-0 flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
                                                         isSelected
-                                                            ? 'bg-blue-600 text-white shadow-xs'
+                                                            ? 'bg-indigo-600 text-white shadow-xs'
                                                             : 'bg-white text-slate-600 border border-slate-200/80 hover:bg-slate-50'
                                                     }`}
                                                 >

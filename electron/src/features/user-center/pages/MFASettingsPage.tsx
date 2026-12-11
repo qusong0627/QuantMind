@@ -189,16 +189,16 @@ const MFASettingsPage: React.FC<MFASettingsPageProps> = ({ userId }) => {
 
   return (
     <div className="max-w-4xl mx-auto space-y-8">
-      <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="p-6 border-b border-gray-100 bg-slate-50/50 flex items-center gap-3">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="p-6 border-b border-slate-100 bg-slate-50/50 flex items-center gap-3">
           <ShieldCheck className="w-5 h-5 text-indigo-500" />
           <h2 className="text-base font-black text-slate-800 uppercase tracking-widest">多因素认证 (MFA)</h2>
         </div>
 
         <div className="p-8">
-          <div className="bg-blue-50 p-4 rounded-xl flex items-start gap-3 border border-blue-100 mb-8">
-            <Info className="w-5 h-5 text-blue-500 shrink-0 mt-0.5" />
-            <div className="text-xs text-blue-700 leading-relaxed font-medium">
+          <div className="bg-indigo-50 p-4 rounded-xl flex items-start gap-3 border border-indigo-100 mb-8">
+            <Info className="w-5 h-5 text-indigo-500 shrink-0 mt-0.5" />
+            <div className="text-xs text-indigo-700 leading-relaxed font-medium">
               多因素认证为您的账户添加额外的安全层。即使密码泄露，他人也无法通过验证码壁垒登录您的账户。
             </div>
           </div>
@@ -226,21 +226,21 @@ const MFASettingsPage: React.FC<MFASettingsPageProps> = ({ userId }) => {
             {mfaEnabled ? (
               <button
                 onClick={handleDisableMFA}
-                className="px-6 py-2 bg-rose-50 text-rose-600 border border-rose-100 rounded-xl font-bold text-sm hover:bg-rose-100 transition-all"
+                className="px-6 py-2 bg-red-50 text-red-600 border border-red-100 rounded-xl font-bold text-sm hover:bg-red-100 transition-all"
               >
                 禁用 MFA
               </button>
             ) : (
               <button
                 onClick={handleEnableMFA}
-                className="px-8 py-2 bg-gradient-to-r from-blue-500 to-purple-600 text-white rounded-xl font-black text-sm shadow-md hover:shadow-lg transition-all active:scale-95"
+                className="px-8 py-2 bg-indigo-600 text-white rounded-xl font-black text-sm shadow-md hover:shadow-lg transition-all active:scale-95"
               >
                 立即启用
               </button>
             )}
           </div>
 
-          <div className="mt-10 pt-8 border-t border-gray-100">
+          <div className="mt-10 pt-8 border-t border-slate-100">
             <h4 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-6 flex items-center gap-2">
               <Smartphone className="w-4 h-4" /> 快速操作指南
             </h4>
@@ -270,7 +270,7 @@ const MFASettingsPage: React.FC<MFASettingsPageProps> = ({ userId }) => {
       <Modal
         title={
           <div className="flex items-center gap-2">
-            <Key className="w-5 h-5 text-blue-500" />
+            <Key className="w-5 h-5 text-indigo-500" />
             <span className="font-black text-slate-800">设置多因素认证</span>
           </div>
         }
@@ -290,8 +290,8 @@ const MFASettingsPage: React.FC<MFASettingsPageProps> = ({ userId }) => {
 
           {setupStep === 0 && (
             <div className="text-center py-8">
-              <div className="w-20 h-20 bg-blue-50 rounded-3xl flex items-center justify-center mx-auto mb-6">
-                <ShieldCheck className="w-10 h-10 text-blue-500" />
+              <div className="w-20 h-20 bg-indigo-50 rounded-3xl flex items-center justify-center mx-auto mb-6">
+                <ShieldCheck className="w-10 h-10 text-indigo-500" />
               </div>
               <h3 className="text-xl font-black text-slate-800 mb-2">增强账户安全</h3>
               <p className="text-sm text-slate-400 font-medium mb-8 px-12">
@@ -334,12 +334,12 @@ const MFASettingsPage: React.FC<MFASettingsPageProps> = ({ userId }) => {
                   maxLength={6}
                   value={verificationCode}
                   onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, ''))}
-                  className="rounded-xl border-gray-200 text-center text-3xl font-black font-mono tracking-[0.5em] h-16 focus:ring-4 focus:ring-blue-500/10"
+                  className="rounded-xl border-slate-200 text-center text-3xl font-black font-mono tracking-[0.5em] h-16 focus:ring-4 focus:ring-indigo-500/10"
                 />
                 <button
                   onClick={handleVerifyMFA}
                   disabled={verificationCode.length !== 6 || loading}
-                  className="w-full py-4 bg-gradient-to-r from-blue-500 to-purple-600 text-white rounded-xl font-black text-sm shadow-lg shadow-blue-500/20 disabled:opacity-50 transition-all active:scale-[0.98]"
+                  className="w-full py-4 bg-indigo-600 text-white rounded-xl font-black text-sm shadow-sm disabled:opacity-50 transition-all active:scale-[0.98]"
                 >
                   {loading ? '正在验证核心密钥...' : '完成扫码并验证'}
                 </button>
@@ -356,12 +356,12 @@ const MFASettingsPage: React.FC<MFASettingsPageProps> = ({ userId }) => {
                 </div>
               </div>
 
-              <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-                <div className="p-4 border-b border-gray-100 flex items-center justify-between bg-slate-50/50">
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
                   <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Single-Use Backup Codes</span>
                   <button
                     onClick={downloadBackupCodes}
-                    className="flex items-center gap-1.5 text-[10px] font-black text-blue-500 hover:text-blue-600 uppercase transition-all"
+                    className="flex items-center gap-1.5 text-[10px] font-black text-indigo-500 hover:text-indigo-600 uppercase transition-all"
                   >
                     <Download className="w-3 h-3" /> Save as TXT
                   </button>

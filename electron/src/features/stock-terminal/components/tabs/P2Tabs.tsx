@@ -38,11 +38,11 @@ function TabShell({ title, icon: Icon, children, loading, centerTitle, autoHeigh
   return (
     <div className={`flex flex-col gap-3 ${autoHeight ? '' : 'h-full'}`}>
       <div className={`flex items-center gap-1.5 ${centerTitle ? 'justify-center' : ''}`}>
-        <div className="w-6 h-6 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600">
+        <div className="w-6 h-6 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
           <Icon className="w-3.5 h-3.5" />
         </div>
         <span className="text-xs font-black text-slate-700">{title}</span>
-        {loading && <span className="text-[10px] text-blue-400 animate-pulse">加载中…</span>}
+        {loading && <span className="text-[10px] text-indigo-400 animate-pulse">加载中…</span>}
       </div>
       {children}
     </div>
@@ -316,7 +316,7 @@ export function HoldersTab({ symbol, asof }: TabProps) {
                 {divs.slice(0, 20).map(d => (
                   <tr key={d.date} className="border-t border-slate-50">
                     <td className="py-1 font-mono">{d.date}</td>
-                    <td className="text-right font-mono text-rose-500 font-bold">{d.interest ?? '--'}</td>
+                    <td className="text-right font-mono text-red-600 font-bold">{d.interest ?? '--'}</td>
                     <td className="text-right font-mono">{d.stock_bonus || d.stock_gift ? `${d.stock_bonus ?? 0}/${d.stock_gift ?? 0}` : '--'}</td>
                   </tr>
                 ))}

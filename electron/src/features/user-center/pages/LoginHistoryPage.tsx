@@ -164,7 +164,7 @@ const LoginHistoryPage: React.FC<LoginHistoryPageProps> = ({ userId }) => {
             <ShieldCheck className="w-3 h-3" /> 成功
           </span>
         ) : (
-          <span className="px-2 py-0.5 bg-rose-50 text-rose-600 rounded-lg text-[10px] font-black uppercase tracking-tighter border border-rose-100 flex items-center gap-1 w-fit">
+          <span className="px-2 py-0.5 bg-red-50 text-red-600 rounded-lg text-[10px] font-black uppercase tracking-tighter border border-red-100 flex items-center gap-1 w-fit">
             <ShieldAlert className="w-3 h-3" /> 失败
           </span>
         ),
@@ -176,9 +176,9 @@ const LoginHistoryPage: React.FC<LoginHistoryPageProps> = ({ userId }) => {
       width: 120,
       render: (type: string) => {
         const typeMap: Record<string, { bg: string; color: string; text: string }> = {
-          password: { bg: 'bg-blue-50', color: 'text-blue-600', text: '密码登录' },
+          password: { bg: 'bg-indigo-50', color: 'text-indigo-600', text: '密码登录' },
           mfa: { bg: 'bg-emerald-50', color: 'text-emerald-600', text: 'MFA认证' },
-          sso: { bg: 'bg-purple-50', color: 'text-purple-600', text: 'SSO单点' },
+          sso: { bg: 'bg-indigo-50', color: 'text-indigo-600', text: 'SSO单点' },
         };
         const config = typeMap[type] || { bg: 'bg-slate-50', color: 'text-slate-400', text: type };
         return (
@@ -233,7 +233,7 @@ const LoginHistoryPage: React.FC<LoginHistoryPageProps> = ({ userId }) => {
       dataIndex: 'failure_reason',
       key: 'failure_reason',
       render: (reason: string) =>
-        reason ? <span className="text-[10px] font-black uppercase text-rose-400 bg-rose-50 px-2 py-0.5 rounded-md">{reason}</span> : <span className="text-slate-200">—</span>,
+        reason ? <span className="text-[10px] font-black uppercase text-red-400 bg-red-50 px-2 py-0.5 rounded-md">{reason}</span> : <span className="text-slate-200">—</span>,
     },
   ];
 
@@ -242,8 +242,8 @@ const LoginHistoryPage: React.FC<LoginHistoryPageProps> = ({ userId }) => {
 
   return (
     <div className="max-w-6xl mx-auto space-y-8">
-      <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="p-6 border-b border-gray-100 bg-slate-50/50 flex items-center justify-between">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="p-6 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Calendar className="w-5 h-5 text-indigo-500" />
             <h2 className="text-base font-black text-slate-800 uppercase tracking-widest">账户登录历史</h2>
@@ -253,9 +253,9 @@ const LoginHistoryPage: React.FC<LoginHistoryPageProps> = ({ userId }) => {
               <span className="text-base font-black text-slate-800 leading-none">{pagination.total}</span>
               <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest mt-1">Total Logins</span>
             </div>
-            <div className="w-[1px] h-8 bg-gray-200" />
+            <div className="w-[1px] h-8 bg-slate-200" />
             <div className="flex flex-col items-end">
-              <span className={`text-base font-black leading-none ${failedAttempts > 0 ? 'text-rose-500' : 'text-emerald-500'}`}>{failedAttempts}</span>
+              <span className={`text-base font-black leading-none ${failedAttempts > 0 ? 'text-red-500' : 'text-emerald-500'}`}>{failedAttempts}</span>
               <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest mt-1">Failed Attempts</span>
             </div>
           </div>
@@ -263,9 +263,9 @@ const LoginHistoryPage: React.FC<LoginHistoryPageProps> = ({ userId }) => {
 
         <div className="p-8">
           {suspiciousActivity && (
-            <div className="bg-rose-50 p-4 rounded-xl flex items-start gap-3 border border-rose-100 mb-8">
-              <AlertTriangle className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
-              <div className="text-xs text-rose-700 leading-relaxed font-bold">
+            <div className="bg-red-50 p-4 rounded-xl flex items-start gap-3 border border-red-100 mb-8">
+              <AlertTriangle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
+              <div className="text-xs text-red-700 leading-relaxed font-bold">
                 检测到异常登录尝试：系统记录到近期存在失败的登录行为。如果这些操作并非由您发起，请立即修改核心密码并强制开启 MFA 认证。
               </div>
             </div>
@@ -276,7 +276,7 @@ const LoginHistoryPage: React.FC<LoginHistoryPageProps> = ({ userId }) => {
             <div className="flex items-center gap-3">
               <RangePicker
                 onChange={handleDateRangeChange}
-                className="rounded-xl h-10 border-gray-200 shadow-sm"
+                className="rounded-xl h-10 border-slate-200 shadow-sm"
               />
               <Select
                 placeholder="状态过滤"
@@ -310,7 +310,7 @@ const LoginHistoryPage: React.FC<LoginHistoryPageProps> = ({ userId }) => {
             </button>
           </div>
 
-          <div className="rounded-2xl border border-gray-100 overflow-hidden shadow-inner bg-slate-50/20">
+          <div className="rounded-2xl border border-slate-100 overflow-hidden shadow-inner bg-slate-50/20">
             <Table
               columns={columns}
               dataSource={history}

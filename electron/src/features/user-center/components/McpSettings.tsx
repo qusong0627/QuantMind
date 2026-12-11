@@ -239,8 +239,8 @@ const McpSettings: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="p-6 border-b border-gray-100 bg-slate-50/50 flex items-center justify-between gap-3">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="p-6 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Plug className="w-5 h-5 text-indigo-500" />
             <div>

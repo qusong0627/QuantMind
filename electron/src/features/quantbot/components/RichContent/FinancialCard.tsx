@@ -52,15 +52,15 @@ const FinancialCard: React.FC<FinancialCardProps> = ({
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="bg-white rounded-xl shadow-lg border border-gray-100 overflow-hidden"
+      className="bg-white rounded-xl shadow-lg border border-slate-100 overflow-hidden"
     >
       {/* 卡片头部 */}
-      <div className="bg-gradient-to-r from-blue-500 to-purple-600 p-4 text-white">
+      <div className="bg-indigo-600 p-4 text-white">
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-lg font-bold">{title}</h3>
             {subtitle && (
-              <p className="text-sm text-blue-100 mt-1">{subtitle}</p>
+              <p className="text-sm text-indigo-100 mt-1">{subtitle}</p>
             )}
           </div>
           <DollarSign className="w-8 h-8 opacity-80" />
@@ -76,7 +76,7 @@ const FinancialCard: React.FC<FinancialCardProps> = ({
               </span>
             )}
             {period && (
-              <span className="ml-auto text-xs text-blue-100">{period}</span>
+              <span className="ml-auto text-xs text-indigo-100">{period}</span>
             )}
           </div>
         )}
@@ -92,20 +92,20 @@ const FinancialCard: React.FC<FinancialCardProps> = ({
             transition={{ delay: index * 0.05 }}
             className={`flex items-center justify-between p-3 rounded-lg ${
               metric.highlight
-                ? 'bg-gradient-to-r from-blue-50 to-purple-50 border border-blue-200'
-                : 'bg-gray-50'
+                ? 'bg-indigo-50 border border-indigo-200'
+                : 'bg-slate-50'
             }`}
           >
             <div className="flex items-center gap-2">
-              <Activity className="w-4 h-4 text-gray-500" />
-              <span className="text-sm font-medium text-gray-700">
+              <Activity className="w-4 h-4 text-slate-500" />
+              <span className="text-sm font-medium text-slate-700">
                 {metric.label}
               </span>
             </div>
 
             <div className="flex items-center gap-2">
               <span className={`text-base font-bold ${
-                metric.highlight ? 'text-blue-600' : 'text-gray-900'
+                metric.highlight ? 'text-indigo-600' : 'text-slate-900'
               }`}>
                 {formatValue(metric.value, metric.unit)}
               </span>
@@ -113,7 +113,7 @@ const FinancialCard: React.FC<FinancialCardProps> = ({
               {metric.change !== undefined && (
                 <div className={`flex items-center gap-1 text-xs font-medium px-2 py-1 rounded ${
                   metric.changeType === 'increase'
-                    ? 'bg-green-100 text-green-700'
+                    ? 'bg-emerald-100 text-emerald-700'
                     : 'bg-red-100 text-red-700'
                 }`}>
                   {metric.changeType === 'increase' ? (

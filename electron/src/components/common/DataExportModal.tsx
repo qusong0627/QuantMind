@@ -76,14 +76,14 @@ export const DataExportModal: React.FC<DataExportModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* 头部 */}
-        <div className="p-6 border-b border-gray-200">
+        <div className="p-6 border-b border-slate-200">
           <div className="flex items-center space-x-3">
-            <div className="p-2 bg-blue-100 rounded-lg">
-              <Download className="w-6 h-6 text-blue-600" />
+            <div className="p-2 bg-indigo-100 rounded-lg">
+              <Download className="w-6 h-6 text-indigo-600" />
             </div>
             <div>
-              <h3 className="text-xl font-semibold text-gray-900">数据导出</h3>
-              <p className="text-sm text-gray-500">选择导出格式和数据范围</p>
+              <h3 className="text-xl font-semibold text-slate-900">数据导出</h3>
+              <p className="text-sm text-slate-500">选择导出格式和数据范围</p>
             </div>
           </div>
         </div>
@@ -92,7 +92,7 @@ export const DataExportModal: React.FC<DataExportModalProps> = ({
         <div className="p-6 space-y-6">
           {/* 导出格式 */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-3">
+            <label className="block text-sm font-medium text-slate-700 mb-3">
               导出格式
             </label>
             <div className="grid grid-cols-2 gap-2">
@@ -104,8 +104,8 @@ export const DataExportModal: React.FC<DataExportModalProps> = ({
                     onClick={() => (setExportOptions as any)(prev => ({ ...prev, format: option.value as any }))}
                     className={`p-3 border rounded-lg flex items-center space-x-2 transition-all ${
                       exportOptions.format === option.value
-                        ? 'border-blue-500 bg-blue-50 text-blue-700'
-                        : 'border-gray-200 hover:border-gray-300'
+                        ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
+                        : 'border-slate-200 hover:border-slate-300'
                     }`}
                   >
                     <IconComponent className="w-4 h-4" />
@@ -118,13 +118,13 @@ export const DataExportModal: React.FC<DataExportModalProps> = ({
 
           {/* 日期范围 */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-3">
+            <label className="block text-sm font-medium text-slate-700 mb-3">
               <Calendar className="w-4 h-4 inline mr-1" />
               时间范围
             </label>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs text-gray-500 mb-1">开始日期</label>
+                <label className="block text-xs text-slate-500 mb-1">开始日期</label>
                 <input
                   type="date"
                   value={exportOptions.dateRange.start.toISOString().split('T')[0]}
@@ -132,11 +132,11 @@ export const DataExportModal: React.FC<DataExportModalProps> = ({
                     ...prev,
                     dateRange: { ...prev.dateRange, start: new Date(e.target.value) }
                   }))}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs text-gray-500 mb-1">结束日期</label>
+                <label className="block text-xs text-slate-500 mb-1">结束日期</label>
                 <input
                   type="date"
                   value={exportOptions.dateRange.end.toISOString().split('T')[0]}
@@ -144,7 +144,7 @@ export const DataExportModal: React.FC<DataExportModalProps> = ({
                     ...prev,
                     dateRange: { ...prev.dateRange, end: new Date(e.target.value) }
                   }))}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                 />
               </div>
             </div>
@@ -152,7 +152,7 @@ export const DataExportModal: React.FC<DataExportModalProps> = ({
 
           {/* 包含数据 */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-3">
+            <label className="block text-sm font-medium text-slate-700 mb-3">
               <Filter className="w-4 h-4 inline mr-1" />
               包含数据
             </label>
@@ -171,9 +171,9 @@ export const DataExportModal: React.FC<DataExportModalProps> = ({
                       ...prev,
                       [item.key]: e.target.checked
                     }))}
-                    className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                    className="w-4 h-4 text-indigo-600 border-slate-300 rounded focus:ring-indigo-500"
                   />
-                  <span className="text-sm text-gray-700">{item.label}</span>
+                  <span className="text-sm text-slate-700">{item.label}</span>
                 </label>
               ))}
             </div>
@@ -181,18 +181,18 @@ export const DataExportModal: React.FC<DataExportModalProps> = ({
         </div>
 
         {/* 底部按钮 */}
-        <div className="p-6 border-t border-gray-200 flex space-x-3">
+        <div className="p-6 border-t border-slate-200 flex space-x-3">
           <button
             onClick={onClose}
             disabled={isExporting}
-            className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-50"
+            className="flex-1 px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors disabled:opacity-50"
           >
             取消
           </button>
           <button
             onClick={handleExport}
             disabled={isExporting}
-            className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 flex items-center justify-center space-x-2"
+            className="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50 flex items-center justify-center space-x-2"
           >
             {isExporting ? (
               <>

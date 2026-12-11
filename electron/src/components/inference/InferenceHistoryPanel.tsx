@@ -31,7 +31,7 @@ const DistCount: React.FC<{ value: number | null | undefined; className?: string
 const ScoreMean: React.FC<{ value: number | null | undefined }> = ({ value }) => {
   if (value === null || value === undefined) return <Text className="text-xs text-slate-300">—</Text>;
   const v = Number(value);
-  const cls = v >= 0 ? 'text-rose-600' : 'text-emerald-600';
+  const cls = v >= 0 ? 'text-red-600' : 'text-emerald-600';
   return <Text className={`text-xs font-mono font-bold ${cls}`}>{v.toFixed(4)}</Text>;
 };
 
@@ -158,7 +158,7 @@ export const InferenceHistoryPanel: React.FC<Props> = ({ modelId, onDelete }) =>
       align: 'center',
       width: 80,
       render: (_: unknown, r: InferenceRunRecord) => (
-        <DistCount value={r.score_distribution?.positive_count} className="text-rose-600" />
+        <DistCount value={r.score_distribution?.positive_count} className="text-red-600" />
       ),
     },
     {

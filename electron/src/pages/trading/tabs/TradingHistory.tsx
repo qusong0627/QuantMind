@@ -287,20 +287,20 @@ const TradingHistory: React.FC<TradingHistoryProps> = ({ userId, isActive, tradi
     const getStatusIcon = (status: string) => {
         switch (status) {
             case 'filled':
-                return <CheckCircle size={16} className="text-green-500" />;
+                return <CheckCircle size={16} className="text-emerald-500" />;
             case 'pending':
             case 'open':
             case 'submitted':
-                return <Clock size={16} className="text-yellow-500" />;
+                return <Clock size={16} className="text-amber-500" />;
             case 'partial':
             case 'partially_filled':
-                return <Activity size={16} className="text-blue-500" />;
+                return <Activity size={16} className="text-indigo-500" />;
             case 'cancelled':
-                return <XCircle size={16} className="text-gray-400" />;
+                return <XCircle size={16} className="text-slate-400" />;
             case 'rejected':
                 return <AlertTriangle size={16} className="text-red-500" />;
             case 'expired':
-                return <RotateCcw size={16} className="text-gray-300" />;
+                return <RotateCcw size={16} className="text-slate-300" />;
             default:
                 return null;
         }
@@ -407,19 +407,19 @@ const TradingHistory: React.FC<TradingHistoryProps> = ({ userId, isActive, tradi
         <div className="h-full flex flex-col p-6 pb-[65px]">
             {/* Header with Filters */}
             <div className="flex flex-wrap items-center gap-4 mb-4">
-                <h3 className="text-base font-bold text-gray-800 flex items-center whitespace-nowrap">
-                    <FileText className="mr-2 text-blue-600" size={18} />
+                <h3 className="text-base font-bold text-slate-800 flex items-center whitespace-nowrap">
+                    <FileText className="mr-2 text-indigo-600" size={18} />
                     交易记录
                 </h3>
                 
-                <div className="flex items-center bg-gray-100 p-1 rounded-full gap-1 border border-gray-200">
+                <div className="flex items-center bg-slate-100 p-1 rounded-full gap-1 border border-slate-200">
                     {(['today', 'week', 'month', 'all'] as const).map((range) => (
                         <button
                             key={range}
                             onClick={() => setTimeRange(range)}
                             className={`px-4 py-1.5 text-xs font-medium rounded-full transition-all ${timeRange === range
-                                ? 'bg-white text-blue-600 shadow-sm'
-                                : 'text-gray-500 hover:text-gray-700'
+                                ? 'bg-white text-indigo-600 shadow-sm'
+                                : 'text-slate-500 hover:text-slate-700'
                                 }`}
                         >
                             {range === 'today' ? '今日' : range === 'week' ? '本周' : range === 'month' ? '本月' : '全部'}
@@ -427,49 +427,49 @@ const TradingHistory: React.FC<TradingHistoryProps> = ({ userId, isActive, tradi
                     ))}
                 </div>
 
-                <div className="flex items-center bg-gray-100 p-1 rounded-full gap-1 border border-gray-200">
+                <div className="flex items-center bg-slate-100 p-1 rounded-full gap-1 border border-slate-200">
                     <button
                         onClick={() => setDirectionFilter('all')}
-                        className={`px-3 py-1.5 text-xs font-medium rounded-full transition-all ${directionFilter === 'all' ? 'bg-white text-blue-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                        className={`px-3 py-1.5 text-xs font-medium rounded-full transition-all ${directionFilter === 'all' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                     >
                         全部方向
                     </button>
                     <button
                         onClick={() => setDirectionFilter('buy')}
-                        className={`px-3 py-1.5 text-xs font-medium rounded-full transition-all ${directionFilter === 'buy' ? 'bg-white text-red-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                        className={`px-3 py-1.5 text-xs font-medium rounded-full transition-all ${directionFilter === 'buy' ? 'bg-white text-red-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                     >
                         买入
                     </button>
                     <button
                         onClick={() => setDirectionFilter('sell')}
-                        className={`px-3 py-1.5 text-xs font-medium rounded-full transition-all ${directionFilter === 'sell' ? 'bg-white text-green-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                        className={`px-3 py-1.5 text-xs font-medium rounded-full transition-all ${directionFilter === 'sell' ? 'bg-white text-emerald-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                     >
                         卖出
                     </button>
                 </div>
 
-                <div className="flex items-center bg-gray-100 p-1 rounded-full gap-1 border border-gray-200">
+                <div className="flex items-center bg-slate-100 p-1 rounded-full gap-1 border border-slate-200">
                     <button
                         onClick={() => setStatusFilter('all')}
-                        className={`px-3 py-1.5 text-xs font-medium rounded-full transition-all ${statusFilter === 'all' ? 'bg-white text-blue-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                        className={`px-3 py-1.5 text-xs font-medium rounded-full transition-all ${statusFilter === 'all' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                     >
                         全部状态
                     </button>
                     <button
                         onClick={() => setStatusFilter('filled')}
-                        className={`px-3 py-1.5 text-xs font-medium rounded-full transition-all ${statusFilter === 'filled' ? 'bg-white text-green-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                        className={`px-3 py-1.5 text-xs font-medium rounded-full transition-all ${statusFilter === 'filled' ? 'bg-white text-emerald-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                     >
                         已成交
                     </button>
                     <button
                         onClick={() => setStatusFilter('pending')}
-                        className={`px-3 py-1.5 text-xs font-medium rounded-full transition-all ${statusFilter === 'pending' ? 'bg-white text-orange-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                        className={`px-3 py-1.5 text-xs font-medium rounded-full transition-all ${statusFilter === 'pending' ? 'bg-white text-orange-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                     >
                         委托中
                     </button>
                     <button
                         onClick={() => setStatusFilter('cancelled')}
-                        className={`px-3 py-1.5 text-xs font-medium rounded-full transition-all ${statusFilter === 'cancelled' ? 'bg-white text-gray-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                        className={`px-3 py-1.5 text-xs font-medium rounded-full transition-all ${statusFilter === 'cancelled' ? 'bg-white text-slate-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                     >
                         已撤单
                     </button>
@@ -487,46 +487,46 @@ const TradingHistory: React.FC<TradingHistoryProps> = ({ userId, isActive, tradi
                     <button
                         type="button"
                         disabled={exporting || filteredTrades.length === 0}
-                        className="flex items-center gap-2 px-4 py-[7px] bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-full font-medium transition-all text-xs disabled:opacity-50 disabled:cursor-not-allowed border border-gray-200 shadow-sm hover:shadow-md active:scale-95 ml-auto"
+                        className="flex items-center gap-2 px-4 py-[7px] bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-full font-medium transition-all text-xs disabled:opacity-50 disabled:cursor-not-allowed border border-slate-200 shadow-sm hover:shadow-md active:scale-95 ml-auto"
                     >
                         <Download size={14} />
                         {exporting ? '导出中...' : '导出'}
-                        <ChevronDown size={12} className="text-gray-500" />
+                        <ChevronDown size={12} className="text-slate-500" />
                     </button>
                 </Dropdown>
             </div>
 
             {/* Trades Table */}
-            <div className="flex-1 bg-white rounded-xl border border-gray-200 overflow-hidden flex flex-col">
+            <div className="flex-1 bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col">
                 <div className="overflow-auto flex-1">
                     <table className="w-full text-xs table-fixed">
-                        <thead className="bg-gray-50 border-b border-gray-200 sticky top-0">
+                        <thead className="bg-slate-50 border-b border-slate-200 sticky top-0">
                             <tr>
                                 {isSimulation && (
-                                    <th className="px-3 py-2 text-center font-semibold text-gray-600 w-[10%] whitespace-nowrap">日期</th>
+                                    <th className="px-3 py-2 text-center font-semibold text-slate-600 w-[10%] whitespace-nowrap">日期</th>
                                 )}
-                                <th className={`px-3 py-2 text-center font-semibold text-gray-600 ${isSimulation ? 'w-[8%]' : 'w-[10%]'} whitespace-nowrap`}>时间</th>
-                                <th className="px-3 py-2 text-center font-semibold text-gray-600 w-[8%]">方向</th>
+                                <th className={`px-3 py-2 text-center font-semibold text-slate-600 ${isSimulation ? 'w-[8%]' : 'w-[10%]'} whitespace-nowrap`}>时间</th>
+                                <th className="px-3 py-2 text-center font-semibold text-slate-600 w-[8%]">方向</th>
                                 {!isSimulation && (
-                                    <th className="px-3 py-2 text-center font-semibold text-gray-600 w-[8%]">操作</th>
+                                    <th className="px-3 py-2 text-center font-semibold text-slate-600 w-[8%]">操作</th>
                                 )}
-                                <th className="px-3 py-2 text-center font-semibold text-gray-600 w-[11%]">代码</th>
-                                <th className="px-3 py-2 text-center font-semibold text-gray-600 w-[11%]">名称</th>
-                                <th className="px-3 py-2 text-center font-semibold text-gray-600 w-[12%]">成交量/委托量</th>
-                                <th className="px-3 py-2 text-center font-semibold text-gray-600 w-[11%]">成交均价</th>
-                                <th className="px-3 py-2 text-center font-semibold text-gray-600 w-[11%]">成交金额</th>
-                                <th className="px-3 py-2 text-center font-semibold text-gray-600 w-[9%]">手续费</th>
-                                <th className="px-3 py-2 text-center font-semibold text-gray-600 w-[9%]">状态</th>
+                                <th className="px-3 py-2 text-center font-semibold text-slate-600 w-[11%]">代码</th>
+                                <th className="px-3 py-2 text-center font-semibold text-slate-600 w-[11%]">名称</th>
+                                <th className="px-3 py-2 text-center font-semibold text-slate-600 w-[12%]">成交量/委托量</th>
+                                <th className="px-3 py-2 text-center font-semibold text-slate-600 w-[11%]">成交均价</th>
+                                <th className="px-3 py-2 text-center font-semibold text-slate-600 w-[11%]">成交金额</th>
+                                <th className="px-3 py-2 text-center font-semibold text-slate-600 w-[9%]">手续费</th>
+                                <th className="px-3 py-2 text-center font-semibold text-slate-600 w-[9%]">状态</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-gray-100">
+                        <tbody className="divide-y divide-slate-100">
                             {paginatedTrades.length === 0 ? (
                                 <tr>
-                                    <td colSpan={10} className="px-3 py-12 text-center text-gray-400">
+                                    <td colSpan={10} className="px-3 py-12 text-center text-slate-400">
                                         <div className="flex flex-col items-center gap-2">
-                                            <FileText size={32} className="text-gray-200" />
+                                            <FileText size={32} className="text-slate-200" />
                                             <span className="text-sm">暂无交易记录</span>
-                                            <span className="text-xs text-gray-300">
+                                            <span className="text-xs text-slate-300">
                                                 {timeRange === 'today' ? '今日' : timeRange === 'week' ? '本周' : timeRange === 'month' ? '本月' : ''}内无委托记录
                                             </span>
                                         </div>
@@ -537,17 +537,17 @@ const TradingHistory: React.FC<TradingHistoryProps> = ({ userId, isActive, tradi
                                 const isPartial = ['partial', 'partially_filled'].includes(trade.status);
                                 const isPending = ['pending', 'submitted', 'open'].includes(trade.status);
                                 return (
-                                    <tr key={trade.id} className="hover:bg-gray-50 transition-colors">
+                                    <tr key={trade.id} className="hover:bg-slate-50 transition-colors">
                                         {isSimulation && (
-                                            <td className="px-3 py-2 text-gray-600 text-center whitespace-nowrap font-mono">
+                                            <td className="px-3 py-2 text-slate-600 text-center whitespace-nowrap font-mono">
                                                 {formatBackendDateTime(trade.createdAt).split(' ')[0].replace(/\//g, '-')}
                                             </td>
                                         )}
-                                        <td className="px-3 py-2 text-gray-600 text-center whitespace-nowrap font-mono">{trade.time}</td>
+                                        <td className="px-3 py-2 text-slate-600 text-center whitespace-nowrap font-mono">{trade.time}</td>
                                         <td className="px-3 py-2 text-center">
                                             <div className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-semibold ${trade.direction === 'buy'
                                                 ? 'bg-red-50 text-red-600'
-                                                : 'bg-green-50 text-green-600'
+                                                : 'bg-emerald-50 text-emerald-600'
                                                 }`}>
                                                 {trade.direction === 'buy' ? (
                                                     <><TrendingUp size={11} /> 买入</>
@@ -557,37 +557,37 @@ const TradingHistory: React.FC<TradingHistoryProps> = ({ userId, isActive, tradi
                                             </div>
                                         </td>
                                         {!isSimulation && (
-                                            <td className="px-3 py-2 text-center text-gray-500">
+                                            <td className="px-3 py-2 text-center text-slate-500">
                                                 {trade.tradeAction ? (
-                                                    <span className="px-1.5 py-0.5 bg-gray-100 rounded text-xs text-gray-600">{trade.tradeAction}</span>
+                                                    <span className="px-1.5 py-0.5 bg-slate-100 rounded text-xs text-slate-600">{trade.tradeAction}</span>
                                                 ) : '--'}
                                             </td>
                                         )}
-                                        <td className="px-3 py-2 text-center font-mono text-gray-900 overflow-hidden text-ellipsis whitespace-nowrap">{trade.code}</td>
-                                        <td className="px-3 py-2 text-center font-medium text-gray-900 overflow-hidden text-ellipsis whitespace-nowrap">{trade.name}</td>
+                                        <td className="px-3 py-2 text-center font-mono text-slate-900 overflow-hidden text-ellipsis whitespace-nowrap">{trade.code}</td>
+                                        <td className="px-3 py-2 text-center font-medium text-slate-900 overflow-hidden text-ellipsis whitespace-nowrap">{trade.name}</td>
                                         <td className="px-3 py-2 text-center">
                                             {isFilled ? (
-                                                <span className="font-semibold text-gray-900">{trade.filledQty.toLocaleString()}</span>
+                                                <span className="font-semibold text-slate-900">{trade.filledQty.toLocaleString()}</span>
                                             ) : isPartial ? (
-                                                <span className="text-blue-600 font-medium">{trade.filledQty.toLocaleString()}/{trade.quantity.toLocaleString()}</span>
+                                                <span className="text-indigo-600 font-medium">{trade.filledQty.toLocaleString()}/{trade.quantity.toLocaleString()}</span>
                                             ) : isPending ? (
-                                                <span className="text-yellow-600 font-medium">0/{trade.quantity.toLocaleString()}</span>
+                                                <span className="text-amber-600 font-medium">0/{trade.quantity.toLocaleString()}</span>
                                             ) : (
-                                                <span className="text-gray-400">{trade.filledQty > 0 ? `${trade.filledQty.toLocaleString()}/` : ''}{trade.quantity.toLocaleString()}</span>
+                                                <span className="text-slate-400">{trade.filledQty > 0 ? `${trade.filledQty.toLocaleString()}/` : ''}{trade.quantity.toLocaleString()}</span>
                                             )}
                                         </td>
-                                        <td className="px-3 py-2 text-center font-semibold text-gray-900">
+                                        <td className="px-3 py-2 text-center font-semibold text-slate-900">
                                             {(isFilled || isPartial) && trade.avgPrice > 0 ? `¥${trade.avgPrice.toFixed(2)}` : (
-                                                <span className="text-gray-400">¥{trade.price.toFixed(2)}</span>
+                                                <span className="text-slate-400">¥{trade.price.toFixed(2)}</span>
                                             )}
                                         </td>
-                                        <td className="px-3 py-2 text-center font-bold text-gray-900">
+                                        <td className="px-3 py-2 text-center font-bold text-slate-900">
                                             {(isFilled || isPartial) && trade.filledValue > 0 ? (
                                                 trade.filledValue >= 10000
                                                     ? `¥${(trade.filledValue / 10000).toFixed(2)}万`
                                                     : `¥${trade.filledValue.toFixed(2)}`
                                             ) : (
-                                                <span className="text-gray-300">--</span>
+                                                <span className="text-slate-300">--</span>
                                             )}
                                         </td>
                                         <td className="px-3 py-2 text-center font-medium text-amber-600">
@@ -597,11 +597,11 @@ const TradingHistory: React.FC<TradingHistoryProps> = ({ userId, isActive, tradi
                                             <div className="flex items-center justify-center gap-1">
                                                 {getStatusIcon(trade.status)}
                                                 <span className={`font-medium ${
-                                                    trade.status === 'filled' ? 'text-green-600' :
-                                                    ['pending', 'open', 'submitted'].includes(trade.status) ? 'text-yellow-600' :
-                                                    ['partial', 'partially_filled'].includes(trade.status) ? 'text-blue-600' :
+                                                    trade.status === 'filled' ? 'text-emerald-600' :
+                                                    ['pending', 'open', 'submitted'].includes(trade.status) ? 'text-amber-600' :
+                                                    ['partial', 'partially_filled'].includes(trade.status) ? 'text-indigo-600' :
                                                     trade.status === 'rejected' ? 'text-red-600' :
-                                                    'text-gray-400'
+                                                    'text-slate-400'
                                                 }`}>
                                                     {getStatusText(trade.status)}
                                                 </span>
@@ -615,96 +615,96 @@ const TradingHistory: React.FC<TradingHistoryProps> = ({ userId, isActive, tradi
                 </div>
 
                 {/* Statistics Footer */}
-                <div className="border-t border-gray-200 bg-white px-6 py-4">
+                <div className="border-t border-slate-200 bg-white px-6 py-4">
                     <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2 pr-6 border-r border-gray-100">
-                            <Activity size={18} className="text-blue-600 animate-pulse" />
+                        <div className="flex items-center gap-2 pr-6 border-r border-slate-100">
+                            <Activity size={18} className="text-indigo-600 animate-pulse" />
                             <div className="flex flex-col">
-                                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">今日</span>
-                                <span className="text-xs font-black text-gray-800">概览</span>
+                                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">今日</span>
+                                <span className="text-xs font-black text-slate-800">概览</span>
                             </div>
                         </div>
 
                         <div className="flex-1 flex items-center justify-center gap-6">
                             <div 
-                                className={`flex flex-col items-center cursor-pointer p-2 rounded-lg transition-all hover:bg-gray-50 w-[76px] shrink-0 ${statusFilter === 'all' ? 'bg-blue-50 ring-1 ring-inset ring-blue-100' : ''}`}
+                                className={`flex flex-col items-center cursor-pointer p-2 rounded-lg transition-all hover:bg-slate-50 w-[76px] shrink-0 ${statusFilter === 'all' ? 'bg-indigo-50 ring-1 ring-inset ring-indigo-100' : ''}`}
                                 onClick={() => setStatusFilter('all')}
                             >
-                                <span className={`text-[10px] mb-1 font-bold whitespace-nowrap ${statusFilter === 'all' ? 'text-blue-600' : 'text-gray-500'}`}>总委托</span>
-                                <span className={`font-bold text-sm tabular-nums whitespace-nowrap ${statusFilter === 'all' ? 'text-blue-700' : 'text-gray-900'}`}>
-                                    {stats.total} <span className="text-[10px] font-medium text-gray-400">笔</span>
+                                <span className={`text-[10px] mb-1 font-bold whitespace-nowrap ${statusFilter === 'all' ? 'text-indigo-600' : 'text-slate-500'}`}>总委托</span>
+                                <span className={`font-bold text-sm tabular-nums whitespace-nowrap ${statusFilter === 'all' ? 'text-indigo-700' : 'text-slate-900'}`}>
+                                    {stats.total} <span className="text-[10px] font-medium text-slate-400">笔</span>
                                 </span>
                             </div>
 
                             <div 
-                                className={`flex flex-col items-center cursor-pointer p-2 rounded-lg transition-all hover:bg-gray-50 w-[76px] shrink-0 ${statusFilter === 'filled' ? 'bg-green-50 ring-1 ring-inset ring-green-100' : ''}`}
+                                className={`flex flex-col items-center cursor-pointer p-2 rounded-lg transition-all hover:bg-slate-50 w-[76px] shrink-0 ${statusFilter === 'filled' ? 'bg-emerald-50 ring-1 ring-inset ring-emerald-100' : ''}`}
                                 onClick={() => setStatusFilter('filled')}
                             >
-                                <span className={`text-[10px] mb-1 font-bold whitespace-nowrap ${statusFilter === 'filled' ? 'text-green-600' : 'text-gray-500'}`}>已成交</span>
-                                <span className={`font-bold text-sm tabular-nums whitespace-nowrap ${statusFilter === 'filled' ? 'text-green-700' : 'text-green-600'}`}>
-                                    {stats.filled + stats.partial} <span className="text-[10px] font-medium text-green-400">笔</span>
+                                <span className={`text-[10px] mb-1 font-bold whitespace-nowrap ${statusFilter === 'filled' ? 'text-emerald-600' : 'text-slate-500'}`}>已成交</span>
+                                <span className={`font-bold text-sm tabular-nums whitespace-nowrap ${statusFilter === 'filled' ? 'text-emerald-700' : 'text-emerald-600'}`}>
+                                    {stats.filled + stats.partial} <span className="text-[10px] font-medium text-emerald-400">笔</span>
                                 </span>
                             </div>
 
                             <div 
-                                className={`flex flex-col items-center cursor-pointer p-2 rounded-lg transition-all hover:bg-gray-50 w-[76px] shrink-0 ${statusFilter === 'pending' ? 'bg-yellow-50 ring-1 ring-inset ring-yellow-100' : ''}`}
+                                className={`flex flex-col items-center cursor-pointer p-2 rounded-lg transition-all hover:bg-slate-50 w-[76px] shrink-0 ${statusFilter === 'pending' ? 'bg-amber-50 ring-1 ring-inset ring-amber-100' : ''}`}
                                 onClick={() => setStatusFilter('pending')}
                             >
-                                <span className={`text-[10px] mb-1 font-bold whitespace-nowrap ${statusFilter === 'pending' ? 'text-yellow-600' : 'text-gray-500'}`}>委托中</span>
-                                <span className={`font-bold text-sm tabular-nums whitespace-nowrap ${statusFilter === 'pending' ? 'text-yellow-700' : 'text-yellow-600'}`}>
-                                    {stats.pending} <span className="text-[10px] font-medium text-yellow-400">笔</span>
+                                <span className={`text-[10px] mb-1 font-bold whitespace-nowrap ${statusFilter === 'pending' ? 'text-amber-600' : 'text-slate-500'}`}>委托中</span>
+                                <span className={`font-bold text-sm tabular-nums whitespace-nowrap ${statusFilter === 'pending' ? 'text-amber-700' : 'text-amber-600'}`}>
+                                    {stats.pending} <span className="text-[10px] font-medium text-amber-400">笔</span>
                                 </span>
                             </div>
 
                             <div 
-                                className={`flex flex-col items-center cursor-pointer p-2 rounded-lg transition-all hover:bg-gray-50 w-[76px] shrink-0 ${statusFilter === 'cancelled' ? 'bg-gray-50 ring-1 ring-inset ring-gray-200' : ''}`}
+                                className={`flex flex-col items-center cursor-pointer p-2 rounded-lg transition-all hover:bg-slate-50 w-[76px] shrink-0 ${statusFilter === 'cancelled' ? 'bg-slate-50 ring-1 ring-inset ring-slate-200' : ''}`}
                                 onClick={() => setStatusFilter('cancelled')}
                             >
-                                <span className={`text-[10px] mb-1 font-bold whitespace-nowrap ${statusFilter === 'cancelled' ? 'text-gray-600' : 'text-gray-500'}`}>撤单</span>
-                                <span className={`font-bold text-sm tabular-nums whitespace-nowrap ${statusFilter === 'cancelled' ? 'text-gray-700' : 'text-gray-400'}`}>
-                                    {stats.cancelled} <span className="text-[10px] font-medium text-gray-300">笔</span>
+                                <span className={`text-[10px] mb-1 font-bold whitespace-nowrap ${statusFilter === 'cancelled' ? 'text-slate-600' : 'text-slate-500'}`}>撤单</span>
+                                <span className={`font-bold text-sm tabular-nums whitespace-nowrap ${statusFilter === 'cancelled' ? 'text-slate-700' : 'text-slate-400'}`}>
+                                    {stats.cancelled} <span className="text-[10px] font-medium text-slate-300">笔</span>
                                 </span>
                             </div>
 
                             {stats.rejected > 0 && (
                                 <div 
-                                    className={`flex flex-col items-center cursor-pointer p-2 rounded-lg transition-all hover:bg-gray-50 w-[76px] shrink-0 ${statusFilter === 'rejected' ? 'bg-red-50 ring-1 ring-inset ring-red-100' : ''}`}
+                                    className={`flex flex-col items-center cursor-pointer p-2 rounded-lg transition-all hover:bg-slate-50 w-[76px] shrink-0 ${statusFilter === 'rejected' ? 'bg-red-50 ring-1 ring-inset ring-red-100' : ''}`}
                                     onClick={() => setStatusFilter('rejected')}
                                 >
-                                    <span className={`text-[10px] mb-1 font-bold whitespace-nowrap ${statusFilter === 'rejected' ? 'text-red-600' : 'text-gray-500'}`}>拒绝/过期</span>
+                                    <span className={`text-[10px] mb-1 font-bold whitespace-nowrap ${statusFilter === 'rejected' ? 'text-red-600' : 'text-slate-500'}`}>拒绝/过期</span>
                                     <span className={`font-bold text-sm tabular-nums whitespace-nowrap ${statusFilter === 'rejected' ? 'text-red-700' : 'text-red-500'}`}>
                                         {stats.rejected} <span className="text-[10px] font-medium text-red-400">笔</span>
                                     </span>
                                 </div>
                             )}
 
-                            <div className="h-8 w-px bg-gray-100 shrink-0"></div>
+                            <div className="h-8 w-px bg-slate-100 shrink-0"></div>
 
                             <div className="flex flex-col items-center min-w-[92px] shrink-0">
-                                <span className="text-gray-500 text-[10px] mb-1 font-bold whitespace-nowrap">买入金额</span>
+                                <span className="text-slate-500 text-[10px] mb-1 font-bold whitespace-nowrap">买入金额</span>
                                 <span className="font-bold text-red-600 text-sm tabular-nums whitespace-nowrap">
                                     {stats.buyAmount >= 10000 ? `¥${(stats.buyAmount / 10000).toFixed(2)}万` : `¥${stats.buyAmount.toFixed(2)}`}
                                 </span>
                             </div>
 
                             <div className="flex flex-col items-center min-w-[92px] shrink-0">
-                                <span className="text-gray-500 text-[10px] mb-1 font-bold whitespace-nowrap">卖出金额</span>
-                                <span className="font-bold text-green-600 text-sm tabular-nums whitespace-nowrap">
+                                <span className="text-slate-500 text-[10px] mb-1 font-bold whitespace-nowrap">卖出金额</span>
+                                <span className="font-bold text-emerald-600 text-sm tabular-nums whitespace-nowrap">
                                     {stats.sellAmount >= 10000 ? `¥${(stats.sellAmount / 10000).toFixed(2)}万` : `¥${stats.sellAmount.toFixed(2)}`}
                                 </span>
                             </div>
 
                             <div className="flex flex-col items-center min-w-[92px] shrink-0">
-                                <span className="text-gray-500 text-[10px] mb-1 font-bold whitespace-nowrap">净买入</span>
-                                <span className={`font-bold text-sm tabular-nums whitespace-nowrap ${stats.netBuy >= 0 ? 'text-red-600' : 'text-green-600'}`}>
+                                <span className="text-slate-500 text-[10px] mb-1 font-bold whitespace-nowrap">净买入</span>
+                                <span className={`font-bold text-sm tabular-nums whitespace-nowrap ${stats.netBuy >= 0 ? 'text-red-600' : 'text-emerald-600'}`}>
                                     {Math.abs(stats.netBuy) >= 10000 ? `¥${(Math.abs(stats.netBuy) / 10000).toFixed(2)}万` : `¥${Math.abs(stats.netBuy).toFixed(2)}`}
                                 </span>
                             </div>
 
-                            <div className="h-8 w-px bg-gray-100 shrink-0"></div>
+                            <div className="h-8 w-px bg-slate-100 shrink-0"></div>
 
                             <div className="flex flex-col items-center min-w-[92px] shrink-0">
-                                <span className="text-gray-500 text-[10px] mb-1 font-bold whitespace-nowrap">累计费用</span>
+                                <span className="text-slate-500 text-[10px] mb-1 font-bold whitespace-nowrap">累计费用</span>
                                 <span className="font-bold text-amber-600 text-sm tabular-nums whitespace-nowrap">
                                     ¥{stats.totalCommission.toFixed(2)}
                                 </span>
@@ -713,8 +713,8 @@ const TradingHistory: React.FC<TradingHistoryProps> = ({ userId, isActive, tradi
                     </div>
 
                     {/* Pagination */}
-                    <div className="flex items-center justify-between pt-2 border-t border-gray-200">
-                        <div className="text-xs text-gray-600">
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-200">
+                        <div className="text-xs text-slate-600">
                             共 {filteredTrades.length} 条记录，当前第 {currentPage}/{totalPages} 页
                         </div>
                         <div className="flex items-center gap-2">
@@ -722,21 +722,21 @@ const TradingHistory: React.FC<TradingHistoryProps> = ({ userId, isActive, tradi
                                 onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
                                 disabled={currentPage === 1}
                                 className={`inline-flex items-center justify-center w-8 h-8 rounded-lg transition-colors ${currentPage === 1
-                                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                        : 'bg-white border border-gray-300 text-gray-700 hover:bg-gray-50'
+                                        ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                                        : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-50'
                                     }`}
                             >
                                 <ChevronLeft size={16} />
                             </button>
-                            <span className="text-xs text-gray-700 min-w-[60px] text-center">
+                            <span className="text-xs text-slate-700 min-w-[60px] text-center">
                                 {currentPage} / {totalPages}
                             </span>
                             <button
                                 onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
                                 disabled={currentPage === totalPages}
                                 className={`inline-flex items-center justify-center w-8 h-8 rounded-lg transition-colors ${currentPage === totalPages
-                                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                        : 'bg-white border border-gray-300 text-gray-700 hover:bg-gray-50'
+                                        ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                                        : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-50'
                                     }`}
                             >
                                 <ChevronRight size={16} />

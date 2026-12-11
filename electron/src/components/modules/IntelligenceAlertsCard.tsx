@@ -42,9 +42,9 @@ export const IntelligenceAlertsCard: React.FC = () => {
 
   const getAlertColor = (type: string) => {
     switch (type) {
-      case 'risk': return 'border-l-rose-500 bg-slate-50';
+      case 'risk': return 'border-l-red-500 bg-slate-50';
       case 'opportunity': return 'border-l-emerald-500 bg-slate-50';
-      case 'strategy': return 'border-l-blue-500 bg-slate-50';
+      case 'strategy': return 'border-l-indigo-500 bg-slate-50';
       case 'market': return 'border-l-amber-500 bg-slate-50';
       default: return 'border-l-slate-400 bg-slate-50';
     }
@@ -53,9 +53,9 @@ export const IntelligenceAlertsCard: React.FC = () => {
   const getPriorityColor = (priority: string) => {
     switch (priority) {
       case 'high': return 'text-red-600';
-      case 'medium': return 'text-yellow-600';
-      case 'low': return 'text-green-600';
-      default: return 'text-gray-600';
+      case 'medium': return 'text-amber-600';
+      case 'low': return 'text-emerald-600';
+      default: return 'text-slate-600';
     }
   };
 
@@ -71,9 +71,9 @@ export const IntelligenceAlertsCard: React.FC = () => {
               <div className="flex items-start gap-2 flex-1">
                 <span className="text-lg">{getAlertIcon(alert.type)}</span>
                 <div className="flex-1">
-                  <p className="text-sm font-medium text-gray-800">{alert.message}</p>
+                  <p className="text-sm font-medium text-slate-800">{alert.message}</p>
                   <div className="flex items-center gap-2 mt-1">
-                    <span className="text-xs text-gray-500">{alert.time}</span>
+                    <span className="text-xs text-slate-500">{alert.time}</span>
                     <span className={`text-xs font-medium ${getPriorityColor(alert.priority)}`}>
                       {alert.priority === 'high' ? '高' : alert.priority === 'medium' ? '中' : '低'}
                     </span>

@@ -16,17 +16,17 @@ export const AdvancedAnalysisModule: React.FC = () => {
   return (
     <div className="p-6 space-y-6">
       {/* 选择器 */}
-      <div className="bg-white rounded-2xl border border-gray-200 p-6">
-        <h3 className="text-lg font-semibold text-gray-800 mb-4">选择回测记录</h3>
+      <div className="bg-white rounded-2xl border border-slate-200 p-6">
+        <h3 className="text-lg font-semibold text-slate-800 mb-4">选择回测记录</h3>
         <div className="flex gap-3">
           <input
             type="text"
             value={selectedBacktestId}
             onChange={(e) => setSelectedBacktestId(e.target.value)}
             placeholder="输入回测ID或选择历史记录"
-            className="flex-1 px-3 py-2 bg-white border border-gray-300 rounded-2xl text-gray-800 focus:outline-none focus:border-blue-500/50"
+            className="flex-1 px-3 py-2 bg-white border border-slate-300 rounded-2xl text-slate-800 focus:outline-none focus:border-indigo-500/50"
           />
-          <button className="px-6 py-2 bg-blue-500 text-white rounded-2xl hover:bg-blue-600 transition-colors flex items-center gap-2">
+          <button className="px-6 py-2 bg-indigo-500 text-white rounded-2xl hover:bg-indigo-600 transition-colors flex items-center gap-2">
             <Search className="w-4 h-4" />
             加载分析
           </button>
@@ -36,11 +36,11 @@ export const AdvancedAnalysisModule: React.FC = () => {
       {/* 空状态 */}
       <div className="flex items-center justify-center py-20">
         <div className="text-center">
-          <div className="w-20 h-20 bg-gradient-to-br from-pink-100 to-purple-100 rounded-full flex items-center justify-center mx-auto mb-4">
+          <div className="w-20 h-20 bg-indigo-50 rounded-full flex items-center justify-center mx-auto mb-4">
             <TrendingUp className="w-10 h-10 text-pink-500" />
           </div>
-          <h3 className="text-lg font-medium text-gray-800 mb-2">高级分析</h3>
-          <p className="text-sm text-gray-600 max-w-md">
+          <h3 className="text-lg font-medium text-slate-800 mb-2">高级分析</h3>
+          <p className="text-sm text-slate-600 max-w-md">
             选择一个回测记录以查看详细的性能分析报告
           </p>
         </div>

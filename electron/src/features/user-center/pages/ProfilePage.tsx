@@ -120,7 +120,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId }) => {
               >
                 <Button
                   loading={avatarUploadStatus === 'loading'}
-                  className="rounded-xl font-bold border-gray-200 hover:text-blue-500"
+                  className="rounded-xl font-bold border-slate-200 hover:text-indigo-500"
                   size="middle"
                 >
                   {avatarUploadStatus === 'loading' ? `上传中 ${Math.round(avatarUploadProgress)}%` : '更换头像'}
@@ -199,7 +199,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId }) => {
                 >
                   <Input
                     placeholder="请输入用户名"
-                    className="rounded-xl border-gray-100 bg-slate-50/50"
+                    className="rounded-xl border-slate-100 bg-slate-50/50"
                     disabled={!isEditing}
                   />
                 </Form.Item>
@@ -215,7 +215,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId }) => {
                 >
                   <Input
                     placeholder="请输入邮箱"
-                    className="rounded-xl border-gray-100 bg-slate-50/50"
+                    className="rounded-xl border-slate-100 bg-slate-50/50"
                     disabled={!isEditing}
                   />
                 </Form.Item>
@@ -227,7 +227,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId }) => {
               >
                   <Input
                     placeholder="例如: 北京"
-                    className="rounded-xl border-gray-100 bg-slate-50/50"
+                    className="rounded-xl border-slate-100 bg-slate-50/50"
                     disabled={!isEditing}
                   />
                 </Form.Item>
@@ -240,7 +240,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId }) => {
               >
                 <Input
                   placeholder="https://"
-                  className="rounded-xl border-gray-100 bg-slate-50/50"
+                  className="rounded-xl border-slate-100 bg-slate-50/50"
                   disabled={!isEditing}
                 />
               </Form.Item>
@@ -253,7 +253,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId }) => {
                 <Input.TextArea
                   rows={2}
                   placeholder="介绍一下自己..."
-                  className="rounded-xl border-gray-100 bg-slate-50/50"
+                  className="rounded-xl border-slate-100 bg-slate-50/50"
                   disabled={!isEditing}
                 />
               </Form.Item>
@@ -266,14 +266,14 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId }) => {
                       onClick={handleSave}
                       loading={updateStatus === 'loading'}
                       size="middle"
-                      className="rounded-xl bg-gradient-to-r from-blue-500 to-purple-600 border-none font-bold px-6 shadow-lg shadow-blue-500/20"
+                      className="rounded-xl bg-indigo-600 border-none font-bold px-6 shadow-sm"
                     >
                       保存更新
                     </Button>
                     <Button
                       onClick={() => setIsEditing(false)}
                       size="middle"
-                      className="rounded-xl font-bold border-gray-200"
+                      className="rounded-xl font-bold border-slate-200"
                     >
                       取消
                     </Button>

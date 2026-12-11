@@ -260,7 +260,7 @@ const MaintenancePanel: React.FC<MaintenancePanelProps> = ({
                 className={`m-0 border-none rounded-full px-3 py-0.5 text-[10px] font-bold uppercase tracking-widest ${
                     selectedMarket === 'a_share'
                         ? 'bg-indigo-50 text-indigo-600'
-                        : `bg-gradient-to-r ${currentMarketCfg.gradient} text-white`
+                        : 'bg-indigo-600 text-white'
                 }`}
             >
                 {currentMarketCfg.label}
@@ -351,7 +351,7 @@ const MaintenancePanel: React.FC<MaintenancePanelProps> = ({
                         <Button
                             type="primary"
                             block
-                            className="h-12 rounded-2xl bg-blue-600 hover:bg-blue-700 border-none font-black text-sm shadow-lg shadow-blue-100 transition-all flex items-center justify-center"
+                            className="h-12 rounded-2xl bg-indigo-600 hover:bg-indigo-700 border-none font-black text-sm shadow-sm transition-all flex items-center justify-center"
                             loading={dailySyncLoading}
                             onClick={() => {
                                 dataPlatformService
@@ -383,7 +383,7 @@ const MaintenancePanel: React.FC<MaintenancePanelProps> = ({
                         </Button>
                         <Button
                             block
-                            className="h-12 rounded-2xl bg-indigo-600 hover:bg-indigo-700 border-none font-black text-sm shadow-lg shadow-indigo-100 transition-all flex items-center justify-center"
+                            className="h-12 rounded-2xl bg-indigo-600 hover:bg-indigo-700 border-none font-black text-sm shadow-sm transition-all flex items-center justify-center"
                             loading={dailySyncLoading}
                             onClick={() => onDailySync()}
                             icon={<SyncOutlined />}
@@ -394,7 +394,7 @@ const MaintenancePanel: React.FC<MaintenancePanelProps> = ({
                         <Divider className="!my-2" />
                         <Button
                             block
-                            className="h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 border-none text-white font-black text-sm shadow-lg shadow-emerald-100 transition-all"
+                            className="h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 border-none text-white font-black text-sm shadow-sm transition-all"
                             loading={parquetLoading}
                             onClick={() => onUpdateFeatureParquet(false)}
                             icon={<LineChartOutlined />}
@@ -416,7 +416,7 @@ const MaintenancePanel: React.FC<MaintenancePanelProps> = ({
                         <Button
                             type="primary"
                             block
-                            className={`h-14 rounded-2xl border-none font-black text-sm shadow-lg transition-all flex items-center justify-center bg-gradient-to-r ${currentMarketCfg.gradient} hover:opacity-90`}
+                            className="h-14 rounded-2xl border-none font-black text-sm shadow-sm transition-all flex items-center justify-center bg-indigo-600 hover:bg-indigo-700 text-white"
                             loading={marketSyncing === selectedMarket}
                             onClick={() =>
                                 onSyncMarket(selectedMarket, currentMarket?.data_ready)
@@ -453,7 +453,7 @@ const MaintenancePanel: React.FC<MaintenancePanelProps> = ({
                                 <Divider className="!my-2" />
                                 <Button
                                     block
-                                    className="h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 border-none text-white font-black text-sm shadow-lg shadow-emerald-100 transition-all"
+                                    className="h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 border-none text-white font-black text-sm shadow-sm transition-all"
                                     loading={parquetLoading}
                                     onClick={() =>
                                         onUpdateMarketFeatures(selectedMarket, false)
@@ -479,7 +479,7 @@ const MaintenancePanel: React.FC<MaintenancePanelProps> = ({
                                         <Divider className="!my-2" />
                                         <Button
                                             block
-                                            className="h-12 rounded-2xl bg-purple-600 hover:bg-purple-700 border-none text-white font-black text-sm shadow-lg shadow-purple-100 transition-all"
+                                            className="h-12 rounded-2xl bg-indigo-600 hover:bg-indigo-700 border-none text-white font-black text-sm shadow-sm transition-all"
                                             loading={fundamentalsLoading}
                                             onClick={() =>
                                                 onSyncFundamentals(
@@ -500,10 +500,10 @@ const MaintenancePanel: React.FC<MaintenancePanelProps> = ({
                     </>
                 )}
                 {syncTaskProgress && (
-                    <div className="p-4 rounded-2xl bg-blue-50 border border-blue-100 space-y-3">
+                    <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-100 space-y-3">
                         <div className="flex items-center gap-2">
                             <Spin size="small" />
-                            <Text className="text-xs text-blue-600 font-bold">
+                            <Text className="text-xs text-indigo-600 font-bold">
                                 {syncStepProgress?.detail || syncTaskProgress}
                             </Text>
                         </div>
@@ -581,14 +581,14 @@ const MaintenancePanel: React.FC<MaintenancePanelProps> = ({
                         className={`p-4 rounded-2xl border ${
                             parquetResult.success
                                 ? 'bg-emerald-50 border-emerald-100'
-                                : 'bg-rose-50 border-rose-100'
+                                : 'bg-red-50 border-red-100'
                         }`}
                     >
                         <Text
                             className={`text-xs font-bold ${
                                 parquetResult.success
                                     ? 'text-emerald-600'
-                                    : 'text-rose-600'
+                                    : 'text-red-600'
                             }`}
                         >
                             {parquetResult.success ? '更新成功' : '更新失败'} (exit=
@@ -600,7 +600,7 @@ const MaintenancePanel: React.FC<MaintenancePanelProps> = ({
                             </pre>
                         )}
                         {parquetResult.stderr && !parquetResult.success && (
-                            <pre className="mt-2 text-[10px] text-rose-500 bg-white p-2 rounded-lg max-h-32 overflow-auto whitespace-pre-wrap">
+                            <pre className="mt-2 text-[10px] text-red-500 bg-white p-2 rounded-lg max-h-32 overflow-auto whitespace-pre-wrap">
                                 {parquetResult.stderr.slice(-1000)}
                             </pre>
                         )}
@@ -611,14 +611,14 @@ const MaintenancePanel: React.FC<MaintenancePanelProps> = ({
                         className={`p-4 rounded-2xl border ${
                             fundamentalsResult.success
                                 ? 'bg-emerald-50 border-emerald-100'
-                                : 'bg-rose-50 border-rose-100'
+                                : 'bg-red-50 border-red-100'
                         }`}
                     >
                         <Text
                             className={`text-xs font-bold ${
                                 fundamentalsResult.success
                                     ? 'text-emerald-600'
-                                    : 'text-rose-600'
+                                    : 'text-red-600'
                             }`}
                         >
                             {fundamentalsResult.success
@@ -689,7 +689,7 @@ const IssueTrackerCards: React.FC<IssueTrackerProps> = ({
         <div className="space-y-6">
             <Card
                 title={
-                    <span className="font-black text-rose-500 tracking-tight uppercase text-sm flex items-center">
+                    <span className="font-black text-red-500 tracking-tight uppercase text-sm flex items-center">
                         <WarningFilled className="mr-2" /> 数据滞后（Top {sampleSize}）
                     </span>
                 }

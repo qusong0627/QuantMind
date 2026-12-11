@@ -143,7 +143,7 @@ const rSigned = (digits: number, suffix = '%'): CellRenderer => (value) => {
   if (isNil(value)) return DASH;
   const n = Number(value);
   return (
-    <span className={`whitespace-nowrap font-semibold ${n >= 0 ? 'text-rose-500' : 'text-emerald-500'}`}>
+    <span className={`whitespace-nowrap font-semibold ${n >= 0 ? 'text-red-500' : 'text-emerald-500'}`}>
       {n >= 0 ? '+' : ''}{n.toFixed(digits)}{suffix}
     </span>
   );
@@ -154,7 +154,7 @@ const rColored = (digits: number, suffix = ''): CellRenderer => (value) => {
   if (isNil(value)) return DASH;
   const n = Number(value);
   return (
-    <span className={`whitespace-nowrap ${n >= 0 ? 'text-rose-500' : 'text-emerald-500'}`}>
+    <span className={`whitespace-nowrap ${n >= 0 ? 'text-red-500' : 'text-emerald-500'}`}>
       {n.toFixed(digits)}{suffix}
     </span>
   );
@@ -176,7 +176,7 @@ const rRsi: CellRenderer = (value) => {
   if (isNil(value)) return DASH;
   const n = Number(value);
   return (
-    <span className={`whitespace-nowrap ${n >= 70 ? 'font-bold text-rose-500' : n <= 30 ? 'text-emerald-500' : 'text-slate-600'}`}>
+    <span className={`whitespace-nowrap ${n >= 70 ? 'font-bold text-red-500' : n <= 30 ? 'text-emerald-500' : 'text-slate-600'}`}>
       {n.toFixed(1)}
     </span>
   );
@@ -187,7 +187,7 @@ const rRoe: CellRenderer = (value) => {
   if (isNil(value)) return DASH;
   const n = Number(value);
   if (n <= -100 || n >= 100) return DASH;
-  return <span className="whitespace-nowrap font-bold text-rose-500">{n.toFixed(1)}%</span>;
+  return <span className="whitespace-nowrap font-bold text-red-500">{n.toFixed(1)}%</span>;
 };
 
 /** 整数（排名类） */
@@ -266,17 +266,17 @@ const COLUMN_DEFS: Record<string, ColumnDef> = {  // ---- 标识 ----
     render: (value) => {
       const n = safeNum(value, 0);
       // 按当前批次分数分位数动态着色（有分布时），否则正负二分
-      let cls = 'text-blue-400';
+      let cls = 'text-indigo-400';
       if (currentScoreDist) {
         const { p25, p50, p75 } = currentScoreDist;
         if (typeof p25 === 'number' && typeof p75 === 'number') {
-          if (n >= p75) cls = 'text-rose-600';
+          if (n >= p75) cls = 'text-red-600';
           else if (n >= p50) cls = 'text-orange-500';
-          else if (n >= p25) cls = 'text-sky-500';
+          else if (n >= p25) cls = 'text-indigo-500';
           else cls = 'text-emerald-600';
         }
       } else {
-        cls = n >= 0 ? 'text-rose-500' : 'text-emerald-500';
+        cls = n >= 0 ? 'text-red-500' : 'text-emerald-500';
       }
       return <span className={`whitespace-nowrap font-black ${cls}`}>{n.toFixed(3)}</span>;
     },
@@ -1754,7 +1754,7 @@ export const ResearchPlatformPage: React.FC = () => {
         <div className={`${PAGE_LAYOUT.frameClass} custom-scrollbar overflow-y-auto xl:overflow-hidden`}>
           <header className={`${PAGE_LAYOUT.headerClass}`} style={{ height: `${PAGE_LAYOUT.headerHeight}px` }}>
             <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 via-indigo-500 to-violet-400 text-white shadow-lg shadow-blue-900/20">
+              <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600">
                 <Microscope className="h-5 w-5" />
               </div>
               <div>
@@ -1828,10 +1828,10 @@ export const ResearchPlatformPage: React.FC = () => {
                           type="button"
                           onClick={() => setCalendarOpen(!calendarOpen)}
                           disabled={runsLoading || availableRuns.length === 0}
-                          className="mb-0.5 flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 transition-all duration-200 hover:border-blue-300 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
+                          className="mb-0.5 flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 transition-all duration-200 hover:border-indigo-300 hover:text-indigo-600 disabled:cursor-not-allowed disabled:opacity-60"
                         >
                           <span className="flex items-center gap-1.5 truncate">
-                            <CalendarDays className="h-3.5 w-3.5 flex-shrink-0 text-blue-500" />
+                            <CalendarDays className="h-3.5 w-3.5 flex-shrink-0 text-indigo-500" />
                             {runsLoading
                               ? '加载批次中…'
                               : selectedDate
@@ -1889,9 +1889,9 @@ export const ResearchPlatformPage: React.FC = () => {
                                     title={hasData ? `${d} 推理数据（pred.parquet）` : d}
                                     className={`flex h-6 flex-col items-center justify-center rounded-md text-[10px] leading-none transition-all duration-150 ${
                                       isSelected
-                                        ? 'bg-blue-600 font-black text-white'
+                                        ? 'bg-indigo-600 font-black text-white'
                                         : hasData
-                                          ? 'font-bold text-slate-700 hover:bg-blue-50 hover:text-blue-600'
+                                          ? 'font-bold text-slate-700 hover:bg-indigo-50 hover:text-indigo-600'
                                           : 'cursor-default text-slate-300'
                                     }`}
                                   >
@@ -1934,8 +1934,8 @@ export const ResearchPlatformPage: React.FC = () => {
                               onClick={() => setLoadRange(range)}
                               className={`flex-1 rounded-lg border px-2 py-1 text-[10px] font-bold transition-all duration-200 ${
                                 loadRange === range
-                                  ? 'border-blue-600 bg-blue-600 text-white shadow-md shadow-blue-500/20'
-                                  : 'border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-500'
+                                  ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
+                                  : 'border-slate-200 bg-white text-slate-500 hover:border-indigo-300 hover:text-indigo-500'
                               }`}
                             >
                               {range}
@@ -1960,7 +1960,7 @@ export const ResearchPlatformPage: React.FC = () => {
                           ))}
                           <Tag
                             className={`preset-tag cursor-pointer rounded-full border px-2 py-0.5 text-center text-[9px] font-bold transition-all duration-300 ${
-                              !activePreset ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-200 bg-slate-50 text-slate-500'
+                              !activePreset ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-200 bg-slate-50 text-slate-500'
                             }`}
                             onClick={resetFilters}
                           >
@@ -1994,7 +1994,7 @@ export const ResearchPlatformPage: React.FC = () => {
                     <div className="absolute bottom-0 left-0 right-0 z-40 rounded-b-3xl border-t border-slate-200/80 bg-white/95 px-4 py-3 shadow-[0_-10px_30px_-15px_rgba(0,0,0,0.1)] backdrop-blur-xl supports-[backdrop-filter]:bg-white/90">
                       <div className="mb-2 text-center text-[10px] font-medium text-slate-500">
                         {universeFeaturesLoading ? (
-                          <span className="text-sky-600">⏳ 正在加载 QuantDB 因子（{candidatePool.length} 只）…</span>
+                          <span className="text-indigo-600">⏳ 正在加载 QuantDB 因子（{candidatePool.length} 只）…</span>
                         ) : hasPendingFilterChanges ? (
                           <span className="text-amber-600">⚠ 筛选条件已变更，点击应用后生效</span>
                         ) : (
@@ -2010,7 +2010,7 @@ export const ResearchPlatformPage: React.FC = () => {
                           type="primary"
                           className={`flex-1 rounded-xl text-[11px] font-black shadow-md transition-all ${
                             hasPendingFilterChanges
-                              ? 'bg-blue-600 hover:-translate-y-0.5 hover:bg-blue-500'
+                              ? 'bg-indigo-600 hover:-translate-y-0.5 hover:bg-indigo-500'
                               : 'border-none bg-slate-300 text-slate-50 shadow-none'
                           }`}
                           disabled={!hasPendingFilterChanges}
@@ -2079,7 +2079,7 @@ export const ResearchPlatformPage: React.FC = () => {
                       <div className="flex flex-col justify-between gap-3 border-b border-slate-100/60 pb-3 md:flex-row md:items-end">
                         <div className="space-y-1">
                           <div className="flex items-center gap-2 text-[9px] font-black uppercase tracking-widest text-slate-400">
-                            <Sparkles className="h-3 w-3 text-blue-500" />
+                            <Sparkles className="h-3 w-3 text-indigo-500" />
                             当前研究模型与批次
                           </div>
                           <div className="flex items-end gap-3">
@@ -2100,7 +2100,7 @@ export const ResearchPlatformPage: React.FC = () => {
                             <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">执行周期</span>
                             <div className="flex items-center gap-2">
                               <div className="flex items-center gap-1 text-[11px] font-black text-slate-700">
-                                <Target className="h-3 w-3 text-blue-500" />
+                                <Target className="h-3 w-3 text-indigo-500" />
                                 {selectedDate || '-'}
                               </div>
                               <div className="h-1 w-1 rounded-full bg-slate-300" />
@@ -2138,7 +2138,7 @@ export const ResearchPlatformPage: React.FC = () => {
                                   whileHover={{ y: -1 }}
                                   className="flex items-center gap-1 rounded-lg border border-slate-200/50 bg-slate-100/80 px-2 py-0.5 text-[10px] font-bold text-slate-600 shadow-sm transition-colors hover:bg-white"
                                 >
-                                  <div className="h-1 w-1 rounded-full bg-blue-400" />
+                                  <div className="h-1 w-1 rounded-full bg-indigo-400" />
                                   {condition}
                                 </motion.span>
                               ))
@@ -2161,7 +2161,7 @@ export const ResearchPlatformPage: React.FC = () => {
                                 className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white/80 px-2 py-0.5 text-[10px] font-bold shadow-sm"
                               >
                                 <span className="text-slate-600">{item.name}</span>
-                                <span className={`rounded px-1 py-0.5 text-[9px] ${idx === 0 ? 'bg-blue-500 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                                <span className={`rounded px-1 py-0.5 text-[9px] ${idx === 0 ? 'bg-indigo-500 text-white' : 'bg-slate-100 text-slate-500'}`}>
                                   {item.count}
                                 </span>
                               </motion.div>
@@ -2298,7 +2298,7 @@ export const ResearchPlatformPage: React.FC = () => {
                   type="primary"
                   icon={<Sparkles className="h-3.5 w-3.5" />}
                   onClick={() => handleAddToFavorites(selectedStock)}
-                  className="h-8 rounded-xl border-none bg-blue-600 text-xs font-bold shadow-md shadow-blue-500/20 transition-all hover:bg-blue-500 active:scale-95"
+                  className="h-8 rounded-xl border-none bg-indigo-600 text-xs font-bold shadow-sm transition-all hover:bg-indigo-500 active:scale-95"
                 >
                   加入自选池
                 </Button>
@@ -2316,7 +2316,7 @@ export const ResearchPlatformPage: React.FC = () => {
               <div className="grid grid-cols-3 gap-2">
                 <div className="flex min-h-[64px] flex-col items-center justify-center rounded-xl bg-slate-50 p-3 text-center">
                   <div className="text-[9px] font-bold text-slate-400">模型分数</div>
-                  <div className="text-lg font-black leading-7 text-blue-500">{safeNum(selectedStock.score, 0).toFixed(3)}</div>
+                  <div className="text-lg font-black leading-7 text-indigo-500">{safeNum(selectedStock.score, 0).toFixed(3)}</div>
                 </div>
                 <div className="flex min-h-[64px] flex-col items-center justify-center rounded-xl bg-slate-50 p-3 text-center">
                   <div className="text-[9px] font-bold text-slate-400">PE (TTM)</div>
@@ -2324,7 +2324,7 @@ export const ResearchPlatformPage: React.FC = () => {
                 </div>
                 <div className="flex min-h-[64px] flex-col items-center justify-center rounded-xl bg-slate-50 p-3 text-center">
                   <div className="text-[9px] font-bold text-slate-400">ROE</div>
-                  <div className="text-lg font-black leading-7 text-rose-500">
+                  <div className="text-lg font-black leading-7 text-red-500">
                     {Math.abs(safeNum(selectedStock.roe, 0)) <= 100
                       ? fmtPositiveOrDash(selectedStock.roe, 1, '%')
                       : '-'}

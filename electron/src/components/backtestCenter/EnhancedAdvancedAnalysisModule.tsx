@@ -124,10 +124,10 @@ export const EnhancedAdvancedAnalysisModule: React.FC = () => {
 
   return (
     <div className="h-full">
-      <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 space-y-6">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
         <div>
-          <h2 className="text-2xl font-bold text-gray-800">高级分析</h2>
-          <p className="text-sm text-gray-600 mt-1">
+          <h2 className="text-2xl font-bold text-slate-800">高级分析</h2>
+          <p className="text-sm text-slate-600 mt-1">
             仅展示后端已实现能力，避免无效模块和空占位
           </p>
         </div>
@@ -141,14 +141,14 @@ export const EnhancedAdvancedAnalysisModule: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-gray-50 rounded-2xl border border-gray-200 p-5">
+        <div className="bg-slate-50 rounded-2xl border border-slate-200 p-5">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-base font-semibold text-gray-800">选择回测结果</h3>
+            <h3 className="text-base font-semibold text-slate-800">选择回测结果</h3>
             <button
               type="button"
               onClick={() => void loadBacktestList()}
               disabled={loadingList}
-              className="px-3 py-1.5 text-xs rounded-xl border border-gray-200 bg-white hover:bg-gray-100 text-gray-700 disabled:opacity-50"
+              className="px-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 disabled:opacity-50"
             >
               <span className="inline-flex items-center gap-1">
                 <RefreshCw className={`w-3.5 h-3.5 ${loadingList ? 'animate-spin' : ''}`} />
@@ -198,15 +198,15 @@ export const EnhancedAdvancedAnalysisModule: React.FC = () => {
               type="button"
               onClick={() => setActiveAnalysis(module.id)}
               className={`flex flex-col items-center text-center p-3 rounded-2xl border transition-colors ${activeAnalysis === module.id
-                ? 'border-blue-500 bg-blue-50'
-                : 'border-gray-200 bg-white hover:bg-gray-50'
+                ? 'border-indigo-500 bg-indigo-50'
+                : 'border-slate-200 bg-white hover:bg-slate-50'
                 }`}
             >
               <div className="flex items-center justify-center gap-2 mb-1.5">
-                <module.icon className="w-4 h-4 text-blue-600" />
-                <span className="text-sm font-medium text-gray-800">{module.name}</span>
+                <module.icon className="w-4 h-4 text-indigo-600" />
+                <span className="text-sm font-medium text-slate-800">{module.name}</span>
               </div>
-              <p className="text-xs text-gray-500">{module.description}</p>
+              <p className="text-xs text-slate-500">{module.description}</p>
             </button>
           ))}
         </div>
@@ -214,7 +214,7 @@ export const EnhancedAdvancedAnalysisModule: React.FC = () => {
         {backtestId ? (
           <AnalysisResults type={activeAnalysis} backtestId={backtestId} />
         ) : (
-          <div className="bg-gray-50 rounded-2xl border border-gray-200 p-10 text-center text-gray-500">
+          <div className="bg-slate-50 rounded-2xl border border-slate-200 p-10 text-center text-slate-500">
             请先选择一个已完成的回测结果
           </div>
         )}
@@ -243,20 +243,20 @@ const SummaryCard: React.FC<{
 }> = ({ label, value, color }) => {
   const colorClasses: Record<string, string> = {
     red: 'text-red-600',
-    rose: 'text-rose-600',
-    green: 'text-green-600',
+    rose: 'text-red-600',
+    green: 'text-emerald-600',
     emerald: 'text-emerald-600',
-    blue: 'text-blue-600',
+    blue: 'text-indigo-600',
     orange: 'text-orange-600',
-    purple: 'text-purple-600',
-    gray: 'text-gray-600',
+    purple: 'text-indigo-600',
+    gray: 'text-slate-600',
   };
 
-  const valueColor = color ? colorClasses[color] || 'text-gray-900' : 'text-gray-900';
+  const valueColor = color ? colorClasses[color] || 'text-slate-900' : 'text-slate-900';
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 p-4 flex flex-col items-center text-center">
-      <div className="text-xs text-gray-500 mb-1">{label}</div>
+    <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col items-center text-center">
+      <div className="text-xs text-slate-500 mb-1">{label}</div>
       <div className={`text-xl font-bold ${valueColor}`}>{value}</div>
     </div>
   );

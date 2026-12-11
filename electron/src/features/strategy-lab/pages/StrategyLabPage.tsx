@@ -214,7 +214,7 @@ const StrategyLabPage: React.FC = () => {
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.25, delay: 0.05 }}
-              className="bg-white border border-gray-200 rounded-2xl shadow-sm px-4 py-3"
+              className="bg-white border border-slate-200 rounded-2xl shadow-sm px-4 py-3"
             >
               <div className="flex items-center justify-between gap-2">
                 <Space size="small" wrap>
@@ -255,10 +255,10 @@ const StrategyLabPage: React.FC = () => {
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.25, delay: 0.1 }}
-                className="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden"
+                className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden"
                 style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}
               >
-                <div className="px-4 py-2 border-b border-gray-100 flex items-center justify-between">
+                <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between">
                   <span className="text-xs font-semibold text-slate-600 tracking-tight">编辑器</span>
                   <Text type="secondary" className="!text-[11px]">Python · Monaco · {code.split('\n').length} lines</Text>
                 </div>

@@ -328,7 +328,7 @@ export const AdminModelManagement: React.FC = () => {
                                 </Text>
                             </Tooltip>
                             {record.is_production && (
-                                <Tag color="green" className="text-[9px] font-bold px-1 m-0 shrink-0 border-none bg-green-50 text-green-600">
+                                <Tag color="green" className="text-[9px] font-bold px-1 m-0 shrink-0 border-none bg-emerald-50 text-emerald-600">
                                     PROD
                                 </Tag>
                             )}
@@ -518,7 +518,7 @@ export const AdminModelManagement: React.FC = () => {
 
             {/* 错误提示 */}
             {scanError && !scanning && (
-                <div className="px-4 py-3 bg-rose-50 border border-rose-100 rounded-2xl text-xs text-rose-700">
+                <div className="px-4 py-3 bg-red-50 border border-red-100 rounded-2xl text-xs text-red-700">
                     <strong className="font-bold">扫描失败：</strong>{scanError}
                 </div>
             )}
@@ -536,7 +536,7 @@ export const AdminModelManagement: React.FC = () => {
             {scanResult && !scanning && (
                 <div className="flex items-center justify-between px-4 py-2 bg-slate-50 rounded-2xl text-xs text-slate-500">
                     <Space>
-                        <CheckCircleOutlined className="text-green-500" />
+                        <CheckCircleOutlined className="text-emerald-500" />
                         共发现 <span className="font-bold text-slate-800">{scanResult.total}</span> 个模型目录
                         （生产：{scanResult.models.filter(m => m.is_production).length} 个）
                         {scanResult.from_cache && (
@@ -742,7 +742,7 @@ export const AdminModelManagement: React.FC = () => {
                 width={720}
                 title={
                     <div className="font-black text-slate-800 flex items-center gap-2">
-                        <ThunderboltOutlined className="text-blue-500" />
+                        <ThunderboltOutlined className="text-indigo-500" />
                         训练任务详情
                     </div>
                 }
@@ -772,9 +772,9 @@ export const AdminModelManagement: React.FC = () => {
                             </Descriptions.Item>
                         </Descriptions>
                         {jobDetail.result?.model_registration && (
-                            <div className="p-3 bg-green-50 rounded-xl border border-green-200">
-                                <div className="text-xs font-bold text-green-700 mb-1">✅ 已注册模型</div>
-                                <div className="text-xs font-mono text-green-600">
+                            <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200">
+                                <div className="text-xs font-bold text-emerald-700 mb-1">✅ 已注册模型</div>
+                                <div className="text-xs font-mono text-emerald-600">
                                     model_id: {jobDetail.result.model_registration.model_id}
                                 </div>
                             </div>
@@ -782,7 +782,7 @@ export const AdminModelManagement: React.FC = () => {
                         {jobDetail.logs && (
                             <div>
                                 <div className="text-xs font-semibold text-slate-500 mb-1">训练日志</div>
-                                <pre className="p-3 bg-slate-900 text-green-300 text-[10px] rounded-xl overflow-auto max-h-48 font-mono whitespace-pre-wrap">
+                                <pre className="p-3 bg-slate-900 text-emerald-300 text-[10px] rounded-xl overflow-auto max-h-48 font-mono whitespace-pre-wrap">
                                     {typeof jobDetail.logs === 'string' ? jobDetail.logs : JSON.stringify(jobDetail.logs, null, 2)}
                                 </pre>
                             </div>

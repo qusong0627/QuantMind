@@ -231,7 +231,7 @@ export const AdminOrderManagement: React.FC = () => {
                                             >
                                                 <span
                                                     className={`w-8 shrink-0 text-sm font-semibold ${
-                                                        isSell ? 'text-emerald-600' : 'text-rose-600'
+                                                        isSell ? 'text-emerald-600' : 'text-red-600'
                                                     }`}
                                                 >
                                                     {isSell ? '卖' : '买'}

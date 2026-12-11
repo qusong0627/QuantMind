@@ -43,8 +43,8 @@ export const TradeStatsPanel: React.FC<TradeStatsPanelProps> = ({ backtestId }) 
     return (
       <div className="flex items-center justify-center h-64">
         <div className="text-center">
-          <RefreshCw className="w-8 h-8 text-blue-500 animate-spin mx-auto mb-2" />
-          <p className="text-sm text-gray-600">正在分析...</p>
+          <RefreshCw className="w-8 h-8 text-indigo-500 animate-spin mx-auto mb-2" />
+          <p className="text-sm text-slate-600">正在分析...</p>
         </div>
       </div>
     );
@@ -72,7 +72,7 @@ export const TradeStatsPanel: React.FC<TradeStatsPanelProps> = ({ backtestId }) 
 
   if (!data) {
     return (
-      <div className="text-center text-gray-500 py-12">
+      <div className="text-center text-slate-500 py-12">
         <Info className="w-12 h-12 mx-auto mb-2 opacity-50" />
         <p>选择回测结果后开始分析</p>
       </div>
@@ -127,10 +127,10 @@ export const TradeStatsPanel: React.FC<TradeStatsPanelProps> = ({ backtestId }) 
 
   return (
     <div className="space-y-6">
-      <div className="bg-green-50 border border-green-200 rounded-2xl p-4">
+      <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4">
         <div className="flex items-start gap-2">
-          <Info className="w-4 h-4 text-green-600 mt-0.5 flex-shrink-0" />
-          <div className="text-xs text-green-700">
+          <Info className="w-4 h-4 text-emerald-600 mt-0.5 flex-shrink-0" />
+          <div className="text-xs text-emerald-700">
             <div className="font-medium mb-1">交易统计</div>
             <div>按交易日胜率口径，刻画交易风格与执行节奏。</div>
           </div>
@@ -200,8 +200,8 @@ const hasSeriesData = (series: { dates: string[]; values: number[] }) =>
 
 const ChartCard: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => {
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 p-4">
-      <h3 className="text-sm font-medium text-gray-700 mb-4">{title}</h3>
+    <div className="bg-white rounded-2xl border border-slate-200 p-4">
+      <h3 className="text-sm font-medium text-slate-700 mb-4">{title}</h3>
       {children}
     </div>
   );
@@ -408,12 +408,12 @@ const MetricCard: React.FC<MetricCardProps> = ({
   suffix = '',
 }) => {
   const colorClasses = {
-    blue: 'text-blue-600 bg-blue-50',
-    green: 'text-green-600 bg-green-50',
+    blue: 'text-indigo-600 bg-indigo-50',
+    green: 'text-emerald-600 bg-emerald-50',
     red: 'text-red-600 bg-red-50',
     orange: 'text-orange-600 bg-orange-50',
-    purple: 'text-purple-600 bg-purple-50',
-    gray: 'text-gray-600 bg-gray-50',
+    purple: 'text-indigo-600 bg-indigo-50',
+    gray: 'text-slate-600 bg-slate-50',
   };
 
   const formattedValue = format === 'percent'
@@ -421,13 +421,13 @@ const MetricCard: React.FC<MetricCardProps> = ({
     : value.toFixed(decimals);
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 p-4 hover:shadow-md transition-shadow flex flex-col items-center text-center relative overflow-hidden">
+    <div className="bg-white rounded-2xl border border-slate-200 p-4 hover:shadow-md transition-shadow flex flex-col items-center text-center relative overflow-hidden">
       {Icon && (
         <div className={`absolute top-3 right-3 w-6 h-6 rounded-lg ${colorClasses[color]} flex items-center justify-center`}>
           <Icon className="w-3 h-3" />
         </div>
       )}
-      <span className="text-xs text-gray-500 mb-1">{label}</span>
+      <span className="text-xs text-slate-500 mb-1">{label}</span>
       <div className={`text-2xl font-bold ${colorClasses[color].split(' ')[0]}`}>
         {formattedValue}{suffix}
       </div>
@@ -437,7 +437,7 @@ const MetricCard: React.FC<MetricCardProps> = ({
 
 const EmptyChart: React.FC = () => {
   return (
-    <div className="h-[320px] rounded-2xl border border-dashed border-gray-200 flex items-center justify-center text-sm text-gray-400">
+    <div className="h-[320px] rounded-2xl border border-dashed border-slate-200 flex items-center justify-center text-sm text-slate-400">
       暂无数据
     </div>
   );

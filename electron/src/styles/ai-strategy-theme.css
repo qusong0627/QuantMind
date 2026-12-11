@@ -64,11 +64,11 @@
 
 /* 渐变背景 */
 .ai-gradient-bg {
-  background: linear-gradient(135deg, var(--ai-primary-start) 0%, var(--ai-primary-end) 100%);
+  background: #4f46e5;
 }
 
 .ai-gradient-text {
-  background: linear-gradient(135deg, var(--ai-primary-light) 0%, var(--ai-primary-end) 100%);
+  background: #4338ca;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -99,7 +99,7 @@
 
 /* 按钮样式 */
 .ai-btn-primary {
-  background: linear-gradient(135deg, var(--ai-primary-start) 0%, var(--ai-primary-end) 100%);
+  background: #4f46e5;
   color: var(--ai-text-primary);
   border: none;
   border-radius: var(--ai-radius-md);
@@ -212,7 +212,7 @@
 }
 
 .ai-progress-fill {
-  background: linear-gradient(90deg, var(--ai-primary-start) 0%, var(--ai-primary-end) 100%);
+  background: #4f46e5;
   height: 100%;
   border-radius: var(--ai-radius-lg);
   transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);

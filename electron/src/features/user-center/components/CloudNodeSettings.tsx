@@ -397,7 +397,7 @@ export const CloudNodeSettings: React.FC = () => {
     }
     if (!st.online) {
       return (
-        <div className="rounded-xl border border-rose-100 bg-rose-50/70 px-4 py-3 text-[12px] text-rose-700">
+        <div className="rounded-xl border border-red-100 bg-red-50/70 px-4 py-3 text-[12px] text-red-700">
           {st.error || '节点离线，无法采集硬件状态'}
         </div>
       );
@@ -424,7 +424,7 @@ export const CloudNodeSettings: React.FC = () => {
           value={`${formatGbFromMb(st.mem_used_mb)} / ${formatGbFromMb(st.mem_total_mb)} GB`}
           hint={memPct != null ? `已用 ${memPct.toFixed(0)}%` : undefined}
           bar={memPct}
-          accent="bg-sky-500"
+          accent="bg-indigo-500"
         />
         <MetricTile
           icon={<HardDrive className="w-3 h-3" />}
@@ -440,7 +440,7 @@ export const CloudNodeSettings: React.FC = () => {
           value={gpu ? `${gpu.util}%` : '—'}
           hint={gpuHint}
           bar={gpu ? gpu.util : undefined}
-          accent="bg-violet-500"
+          accent="bg-indigo-500"
         />
       </div>
     );
@@ -465,7 +465,7 @@ export const CloudNodeSettings: React.FC = () => {
     <div className="w-full space-y-3">
       <div className="bg-white rounded-2xl border border-slate-200/80 px-5 py-3.5 shadow-xs flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white shadow-sm shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm shrink-0">
             <Cloud className="w-4 h-4" />
           </div>
           <div className="min-w-0">
@@ -531,7 +531,7 @@ export const CloudNodeSettings: React.FC = () => {
                         {online ? '在线' : st ? '离线' : '待检测'}
                       </span>
                       {st?.training_active ? (
-                        <span className="inline-flex rounded-full bg-blue-50 text-blue-700 px-2 py-0.5 text-[10px] font-bold">
+                        <span className="inline-flex rounded-full bg-indigo-50 text-indigo-700 px-2 py-0.5 text-[10px] font-bold">
                           训练中
                         </span>
                       ) : null}

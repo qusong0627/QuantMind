@@ -94,7 +94,7 @@ export const AuditLogTable: React.FC<AuditLogTableProps> = ({ userId }) => {
     ];
 
     return (
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
             <div className="flex justify-between items-center mb-4">
                 <h3 className="text-lg font-bold text-slate-800">操作日志</h3>
                 <span className="text-xs text-slate-400">最近30天的操作记录</span>

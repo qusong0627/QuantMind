@@ -13,7 +13,7 @@ const ChatContainer: React.FC = () => {
       <MessageList />
 
       {/* 输入区域 */}
-      <div className="flex-shrink-0 border-t border-gray-200 px-4 pt-4 pb-[60px]">
+      <div className="flex-shrink-0 border-t border-slate-200 px-4 pt-4 pb-[60px]">
         <ChatInput />
       </div>
     </div>

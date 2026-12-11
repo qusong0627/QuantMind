@@ -26,8 +26,8 @@ const StockPoolRow: React.FC<{ pool: StockPoolOption; selected: boolean; onSelec
     onClick={onSelect}
     className={`w-full text-left px-4 py-3 rounded-xl border mb-2 transition-all flex items-center gap-3 ${
       selected
-        ? 'border-blue-500 bg-blue-50/60'
-        : 'border-gray-100 bg-white hover:border-blue-200 hover:bg-slate-50'
+        ? 'border-indigo-500 bg-indigo-50/60'
+        : 'border-slate-100 bg-white hover:border-indigo-200 hover:bg-slate-50'
     }`}
   >
     {/* 左：池名 + 类型徽标 + code */}
@@ -51,7 +51,7 @@ const StockPoolRow: React.FC<{ pool: StockPoolOption; selected: boolean; onSelec
         <div className="text-[10px] text-slate-400 font-mono leading-tight mt-0.5">{pool.checksum.slice(0, 8)}</div>
       )}
     </div>
-    {selected && <Check className="w-4 h-4 text-blue-600 shrink-0" />}
+    {selected && <Check className="w-4 h-4 text-indigo-600 shrink-0" />}
   </button>
 );
 
@@ -98,7 +98,7 @@ export const StockPoolPickerModal: React.FC<StockPoolPickerModalProps> = ({
         className="w-full max-w-lg max-h-[70vh] flex flex-col bg-white rounded-2xl shadow-xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
           <div>
             <div className="text-sm font-bold text-slate-800">{title}</div>
             <div className="text-[11px] text-slate-500 mt-0.5">全局股票池（后台维护，保存即生效）· 选择后按池成分执行</div>

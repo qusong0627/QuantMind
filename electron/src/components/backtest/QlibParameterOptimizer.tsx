@@ -177,26 +177,26 @@ export const QlibParameterOptimizer: React.FC = () => {
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
-      <div className="pb-4 border-b border-gray-200 flex justify-between items-center">
-        <h2 className="text-lg font-semibold text-gray-800 flex items-center gap-2">
-          <Settings className="w-5 h-5 text-purple-600" />
+      <div className="pb-4 border-b border-slate-200 flex justify-between items-center">
+        <h2 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
+          <Settings className="w-5 h-5 text-indigo-600" />
           策略参数优化（WeightedStrategy 遗传算法）
         </h2>
       </div>
 
       <div className="flex flex-1 overflow-hidden">
         {/* 左侧配置 */}
-        <div className="w-[360px] border-r border-gray-200 p-4 overflow-y-auto flex flex-col gap-6 bg-gray-50/50">
+        <div className="w-[360px] border-r border-slate-200 p-4 overflow-y-auto flex flex-col gap-6 bg-slate-50/50">
 
           <div className="space-y-4">
-            <h3 className="text-sm font-medium text-gray-700 uppercase tracking-wider">基础设置</h3>
-            <div className="p-3 rounded-2xl border bg-gradient-to-r from-purple-50 to-indigo-50 border-purple-100 text-xs text-gray-600 leading-relaxed">
+            <h3 className="text-sm font-medium text-slate-700 uppercase tracking-wider">基础设置</h3>
+            <div className="p-3 rounded-2xl border bg-indigo-50 border-indigo-100 text-xs text-slate-600 leading-relaxed">
               口径：前端显式传入的参数优先；初始资金、成交价格与回测日期建议在当前入口中显式确认，避免和专家模式或 AI-IDE 的默认值混淆。
             </div>
             <div>
-              <label className="block text-xs text-gray-500 mb-1">
+              <label className="block text-xs text-slate-500 mb-1">
                 股票代码
-                <span className="ml-2 text-xs text-blue-600">(支持多只，可留空)</span>
+                <span className="ml-2 text-xs text-indigo-600">(支持多只，可留空)</span>
               </label>
               <MultiStockCodeInput
                 value={symbols}
@@ -207,7 +207,7 @@ export const QlibParameterOptimizer: React.FC = () => {
             </div>
             <div className="grid grid-cols-2 gap-2">
                <div>
-                  <label className="block text-xs text-gray-500 mb-1">开始日期</label>
+                  <label className="block text-xs text-slate-500 mb-1">开始日期</label>
                   <input
                     type="date"
                     value={startDate}
@@ -218,7 +218,7 @@ export const QlibParameterOptimizer: React.FC = () => {
                   />
                </div>
                <div>
-                  <label className="block text-xs text-gray-500 mb-1">结束日期</label>
+                  <label className="block text-xs text-slate-500 mb-1">结束日期</label>
                   <input
                     type="date"
                     value={endDate}
@@ -230,7 +230,7 @@ export const QlibParameterOptimizer: React.FC = () => {
                </div>
             </div>
             <div>
-               <label className="block text-xs text-gray-500 mb-1">初始资金 (元)</label>
+               <label className="block text-xs text-slate-500 mb-1">初始资金 (元)</label>
                <input
                  type="number"
                  value={initialCapital}
@@ -240,7 +240,7 @@ export const QlibParameterOptimizer: React.FC = () => {
             </div>
             <div className="grid grid-cols-2 gap-2">
                <div>
-                  <label className="block text-xs text-gray-500 mb-1">佣金费率</label>
+                  <label className="block text-xs text-slate-500 mb-1">佣金费率</label>
                   <input
                     type="number"
                     step="0.0001"
@@ -250,7 +250,7 @@ export const QlibParameterOptimizer: React.FC = () => {
                   />
                </div>
                <div>
-                  <label className="block text-xs text-gray-500 mb-1">最低佣金 (元)</label>
+                  <label className="block text-xs text-slate-500 mb-1">最低佣金 (元)</label>
                   <input
                     type="number"
                     value={minCommission}
@@ -259,7 +259,7 @@ export const QlibParameterOptimizer: React.FC = () => {
                   />
                </div>
                <div>
-                  <label className="block text-xs text-gray-500 mb-1">印花税率 (卖出)</label>
+                  <label className="block text-xs text-slate-500 mb-1">印花税率 (卖出)</label>
                   <input
                     type="number"
                     step="0.0001"
@@ -269,7 +269,7 @@ export const QlibParameterOptimizer: React.FC = () => {
                   />
                </div>
                <div>
-                  <label className="block text-xs text-gray-500 mb-1">过户费率</label>
+                  <label className="block text-xs text-slate-500 mb-1">过户费率</label>
                   <input
                     type="number"
                     step="0.00001"
@@ -282,24 +282,24 @@ export const QlibParameterOptimizer: React.FC = () => {
           </div>
 
           <div className="space-y-4">
-            <h3 className="text-sm font-medium text-gray-700 uppercase tracking-wider">算法参数</h3>
+            <h3 className="text-sm font-medium text-slate-700 uppercase tracking-wider">算法参数</h3>
             <div className="grid grid-cols-2 gap-2">
                <div>
-                  <label className="block text-xs text-gray-500 mb-1">种群大小</label>
+                  <label className="block text-xs text-slate-500 mb-1">种群大小</label>
                   <input type="number" value={populationSize} onChange={e => setPopulationSize(Number(e.target.value))} className="w-full px-2 py-2 border rounded-2xl text-sm" />
                </div>
                <div>
-                  <label className="block text-xs text-gray-500 mb-1">迭代代数</label>
+                  <label className="block text-xs text-slate-500 mb-1">迭代代数</label>
                   <input type="number" value={generations} onChange={e => setGenerations(Number(e.target.value))} className="w-full px-2 py-2 border rounded-2xl text-sm" />
                </div>
             </div>
           </div>
 
           <div className="flex-1">
-             <h3 className="text-sm font-medium text-gray-700 uppercase tracking-wider mb-2">参数范围</h3>
+             <h3 className="text-sm font-medium text-slate-700 uppercase tracking-wider mb-2">参数范围</h3>
              {paramRanges.map((range, idx) => (
                <div key={idx} className="bg-white p-3 rounded-2xl border mb-2 shadow-sm">
-                 <div className="font-medium text-sm text-gray-800 mb-2">{range.name}</div>
+                 <div className="font-medium text-sm text-slate-800 mb-2">{range.name}</div>
                  <div className="grid grid-cols-3 gap-2">
                    <input
                      type="number"
@@ -343,7 +343,7 @@ export const QlibParameterOptimizer: React.FC = () => {
             <button
               onClick={handleRunOptimization}
               disabled={isRunning}
-              className="flex-1 py-3 bg-purple-600 hover:bg-purple-700 text-white rounded-2xl shadow font-medium disabled:opacity-50 flex items-center justify-center gap-2"
+              className="flex-1 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl shadow font-medium disabled:opacity-50 flex items-center justify-center gap-2"
             >
               {isRunning ? (
                 <>
@@ -383,19 +383,19 @@ export const QlibParameterOptimizer: React.FC = () => {
           </div>
 
           {isRunning && (
-            <div className="bg-white border border-purple-100 rounded-2xl p-3 text-sm">
-              <div className="flex items-center justify-between text-gray-700 mb-2">
+            <div className="bg-white border border-indigo-100 rounded-2xl p-3 text-sm">
+              <div className="flex items-center justify-between text-slate-700 mb-2">
                 <span>优化进度</span>
                 <span>{Math.round(progress * 100)}%</span>
               </div>
-              <div className="w-full h-2 bg-purple-100 rounded-full overflow-hidden">
+              <div className="w-full h-2 bg-indigo-100 rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-purple-500 rounded-full transition-all"
+                  className="h-full bg-indigo-500 rounded-full transition-all"
                   style={{ width: `${Math.round(progress * 100)}%` }}
                 />
               </div>
               {status && (
-                <div className="text-xs text-gray-500 mt-2">状态: {status}</div>
+                <div className="text-xs text-slate-500 mt-2">状态: {status}</div>
               )}
             </div>
           )}
@@ -404,31 +404,31 @@ export const QlibParameterOptimizer: React.FC = () => {
         {/* 右侧结果 */}
         <div className="flex-1 bg-white p-6 overflow-y-auto">
           <div className="flex flex-col h-full gap-6">
-            <div className="border border-gray-200 rounded-2xl p-4 bg-slate-50">
-              <div className="flex items-center justify-between text-sm text-gray-700">
+            <div className="border border-slate-200 rounded-2xl p-4 bg-slate-50">
+              <div className="flex items-center justify-between text-sm text-slate-700">
                 <span className="font-medium">优化进度</span>
                 <span>{Math.round(progress * 100)}%</span>
               </div>
-              <div className="mt-2 w-full h-2 bg-gray-200 rounded-full overflow-hidden">
+              <div className="mt-2 w-full h-2 bg-slate-200 rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-purple-500 rounded-full transition-all"
+                  className="h-full bg-indigo-500 rounded-full transition-all"
                   style={{ width: `${Math.round(progress * 100)}%` }}
                 />
               </div>
-              <div className="mt-2 text-xs text-gray-600">
+              <div className="mt-2 text-xs text-slate-600">
                 当前状态: {status || 'pending'}
               </div>
               <div className="mt-3">
-                <div className="text-xs font-medium text-gray-700 mb-2">
+                <div className="text-xs font-medium text-slate-700 mb-2">
                   运行日志
                 </div>
-                <div className="h-64 md:h-80 overflow-y-auto bg-white border border-gray-200 rounded-xl p-2 font-mono text-xs text-gray-700">
+                <div className="h-64 md:h-80 overflow-y-auto bg-white border border-slate-200 rounded-xl p-2 font-mono text-xs text-slate-700">
                   {logLines.length ? (
                     logLines.map((line, idx) => (
                       <div key={`${line}-${idx}`}>{line}</div>
                     ))
                   ) : (
-                    <div className="text-gray-400">暂无日志</div>
+                    <div className="text-slate-400">暂无日志</div>
                   )}
                 </div>
               </div>
@@ -436,29 +436,29 @@ export const QlibParameterOptimizer: React.FC = () => {
             {result ? (
               <div className="space-y-6">
                 {/* 最佳结果卡片 */}
-                <div className="bg-gradient-to-r from-purple-50 to-indigo-50 p-6 rounded-2xl border border-purple-100">
+                <div className="bg-indigo-50 p-6 rounded-2xl border border-indigo-100">
                   <div className="flex items-center gap-2 mb-4">
-                    <TrendingUp className="w-6 h-6 text-purple-600" />
-                    <h3 className="text-xl font-bold text-gray-800">优化完成</h3>
+                    <TrendingUp className="w-6 h-6 text-indigo-600" />
+                    <h3 className="text-xl font-bold text-slate-800">优化完成</h3>
                   </div>
                   <div className="grid grid-cols-2 gap-8">
                     <div>
-                      <div className="text-sm text-gray-500 mb-1">
+                      <div className="text-sm text-slate-500 mb-1">
                         最佳适应度 (Sharpe)
                       </div>
-                      <div className="text-3xl font-bold text-purple-700">
+                      <div className="text-3xl font-bold text-indigo-700">
                         {result.best_fitness.toFixed(4)}
                       </div>
                     </div>
                     <div>
-                      <div className="text-sm text-gray-500 mb-2">
+                      <div className="text-sm text-slate-500 mb-2">
                         最佳参数组合
                       </div>
-                      <div className="bg-white/60 rounded-2xl p-2 font-mono text-sm border border-purple-100">
+                      <div className="bg-white/60 rounded-2xl p-2 font-mono text-sm border border-indigo-100">
                         {Object.entries(result.best_params).map(([k, v]) => (
                           <div key={k} className="flex justify-between">
-                            <span className="text-gray-600">{k}:</span>
-                            <span className="font-bold text-gray-800">
+                            <span className="text-slate-600">{k}:</span>
+                            <span className="font-bold text-slate-800">
                               {String(v)}
                             </span>
                           </div>
@@ -469,7 +469,7 @@ export const QlibParameterOptimizer: React.FC = () => {
                 </div>
 
                 {/* 收敛曲线 */}
-                <div className="h-[400px] border border-gray-200 rounded-2xl p-4">
+                <div className="h-[400px] border border-slate-200 rounded-2xl p-4">
                   <ReactECharts
                     option={getHistoryOption()}
                     style={{ height: '100%' }}
@@ -477,7 +477,7 @@ export const QlibParameterOptimizer: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <div className="flex-1 flex items-center justify-center text-gray-400">
+              <div className="flex-1 flex items-center justify-center text-slate-400">
                 <div className="flex flex-col items-center gap-2">
                   <Settings className="w-16 h-16 opacity-20" />
                   <p>配置参数范围并点击开始优化</p>

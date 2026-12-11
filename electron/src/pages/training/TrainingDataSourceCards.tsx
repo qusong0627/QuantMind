@@ -100,7 +100,7 @@ export const TrainingDataSourceCards: React.FC<Props> = ({
               className={clsx(
                 'flex h-6 w-6 items-center justify-center rounded-full border transition',
                 overflow.left
-                  ? 'border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-600 shadow-sm'
+                  ? 'border-slate-200 bg-white text-slate-600 hover:border-indigo-300 hover:text-indigo-600 shadow-sm'
                   : 'border-slate-100 bg-slate-50 text-slate-300 cursor-not-allowed',
               )}
             >
@@ -114,7 +114,7 @@ export const TrainingDataSourceCards: React.FC<Props> = ({
               className={clsx(
                 'flex h-6 w-6 items-center justify-center rounded-full border transition',
                 overflow.right
-                  ? 'border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-600 shadow-sm'
+                  ? 'border-slate-200 bg-white text-slate-600 hover:border-indigo-300 hover:text-indigo-600 shadow-sm'
                   : 'border-slate-100 bg-slate-50 text-slate-300 cursor-not-allowed',
               )}
             >
@@ -142,8 +142,8 @@ export const TrainingDataSourceCards: React.FC<Props> = ({
               className={clsx(
                 'text-left rounded-2xl border p-4 transition-all min-h-[118px] flex flex-col gap-1 shrink-0 grow-0',
                 active
-                  ? 'border-blue-500 ring-2 ring-blue-100 bg-blue-50/40 shadow-sm'
-                  : 'border-slate-200 bg-white hover:border-blue-300 hover:shadow-sm',
+                  ? 'border-indigo-500 ring-2 ring-indigo-100 bg-indigo-50/40 shadow-sm'
+                  : 'border-slate-200 bg-white hover:border-indigo-300 hover:shadow-sm',
                 !selectable && 'opacity-70 cursor-not-allowed hover:border-slate-200 hover:shadow-none',
               )}
             >
@@ -154,12 +154,12 @@ export const TrainingDataSourceCards: React.FC<Props> = ({
                     <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10px] font-bold">默认</span>
                   )}
                   {active ? (
-                    <span className="px-1.5 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-bold">当前</span>
+                    <span className="px-1.5 py-0.5 rounded-md bg-indigo-600 text-white text-[10px] font-bold">当前</span>
                   ) : selectable ? null : (
                     <span className="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-700 text-[10px] font-bold">不可用</span>
                   )}
                   {active && item.published && (
-                    <span className="px-1.5 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-600 text-[10px] font-bold">
+                    <span className="px-1.5 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-600 text-[10px] font-bold">
                       平台默认
                     </span>
                   )}
@@ -195,7 +195,7 @@ export const TrainingDataSourceCards: React.FC<Props> = ({
         {onManage && (
           <>
             {' · '}
-            <button type="button" onClick={onManage} className="text-blue-600 hover:underline font-medium">
+            <button type="button" onClick={onManage} className="text-indigo-600 hover:underline font-medium">
               前往数据发布管理 →
             </button>
           </>

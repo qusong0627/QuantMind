@@ -121,15 +121,15 @@ export const FactorExpressionEditor: React.FC = () => {
     <div className="h-full flex flex-col bg-white rounded-lg border shadow-sm">
       <div className="border-b p-4">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xl font-bold text-gray-800">因子表达式编辑器</h2>
-          <button onClick={() => setShowTemplates(!showTemplates)} className="px-3 py-1.5 bg-purple-100 text-purple-700 rounded-lg hover:bg-purple-200 transition-colors flex items-center gap-2">
+          <h2 className="text-xl font-bold text-slate-800">因子表达式编辑器</h2>
+          <button onClick={() => setShowTemplates(!showTemplates)} className="px-3 py-1.5 bg-indigo-100 text-indigo-700 rounded-lg hover:bg-indigo-200 transition-colors flex items-center gap-2">
             <BookOpen className="w-4 h-4" />
             因子模板
           </button>
         </div>
 
-        <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-4">
-          <div className="text-sm text-blue-800">
+        <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-3 mb-4">
+          <div className="text-sm text-indigo-800">
             <div className="font-medium mb-1">Qlib因子表达式语法</div>
             <div className="text-xs space-y-1">
               <div>• 基础字段: $open, $high, $low, $close, $volume</div>
@@ -140,13 +140,13 @@ export const FactorExpressionEditor: React.FC = () => {
         </div>
 
         {showTemplates && (
-          <div className="mb-4 bg-gray-50 border rounded-lg p-4 max-h-60 overflow-y-auto">
+          <div className="mb-4 bg-slate-50 border rounded-lg p-4 max-h-60 overflow-y-auto">
             <div className="grid grid-cols-2 gap-2">
               {FACTOR_TEMPLATES.map((template, idx) => (
-                <button key={idx} onClick={() => applyTemplate(template)} className="text-left p-3 bg-white hover:bg-blue-50 rounded-lg border transition-colors">
-                  <div className="font-medium text-sm text-gray-800">{template.name}</div>
-                  <div className="text-xs text-gray-600 mt-1 font-mono">{template.expr}</div>
-                  <div className="text-xs text-gray-500 mt-1">{template.description}</div>
+                <button key={idx} onClick={() => applyTemplate(template)} className="text-left p-3 bg-white hover:bg-indigo-50 rounded-lg border transition-colors">
+                  <div className="font-medium text-sm text-slate-800">{template.name}</div>
+                  <div className="text-xs text-slate-600 mt-1 font-mono">{template.expr}</div>
+                  <div className="text-xs text-slate-500 mt-1">{template.description}</div>
                 </button>
               ))}
             </div>
@@ -182,15 +182,15 @@ export const FactorExpressionEditor: React.FC = () => {
         <div className="grid grid-cols-2 gap-4 p-4 h-full">
           <div className="space-y-3 overflow-y-auto">
             <div className="flex items-center justify-between mb-2">
-              <h3 className="font-medium text-gray-800">因子列表</h3>
-              <button onClick={addFactor} className="px-3 py-1.5 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors flex items-center gap-1 text-sm">
+              <h3 className="font-medium text-slate-800">因子列表</h3>
+              <button onClick={addFactor} className="px-3 py-1.5 bg-indigo-500 text-white rounded-lg hover:bg-indigo-600 transition-colors flex items-center gap-1 text-sm">
                 <Plus className="w-4 h-4" />
                 添加
               </button>
             </div>
 
             {factors.map((factor) => (
-              <div key={factor.id} className="bg-gray-50 border rounded-lg p-3">
+              <div key={factor.id} className="bg-slate-50 border rounded-lg p-3">
                 <div className="flex items-center justify-between mb-2">
                   <input type="text" value={factor.name} onChange={(e) => updateFactor(factor.id, 'name', e.target.value)} placeholder="因子名称" className="flex-1 px-2 py-1 text-sm border rounded" />
                   <button onClick={() => removeFactor(factor.id)} className="ml-2 p-1 text-red-600 hover:bg-red-50 rounded">
@@ -201,7 +201,7 @@ export const FactorExpressionEditor: React.FC = () => {
               </div>
             ))}
 
-            <button onClick={handleCalculate} disabled={loading} className="w-full py-2.5 bg-green-500 text-white rounded-lg hover:bg-green-600 disabled:opacity-50 transition-colors flex items-center justify-center gap-2">
+            <button onClick={handleCalculate} disabled={loading} className="w-full py-2.5 bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 disabled:opacity-50 transition-colors flex items-center justify-center gap-2">
               {loading ? <><RefreshCw className="w-4 h-4 animate-spin" />计算中</> : <><Play className="w-4 h-4" />计算因子</>}
             </button>
           </div>
@@ -209,21 +209,21 @@ export const FactorExpressionEditor: React.FC = () => {
           <div className="border rounded-lg overflow-hidden">
             {loading ? (
               <div className="flex items-center justify-center h-full">
-                <RefreshCw className="w-12 h-12 text-blue-500 animate-spin" />
+                <RefreshCw className="w-12 h-12 text-indigo-500 animate-spin" />
               </div>
             ) : result ? (
               <div className="h-full flex flex-col">
                 <div className="flex-1">
                   <ReactECharts option={getChartOption()} style={{ height: '100%', width: '100%' }} />
                 </div>
-                <div className="border-t p-3 bg-gray-50">
-                  <div className="text-sm text-gray-600">
+                <div className="border-t p-3 bg-slate-50">
+                  <div className="text-sm text-slate-600">
                     因子数量: {result.factors.length} | 数据点: {result.factors[0]?.data.length || 0}
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="flex items-center justify-center h-full text-gray-400">
+              <div className="flex items-center justify-center h-full text-slate-400">
                 <div className="text-center">
                   <TrendingUp className="w-16 h-16 mx-auto mb-4 opacity-50" />
                   <p>配置因子后点击"计算因子"</p>

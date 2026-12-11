@@ -46,8 +46,8 @@ export const MiningDashboardPage: React.FC<MiningDashboardPageProps> = ({ onNavi
       <div className="mb-4 flex items-center justify-center gap-3 rounded-2xl border border-border/60 bg-white/80 backdrop-blur-xl px-4 py-3 shadow-xs text-center">
         {task.status === 'running' || task.status === 'stopping' ? (
           <span className="relative flex h-2.5 w-2.5 shrink-0">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75" />
-            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-blue-500" />
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75" />
+            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-indigo-500" />
           </span>
         ) : (
           <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${task.status === 'queued' ? 'bg-amber-500' : task.status === 'completed' ? 'bg-emerald-500' : task.status === 'cancelled' ? 'bg-slate-400' : 'bg-red-500'}`} />
@@ -72,7 +72,7 @@ export const MiningDashboardPage: React.FC<MiningDashboardPageProps> = ({ onNavi
         </span>
         <div className="w-28 h-1.5 rounded-full bg-slate-100 overflow-hidden hidden sm:block">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-blue-500 to-indigo-500 transition-all duration-500"
+            className="h-full rounded-full bg-indigo-600 transition-all duration-500"
             style={{ width: `${Math.min(100, Math.max(0, task.progress?.progress ?? 0))}%` }}
           />
         </div>

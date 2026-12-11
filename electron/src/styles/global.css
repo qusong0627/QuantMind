@@ -25,7 +25,7 @@
   --slate-900: #0f172a;
 
   /* 背景系统：软清晨层级 */
-  --bg-main: radial-gradient(100% 100% at top left, #f1f5f9 0%, #e2e8f0 100%);
+  --bg-main: #f4f6f8;
   --bg-card: rgba(255, 255, 255, 0.7);
   --bg-glass: rgba(255, 255, 255, 0.4);
   
@@ -53,7 +53,7 @@
   --nav-icon: #40516a;
   --nav-icon-hover: #0f172a;
   --nav-label: #334155;
-  --nav-active-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.78), rgba(239, 246, 255, 0.58));
+  --nav-active-bg: #ffffff;
 }
 
 /* 高级实用类 */
@@ -71,7 +71,7 @@
 }
 
 .text-gradient {
-  background: linear-gradient(135deg, var(--electric-indigo), var(--neon-purple));
+  background: #4f46e5;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
@@ -200,7 +200,7 @@ html.platform-win32.os-win10 body {
   position: relative;
   border-radius: 28px;
   border: 1px solid rgba(255, 255, 255, 0.78);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.84), rgba(244, 248, 255, 0.72));
+  background: #ffffff;
   backdrop-filter: blur(24px) saturate(165%);
   box-shadow:
     0 18px 34px rgba(15, 23, 42, 0.06),
@@ -330,7 +330,7 @@ html.platform-win32.os-win10 body {
 
 .console-brand-line {
   height: 1px;
-  background: linear-gradient(90deg, rgba(148, 163, 184, 0.04), rgba(148, 163, 184, 0.45), rgba(148, 163, 184, 0.04));
+  background: #e2e8f0;
 }
 
 .console-brand-copy {
@@ -683,7 +683,7 @@ html.platform-win32.os-win10 .module-grid-container {
   align-self: center;
   height: 24px;
   margin: 0 5px;
-  background: linear-gradient(180deg, rgba(148, 163, 184, 0.08), rgba(148, 163, 184, 0.4), rgba(148, 163, 184, 0.08));
+  background: #e2e8f0;
 }
 
 .dock-item {
@@ -921,11 +921,11 @@ html.platform-win32.os-win10 .module-grid-container {
 }
 
 .admin-menu-modern .ant-menu-item:hover {
-  background: linear-gradient(90deg, rgba(99, 102, 241, 0.08), rgba(99, 102, 241, 0.02));
+  background: #eef2ff;
 }
 
 .admin-menu-modern .ant-menu-item-selected {
-  background: linear-gradient(90deg, rgba(99, 102, 241, 0.12), rgba(99, 102, 241, 0.04)) !important;
+  background: #e0e7ff !important;
   color: #4f46e5 !important;
   font-weight: 600;
 }
@@ -937,7 +937,7 @@ html.platform-win32.os-win10 .module-grid-container {
 }
 
 .admin-menu-modern .ant-menu-submenu-title:hover {
-  background: linear-gradient(90deg, rgba(99, 102, 241, 0.06), rgba(99, 102, 241, 0.01));
+  background: #f8fafc;
 }
 
 .admin-menu-modern .ant-menu-sub {

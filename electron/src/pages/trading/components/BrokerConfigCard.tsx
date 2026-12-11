@@ -189,10 +189,10 @@ export const BrokerConfigCard: React.FC<{ market: string }> = ({ market }) => {
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div className="text-sm font-bold text-gray-900 flex items-center gap-1.5">
+          <div className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
             <BankOutlined className="text-indigo-500" /> 券商实盘接入
           </div>
-          <p className="text-xs text-gray-500 mt-1">
+          <p className="text-xs text-slate-500 mt-1">
             配置保存在服务器（敏感字段只写不回显）。下单前请确认已在券商侧开通 OpenAPI 权限；
             富途需先人工登录 FutuOpenD；A 股需先启动 QMT 执行端或 TDX 桥。
           </p>
@@ -208,22 +208,22 @@ export const BrokerConfigCard: React.FC<{ market: string }> = ({ market }) => {
             className={`px-3 py-2 rounded-xl text-xs font-bold border transition-colors text-left ${
               selected === key
                 ? 'bg-indigo-50 text-indigo-700 border-indigo-300 shadow-sm'
-                : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300'
+                : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
             }`}
           >
             <div className="flex items-center gap-1.5">
-              <BankOutlined className={selected === key ? 'text-indigo-500' : 'text-gray-400'} />
+              <BankOutlined className={selected === key ? 'text-indigo-500' : 'text-slate-400'} />
               {label}
               {key === 'futu' && <Tag className="!text-[10px] !mr-0">需 FutuOpenD</Tag>}
               {key === 'tiger' && <Tag color="green" className="!text-[10px] !mr-0">免网关</Tag>}
             </div>
-            <div className="text-[10px] font-normal text-gray-400 mt-0.5 max-w-[240px]">{desc}</div>
+            <div className="text-[10px] font-normal text-slate-400 mt-0.5 max-w-[240px]">{desc}</div>
           </button>
         ))}
       </div>
 
       {selected && (
-        <div className="rounded-2xl border border-gray-200 bg-gray-50/50 p-4 space-y-3">
+        <div className="rounded-2xl border border-slate-200 bg-slate-50/50 p-4 space-y-3">
           <div className="flex items-center justify-between">
             <Text strong>{brokers.find((b) => b.key === selected)?.label}</Text>
             <Text type="secondary" className="text-xs">
@@ -254,7 +254,7 @@ export const BrokerConfigCard: React.FC<{ market: string }> = ({ market }) => {
             const isConfigured = configured[name];
             return (
               <div key={name}>
-                <div className="text-xs font-medium text-gray-600 mb-1 flex items-center gap-2">
+                <div className="text-xs font-medium text-slate-600 mb-1 flex items-center gap-2">
                   {label}
                   {sensitive && isConfigured && (
                     <Tag color="green" className="!text-[10px] !mr-0">

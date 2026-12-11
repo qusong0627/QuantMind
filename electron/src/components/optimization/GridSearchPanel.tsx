@@ -649,7 +649,7 @@ export const GridSearchPanel: React.FC = () => {
         <button
           type="button"
           onClick={() => setIsHistoryPanelOpen(!isHistoryPanelOpen)}
-          className="inline-flex items-center gap-2 px-3 py-2 text-sm rounded-xl border border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
+          className="inline-flex items-center gap-2 px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
         >
           {isHistoryPanelOpen ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
           {isHistoryPanelOpen ? '隐藏优化历史' : '显示优化历史'}
@@ -658,25 +658,25 @@ export const GridSearchPanel: React.FC = () => {
 
       <div className={`grid grid-cols-1 gap-6 ${isHistoryPanelOpen ? 'xl:grid-cols-[minmax(0,1fr)_360px]' : ''}`}>
       <div className="space-y-6">
-        <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-2xl p-4">
-          <h2 className="text-xl font-bold text-gray-900 mb-2">网格搜索 (Grid Search)</h2>
-          <p className="text-sm text-gray-700">
+        <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-4">
+          <h2 className="text-xl font-bold text-slate-900 mb-2">网格搜索 (Grid Search)</h2>
+          <p className="text-sm text-slate-700">
             受限模式：仅支持 TopkDropout 策略参数（topk / n_drop），系统最多允许 40 组组合；当前任务的实际组数以下方“本次预计评估组数”为准。
           </p>
           <div className="mt-3 flex items-center gap-3 text-sm">
-            <span className={`px-2 py-1 rounded-lg border ${workerReady ? 'text-green-700 border-green-300 bg-green-50' : 'text-red-700 border-red-300 bg-red-50'}`}>
+            <span className={`px-2 py-1 rounded-lg border ${workerReady ? 'text-emerald-700 border-emerald-300 bg-emerald-50' : 'text-red-700 border-red-300 bg-red-50'}`}>
               {workerReady ? '队列状态：可用' : '队列状态：不可用'}
             </span>
             <button
               type="button"
               onClick={checkWorkerHealth}
               disabled={isCheckingWorker}
-              className="inline-flex items-center gap-1 text-blue-700 hover:text-blue-800 disabled:text-gray-400"
+              className="inline-flex items-center gap-1 text-indigo-700 hover:text-indigo-800 disabled:text-slate-400"
             >
               <RefreshCw className={`w-4 h-4 ${isCheckingWorker ? 'animate-spin' : ''}`} />
               刷新状态
             </button>
-            <span className="text-gray-600">{workerHint}</span>
+            <span className="text-slate-600">{workerHint}</span>
           </div>
         </div>
 
@@ -710,19 +710,19 @@ export const GridSearchPanel: React.FC = () => {
 
         {tasks.length > 0 && (
           <>
-            <div className="bg-white rounded-2xl border border-gray-200 p-4">
-              <div className="flex items-center justify-between text-sm text-gray-700 mb-2">
+            <div className="bg-white rounded-2xl border border-slate-200 p-4">
+              <div className="flex items-center justify-between text-sm text-slate-700 mb-2">
                 <span>优化进度</span>
                 <span>{Math.round(displaySummary.progress * 100)}%</span>
               </div>
-              <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+              <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
                 <div
                   className="h-full bg-indigo-500 rounded-full transition-all"
                   style={{ width: `${Math.round(displaySummary.progress * 100)}%` }}
                 />
               </div>
               {optimizationStatus && (
-                <div className="text-xs text-gray-500 mt-2">
+                <div className="text-xs text-slate-500 mt-2">
                   状态: {progressStatusText} · 已评估 {displaySummary.processedCount}/{displaySummary.totalTasks} 组参数
                   {(optimizationStatus === 'queued' || optimizationStatus === 'pending') && currentRunInfo?.message
                     ? ` · ${queueAhead !== null && queueAhead > 0 ? `前方还有 ${queueAhead} 个任务` : currentRunInfo.message}`
@@ -764,25 +764,25 @@ export const GridSearchPanel: React.FC = () => {
         )}
 
         {applySuccess && (
-          <div className="bg-green-50 border border-green-200 rounded-2xl p-4 text-sm text-green-800">
+          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-sm text-emerald-800">
             最优参数已回填到“快速回测”配置，可直接切换模块执行回测。
           </div>
         )}
       </div>
 
       {isHistoryPanelOpen && (
-      <aside className="bg-white rounded-2xl border border-gray-200 p-4 space-y-4 h-fit">
+      <aside className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4 h-fit">
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="text-lg font-semibold text-gray-900">优化历史</h3>
-            <p className="text-xs text-gray-500 mt-1">支持恢复运行中任务与历史结果回填</p>
+            <h3 className="text-lg font-semibold text-slate-900">优化历史</h3>
+            <p className="text-xs text-slate-500 mt-1">支持恢复运行中任务与历史结果回填</p>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => void loadHistory()}
               disabled={historyLoading || clearingHistory}
-              className="text-sm text-blue-600 hover:text-blue-800 disabled:text-gray-400"
+              className="text-sm text-indigo-600 hover:text-indigo-800 disabled:text-slate-400"
             >
               刷新
             </button>
@@ -790,14 +790,14 @@ export const GridSearchPanel: React.FC = () => {
               type="button"
               onClick={handleClearHistory}
               disabled={historyLoading || clearingHistory}
-              className="text-sm text-red-500 hover:text-red-700 disabled:text-gray-400"
+              className="text-sm text-red-500 hover:text-red-700 disabled:text-slate-400"
             >
               {clearingHistory ? '清理中...' : '清除历史'}
             </button>
             <button
               type="button"
               onClick={() => setIsHistoryPanelOpen(false)}
-              className="text-sm text-gray-500 hover:text-gray-700"
+              className="text-sm text-slate-500 hover:text-slate-700"
             >
               收起
             </button>
@@ -805,9 +805,9 @@ export const GridSearchPanel: React.FC = () => {
         </div>
 
         <div className="space-y-2 max-h-80 overflow-y-auto">
-          {historyLoading && <div className="text-sm text-gray-500">正在加载历史...</div>}
+          {historyLoading && <div className="text-sm text-slate-500">正在加载历史...</div>}
           {!historyLoading && historyItems.length === 0 && (
-            <div className="text-sm text-gray-500">暂无优化历史</div>
+            <div className="text-sm text-slate-500">暂无优化历史</div>
           )}
           {historyItems.map((item) => (
             <button
@@ -823,12 +823,12 @@ export const GridSearchPanel: React.FC = () => {
               }}
               className={`w-full text-left rounded-2xl border p-3 transition-colors ${
                 selectedOptimizationId === item.optimization_id
-                  ? 'border-blue-400 bg-blue-50'
-                  : 'border-gray-200 hover:border-gray-300'
+                  ? 'border-indigo-400 bg-indigo-50'
+                  : 'border-slate-200 hover:border-slate-300'
               }`}
             >
               <div className="flex items-center justify-between gap-3">
-                <span className="text-sm font-medium text-gray-900">
+                <span className="text-sm font-medium text-slate-900">
                   {item.best_params
                     ? `topk=${item.best_params.topk ?? '-'}, n_drop=${item.best_params.n_drop ?? '-'}`
                     : item.current_params
@@ -837,14 +837,14 @@ export const GridSearchPanel: React.FC = () => {
                 </span>
                 <span className={`text-xs px-2 py-1 rounded-full ${
                   item.status === 'completed'
-                    ? 'bg-green-100 text-green-700'
+                    ? 'bg-emerald-100 text-emerald-700'
                     : item.status === 'failed'
                       ? 'bg-red-100 text-red-700'
                       : item.status === 'queued' || item.status === 'pending'
                         ? 'bg-amber-100 text-amber-700'
                       : item.status === 'cancelled'
-                        ? 'bg-gray-100 text-gray-700'
-                        : 'bg-blue-100 text-blue-700'
+                        ? 'bg-slate-100 text-slate-700'
+                        : 'bg-indigo-100 text-indigo-700'
                 }`}>
                   {item.status === 'running'
                     ? '运行中'
@@ -859,27 +859,27 @@ export const GridSearchPanel: React.FC = () => {
                         : '已取消'}
                 </span>
               </div>
-              <div className="text-xs text-gray-500 mt-2">
+              <div className="text-xs text-slate-500 mt-2">
                 {new Date(item.created_at).toLocaleString()} · {item.completed_count}/{item.total_tasks}
               </div>
             </button>
           ))}
         </div>
 
-        <div className="border-t border-gray-100 pt-4">
-          <div className="text-sm font-semibold text-gray-900 mb-3">历史详情</div>
-          {detailLoading && <div className="text-sm text-gray-500">正在加载详情...</div>}
+        <div className="border-t border-slate-100 pt-4">
+          <div className="text-sm font-semibold text-slate-900 mb-3">历史详情</div>
+          {detailLoading && <div className="text-sm text-slate-500">正在加载详情...</div>}
           {!detailLoading && !selectedDetail && (
-            <div className="text-sm text-gray-500">选择一条优化记录查看详情</div>
+            <div className="text-sm text-slate-500">选择一条优化记录查看详情</div>
           )}
           {!detailLoading && selectedDetail && (
             <div className="space-y-3">
-              <div className="rounded-2xl bg-gray-50 border border-gray-200 p-3 text-sm">
+              <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3 text-sm">
                 <div className="flex items-center justify-between">
-                  <span className="font-medium text-gray-900">当前状态</span>
-                  <span className="text-gray-600">{selectedDetail.status}</span>
+                  <span className="font-medium text-slate-900">当前状态</span>
+                  <span className="text-slate-600">{selectedDetail.status}</span>
                 </div>
-                <div className="mt-2 text-xs text-gray-500">
+                <div className="mt-2 text-xs text-slate-500">
                   进度 {selectedDetail.completed_count}/{selectedDetail.total_tasks}
                   {selectedDetail.best_params
                     ? ` · 最优 topk=${selectedDetail.best_params.topk ?? '-'}, n_drop=${selectedDetail.best_params.n_drop ?? '-'}`
@@ -891,7 +891,7 @@ export const GridSearchPanel: React.FC = () => {
               </div>
 
               {(selectedDetail.status === 'running' || selectedDetail.status === 'queued' || selectedDetail.status === 'pending') && (
-                <div className="rounded-2xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800 flex items-center gap-2">
+                <div className="rounded-2xl border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-800 flex items-center gap-2">
                   <Clock3 className="w-4 h-4" />
                   {selectedDetail.status === 'running'
                     ? '该任务正在运行，右侧详情会持续刷新，完成后可直接回填。'
@@ -906,14 +906,14 @@ export const GridSearchPanel: React.FC = () => {
                     topk: Number(selectedDetail.best_params?.topk || 50),
                     n_drop: Number(selectedDetail.best_params?.n_drop || 5),
                   })}
-                  className="w-full px-4 py-2 rounded-2xl bg-blue-600 text-white hover:bg-blue-700 transition-colors"
+                  className="w-full px-4 py-2 rounded-2xl bg-indigo-600 text-white hover:bg-indigo-700 transition-colors"
                 >
                   回填最优参数到快速回测
                 </button>
               )}
 
               {selectedHistorySummary && (
-                <div className="text-xs text-gray-500">
+                <div className="text-xs text-slate-500">
                   目标指标：{selectedHistorySummary.optimization_target || 'sharpe_ratio'}
                 </div>
               )}

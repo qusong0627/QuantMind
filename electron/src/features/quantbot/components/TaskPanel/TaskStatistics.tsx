@@ -24,28 +24,28 @@ const TaskStatistics: React.FC = () => {
       label: '进行中',
       value: statistics.active,
       icon: Activity,
-      color: 'text-blue-600',
-      bgColor: 'bg-blue-50',
+      color: 'text-indigo-600',
+      bgColor: 'bg-indigo-50',
     },
     {
       label: '已完成',
       value: statistics.completed,
       icon: CheckCircle,
-      color: 'text-green-600',
-      bgColor: 'bg-green-50',
+      color: 'text-emerald-600',
+      bgColor: 'bg-emerald-50',
     },
     {
       label: '成功率',
       value: `${statistics.successRate}%`,
       icon: TrendingUp,
-      color: 'text-purple-600',
-      bgColor: 'bg-purple-50',
+      color: 'text-indigo-600',
+      bgColor: 'bg-indigo-50',
     },
   ];
 
   return (
     <div>
-      <h3 className="text-sm font-semibold text-gray-700 mb-3">任务统计</h3>
+      <h3 className="text-sm font-semibold text-slate-700 mb-3">任务统计</h3>
 
       <div className="grid grid-cols-3 gap-2">
         {stats.map((stat, index) => (
@@ -60,7 +60,7 @@ const TaskStatistics: React.FC = () => {
             <div className={`text-lg font-bold ${stat.color}`}>
               {stat.value}
             </div>
-            <div className="text-xs text-gray-600 mt-1">{stat.label}</div>
+            <div className="text-xs text-slate-600 mt-1">{stat.label}</div>
           </motion.div>
         ))}
       </div>

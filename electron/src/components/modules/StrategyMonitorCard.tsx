@@ -181,11 +181,11 @@ export const StrategyMonitorCard: React.FC<StrategyMonitorCardProps> = ({
           <p className="text-xs font-black text-slate-500">{stats.stoppedStrategies}</p>
         </div>
         <div className="bg-slate-50 rounded-xl p-1 border border-slate-100/80 text-center">
-          <div className="w-5.5 h-5.5 bg-rose-50 rounded-lg flex items-center justify-center mx-auto mb-1">
-            <AlertTriangle className="w-3 h-3 text-rose-500" />
+          <div className="w-5.5 h-5.5 bg-red-50 rounded-lg flex items-center justify-center mx-auto mb-1">
+            <AlertTriangle className="w-3 h-3 text-red-500" />
           </div>
           <p className="text-[9px] text-slate-400 font-bold uppercase leading-tight">异常</p>
-          <p className="text-xs font-black text-rose-600">{stats.errorStrategies}</p>
+          <p className="text-xs font-black text-red-600">{stats.errorStrategies}</p>
         </div>
       </div>
 

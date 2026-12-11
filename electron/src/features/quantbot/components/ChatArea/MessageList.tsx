@@ -46,7 +46,7 @@ const MessageList: React.FC = () => {
             transition={{ duration: 0.5 }}
             className="mb-6 max-w-lg"
           >
-            <p className="text-gray-500 text-lg leading-relaxed">
+            <p className="text-slate-500 text-lg leading-relaxed">
               我是您的智能金融助手，可以帮您分析财报、查询行情、智能选股和执行交易。
               <br />
               请在下方直接输入您的需求。
@@ -68,12 +68,12 @@ const MessageList: React.FC = () => {
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0 }}
-          className="flex items-center gap-2 text-gray-500 text-sm"
+          className="flex items-center gap-2 text-slate-500 text-sm"
         >
           <div className="flex gap-1">
-            <span className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-            <span className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-            <span className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+            <span className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+            <span className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+            <span className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
           </div>
           <span>AI正在思考...</span>
         </motion.div>

@@ -171,7 +171,7 @@ export const ActivitiesPage: React.FC<ActivitiesPageProps> = ({ userId }) => {
     const text = getActivityText(activity.type);
 
     return (
-      <div className="bg-white rounded-xl border border-gray-100 p-4 mb-3 transition-all hover:border-blue-100 hover:shadow-sm">
+      <div className="bg-white rounded-xl border border-slate-100 p-4 mb-3 transition-all hover:border-indigo-100 hover:shadow-sm">
         <div className="flex items-start gap-4">
           <div className="w-10 h-10 rounded-xl bg-slate-50 flex items-center justify-center text-xl shadow-inner border border-white">
             {icon}
@@ -193,7 +193,7 @@ export const ActivitiesPage: React.FC<ActivitiesPageProps> = ({ userId }) => {
               return (
                 <div className="flex gap-2 flex-wrap mt-2">
                   {meta.strategy_name && (
-                    <span className="px-2 py-0.5 bg-blue-50 text-blue-600 rounded-lg text-[10px] font-bold border border-blue-100">
+                    <span className="px-2 py-0.5 bg-indigo-50 text-indigo-600 rounded-lg text-[10px] font-bold border border-indigo-100">
                       {meta.strategy_name}
                     </span>
                   )}
@@ -203,7 +203,7 @@ export const ActivitiesPage: React.FC<ActivitiesPageProps> = ({ userId }) => {
                     </span>
                   )}
                   {meta.post_title && (
-                    <span className="px-2 py-0.5 bg-purple-50 text-purple-600 rounded-lg text-[10px] font-bold border border-purple-100">
+                    <span className="px-2 py-0.5 bg-indigo-50 text-indigo-600 rounded-lg text-[10px] font-bold border border-indigo-100">
                       {meta.post_title}
                     </span>
                   )}
@@ -237,28 +237,28 @@ export const ActivitiesPage: React.FC<ActivitiesPageProps> = ({ userId }) => {
     <div className="activities-page">
       {/* 统计卡片 */}
       {stats && (
-        <div className="bg-white rounded-2xl border border-gray-200 p-6 mb-8 grid grid-cols-4 gap-6 shadow-sm">
+        <div className="bg-white rounded-2xl border border-slate-200 p-6 mb-8 grid grid-cols-4 gap-6 shadow-sm">
           <div className="text-center p-4 bg-slate-50/50 rounded-xl border border-slate-100">
             <div className="text-2xl font-black text-slate-800">{stats.total_count}</div>
-            <div className="text-[10px] text-gray-400 font-black uppercase tracking-widest mt-1">Total Activities</div>
+            <div className="text-[10px] text-slate-400 font-black uppercase tracking-widest mt-1">Total Activities</div>
           </div>
           <div className="text-center p-4 bg-emerald-50/30 rounded-xl border border-emerald-100/50">
             <div className="text-2xl font-black text-emerald-600">{stats.today_count}</div>
-            <div className="text-[10px] text-gray-400 font-black uppercase tracking-widest mt-1">Activities Today</div>
+            <div className="text-[10px] text-slate-400 font-black uppercase tracking-widest mt-1">Activities Today</div>
           </div>
-          <div className="text-center p-4 bg-blue-50/30 rounded-xl border border-blue-100/50">
-            <div className="text-2xl font-black text-blue-600">{stats.week_count}</div>
-            <div className="text-[10px] text-gray-400 font-black uppercase tracking-widest mt-1">Weekly Volume</div>
+          <div className="text-center p-4 bg-indigo-50/30 rounded-xl border border-indigo-100/50">
+            <div className="text-2xl font-black text-indigo-600">{stats.week_count}</div>
+            <div className="text-[10px] text-slate-400 font-black uppercase tracking-widest mt-1">Weekly Volume</div>
           </div>
-          <div className="text-center p-4 bg-purple-50/30 rounded-xl border border-purple-100/50">
-            <div className="text-2xl font-black text-purple-600">{stats.month_count}</div>
-            <div className="text-[10px] text-gray-400 font-black uppercase tracking-widest mt-1">Monthly Engagement</div>
+          <div className="text-center p-4 bg-indigo-50/30 rounded-xl border border-indigo-100/50">
+            <div className="text-2xl font-black text-indigo-600">{stats.month_count}</div>
+            <div className="text-[10px] text-slate-400 font-black uppercase tracking-widest mt-1">Monthly Engagement</div>
           </div>
         </div>
       )}
 
       {/* 过滤器 */}
-      <div className="bg-white rounded-2xl border border-gray-200 p-4 mb-8 flex items-center justify-between shadow-sm">
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 mb-8 flex items-center justify-between shadow-sm">
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 text-slate-400 rounded-xl">
             <Filter className="w-4 h-4" />
@@ -298,7 +298,7 @@ export const ActivitiesPage: React.FC<ActivitiesPageProps> = ({ userId }) => {
       </div>
 
       {/* 活动时间线 */}
-      <Spin spinning={loading} indicator={<RefreshCw className="animate-spin text-blue-500" />}>
+      <Spin spinning={loading} indicator={<RefreshCw className="animate-spin text-indigo-500" />}>
         {groupedActivities.length === 0 ? (
           <div className="py-24 text-center">
             <Empty description={<span className="text-slate-400 font-medium">暂无活动记录</span>} image={Empty.PRESENTED_IMAGE_SIMPLE} />
@@ -309,12 +309,12 @@ export const ActivitiesPage: React.FC<ActivitiesPageProps> = ({ userId }) => {
               <div key={group.date}>
                 {/* 日期标签 */}
                 <div className="flex items-center gap-3 mb-6 px-2">
-                  <div className="w-10 h-10 rounded-2xl bg-white border border-gray-200 shadow-sm flex items-center justify-center">
-                    <Calendar className="w-5 h-5 text-blue-500" />
+                  <div className="w-10 h-10 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-center">
+                    <Calendar className="w-5 h-5 text-indigo-500" />
                   </div>
                   <div>
                     <div className="text-base font-black text-slate-800">{group.dateLabel}</div>
-                    <div className="text-[10px] text-gray-400 font-black uppercase tracking-widest">{group.activities.length} Events Logged</div>
+                    <div className="text-[10px] text-slate-400 font-black uppercase tracking-widest">{group.activities.length} Events Logged</div>
                   </div>
                 </div>
 
@@ -322,7 +322,7 @@ export const ActivitiesPage: React.FC<ActivitiesPageProps> = ({ userId }) => {
                 <div className="pl-5 border-l-2 border-slate-100 ml-5 space-y-2">
                   {group.activities.map(activity => (
                     <div key={activity.id} className="relative">
-                      <div className="absolute -left-[31px] top-5 w-2.5 h-2.5 rounded-full bg-white border-2 border-blue-500 z-10 shadow-sm" />
+                      <div className="absolute -left-[31px] top-5 w-2.5 h-2.5 rounded-full bg-white border-2 border-indigo-500 z-10 shadow-sm" />
                       {renderActivityItem(activity)}
                     </div>
                   ))}

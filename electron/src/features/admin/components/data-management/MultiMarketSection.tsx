@@ -45,7 +45,7 @@ export const MultiMarketSection: React.FC<MultiMarketSectionProps> = ({
         >
             <div className="flex items-center justify-between mb-6">
                 <div className="flex items-center space-x-3">
-                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
+                    <div className="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center">
                         <GlobalOutlined className="text-white text-xl" />
                     </div>
                     <div>
@@ -73,7 +73,7 @@ export const MultiMarketSection: React.FC<MultiMarketSectionProps> = ({
                         label: m.market_name,
                         icon: <DatabaseOutlined />,
                         color: '#6366f1',
-                        gradient: 'from-indigo-500 to-purple-500',
+                        gradient: 'from-indigo-500 to-indigo-500',
                     };
                     const isActive = selectedMarket === m.market_id;
                     return (
@@ -84,7 +84,7 @@ export const MultiMarketSection: React.FC<MultiMarketSectionProps> = ({
                                 relative flex items-center gap-2.5 px-5 py-3 rounded-2xl font-bold text-sm
                                 transition-all duration-300 cursor-pointer border-none outline-none
                                 ${isActive
-                                    ? `bg-gradient-to-r ${cfg.gradient} text-white shadow-lg scale-[1.02]`
+                                    ? 'bg-indigo-600 text-white shadow-sm scale-[1.02]'
                                     : 'bg-slate-50 text-slate-600 hover:bg-slate-100 hover:scale-[1.01]'
                                 }
                             `}
@@ -141,7 +141,7 @@ const MultiMarketDetail: React.FC<MultiMarketDetailProps> = ({
     const cfg = MARKET_CONFIG[m.market_id] || {
         label: m.market_name,
         color: '#6366f1',
-        gradient: 'from-indigo-500 to-purple-500',
+        gradient: 'from-indigo-500 to-indigo-500',
     };
     const h5 = m.h5_info;
     const qlib = m.qlib_info;
@@ -152,7 +152,7 @@ const MultiMarketDetail: React.FC<MultiMarketDetailProps> = ({
             <div className="flex items-center justify-between p-5 rounded-2xl bg-slate-50 border border-slate-100">
                 <div className="flex items-center gap-4">
                     <div
-                        className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${cfg.gradient} flex items-center justify-center text-white text-xl shadow-lg`}
+                        className="w-12 h-12 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 text-xl"
                     >
                         {MARKET_CONFIG[m.market_id]?.icon || <DatabaseOutlined />}
                     </div>
@@ -183,7 +183,7 @@ const MultiMarketDetail: React.FC<MultiMarketDetailProps> = ({
                         className={`rounded-xl h-10 px-6 font-bold border-none shadow-md ${
                             m.data_ready
                                 ? 'bg-slate-600 hover:bg-slate-700'
-                                : `bg-gradient-to-r ${cfg.gradient} hover:opacity-90`
+                                : 'bg-indigo-600 hover:bg-indigo-700'
                         }`}
                     >
                         {m.data_ready ? '重新同步' : '开始同步'}

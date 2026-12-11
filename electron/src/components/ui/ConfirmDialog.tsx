@@ -45,17 +45,17 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
                         animate={{ scale: 1, opacity: 1, y: 0 }}
                         exit={{ scale: 0.95, opacity: 0, y: 10 }}
                         transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-                        className="relative bg-white rounded-xl shadow-2xl w-full max-w-sm mx-4 overflow-hidden pointer-events-auto border border-gray-100"
+                        className="relative bg-white rounded-xl shadow-2xl w-full max-w-sm mx-4 overflow-hidden pointer-events-auto border border-slate-100"
                     >
                         {/* 顶部标题栏 */}
-                        <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
+                        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
                             <div className="flex items-center gap-2">
                                 {isDanger && <AlertTriangle className="w-5 h-5 text-amber-500" />}
-                                <h3 className="text-lg font-semibold text-gray-800">{title}</h3>
+                                <h3 className="text-lg font-semibold text-slate-800">{title}</h3>
                             </div>
                             <button
                                 onClick={onCancel}
-                                className="p-1 hover:bg-gray-200 rounded-full transition-colors text-gray-400 hover:text-gray-600"
+                                className="p-1 hover:bg-slate-200 rounded-full transition-colors text-slate-400 hover:text-slate-600"
                             >
                                 <X className="w-4 h-4" />
                             </button>
@@ -63,24 +63,24 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
 
                         {/* 内容区域 */}
                         <div className="px-6 py-6">
-                            <p className="text-gray-600 leading-relaxed text-sm">
+                            <p className="text-slate-600 leading-relaxed text-sm">
                                 {message}
                             </p>
                         </div>
 
                         {/* 按钮区域 */}
-                        <div className="px-6 py-4 bg-gray-50 flex items-center justify-end gap-3">
+                        <div className="px-6 py-4 bg-slate-50 flex items-center justify-end gap-3">
                             <button
                                 onClick={onCancel}
-                                className="px-4 py-2 text-sm font-medium text-gray-600 hover:text-gray-800 hover:bg-gray-100 rounded-lg transition-colors"
+                                className="px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors"
                             >
                                 {cancelText}
                             </button>
                             <button
                                 onClick={onConfirm}
                                 className={`px-4 py-2 text-sm font-medium text-white rounded-lg shadow-sm transition-all ${isDanger
-                                        ? 'bg-rose-500 hover:bg-rose-600 shadow-rose-500/20'
-                                        : 'bg-blue-600 hover:bg-blue-700 shadow-blue-500/20'
+                                        ? 'bg-red-500 hover:bg-red-600 shadow-sm'
+                                        : 'bg-indigo-600 hover:bg-indigo-700 shadow-sm'
                                     }`}
                             >
                                 {confirmText}

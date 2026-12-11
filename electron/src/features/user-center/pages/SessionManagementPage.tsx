@@ -179,7 +179,7 @@ const SessionManagementPage: React.FC<SessionManagementPageProps> = ({ userId })
             <ShieldCheck className="w-3 h-3" /> 当前会话
           </span>
         ) : (
-          <span className="px-2 py-0.5 bg-blue-50 text-blue-500 rounded-lg text-[10px] font-black uppercase tracking-tighter border border-blue-100 flex items-center gap-1.5 w-fit">
+          <span className="px-2 py-0.5 bg-indigo-50 text-indigo-500 rounded-lg text-[10px] font-black uppercase tracking-tighter border border-indigo-100 flex items-center gap-1.5 w-fit">
             活跃中
           </span>
         ),
@@ -223,7 +223,7 @@ const SessionManagementPage: React.FC<SessionManagementPageProps> = ({ userId })
               cancelText="取消"
             >
               <button
-                className="p-2 hover:bg-rose-50 text-slate-400 hover:text-rose-500 rounded-xl transition-colors"
+                className="p-2 hover:bg-red-50 text-slate-400 hover:text-red-500 rounded-xl transition-colors"
                 title="终止会话"
               >
                 <Trash2 size={16} />
@@ -239,8 +239,8 @@ const SessionManagementPage: React.FC<SessionManagementPageProps> = ({ userId })
 
   return (
     <div className="max-w-6xl mx-auto space-y-8">
-      <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="p-6 border-b border-gray-100 bg-slate-50/50 flex items-center justify-between">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="p-6 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Monitor className="w-5 h-5 text-indigo-500" />
             <h2 className="text-base font-black text-slate-800 uppercase tracking-widest">活跃会话管理</h2>
@@ -253,7 +253,7 @@ const SessionManagementPage: React.FC<SessionManagementPageProps> = ({ userId })
               okText="确定"
               cancelText="取消"
             >
-              <button className="px-4 py-1.5 bg-rose-50 text-rose-600 border border-rose-100 rounded-xl font-bold text-xs hover:bg-rose-100 transition-all">
+              <button className="px-4 py-1.5 bg-red-50 text-red-600 border border-red-100 rounded-xl font-bold text-xs hover:bg-red-100 transition-all">
                 终止所有其他会话
               </button>
             </Popconfirm>
@@ -261,14 +261,14 @@ const SessionManagementPage: React.FC<SessionManagementPageProps> = ({ userId })
         </div>
 
         <div className="p-8">
-          <div className="bg-blue-50 p-4 rounded-xl flex items-start gap-3 border border-blue-100 mb-8">
-            <Info className="w-5 h-5 text-blue-500 shrink-0 mt-0.5" />
-            <div className="text-xs text-blue-700 leading-relaxed font-medium">
+          <div className="bg-indigo-50 p-4 rounded-xl flex items-start gap-3 border border-indigo-100 mb-8">
+            <Info className="w-5 h-5 text-indigo-500 shrink-0 mt-0.5" />
+            <div className="text-xs text-indigo-700 leading-relaxed font-medium">
               安全提示：如果发现不认识的设备或位置，请立即终止相应会话并修改您的账户密码。
             </div>
           </div>
 
-          <div className="rounded-2xl border border-gray-100 overflow-hidden shadow-inner bg-slate-50/20">
+          <div className="rounded-2xl border border-slate-100 overflow-hidden shadow-inner bg-slate-50/20">
             <Table
               columns={columns}
               dataSource={sessions}
@@ -314,7 +314,7 @@ const SessionManagementPage: React.FC<SessionManagementPageProps> = ({ userId })
               okText="确定"
               cancelText="取消"
             >
-              <button className="px-6 py-2 bg-rose-500 text-white rounded-xl font-bold text-sm shadow-lg shadow-rose-500/20 hover:bg-rose-600 transition-all">
+              <button className="px-6 py-2 bg-red-500 text-white rounded-xl font-bold text-sm shadow-sm hover:bg-red-600 transition-all">
                 立即终止该会话
               </button>
             </Popconfirm>
@@ -336,8 +336,8 @@ const SessionManagementPage: React.FC<SessionManagementPageProps> = ({ userId })
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-              <div className="p-4 border-b border-gray-100 bg-slate-50/50 flex items-center justify-between">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="p-4 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
                 <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Device Identity</span>
                 <span className="px-2 py-0.5 bg-white border border-slate-200 rounded-lg text-[9px] font-black uppercase text-slate-400">Trusted Device</span>
               </div>
@@ -370,7 +370,7 @@ const SessionManagementPage: React.FC<SessionManagementPageProps> = ({ userId })
               </div>
               <div className="flex justify-between items-center pt-3 border-t border-slate-200">
                 <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Security Status</span>
-                <span className={`text-[10px] font-black uppercase ${selectedSession.is_current ? 'text-emerald-500' : 'text-blue-500'}`}>
+                <span className={`text-[10px] font-black uppercase ${selectedSession.is_current ? 'text-emerald-500' : 'text-indigo-500'}`}>
                   {selectedSession.is_current ? 'Authenticated · Active now' : 'Persistent · Idle'}
                 </span>
               </div>

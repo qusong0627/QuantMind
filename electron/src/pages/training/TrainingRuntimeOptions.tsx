@@ -47,8 +47,8 @@ export const TrainingRuntimeOptions: React.FC<TrainingRuntimeOptionsProps> = ({
                     selectedNode === n.id
                       ? n.type === 'remote'
                         ? 'bg-orange-50 border-orange-300 text-orange-700'
-                        : 'bg-blue-50 border-blue-300 text-blue-700'
-                      : 'bg-white border-gray-200 text-gray-500 hover:border-gray-300'
+                        : 'bg-indigo-50 border-indigo-300 text-indigo-700'
+                      : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300'
                   )}
                 >
                   {n.name}

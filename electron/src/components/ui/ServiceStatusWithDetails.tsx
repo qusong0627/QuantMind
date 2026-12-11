@@ -11,8 +11,8 @@ export const ServiceStatusWithDetails: React.FC<ServiceStatusWithDetailsProps> =
 
   if (!serviceStatus) {
     return (
-      <div className="p-2 bg-gray-50 border border-gray-200 rounded">
-        <p className="text-xs text-gray-600">正在检测服务状态...</p>
+      <div className="p-2 bg-slate-50 border border-slate-200 rounded">
+        <p className="text-xs text-slate-600">正在检测服务状态...</p>
       </div>
     );
   }
@@ -20,8 +20,8 @@ export const ServiceStatusWithDetails: React.FC<ServiceStatusWithDetailsProps> =
   switch (serviceStatus.status) {
     case 'online':
       return (
-        <div className="p-2 bg-green-50 border border-green-200 rounded">
-          <p className="text-xs text-green-600">
+        <div className="p-2 bg-emerald-50 border border-emerald-200 rounded">
+          <p className="text-xs text-emerald-600">
             ✅ AI策略服务运行正常 (端口: {port}, 响应时间: {serviceStatus.responseTime}ms)
           </p>
         </div>
@@ -39,16 +39,16 @@ export const ServiceStatusWithDetails: React.FC<ServiceStatusWithDetailsProps> =
       );
     case 'checking':
       return (
-        <div className="p-2 bg-yellow-50 border border-yellow-200 rounded">
-          <p className="text-xs text-yellow-600">
+        <div className="p-2 bg-amber-50 border border-amber-200 rounded">
+          <p className="text-xs text-amber-600">
             🔍 正在检测服务状态...
           </p>
         </div>
       );
     default:
       return (
-        <div className="p-2 bg-gray-50 border border-gray-200 rounded">
-          <p className="text-xs text-gray-600">
+        <div className="p-2 bg-slate-50 border border-slate-200 rounded">
+          <p className="text-xs text-slate-600">
             未知服务状态
           </p>
         </div>

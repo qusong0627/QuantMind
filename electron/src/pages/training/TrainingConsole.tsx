@@ -151,7 +151,7 @@ export const TrainingConsole: React.FC<TrainingConsoleProps> = ({
           <SectionHeader
             title="第四步：执行训练"
             desc="顶部工具栏统一承载训练操作，这里保留状态监控、进度追踪与任务核对。"
-            icon={<Play size={18} className="text-blue-500" />}
+            icon={<Play size={18} className="text-indigo-500" />}
           />
           <Divider className="my-4" />
           <div className="space-y-4">
@@ -177,7 +177,7 @@ export const TrainingConsole: React.FC<TrainingConsoleProps> = ({
               className={clsx(
                 'rounded-2xl',
                 trainingStatus === 'running'
-                  ? 'border-blue-100 bg-blue-50/70'
+                  ? 'border-indigo-100 bg-indigo-50/70'
                   : trainingStatus === 'completed'
                     ? 'border-emerald-100 bg-emerald-50/70'
                     : 'border-amber-100 bg-amber-50/70'
@@ -199,7 +199,7 @@ export const TrainingConsole: React.FC<TrainingConsoleProps> = ({
                   type="primary"
                   size="middle"
                   icon={<LayoutGrid size={16} />}
-                  className="rounded-xl h-9 px-5 bg-emerald-600 border-none font-bold shadow-md shadow-emerald-200 text-xs"
+                  className="rounded-xl h-9 px-5 bg-emerald-600 border-none font-bold shadow-sm text-xs"
                   onClick={() => navigate('/model-registry')}
                 >
                   前往模型管理中心
@@ -233,8 +233,8 @@ export const TrainingConsole: React.FC<TrainingConsoleProps> = ({
                 <span className="flex items-center gap-1.5">
                   {trainingStatus === 'running' && (
                     <span className="relative flex h-2 w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-600"></span>
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-indigo-600"></span>
                     </span>
                   )}
                   执行进度 · {executionStage}
@@ -327,7 +327,7 @@ export const TrainingConsole: React.FC<TrainingConsoleProps> = ({
           <div className="flex items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2">
-                <FileText size={18} className="text-blue-500" />
+                <FileText size={18} className="text-indigo-500" />
                 <Typography.Title level={4} className="!mb-0 !text-slate-900">
                   训练编排详情
                 </Typography.Title>
@@ -404,7 +404,7 @@ export const TrainingConsole: React.FC<TrainingConsoleProps> = ({
                     <Terminal size={14} />
                     运行日志
                     {logs.length > 0 && (
-                      <Tag className="!mr-0 !ml-1 rounded-full text-[10px] bg-blue-100 text-blue-600 border-none font-mono">
+                      <Tag className="!mr-0 !ml-1 rounded-full text-[10px] bg-indigo-100 text-indigo-600 border-none font-mono">
                         {logs.length}
                       </Tag>
                     )}

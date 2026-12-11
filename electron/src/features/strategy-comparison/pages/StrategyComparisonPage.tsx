@@ -139,7 +139,7 @@ export const StrategyComparisonPage: React.FC = () => {
 
   return (
     <div className="w-full h-full bg-[#f8fafc] p-6 overflow-hidden">
-      <div className="w-full h-full bg-white border border-gray-200 shadow-md rounded-2xl overflow-hidden flex flex-col">
+      <div className="w-full h-full bg-white border border-slate-200 shadow-md rounded-2xl overflow-hidden flex flex-col">
         <div className="flex-1 overflow-y-auto p-6">
       {/* 页面头部 */}
       <Card style={{ marginBottom: 24 }}>

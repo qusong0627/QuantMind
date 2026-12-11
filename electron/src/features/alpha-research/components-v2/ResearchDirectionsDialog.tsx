@@ -200,7 +200,7 @@ export const ResearchDirectionsDialog: React.FC<ResearchDirectionsDialogProps> =
           <div className="flex flex-wrap items-center gap-4">
             <label className="text-xs text-slate-600">假设卡数量 <select value={maxCards} disabled={Boolean(busy) || frozen} onChange={(event) => setMaxCards(Number(event.target.value))} className="ml-2 rounded-lg border border-slate-200 p-1.5">{[3, 6, 10].map((count) => <option key={count} value={count}>{count}</option>)}</select></label>
             <label className="text-xs text-slate-600">每个方向演化轮数 <input type="number" min={1} max={20} value={rounds} disabled={Boolean(busy) || frozen} onChange={(event) => setRounds(Number(event.target.value))} className="ml-2 w-16 rounded-lg border border-slate-200 p-1.5" /></label>
-            <button type="button" onClick={() => void decompose()} disabled={Boolean(busy) || frozen || !direction.trim()} className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 disabled:opacity-40">{busy === 'decompose' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <WandSparkles className="h-3.5 w-3.5" />}{cards.length ? '重新拆解' : '拆解为假设卡'}</button>
+            <button type="button" onClick={() => void decompose()} disabled={Boolean(busy) || frozen || !direction.trim()} className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 disabled:opacity-40">{busy === 'decompose' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <WandSparkles className="h-3.5 w-3.5" />}{cards.length ? '重新拆解' : '拆解为假设卡'}</button>
           </div>
           {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-xs text-red-700">{error}</p>}
           {notice && <p role="status" className="text-xs text-slate-600">{notice}</p>}
@@ -212,7 +212,7 @@ export const ResearchDirectionsDialog: React.FC<ResearchDirectionsDialogProps> =
             </div>
           ))}
           {receipt && (
-            <div className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-xs">
+            <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-xs">
               <p className="font-semibold">派发回执：已启动 {receipt.started}，排队 {receipt.queued}，失败 {receipt.failed}</p>
               <ul className="mt-2 space-y-2">{receipt.items.map((item) => <li key={item.index} className="break-words"><span className="font-medium">方向 {item.index + 1}</span>：{item.status}{item.queue_position !== null ? ` · 排队位置 ${item.queue_position}` : ''}{item.task_id ? ` · ${item.task_id}` : ''}{item.error ? ` · ${item.error}` : ''}</li>)}</ul>
             </div>
@@ -222,7 +222,7 @@ export const ResearchDirectionsDialog: React.FC<ResearchDirectionsDialogProps> =
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 p-4">
           {(receipt || pendingBatch) && <button type="button" onClick={onOpenTasks} className="rounded-lg border border-slate-200 px-3 py-2 text-xs">查看任务中心</button>}
           <button type="button" onClick={onClose} className="rounded-lg border border-slate-200 px-3 py-2 text-xs">关闭</button>
-          <button type="button" onClick={() => void dispatch()} disabled={Boolean(busy) || (!pendingBatch && !selectedCards.length) || (Boolean(receipt) && receipt?.failed === 0)} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-40">{busy === 'dispatch' && <Loader2 className="h-4 w-4 animate-spin" />}{pendingBatch ? '沿用当前批次重试' : `提交所选 ${selectedCards.length} 个方向`}</button>
+          <button type="button" onClick={() => void dispatch()} disabled={Boolean(busy) || (!pendingBatch && !selectedCards.length) || (Boolean(receipt) && receipt?.failed === 0)} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-40">{busy === 'dispatch' && <Loader2 className="h-4 w-4 animate-spin" />}{pendingBatch ? '沿用当前批次重试' : `提交所选 ${selectedCards.length} 个方向`}</button>
         </div>
       </div>
     </div>

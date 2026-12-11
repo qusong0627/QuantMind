@@ -544,7 +544,7 @@ export const AdminRDAgentFactors: React.FC = () => {
                   color: meta.color,
                   dot: meta.icon as any,
                   children: (
-                    <div className={`rounded-lg p-3 -mx-3 transition ${isHighlight ? 'bg-violet-50 ring-1 ring-violet-300' : 'hover:bg-slate-50'}`}>
+                    <div className={`rounded-lg p-3 -mx-3 transition ${isHighlight ? 'bg-indigo-50 ring-1 ring-indigo-300' : 'hover:bg-slate-50'}`}>
                       <div className="flex items-center justify-between mb-1">
                         <Space size={6}>
                           <Button

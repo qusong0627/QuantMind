@@ -54,8 +54,8 @@ export const BasicRiskPanel: React.FC<BasicRiskPanelProps> = ({ backtestId }) =>
     return (
       <div className="flex items-center justify-center h-64">
         <div className="text-center">
-          <RefreshCw className="w-8 h-8 text-blue-500 animate-spin mx-auto mb-2" />
-          <p className="text-sm text-gray-600">正在分析...</p>
+          <RefreshCw className="w-8 h-8 text-indigo-500 animate-spin mx-auto mb-2" />
+          <p className="text-sm text-slate-600">正在分析...</p>
         </div>
       </div>
     );
@@ -83,7 +83,7 @@ export const BasicRiskPanel: React.FC<BasicRiskPanelProps> = ({ backtestId }) =>
 
   if (!data) {
     return (
-      <div className="text-center text-gray-500 py-12">
+      <div className="text-center text-slate-500 py-12">
         <Info className="w-12 h-12 mx-auto mb-2 opacity-50" />
         <p>选择回测结果后开始分析</p>
       </div>
@@ -98,10 +98,10 @@ export const BasicRiskPanel: React.FC<BasicRiskPanelProps> = ({ backtestId }) =>
   return (
     <div className="space-y-6">
       {/* Data source info */}
-      <div className="bg-blue-50 border border-blue-200 rounded-2xl p-3">
+      <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-3">
         <div className="flex items-start gap-2">
-          <Info className="w-4 h-4 text-blue-600 mt-0.5 flex-shrink-0" />
-          <div className="text-xs text-blue-700">
+          <Info className="w-4 h-4 text-indigo-600 mt-0.5 flex-shrink-0" />
+          <div className="text-xs text-indigo-700">
             <div className="font-medium mb-1">基于Qlib risk_analysis()</div>
             <div>分析数据点: {data.data_points}个交易日 | 分析时间: {new Date(data.analyzed_at).toLocaleString()}</div>
           </div>
@@ -125,8 +125,8 @@ export const BasicRiskPanel: React.FC<BasicRiskPanelProps> = ({ backtestId }) =>
       {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Cumulative Returns Chart */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-4">
-          <h3 className="text-sm font-medium text-gray-700 mb-4">累计收益率曲线</h3>
+        <div className="bg-white rounded-2xl border border-slate-200 p-4">
+          <h3 className="text-sm font-medium text-slate-700 mb-4">累计收益率曲线</h3>
           {hasSeriesData(data.cumulative_returns) ? (
             <ReactECharts
               option={getCumulativeReturnsOption(data.cumulative_returns)}
@@ -139,8 +139,8 @@ export const BasicRiskPanel: React.FC<BasicRiskPanelProps> = ({ backtestId }) =>
         </div>
 
         {/* Drawdown Chart */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-4">
-          <h3 className="text-sm font-medium text-gray-700 mb-4">回撤曲线</h3>
+        <div className="bg-white rounded-2xl border border-slate-200 p-4">
+          <h3 className="text-sm font-medium text-slate-700 mb-4">回撤曲线</h3>
           {hasSeriesData(data.drawdown) ? (
             <ReactECharts
               option={getDrawdownOption(data.drawdown)}
@@ -153,8 +153,8 @@ export const BasicRiskPanel: React.FC<BasicRiskPanelProps> = ({ backtestId }) =>
         </div>
 
         {/* Daily Returns Chart */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-4">
-          <h3 className="text-sm font-medium text-gray-700 mb-4">每日收益率</h3>
+        <div className="bg-white rounded-2xl border border-slate-200 p-4">
+          <h3 className="text-sm font-medium text-slate-700 mb-4">每日收益率</h3>
           {hasSeriesData(data.daily_returns) ? (
             <ReactECharts
               option={getDailyReturnsOption(data.daily_returns)}
@@ -167,8 +167,8 @@ export const BasicRiskPanel: React.FC<BasicRiskPanelProps> = ({ backtestId }) =>
         </div>
 
         {/* Returns Distribution Chart */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-4">
-          <h3 className="text-sm font-medium text-gray-700 mb-4">收益率分布</h3>
+        <div className="bg-white rounded-2xl border border-slate-200 p-4">
+          <h3 className="text-sm font-medium text-slate-700 mb-4">收益率分布</h3>
           {hasHistogramData(data.returns_distribution) ? (
             <ReactECharts
               option={getReturnsDistributionOption(data.returns_distribution)}
@@ -439,14 +439,14 @@ const MetricCard: React.FC<MetricCardProps> = ({
   decimals = 2,
 }) => {
   const colorClasses = {
-    blue: 'text-blue-600 bg-blue-50',
-    green: 'text-green-600 bg-green-50',
+    blue: 'text-indigo-600 bg-indigo-50',
+    green: 'text-emerald-600 bg-emerald-50',
     emerald: 'text-emerald-600 bg-emerald-50',
     red: 'text-red-600 bg-red-50',
-    rose: 'text-rose-600 bg-rose-50',
+    rose: 'text-red-600 bg-red-50',
     orange: 'text-orange-600 bg-orange-50',
-    purple: 'text-purple-600 bg-purple-50',
-    gray: 'text-gray-600 bg-gray-50',
+    purple: 'text-indigo-600 bg-indigo-50',
+    gray: 'text-slate-600 bg-slate-50',
   };
 
   const safeValue = Number.isFinite(value) ? value : 0;
@@ -458,14 +458,14 @@ const MetricCard: React.FC<MetricCardProps> = ({
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="bg-white rounded-2xl border border-gray-200 p-4 hover:shadow-md transition-shadow flex flex-col items-center text-center relative overflow-hidden"
+      className="bg-white rounded-2xl border border-slate-200 p-4 hover:shadow-md transition-shadow flex flex-col items-center text-center relative overflow-hidden"
     >
       {Icon && (
         <div className={`absolute top-3 right-3 w-6 h-6 rounded-lg ${colorClasses[color]} flex items-center justify-center`}>
           <Icon className="w-3 h-3" />
         </div>
       )}
-      <span className="text-xs text-gray-500 mb-1">{label}</span>
+      <span className="text-xs text-slate-500 mb-1">{label}</span>
       <div className={`text-2xl font-bold ${colorClasses[color].split(' ')[0]}`}>
         {formattedValue}
       </div>
@@ -475,7 +475,7 @@ const MetricCard: React.FC<MetricCardProps> = ({
 
 const EmptyChart: React.FC = () => {
   return (
-    <div className="h-[300px] rounded-2xl border border-dashed border-gray-200 flex items-center justify-center text-sm text-gray-400">
+    <div className="h-[300px] rounded-2xl border border-dashed border-slate-200 flex items-center justify-center text-sm text-slate-400">
       暂无数据
     </div>
   );

@@ -255,10 +255,10 @@ export const AvatarUpload: React.FC<AvatarUploadProps> = ({
           'w-32 h-32 rounded-full overflow-hidden',
           'border-4 border-dashed transition-all duration-300',
           dragOver
-            ? 'border-blue-500 bg-blue-50'
+            ? 'border-indigo-500 bg-indigo-50'
             : disabled
-            ? 'border-gray-300 bg-gray-100 cursor-not-allowed'
-            : 'border-gray-300 hover:border-gray-400 bg-white',
+            ? 'border-slate-300 bg-slate-100 cursor-not-allowed'
+            : 'border-slate-300 hover:border-slate-400 bg-white',
           uploading && 'pointer-events-none'
         )}
         onClick={handleClick}
@@ -278,8 +278,8 @@ export const AvatarUpload: React.FC<AvatarUploadProps> = ({
             }}
           />
         ) : (
-          <div className="w-full h-full flex items-center justify-center bg-gray-100">
-            <Camera className="w-8 h-8 text-gray-400" />
+          <div className="w-full h-full flex items-center justify-center bg-slate-100">
+            <Camera className="w-8 h-8 text-slate-400" />
           </div>
         )}
 
@@ -300,14 +300,14 @@ export const AvatarUpload: React.FC<AvatarUploadProps> = ({
             {previewUrl ? (
               <div className="flex space-x-2">
                 <button
-                  className="p-2 bg-white rounded-full shadow-lg hover:bg-gray-100 transition-colors"
+                  className="p-2 bg-white rounded-full shadow-lg hover:bg-slate-100 transition-colors"
                   onClick={(e) => {
                     e.stopPropagation();
                     handleClick();
                   }}
                   title="更换头像"
                 >
-                  <Camera className="w-4 h-4 text-gray-700" />
+                  <Camera className="w-4 h-4 text-slate-700" />
                 </button>
                 <button
                   className="p-2 bg-white rounded-full shadow-lg hover:bg-red-100 transition-colors"
@@ -331,9 +331,9 @@ export const AvatarUpload: React.FC<AvatarUploadProps> = ({
 
         {/* 进度条 */}
         {uploading && (
-          <div className="absolute bottom-0 left-0 right-0 h-1 bg-gray-200">
+          <div className="absolute bottom-0 left-0 right-0 h-1 bg-slate-200">
             <div
-              className="h-full bg-blue-500 transition-all duration-300"
+              className="h-full bg-indigo-500 transition-all duration-300"
               style={{ width: `${uploadProgress}%` }}
             />
           </div>
@@ -360,7 +360,7 @@ export const AvatarUpload: React.FC<AvatarUploadProps> = ({
 
       {/* 成功提示 */}
       {previewUrl && currentAvatar !== previewUrl && !uploading && !error && (
-        <div className="mt-2 flex items-center space-x-2 text-green-600">
+        <div className="mt-2 flex items-center space-x-2 text-emerald-600">
           <CheckCircle className="w-4 h-4 flex-shrink-0" />
           <span className="text-sm">头像更新成功</span>
         </div>
@@ -368,7 +368,7 @@ export const AvatarUpload: React.FC<AvatarUploadProps> = ({
 
       {/* 上传提示 */}
       {settings && !previewUrl && !error && (
-        <div className="mt-4 text-xs text-gray-500 space-y-1">
+        <div className="mt-4 text-xs text-slate-500 space-y-1">
           <div>支持格式: {settings.allowed_types.join(', ')}</div>
           <div>最大大小: {settings.max_size_mb}MB</div>
           <div>推荐尺寸: {settings.recommended_dimensions.width}×{settings.recommended_dimensions.height}</div>

@@ -57,7 +57,7 @@ const SessionList: React.FC = () => {
     if (loading && (!sessions || !Array.isArray(sessions) || sessions.length === 0)) {
         return (
             <div className="flex items-center justify-center py-8">
-                <div className="text-sm text-gray-400">加载中...</div>
+                <div className="text-sm text-slate-400">加载中...</div>
             </div>
         );
     }
@@ -65,9 +65,9 @@ const SessionList: React.FC = () => {
     if (!sessions || !Array.isArray(sessions) || sessions.length === 0) {
         return (
             <div className="flex flex-col items-center justify-center py-8 text-center">
-                <MessageCircle className="w-12 h-12 text-gray-300 mb-2" />
-                <p className="text-sm text-gray-400">{isAuthReady ? '暂无对话' : '请先登录后使用 QuantBot'}</p>
-                <p className="text-xs text-gray-300 mt-1">{isAuthReady ? '点击上方按钮开始新对话' : '登录完成后会自动加载会话'}</p>
+                <MessageCircle className="w-12 h-12 text-slate-300 mb-2" />
+                <p className="text-sm text-slate-400">{isAuthReady ? '暂无对话' : '请先登录后使用 QuantBot'}</p>
+                <p className="text-xs text-slate-300 mt-1">{isAuthReady ? '点击上方按钮开始新对话' : '登录完成后会自动加载会话'}</p>
             </div>
         );
     }
@@ -115,7 +115,7 @@ const SessionGroup: React.FC<SessionGroupProps> = ({ title, sessions }) => {
             exit={{ opacity: 0, height: 0 }}
             className="mb-4"
         >
-            <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 px-2">
+            <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 px-2">
                 {title}
             </h4>
             <div className="space-y-1">

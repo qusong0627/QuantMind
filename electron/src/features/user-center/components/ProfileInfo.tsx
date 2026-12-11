@@ -95,7 +95,7 @@ export const ProfileInfo: React.FC<ProfileInfoProps> = ({ userId }) => {
             {/* 左侧：头像和账号信息 */}
             <div style={{ width: 260, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 20 }}>
                 {/* 头像区域 */}
-                <div className="bg-white rounded-xl border border-gray-200 p-6 text-center shadow-sm">
+                <div className="bg-white rounded-xl border border-slate-200 p-6 text-center shadow-sm">
                     <Avatar
                         size={90}
                         src={profile.avatar && !profile.avatar.includes('default_avatar.png') ? profile.avatar : defaultLogo}
@@ -120,7 +120,7 @@ export const ProfileInfo: React.FC<ProfileInfoProps> = ({ userId }) => {
                 </div>
 
                 {/* 账号信息 */}
-                <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
+                <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
                     <h4 className="mb-3 text-xs font-bold text-slate-800 uppercase tracking-wider">账号信息</h4>
                     <div className="text-xs space-y-2">
                         <div className="flex justify-between">
@@ -146,7 +146,7 @@ export const ProfileInfo: React.FC<ProfileInfoProps> = ({ userId }) => {
             </div>
 
             {/* 右侧：表单区域 */}
-            <div className="flex-1 bg-white rounded-xl border border-gray-200 p-5 shadow-sm flex flex-col">
+            <div className="flex-1 bg-white rounded-xl border border-slate-200 p-5 shadow-sm flex flex-col">
                 <div className="flex justify-between items-center mb-4">
                     <h3 className="text-sm font-bold text-slate-800">基本资料</h3>
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
@@ -205,7 +205,7 @@ export const ProfileInfo: React.FC<ProfileInfoProps> = ({ userId }) => {
                                         type="primary"
                                         onClick={handleSave}
                                         loading={updateStatus === 'loading'}
-                                        className="rounded-lg bg-blue-600 font-bold px-6"
+                                        className="rounded-lg bg-indigo-600 font-bold px-6"
                                     >
                                         保存更新
                                     </Button>

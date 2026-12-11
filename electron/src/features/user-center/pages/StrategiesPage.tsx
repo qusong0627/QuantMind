@@ -117,14 +117,14 @@ const StrategiesPage: React.FC<StrategiesPageProps> = ({ userId }) => {
 
   const getStatusTag = (status: StrategyStatus) => {
     const statusMap: Record<StrategyStatus, { bg: string; text: string; color: string }> = {
-      draft: { bg: 'bg-gray-50', color: 'text-gray-500', text: '草稿' },
-      repository: { bg: 'bg-blue-50', color: 'text-blue-600', text: '仓库' },
-      live_trading: { bg: 'bg-green-50', color: 'text-green-600', text: '模拟中' },
+      draft: { bg: 'bg-slate-50', color: 'text-slate-500', text: '草稿' },
+      repository: { bg: 'bg-indigo-50', color: 'text-indigo-600', text: '仓库' },
+      live_trading: { bg: 'bg-emerald-50', color: 'text-emerald-600', text: '模拟中' },
       active: { bg: 'bg-emerald-50', color: 'text-emerald-600', text: '已激活' },
       inactive: { bg: 'bg-slate-50', color: 'text-slate-400', text: '未激活' },
       paused: { bg: 'bg-amber-50', color: 'text-amber-600', text: '已暂停' },
-      archived: { bg: 'bg-rose-50', color: 'text-rose-400', text: '已归档' },
-      backtesting: { bg: 'bg-blue-50', color: 'text-blue-600', text: '回测中' },
+      archived: { bg: 'bg-red-50', color: 'text-red-400', text: '已归档' },
+      backtesting: { bg: 'bg-indigo-50', color: 'text-indigo-600', text: '回测中' },
     };
     const config = statusMap[status] || { bg: 'bg-slate-50', color: 'text-slate-400', text: status };
     return (
@@ -179,7 +179,7 @@ const StrategiesPage: React.FC<StrategiesPageProps> = ({ userId }) => {
       key: 'return',
       width: 120,
       render: (value: number) => (
-        <span className={`text-sm font-black font-mono ${value >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
+        <span className={`text-sm font-black font-mono ${value >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
           {value >= 0 ? '+' : ''}{value?.toFixed(2)}%
         </span>
       ),
@@ -197,7 +197,7 @@ const StrategiesPage: React.FC<StrategiesPageProps> = ({ userId }) => {
       key: 'drawdown',
       width: 100,
       render: (value: number) => (
-        <span className="text-sm font-bold text-rose-400 font-mono">-{Math.abs(value || 0).toFixed(2)}%</span>
+        <span className="text-sm font-bold text-red-400 font-mono">-{Math.abs(value || 0).toFixed(2)}%</span>
       ),
     },
     {
@@ -223,7 +223,7 @@ const StrategiesPage: React.FC<StrategiesPageProps> = ({ userId }) => {
         <div className="flex items-center gap-1">
           <button
             onClick={() => handleViewDetail(record.strategy_id)}
-            className="p-2 hover:bg-blue-50 text-slate-400 hover:text-blue-500 rounded-xl transition-colors"
+            className="p-2 hover:bg-indigo-50 text-slate-400 hover:text-indigo-500 rounded-xl transition-colors"
             title="查看详情"
           >
             <Eye size={16} />
@@ -233,7 +233,7 @@ const StrategiesPage: React.FC<StrategiesPageProps> = ({ userId }) => {
               onClick={() => handleEdit(record)}
               className={`p-2 rounded-xl transition-colors ${record.status === 'repository'
                 ? 'hover:bg-orange-50 text-slate-400 hover:text-orange-500'
-                : 'hover:bg-purple-50 text-slate-400 hover:text-purple-500'
+                : 'hover:bg-indigo-50 text-slate-400 hover:text-indigo-500'
                 }`}
               title={record.status === 'repository' ? '编辑（将降级到草稿）' : '编辑策略'}
             >
@@ -243,7 +243,7 @@ const StrategiesPage: React.FC<StrategiesPageProps> = ({ userId }) => {
           {record.status !== 'live_trading' && (
             <button
               onClick={() => handleDeleteClick(record)}
-              className="p-2 hover:bg-rose-50 text-slate-400 hover:text-rose-500 rounded-xl transition-colors"
+              className="p-2 hover:bg-red-50 text-slate-400 hover:text-red-500 rounded-xl transition-colors"
               title="删除策略"
             >
               {deleteStatus === 'loading' ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Trash2 size={16} />}
@@ -263,7 +263,7 @@ const StrategiesPage: React.FC<StrategiesPageProps> = ({ userId }) => {
             <SearchIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
               placeholder="搜索策略..."
-              className="pl-10 pr-4 py-2 bg-white border border-gray-200 rounded-xl text-sm font-medium focus:ring-4 focus:ring-blue-500/10 outline-none transition-all w-64 shadow-sm"
+              className="pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:ring-4 focus:ring-indigo-500/10 outline-none transition-all w-64 shadow-sm"
               onChange={(e) => handleFilterChange({ search: e.target.value })}
             />
           </div>
@@ -294,7 +294,7 @@ const StrategiesPage: React.FC<StrategiesPageProps> = ({ userId }) => {
             <SwapOutlined className="text-xs" />
             <span>策略对比</span>
           </button>
-          <button className="flex items-center gap-2 px-6 py-2 bg-gradient-to-r from-blue-500 to-purple-600 text-white rounded-xl font-black text-sm shadow-md hover:shadow-lg transition-all active:scale-95">
+          <button className="flex items-center gap-2 px-6 py-2 bg-indigo-600 text-white rounded-xl font-black text-sm shadow-md hover:shadow-lg transition-all active:scale-95">
             <Plus className="w-4 h-4" />
             <span>创建新策略</span>
           </button>
@@ -302,7 +302,7 @@ const StrategiesPage: React.FC<StrategiesPageProps> = ({ userId }) => {
       </div>
 
       {/* 策略列表 */}
-      <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <Table
           columns={columns}
           dataSource={strategies}
@@ -342,13 +342,13 @@ const StrategiesPage: React.FC<StrategiesPageProps> = ({ userId }) => {
         {strategyToDelete && (
           <div className="space-y-3">
             <p>确定要删除以下策略吗？</p>
-            <div className="bg-gray-50 p-3 rounded-lg">
-              <div className="font-semibold text-gray-800 mb-2">{strategyToDelete.name || strategyToDelete.strategy_name}</div>
-              <div className="text-sm text-gray-600 space-y-1">
+            <div className="bg-slate-50 p-3 rounded-lg">
+              <div className="font-semibold text-slate-800 mb-2">{strategyToDelete.name || strategyToDelete.strategy_name}</div>
+              <div className="text-sm text-slate-600 space-y-1">
                 <div>状态: {getStatusTag(strategyToDelete.status)}</div>
                 <div>创建时间: {new Date(strategyToDelete.created_at).toLocaleString('zh-CN')}</div>
                 {strategyToDelete.performance_summary && (
-                  <div className="mt-2 pt-2 border-t border-gray-200">
+                  <div className="mt-2 pt-2 border-t border-slate-200">
                     <div>收益率: {strategyToDelete.performance_summary.total_return_pct?.toFixed(2)}%</div>
                     <div>夏普比率: {strategyToDelete.performance_summary.sharpe_ratio?.toFixed(2)}</div>
                   </div>

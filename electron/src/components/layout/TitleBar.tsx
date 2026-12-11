@@ -76,7 +76,7 @@ export const TitleBar: React.FC = () => {
 
       case 'available':
         return (
-          <div className="flex items-center gap-1.5 px-3 h-6 mr-3 text-xs font-medium text-blue-600 bg-blue-50 rounded-full border border-blue-200">
+          <div className="flex items-center gap-1.5 px-3 h-6 mr-3 text-xs font-medium text-indigo-600 bg-indigo-50 rounded-full border border-indigo-200">
             <Download className="w-3 h-3 animate-bounce" />
             正在下载{updateVersion ? ` v${updateVersion}` : '新版本'}
           </div>
@@ -84,11 +84,11 @@ export const TitleBar: React.FC = () => {
 
       case 'downloading':
         return (
-          <div className="flex items-center gap-2 px-3 h-6 mr-3 min-w-[160px] text-xs font-medium text-blue-600 bg-blue-50 rounded-full border border-blue-200">
+          <div className="flex items-center gap-2 px-3 h-6 mr-3 min-w-[160px] text-xs font-medium text-indigo-600 bg-indigo-50 rounded-full border border-indigo-200">
             <Download className="w-3 h-3 shrink-0" />
-            <div className="relative flex-1 h-1.5 bg-blue-200 rounded-full overflow-hidden">
+            <div className="relative flex-1 h-1.5 bg-indigo-200 rounded-full overflow-hidden">
               <div
-                className="absolute left-0 top-0 h-full bg-blue-500 rounded-full transition-all duration-300"
+                className="absolute left-0 top-0 h-full bg-indigo-500 rounded-full transition-all duration-300"
                 style={{ width: `${downloadProgress}%` }}
               />
             </div>
@@ -100,7 +100,7 @@ export const TitleBar: React.FC = () => {
         return (
           <button
             onClick={handleRestartToUpdate}
-            className="flex items-center justify-center gap-1.5 px-3 h-6 mr-3 text-xs font-medium text-white bg-gradient-to-r from-blue-500 to-indigo-500 rounded-full shadow-sm hover:from-blue-600 hover:to-indigo-600 transition-all animate-pulse"
+            className="flex items-center justify-center gap-1.5 px-3 h-6 mr-3 text-xs font-medium text-white bg-indigo-600 rounded-full shadow-sm hover:bg-indigo-700 transition-all animate-pulse"
             title={`新版本${updateVersion ? ` v${updateVersion}` : ''}已下载完成，点击重启安装`}
           >
             <RefreshCw className="w-3.5 h-3.5" />

@@ -125,24 +125,24 @@ const SettingsCenter: React.FC<SettingsCenterProps> = ({ userId, isActive }) => 
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
-      <div className="px-4 pt-4 pb-3 border-b border-gray-200 bg-gray-50/30 shrink-0">
-        <h3 className="text-xl font-bold text-gray-800 flex items-center">
-          <Settings className="mr-3 text-blue-600" size={24} />
+      <div className="px-4 pt-4 pb-3 border-b border-slate-200 bg-slate-50/30 shrink-0">
+        <h3 className="text-xl font-bold text-slate-800 flex items-center">
+          <Settings className="mr-3 text-indigo-600" size={24} />
           模拟交易设置
         </h3>
-        <p className="text-xs text-gray-500 mt-1">
+        <p className="text-xs text-slate-500 mt-1">
           管理接入凭证与 API 密钥。
         </p>
       </div>
 
       {/* 顶部切换按钮 */}
-      <div className="px-4 py-3 bg-gray-50/30 shrink-0 flex items-center gap-2">
+      <div className="px-4 py-3 bg-slate-50/30 shrink-0 flex items-center gap-2">
         <button
           onClick={() => setActiveTab('credentials')}
           className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
             activeTab === 'credentials'
               ? 'bg-white text-indigo-700 border border-indigo-200 shadow-sm'
-              : 'bg-white/60 text-gray-500 border border-gray-200 hover:text-gray-700'
+              : 'bg-white/60 text-slate-500 border border-slate-200 hover:text-slate-700'
           }`}
         >
           <Key size={13} className="inline mr-1.5 -mt-0.5" />
@@ -154,7 +154,7 @@ const SettingsCenter: React.FC<SettingsCenterProps> = ({ userId, isActive }) => 
           className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
             activeTab === 'brokers'
               ? 'bg-white text-indigo-700 border border-indigo-200 shadow-sm'
-              : 'bg-white/60 text-gray-500 border border-gray-200 hover:text-gray-700'
+              : 'bg-white/60 text-slate-500 border border-slate-200 hover:text-slate-700'
           }`}
         >
           <BankOutlined className="inline mr-1.5 -mt-0.5" />
@@ -166,8 +166,8 @@ const SettingsCenter: React.FC<SettingsCenterProps> = ({ userId, isActive }) => 
           onClick={() => setActiveTab('mirror')}
           className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
             activeTab === 'mirror'
-              ? 'bg-white text-rose-700 border border-rose-200 shadow-sm'
-              : 'bg-white/60 text-gray-500 border border-gray-200 hover:text-gray-700'
+              ? 'bg-white text-red-700 border border-red-200 shadow-sm'
+              : 'bg-white/60 text-slate-500 border border-slate-200 hover:text-slate-700'
           }`}
         >
           <ShieldAlert size={13} className="inline mr-1.5 -mt-0.5" />
@@ -179,7 +179,7 @@ const SettingsCenter: React.FC<SettingsCenterProps> = ({ userId, isActive }) => 
       {/* 内容区：两个面板各自独立滚动 */}
       <div className="flex-1 min-h-0 px-4 pb-4">
         <div
-          className={`h-full bg-white rounded-3xl border border-gray-200 shadow-sm overflow-y-auto custom-scrollbar ${
+          className={`h-full bg-white rounded-3xl border border-slate-200 shadow-sm overflow-y-auto custom-scrollbar ${
             activeTab === 'credentials' ? '' : 'hidden'
           }`}
         >
@@ -187,8 +187,8 @@ const SettingsCenter: React.FC<SettingsCenterProps> = ({ userId, isActive }) => 
           <div className="space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="text-sm font-bold text-gray-900">接入凭证</div>
-                <div className="text-xs text-gray-500 mt-1">
+                <div className="text-sm font-bold text-slate-900">接入凭证</div>
+                <div className="text-xs text-slate-500 mt-1">
                   Access Key 用于鉴权，Secret Key 仅在重置后展示一次，请立即保存。
                 </div>
               </div>
@@ -203,27 +203,27 @@ const SettingsCenter: React.FC<SettingsCenterProps> = ({ userId, isActive }) => 
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-2xl border border-gray-100 bg-white px-4 py-3 min-w-0">
+              <div className="rounded-2xl border border-slate-100 bg-white px-4 py-3 min-w-0">
                 <div className="flex items-center gap-2 mb-2">
                   <div className="p-2 bg-indigo-50 rounded-xl text-indigo-600 shrink-0">
                     <Key size={18} />
                   </div>
-                  <div className="text-xs text-gray-500">Access Key</div>
+                  <div className="text-xs text-slate-500">Access Key</div>
                 </div>
                 <div className="min-w-0">
-                    <div className="flex items-center gap-2 min-w-0 bg-white px-3 py-2 rounded-2xl border border-gray-100">
+                    <div className="flex items-center gap-2 min-w-0 bg-white px-3 py-2 rounded-2xl border border-slate-100">
                       <code className="text-xs font-mono text-indigo-700 truncate flex-1">
                         {keyInfo ? (showAccessKey ? keyInfo.access_key : maskValue(keyInfo.access_key)) : '-'}
                       </code>
                       {keyInfo && (
                         <>
-                          <button onClick={() => setShowAccessKey(!showAccessKey)} className="p-1 text-gray-500 hover:text-gray-700">
+                          <button onClick={() => setShowAccessKey(!showAccessKey)} className="p-1 text-slate-500 hover:text-slate-700">
                             {showAccessKey ? <EyeOff size={14} /> : <Eye size={14} />}
                           </button>
-                          <button onClick={() => handleCopy(keyInfo.access_key, 'access_key')} className="p-1 text-gray-500 hover:text-indigo-600">
-                            {copied === 'access_key' ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
+                          <button onClick={() => handleCopy(keyInfo.access_key, 'access_key')} className="p-1 text-slate-500 hover:text-indigo-600">
+                            {copied === 'access_key' ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
                           </button>
-                          <div className={`hidden sm:flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold ${keyInfo.is_active ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                          <div className={`hidden sm:flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold ${keyInfo.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
                             <ShieldCheck size={10} />
                             {keyInfo.is_active ? '可用' : '已禁用'}
                           </div>
@@ -233,26 +233,26 @@ const SettingsCenter: React.FC<SettingsCenterProps> = ({ userId, isActive }) => 
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-gray-100 bg-white px-4 py-3 min-w-0">
+              <div className="rounded-2xl border border-slate-100 bg-white px-4 py-3 min-w-0">
                 <div className="flex items-center gap-2 mb-2">
                   <div className="p-2 bg-amber-50 rounded-xl text-amber-700 shrink-0">
                     <Key size={18} />
                   </div>
-                  <div className="text-xs text-gray-500">Secret Key</div>
+                  <div className="text-xs text-slate-500">Secret Key</div>
                 </div>
                 <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <div className="flex items-center gap-2 bg-white px-3 py-2 rounded-2xl border border-gray-100 flex-1 min-w-0">
+                      <div className="flex items-center gap-2 bg-white px-3 py-2 rounded-2xl border border-slate-100 flex-1 min-w-0">
                         <code className="text-xs font-mono text-amber-900 truncate flex-1">
                           {secretKey ? (showSecretKey ? secretKey : maskValue(secretKey)) : '未展示，点击右侧按钮重新生成'}
                         </code>
                         {secretKey && (
                           <>
-                            <button onClick={() => setShowSecretKey(!showSecretKey)} className="p-1 text-gray-500 hover:text-gray-700">
+                            <button onClick={() => setShowSecretKey(!showSecretKey)} className="p-1 text-slate-500 hover:text-slate-700">
                               {showSecretKey ? <EyeOff size={14} /> : <Eye size={14} />}
                             </button>
-                            <button onClick={() => handleCopy(secretKey, 'secret_key')} className="p-1 text-gray-500 hover:text-amber-700">
-                              {copied === 'secret_key' ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
+                            <button onClick={() => handleCopy(secretKey, 'secret_key')} className="p-1 text-slate-500 hover:text-amber-700">
+                              {copied === 'secret_key' ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
                             </button>
                           </>
                         )}
@@ -260,7 +260,7 @@ const SettingsCenter: React.FC<SettingsCenterProps> = ({ userId, isActive }) => 
                       <button
                         onClick={rotateSecret}
                         disabled={!keyInfo || loading}
-                        className="shrink-0 px-3 py-2 rounded-xl bg-gray-900 text-white text-xs font-bold hover:bg-black disabled:opacity-50"
+                        className="shrink-0 px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-black disabled:opacity-50"
                       >
                         重置密钥
                       </button>
@@ -271,7 +271,7 @@ const SettingsCenter: React.FC<SettingsCenterProps> = ({ userId, isActive }) => 
 
             <div className="rounded-2xl border border-indigo-100 bg-indigo-50/40 px-5 py-4">
               <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 text-sm font-bold text-gray-900">
+                <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
                   <BookOpen size={16} className="text-indigo-600" />
                   外部系统接入指南
                 </div>
@@ -286,11 +286,11 @@ const SettingsCenter: React.FC<SettingsCenterProps> = ({ userId, isActive }) => 
                 </a>
               </div>
 
-              <p className="mt-2 text-xs leading-5 text-gray-500">
+              <p className="mt-2 text-xs leading-5 text-slate-500">
                 使用上方 Access Key / Secret Key，通过 REST API 或 Python SDK 读取新闻情绪、推理结果与模拟盘持仓。
               </p>
 
-              <ol className="mt-3 space-y-3 text-xs text-gray-600">
+              <ol className="mt-3 space-y-3 text-xs text-slate-600">
                 <li className="flex items-start gap-2.5">
                   <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[10px] font-bold text-indigo-700">
                     1
@@ -312,7 +312,7 @@ const SettingsCenter: React.FC<SettingsCenterProps> = ({ userId, isActive }) => 
                         className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
                       >
                         {copied === 'install_cmd' ? (
-                          <Check size={13} className="text-green-500" />
+                          <Check size={13} className="text-emerald-500" />
                         ) : (
                           <Copy size={13} />
                         )}
@@ -334,7 +334,7 @@ const SettingsCenter: React.FC<SettingsCenterProps> = ({ userId, isActive }) => 
                 </li>
               </ol>
 
-              <p className="mt-3 text-[11px] text-gray-400">
+              <p className="mt-3 text-[11px] text-slate-400">
                 详细说明：
                 <a
                   href="https://oss.quantmindai.cn/sdk.html"
@@ -353,7 +353,7 @@ const SettingsCenter: React.FC<SettingsCenterProps> = ({ userId, isActive }) => 
         {/* 券商实盘接入卡片（仅保留模拟交易：不挂载，避免触发实盘接口与轮询；恢复把 SHOW_REAL_ENTRIES 置 true） */}
         {SHOW_REAL_ENTRIES && (
         <div
-          className={`h-full bg-white rounded-3xl border border-gray-200 shadow-sm overflow-y-auto custom-scrollbar ${
+          className={`h-full bg-white rounded-3xl border border-slate-200 shadow-sm overflow-y-auto custom-scrollbar ${
             activeTab === 'brokers' ? '' : 'hidden'
           }`}
         >
@@ -367,7 +367,7 @@ const SettingsCenter: React.FC<SettingsCenterProps> = ({ userId, isActive }) => 
         {/* 大 QMT 真单镜像（仅 A 股，同上不挂载） */}
         {SHOW_REAL_ENTRIES && (
         <div
-          className={`h-full bg-white rounded-3xl border border-gray-200 shadow-sm overflow-y-auto custom-scrollbar ${
+          className={`h-full bg-white rounded-3xl border border-slate-200 shadow-sm overflow-y-auto custom-scrollbar ${
             activeTab === 'mirror' ? '' : 'hidden'
           }`}
         >

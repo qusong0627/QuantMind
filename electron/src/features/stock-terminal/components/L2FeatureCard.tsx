@@ -19,7 +19,7 @@ export function StrengthBadge({ pct }: { pct: number | null }) {
     return <span className="text-[9px] leading-none px-1.5 py-0.5 rounded bg-slate-50 text-slate-300 font-bold shrink-0">--</span>;
   }
   if (pct >= 0.8) {
-    return <span className="text-[9px] leading-none px-1.5 py-0.5 rounded bg-rose-100 text-rose-600 font-black shrink-0">强·{Math.round(pct * 100)}%</span>;
+    return <span className="text-[9px] leading-none px-1.5 py-0.5 rounded bg-red-50 border border-red-200 text-red-700 font-black shrink-0">强·{Math.round(pct * 100)}%</span>;
   }
   if (pct >= 0.5) {
     return <span className="text-[9px] leading-none px-1.5 py-0.5 rounded bg-amber-100 text-amber-600 font-bold shrink-0">中·{Math.round(pct * 100)}%</span>;
@@ -48,7 +48,7 @@ interface Props {
 /** 单因子卡片：名称+强度徽标 / 值+ICIR / 全市场百分位进度条，hover 看含义 */
 function FactorTile({ f }: { f: L2FeatureData['factors'][number] }) {
   const pct = f.pct_rank;
-  const barColor = pct == null ? 'bg-slate-200' : pct >= 0.8 ? 'bg-rose-400' : pct >= 0.5 ? 'bg-amber-400' : 'bg-slate-300';
+  const barColor = pct == null ? 'bg-slate-200' : pct >= 0.8 ? 'bg-red-500' : pct >= 0.5 ? 'bg-amber-400' : 'bg-slate-300';
   const content = (
     <div className="text-[10px] leading-relaxed max-w-60">
       <div className="font-black text-slate-800">
@@ -91,7 +91,7 @@ export function L2FeatureCard({ l2, signalDate }: Props) {
       <div className="bg-white/70 rounded-2xl border border-slate-100 p-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5">
-            <span className="w-6 h-6 rounded-lg bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-500">
+            <span className="w-6 h-6 rounded-lg bg-red-50 border border-red-100 flex items-center justify-center text-red-600">
               <Layers className="w-3.5 h-3.5" />
             </span>
             <span className="text-xs font-black text-slate-700">L2 微观结构因子</span>

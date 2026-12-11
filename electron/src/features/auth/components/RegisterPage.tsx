@@ -227,7 +227,7 @@ const RegisterPage: React.FC = () => {
   // 响应式样式
   const containerStyle = useMemo(() => ({
     minHeight: '100vh',
-    background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+    background: '#f4f6f8',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -240,7 +240,7 @@ const RegisterPage: React.FC = () => {
     borderRadius: isMobile ? 0 : '12px',
     boxShadow: isMobile ? 'none' : '0 8px 32px rgba(0, 0, 0, 0.1)',
     margin: isMobile ? 0 : 'auto',
-    background: 'linear-gradient(135deg, #f5f7fa 0%, #e8ecf0 100%)',
+    background: '#f4f6f8',
   }), [isMobile]);
 
   // 初始加载状态
@@ -430,7 +430,7 @@ const RegisterPage: React.FC = () => {
               style={{
                 height: isMobile ? '44px' : '48px',
                 borderRadius: '8px',
-                background: 'linear-gradient(135deg, #1890ff, #722ed1)',
+                background: '#4f46e5',
                 border: 'none',
                 fontSize: isMobile ? '16px' : '16px',
                 fontWeight: 'bold',

@@ -82,9 +82,9 @@ const UserCenterPage: React.FC = () => {
   if (authLoading) {
     return (
       <div className="min-h-screen bg-[#f8fafc] p-4 flex items-center justify-center">
-        <div className="bg-white rounded-2xl p-12 flex flex-col items-center gap-4 shadow-sm border border-gray-100">
-          <LogOut className="w-8 h-8 text-blue-500 animate-pulse opacity-40" />
-          <p className="text-sm font-bold text-gray-400 uppercase tracking-widest">Verifying Identity...</p>
+        <div className="bg-white rounded-2xl p-12 flex flex-col items-center gap-4 shadow-sm border border-slate-100">
+          <LogOut className="w-8 h-8 text-indigo-500 animate-pulse opacity-40" />
+          <p className="text-sm font-bold text-slate-400 uppercase tracking-widest">Verifying Identity...</p>
         </div>
       </div>
     );
@@ -108,24 +108,24 @@ const UserCenterPage: React.FC = () => {
     if (syncTimeout) {
       return (
         <div className="min-h-screen bg-[#f8fafc] p-4 flex items-center justify-center">
-          <div className="bg-white rounded-2xl p-12 flex flex-col items-center gap-6 shadow-md border border-gray-100 max-w-sm text-center">
+          <div className="bg-white rounded-2xl p-12 flex flex-col items-center gap-6 shadow-md border border-slate-100 max-w-sm text-center">
             <div className="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center">
               <LogOut className="w-8 h-8 text-red-500" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-gray-800 mb-2">同步个人资料超时</h3>
-              <p className="text-sm text-gray-500">无法从服务器获取您的身份信息，可能是网络连接问题或登录已失效。</p>
+              <h3 className="text-lg font-bold text-slate-800 mb-2">同步个人资料超时</h3>
+              <p className="text-sm text-slate-500">无法从服务器获取您的身份信息，可能是网络连接问题或登录已失效。</p>
             </div>
             <div className="flex flex-col w-full gap-3">
               <button
                 onClick={() => window.location.reload()}
-                className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold transition-all shadow-lg shadow-indigo-200"
+                className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold transition-all shadow-sm"
               >
                 重试同步
               </button>
               <button
                 onClick={handleLogout}
-                className="w-full py-3 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-xl font-bold transition-all"
+                className="w-full py-3 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl font-bold transition-all"
               >
                 重新登录
               </button>
@@ -137,9 +137,9 @@ const UserCenterPage: React.FC = () => {
 
     return (
       <div className="min-h-screen bg-[#f8fafc] p-4 flex items-center justify-center">
-        <div className="bg-white rounded-2xl p-12 flex flex-col items-center gap-4 shadow-sm border border-gray-100">
+        <div className="bg-white rounded-2xl p-12 flex flex-col items-center gap-4 shadow-sm border border-slate-100">
           <Settings2 className="w-8 h-8 text-indigo-500 animate-spin opacity-40" />
-          <p className="text-sm font-bold text-gray-400 uppercase tracking-widest">Syncing Profile...</p>
+          <p className="text-sm font-bold text-slate-400 uppercase tracking-widest">Syncing Profile...</p>
         </div>
       </div>
     );
@@ -248,27 +248,27 @@ const UserCenterPage: React.FC = () => {
   return (
     <div className="w-full h-full bg-[#f8fafc] p-6 overflow-hidden">
       <div
-        className="bg-white border border-gray-200 shadow-sm flex flex-col w-full h-full rounded-[32px] overflow-hidden"
+        className="bg-white border border-slate-200 shadow-sm flex flex-col w-full h-full rounded-[32px] overflow-hidden"
       >
         {/* 顶部标题栏 - 对齐回测中心 */}
-        <div className="flex-shrink-0 bg-white border-b border-gray-200 px-6 flex items-center justify-between z-10"
+        <div className="flex-shrink-0 bg-white border-b border-slate-200 px-6 flex items-center justify-between z-10"
           style={{ height: '60px' }}
         >
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-md">
+            <div className="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center shadow-md">
               <User className="w-5 h-5 text-white" />
             </div>
             <div>
-              <h1 className="text-lg font-bold text-gray-800 leading-tight">用户个人中心</h1>
-              <p className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold">User Dashboard & Settings</p>
+              <h1 className="text-lg font-bold text-slate-800 leading-tight">用户个人中心</h1>
+              <p className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">User Dashboard & Settings</p>
             </div>
           </div>
 
           <div className="flex items-center gap-4">
-            <div className="text-xs text-gray-400 font-medium italic">
+            <div className="text-xs text-slate-400 font-medium italic">
               数据更新: {lastFetchedAtLabel || '刚刚'}
             </div>
-            <div className="h-4 w-[1px] bg-gray-200 mx-1" />
+            <div className="h-4 w-[1px] bg-slate-200 mx-1" />
             <button
               onClick={handleLogout}
               className="p-2 hover:bg-red-50 text-slate-500 hover:text-red-600 rounded-xl transition-colors group"
@@ -290,8 +290,8 @@ const UserCenterPage: React.FC = () => {
             <div className="bg-white rounded-[32px] border border-slate-100 p-6 mb-6">
               {profileLoading ? (
                 <div className="flex flex-col items-center gap-2 py-6">
-                  <LogOut className="w-6 h-6 animate-pulse text-blue-500 opacity-20" />
-                  <span className="text-xs text-gray-400 font-bold uppercase tracking-widest">Loading...</span>
+                  <LogOut className="w-6 h-6 animate-pulse text-indigo-500 opacity-20" />
+                  <span className="text-xs text-slate-400 font-bold uppercase tracking-widest">Loading...</span>
                 </div>
               ) : (
                 <div className="flex items-center gap-10">
@@ -312,7 +312,7 @@ const UserCenterPage: React.FC = () => {
                       <h2 className="text-2xl font-black text-slate-800 tracking-tight">
                         {profile?.username || user?.username || '量化交易者'}
                       </h2>
-                      <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-widest ${profile?.trading_experience === 'advanced' ? 'bg-amber-100 text-amber-600' : 'bg-blue-100 text-blue-600'
+                      <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-widest ${profile?.trading_experience === 'advanced' ? 'bg-amber-100 text-amber-600' : 'bg-indigo-100 text-indigo-600'
                         }`}>
                         {profile?.trading_experience === 'beginner'
                           ? '初级交易员'

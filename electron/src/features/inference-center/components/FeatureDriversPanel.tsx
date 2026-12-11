@@ -55,15 +55,15 @@ export const FeatureDriversPanel: React.FC<FeatureDriversPanelProps> = ({ driver
           <>
             {/* 正向驱动因子 (A股红代表正向推动) */}
             <div className="flex flex-col gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-rose-700 bg-rose-50/80 px-2.5 py-1 rounded-lg border border-rose-100/80">
-                <ArrowUpRight className="w-3.5 h-3.5 text-rose-600" />
+              <div className="flex items-center gap-1.5 text-xs font-bold text-red-700 bg-red-50/80 px-2.5 py-1 rounded-lg border border-red-100/80">
+                <ArrowUpRight className="w-3.5 h-3.5 text-red-600" />
                 <span>正向推动力 (Top Positive)</span>
               </div>
               <div className="flex flex-col gap-2">
                 {positiveDrivers.map((d, i) => (
                   <div
                     key={`pos-${i}`}
-                    className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-100 shadow-xs hover:border-rose-200 transition-colors"
+                    className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-100 shadow-xs hover:border-red-200 transition-colors"
                   >
                     <div className="flex flex-col min-w-0 pr-2">
                       <span className="text-xs font-bold text-slate-800 truncate">{d.name}</span>
@@ -79,12 +79,12 @@ export const FeatureDriversPanel: React.FC<FeatureDriversPanelProps> = ({ driver
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                      <span className="text-xs font-black font-mono text-rose-600">
+                      <span className="text-xs font-black font-mono text-red-600">
                         +{Math.abs(d.impact * 100).toFixed(2)}%
                       </span>
-                      <div className="w-12 h-1 bg-rose-100 rounded-full mt-1 overflow-hidden">
+                      <div className="w-12 h-1 bg-red-100 rounded-full mt-1 overflow-hidden">
                         <div
-                          className="h-full bg-rose-500 rounded-full"
+                          className="h-full bg-red-500 rounded-full"
                           style={{ width: `${Math.min(100, Math.abs(d.impact) * 2000)}%` }}
                         />
                       </div>

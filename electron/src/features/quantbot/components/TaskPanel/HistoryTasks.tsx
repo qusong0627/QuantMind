@@ -46,7 +46,7 @@ const HistoryTasks: React.FC = () => {
   return (
     <div>
       <div className="flex items-center justify-between mb-3">
-        <h3 className="text-sm font-semibold text-gray-700 flex items-center gap-2">
+        <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-2">
           <History className="w-4 h-4" />
           历史记录 ({historyTasks.length})
         </h3>
@@ -54,7 +54,7 @@ const HistoryTasks: React.FC = () => {
         {historyTasks.length > 0 && (
           <button
             onClick={handleClearAll}
-            className="text-xs text-gray-500 hover:text-red-600 transition-colors flex items-center gap-1"
+            className="text-xs text-slate-500 hover:text-red-600 transition-colors flex items-center gap-1"
           >
             <Trash2 className="w-3 h-3" />
             清空
@@ -63,7 +63,7 @@ const HistoryTasks: React.FC = () => {
       </div>
 
       {historyTasks.length === 0 ? (
-        <div className="text-center py-4 text-gray-400">
+        <div className="text-center py-4 text-slate-400">
           <div className="text-2xl mb-1">📝</div>
           <div className="text-xs">暂无历史记录</div>
         </div>
@@ -76,25 +76,25 @@ const HistoryTasks: React.FC = () => {
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: 'auto' }}
                 exit={{ opacity: 0, height: 0 }}
-                className="bg-gray-50 rounded-lg p-2 text-xs"
+                className="bg-slate-50 rounded-lg p-2 text-xs"
               >
                 <div className="flex items-start gap-2">
                   {task.status === 'completed' ? (
-                    <CheckCircle2 className="w-4 h-4 text-green-500 flex-shrink-0 mt-0.5" />
+                    <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0 mt-0.5" />
                   ) : (
                     <XCircle className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
                   )}
 
                   <div className="flex-1 min-w-0">
-                    <div className="font-medium text-gray-700 truncate">
+                    <div className="font-medium text-slate-700 truncate">
                       {task.title}
                     </div>
-                    <div className="text-gray-500 mt-0.5">
+                    <div className="text-slate-500 mt-0.5">
                       {formatRelativeTime(task.completedAt)}
                     </div>
 
                     {task.result && (
-                      <div className="text-gray-600 mt-1 line-clamp-2">
+                      <div className="text-slate-600 mt-1 line-clamp-2">
                         {task.result}
                       </div>
                     )}
@@ -107,13 +107,13 @@ const HistoryTasks: React.FC = () => {
                     {task.canView && (
                       <button
                         onClick={() => setSelectedTaskId(task.id)}
-                        className="flex-1 px-2 py-1 bg-white text-gray-600 rounded hover:bg-gray-100 transition-colors"
+                        className="flex-1 px-2 py-1 bg-white text-slate-600 rounded hover:bg-slate-100 transition-colors"
                       >
                         查看
                       </button>
                     )}
                     {task.canRetry && (
-                      <button className="flex-1 px-2 py-1 bg-white text-blue-600 rounded hover:bg-blue-50 transition-colors">
+                      <button className="flex-1 px-2 py-1 bg-white text-indigo-600 rounded hover:bg-indigo-50 transition-colors">
                         重试
                       </button>
                     )}
@@ -150,19 +150,19 @@ export const HistoryDetailModal: React.FC<{
   if (!open) return null;
 
   const statusText = status === 'completed' ? '成功' : '失败';
-  const statusColor = status === 'completed' ? 'text-green-600' : 'text-red-600';
+  const statusColor = status === 'completed' ? 'text-emerald-600' : 'text-red-600';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
-      <div className="w-full max-w-xl rounded-2xl bg-white shadow-xl border border-gray-200">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200">
+      <div className="w-full max-w-xl rounded-2xl bg-white shadow-xl border border-slate-200">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
           <div>
-            <div className="text-sm text-gray-500">历史详情</div>
-            <div className="text-base font-semibold text-gray-800 truncate">{title}</div>
+            <div className="text-sm text-slate-500">历史详情</div>
+            <div className="text-base font-semibold text-slate-800 truncate">{title}</div>
           </div>
           <button
             onClick={onClose}
-            className="px-2 py-1 text-sm text-gray-500 hover:text-gray-700"
+            className="px-2 py-1 text-sm text-slate-500 hover:text-slate-700"
           >
             关闭
           </button>
@@ -170,17 +170,17 @@ export const HistoryDetailModal: React.FC<{
 
         <div className="px-5 py-4 space-y-3">
           <div className="flex items-center justify-between text-sm">
-            <span className="text-gray-500">状态</span>
+            <span className="text-slate-500">状态</span>
             <span className={`font-medium ${statusColor}`}>{statusText}</span>
           </div>
           <div className="flex items-center justify-between text-sm">
-            <span className="text-gray-500">时间</span>
-            <span className="text-gray-700">
+            <span className="text-slate-500">时间</span>
+            <span className="text-slate-700">
               {completedAt ? new Date(completedAt).toLocaleString('zh-CN') : '-'}
             </span>
           </div>
-          <div className="text-sm text-gray-500">结果</div>
-          <div className="text-sm text-gray-800 whitespace-pre-wrap bg-gray-50 border border-gray-200 rounded-lg p-3 max-h-64 overflow-y-auto">
+          <div className="text-sm text-slate-500">结果</div>
+          <div className="text-sm text-slate-800 whitespace-pre-wrap bg-slate-50 border border-slate-200 rounded-lg p-3 max-h-64 overflow-y-auto">
             {result || '无结果'}
           </div>
         </div>

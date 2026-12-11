@@ -67,7 +67,7 @@ export const DashboardCustomizer: React.FC<DashboardCustomizerProps> = ({
     return (
       <motion.button
         onClick={handleStartCustomizing}
-        className="fixed bottom-20 right-4 z-50 p-3 bg-blue-600 text-white rounded-full shadow-lg hover:bg-blue-700 transition-colors"
+        className="fixed bottom-20 right-4 z-50 p-3 bg-indigo-600 text-white rounded-full shadow-lg hover:bg-indigo-700 transition-colors"
         whileHover={{ scale: 1.1 }}
         whileTap={{ scale: 0.95 }}
         initial={{ opacity: 0, y: 20 }}
@@ -94,10 +94,10 @@ export const DashboardCustomizer: React.FC<DashboardCustomizerProps> = ({
         className="w-80 bg-white shadow-2xl p-6 overflow-y-auto"
       >
         <div className="flex items-center justify-between mb-6">
-          <h3 className="text-xl font-bold text-gray-800">仪表盘定制</h3>
+          <h3 className="text-xl font-bold text-slate-800">仪表盘定制</h3>
           <button
             onClick={handleStopCustomizing}
-            className="text-gray-500 hover:text-gray-700"
+            className="text-slate-500 hover:text-slate-700"
           >
             <Minimize2 className="w-5 h-5" />
           </button>
@@ -105,7 +105,7 @@ export const DashboardCustomizer: React.FC<DashboardCustomizerProps> = ({
 
         {/* 模块列表 */}
         <div className="space-y-4">
-          <h4 className="font-semibold text-gray-700 mb-3">模块管理</h4>
+          <h4 className="font-semibold text-slate-700 mb-3">模块管理</h4>
 
           <Reorder.Group
             axis="y"
@@ -119,10 +119,10 @@ export const DashboardCustomizer: React.FC<DashboardCustomizerProps> = ({
                 value={module}
                 className={`p-3 border rounded-lg cursor-move transition-all ${
                   selectedModule === module.id
-                    ? 'border-blue-500 bg-blue-50'
+                    ? 'border-indigo-500 bg-indigo-50'
                     : module.isVisible
-                    ? 'border-gray-200 bg-white'
-                    : 'border-gray-200 bg-gray-50'
+                    ? 'border-slate-200 bg-white'
+                    : 'border-slate-200 bg-slate-50'
                 }`}
                 whileDrag={{ scale: 1.05, boxShadow: '0 10px 30px rgba(0,0,0,0.2)' }}
                 onClick={() => setSelectedModule(module.id)}
@@ -133,10 +133,10 @@ export const DashboardCustomizer: React.FC<DashboardCustomizerProps> = ({
                       type="checkbox"
                       checked={module.isVisible}
                       onChange={() => handleToggleVisibility(module.id)}
-                      className="w-4 h-4 text-blue-600"
+                      className="w-4 h-4 text-indigo-600"
                     />
                     <span className={`font-medium ${
-                      module.isVisible ? 'text-gray-800' : 'text-gray-400'
+                      module.isVisible ? 'text-slate-800' : 'text-slate-400'
                     }`}>
                       {module.title}
                     </span>
@@ -151,8 +151,8 @@ export const DashboardCustomizer: React.FC<DashboardCustomizerProps> = ({
                         }}
                         className={`px-2 py-1 text-xs rounded ${
                           module.size === size
-                            ? 'bg-blue-500 text-white'
-                            : 'bg-gray-200 text-gray-600 hover:bg-gray-300'
+                            ? 'bg-indigo-500 text-white'
+                            : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
                         }`}
                       >
                         {size === 'small' ? 'S' : size === 'medium' ? 'M' : 'L'}
@@ -169,7 +169,7 @@ export const DashboardCustomizer: React.FC<DashboardCustomizerProps> = ({
         <div className="mt-8 space-y-3">
           <button
             onClick={handleSaveAndExit}
-            className="w-full flex items-center justify-center space-x-2 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            className="w-full flex items-center justify-center space-x-2 py-3 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors"
           >
             <Save className="w-4 h-4" />
             <span>保存布局</span>
@@ -177,7 +177,7 @@ export const DashboardCustomizer: React.FC<DashboardCustomizerProps> = ({
 
           <button
             onClick={onResetLayout}
-            className="w-full flex items-center justify-center space-x-2 py-3 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors"
+            className="w-full flex items-center justify-center space-x-2 py-3 bg-slate-600 text-white rounded-lg hover:bg-slate-700 transition-colors"
           >
             <RotateCcw className="w-4 h-4" />
             <span>重置布局</span>
@@ -185,7 +185,7 @@ export const DashboardCustomizer: React.FC<DashboardCustomizerProps> = ({
 
           <button
             onClick={handleStopCustomizing}
-            className="w-full py-3 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
+            className="w-full py-3 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
           >
             取消
           </button>
@@ -193,9 +193,9 @@ export const DashboardCustomizer: React.FC<DashboardCustomizerProps> = ({
       </motion.div>
 
       {/* 预览区域 */}
-      <div className="flex-1 p-6 bg-gray-100">
+      <div className="flex-1 p-6 bg-slate-100">
         <div className="h-full bg-white rounded-lg p-4 overflow-hidden">
-          <h4 className="text-lg font-semibold text-gray-800 mb-4">布局预览</h4>
+          <h4 className="text-lg font-semibold text-slate-800 mb-4">布局预览</h4>
 
           {/* 网格预览 */}
           <div className="grid grid-cols-3 gap-4 h-5/6">
@@ -206,7 +206,7 @@ export const DashboardCustomizer: React.FC<DashboardCustomizerProps> = ({
                   key={module.id}
                   className={`
                     border-2 border-dashed rounded-lg flex items-center justify-center text-center
-                    ${selectedModule === module.id ? 'border-blue-500 bg-blue-50' : 'border-gray-300 bg-gray-50'}
+                    ${selectedModule === module.id ? 'border-indigo-500 bg-indigo-50' : 'border-slate-300 bg-slate-50'}
                     ${module.size === 'small' ? 'h-20' : module.size === 'medium' ? 'h-32' : 'h-44'}
                   `}
                   initial={{ opacity: 0, scale: 0.8 }}
@@ -215,8 +215,8 @@ export const DashboardCustomizer: React.FC<DashboardCustomizerProps> = ({
                   onClick={() => setSelectedModule(module.id)}
                 >
                   <div>
-                    <p className="font-medium text-gray-700">{module.title}</p>
-                    <p className="text-sm text-gray-500 capitalize">{module.size}</p>
+                    <p className="font-medium text-slate-700">{module.title}</p>
+                    <p className="text-sm text-slate-500 capitalize">{module.size}</p>
                   </div>
                 </motion.div>
               ))}

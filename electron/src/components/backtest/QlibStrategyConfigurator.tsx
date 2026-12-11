@@ -53,11 +53,11 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
     return (
       <div>
         <div className="flex items-center justify-between mb-2.5">
-          <label className="flex items-center gap-2 text-sm text-gray-700">
+          <label className="flex items-center gap-2 text-sm text-slate-700">
             {label}
-            <HelpCircle className="h-4 w-4 text-gray-400 cursor-help" />
+            <HelpCircle className="h-4 w-4 text-slate-400 cursor-help" />
           </label>
-          <span className="text-sm font-mono text-gray-800 px-2 py-0.5 bg-gray-100 rounded-lg">
+          <span className="text-sm font-mono text-slate-800 px-2 py-0.5 bg-slate-100 rounded-lg">
             {topk === 0 ? "不设限制 (0)" : topk}
           </span>
         </div>
@@ -68,7 +68,7 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
           min={min}
           max={max}
           step={1}
-          className="w-full h-2.5 bg-gray-200 rounded-2xl appearance-none cursor-pointer accent-blue-500"
+          className="w-full h-2.5 bg-slate-200 rounded-2xl appearance-none cursor-pointer accent-indigo-500"
         />
       </div>
     );
@@ -82,11 +82,11 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
     return (
       <div>
         <div className="flex items-center justify-between mb-2.5">
-          <label className="flex items-center gap-2 text-sm text-gray-700">
+          <label className="flex items-center gap-2 text-sm text-slate-700">
             {label}
-            <HelpCircle className="h-4 w-4 text-gray-400 cursor-help" />
+            <HelpCircle className="h-4 w-4 text-slate-400 cursor-help" />
           </label>
-          <span className="text-sm font-mono text-gray-800 px-2 py-0.5 bg-gray-100 rounded-lg">
+          <span className="text-sm font-mono text-slate-800 px-2 py-0.5 bg-slate-100 rounded-lg">
             {shortTopk}
           </span>
         </div>
@@ -97,7 +97,7 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
           min={min}
           max={max}
           step={1}
-          className="w-full h-2.5 bg-gray-200 rounded-2xl appearance-none cursor-pointer accent-rose-500"
+          className="w-full h-2.5 bg-slate-200 rounded-2xl appearance-none cursor-pointer accent-red-500"
         />
       </div>
     );
@@ -110,11 +110,11 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
     return (
       <div>
         <div className="flex items-center justify-between mb-2.5">
-          <label className="flex items-center gap-2 text-sm text-gray-700">
+          <label className="flex items-center gap-2 text-sm text-slate-700">
             每日最大调仓数 (n_drop)
-            <HelpCircle className="h-4 w-4 text-gray-400 cursor-help" />
+            <HelpCircle className="h-4 w-4 text-slate-400 cursor-help" />
           </label>
-          <span className="text-sm font-mono text-gray-800 px-2 py-0.5 bg-gray-100 rounded-lg">
+          <span className="text-sm font-mono text-slate-800 px-2 py-0.5 bg-slate-100 rounded-lg">
             {nDrop === 0 ? "不设限制 (0 => TOPK)" : nDrop}
           </span>
         </div>
@@ -125,10 +125,10 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
           min={0}
           max={100}
           step={1}
-          className="w-full h-2.5 bg-gray-200 rounded-2xl appearance-none cursor-pointer accent-blue-500"
+          className="w-full h-2.5 bg-slate-200 rounded-2xl appearance-none cursor-pointer accent-indigo-500"
         />
         {nDrop === 0 && (
-          <div className="mt-1 text-[10px] text-blue-500 italic">
+          <div className="mt-1 text-[10px] text-indigo-500 italic">
             * 设置为 0 表示只要股票跌出前 N 名即立即卖出，不设对冲限制。
           </div>
         )}
@@ -137,16 +137,16 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5 space-y-7">
-      <div className="flex items-center gap-2 pb-2 border-b border-gray-50">
-        <h3 className="font-bold text-gray-800 text-base tracking-tight">策略动态参数</h3>
-        <div className="px-2 py-0.5 bg-blue-50 text-blue-600 rounded text-[11px] font-bold uppercase">{strategyType}</div>
+    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-7">
+      <div className="flex items-center gap-2 pb-2 border-b border-slate-50">
+        <h3 className="font-bold text-slate-800 text-base tracking-tight">策略动态参数</h3>
+        <div className="px-2 py-0.5 bg-indigo-50 text-indigo-600 rounded text-[11px] font-bold uppercase">{strategyType}</div>
       </div>
 
       <div className="space-y-7">
         {isLongShortTopk && (
           <>
-            <div className="p-3 bg-gradient-to-r from-red-50 to-blue-50 rounded-xl border border-red-100 text-[12px] text-gray-700 leading-relaxed">
+            <div className="p-3 bg-red-50 rounded-xl border border-red-100 text-[12px] text-slate-700 leading-relaxed">
               当前模板按“两融多空”口径运行：做多最高分股票，同时做空最低分股票。空头侧默认复用固定融资融券股票池，前端显式参数优先，后端会再做兼容修复。
             </div>
             {renderTopK("多头持仓股票数", 5, 200)}
@@ -154,21 +154,21 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
             <div className="space-y-6">
               <div className="flex items-center justify-between px-1">
                 <div className="flex flex-col">
-                  <span className="text-[10px] text-gray-400 font-bold uppercase mb-1">空头比例</span>
-                  <span className={`text-sm font-mono px-2 py-0.5 rounded-lg ${params.short_exposure && params.short_exposure > 0.01 ? 'bg-red-50 text-red-600 border border-red-100' : 'bg-gray-50 text-gray-400'}`}>
+                  <span className="text-[10px] text-slate-400 font-bold uppercase mb-1">空头比例</span>
+                  <span className={`text-sm font-mono px-2 py-0.5 rounded-lg ${params.short_exposure && params.short_exposure > 0.01 ? 'bg-red-50 text-red-600 border border-red-100' : 'bg-slate-50 text-slate-400'}`}>
                     {params.short_exposure ? params.short_exposure.toFixed(2) : '0.00'}x
                   </span>
                 </div>
                 <div className="flex flex-col items-center">
-                  <span className="text-[11px] font-extrabold text-gray-500 tracking-[0.2em]">
+                  <span className="text-[11px] font-extrabold text-slate-500 tracking-[0.2em]">
                     {params.long_exposure === params.short_exposure ? 'MARKET NEUTRAL' : 'EXPOSURE BIAS'}
                   </span>
-                  <div className="h-6 w-[2px] bg-gradient-to-b from-transparent via-gray-300 to-transparent my-1"></div>
-                  <span className="text-[10px] text-gray-400 font-mono">Net: {((params.long_exposure || 0) - (params.short_exposure || 0)).toFixed(2)}x</span>
+                  <div className="h-6 w-[2px] bg-slate-200 my-1"></div>
+                  <span className="text-[10px] text-slate-400 font-mono">Net: {((params.long_exposure || 0) - (params.short_exposure || 0)).toFixed(2)}x</span>
                 </div>
                 <div className="flex flex-col items-end">
-                  <span className="text-[10px] text-gray-400 font-bold uppercase mb-1">多头比例</span>
-                  <span className={`text-sm font-mono px-2 py-0.5 rounded-lg ${params.long_exposure && params.long_exposure > 0.01 ? 'bg-blue-50 text-blue-600 border border-blue-100' : 'bg-gray-50 text-gray-400'}`}>
+                  <span className="text-[10px] text-slate-400 font-bold uppercase mb-1">多头比例</span>
+                  <span className={`text-sm font-mono px-2 py-0.5 rounded-lg ${params.long_exposure && params.long_exposure > 0.01 ? 'bg-indigo-50 text-indigo-600 border border-indigo-100' : 'bg-slate-50 text-slate-400'}`}>
                     {params.long_exposure ? params.long_exposure.toFixed(2) : '0.00'}x
                   </span>
                 </div>
@@ -195,26 +195,26 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
                   min={-200}
                   max={200}
                   step={5}
-                  className="w-full h-3 bg-gradient-to-r from-red-400 via-gray-200 to-blue-400 rounded-2xl appearance-none cursor-pointer accent-gray-900 border border-gray-100"
+                  className="w-full h-3 bg-red-600 rounded-2xl appearance-none cursor-pointer accent-slate-900 border border-slate-100"
                 />
-                <div className="absolute left-1/2 -translate-x-1/2 -top-4 text-[10px] text-gray-400 font-bold bg-white px-1">NEUTRAL (0.00)</div>
+                <div className="absolute left-1/2 -translate-x-1/2 -top-4 text-[10px] text-slate-400 font-bold bg-white px-1">NEUTRAL (0.00)</div>
                 <div className="flex justify-between mt-2 px-1">
-                  <span className="text-[9px] text-gray-400 font-bold">MAX SHORT (-2.0)</span>
-                  <span className="text-[9px] text-gray-400 font-bold">MAX LONG (+2.0)</span>
+                  <span className="text-[9px] text-slate-400 font-bold">MAX SHORT (-2.0)</span>
+                  <span className="text-[9px] text-slate-400 font-bold">MAX LONG (+2.0)</span>
                 </div>
               </div>
-              <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
-                <p className="text-[11px] text-gray-500 leading-relaxed">
-                  <strong className="text-gray-700">设计提示：</strong> 
-                  滑块中间位置 (0) 代表 <span className="text-gray-900 font-bold">市场中性</span>（多空各 1.0x）。
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  <strong className="text-slate-700">设计提示：</strong> 
+                  滑块中间位置 (0) 代表 <span className="text-slate-900 font-bold">市场中性</span>（多空各 1.0x）。
                   系统将根据你的账户盈亏比例，在 1:1 杠杆配资范围内动态计算实际可用的最大授信额度。
                 </p>
               </div>
             </div>
             <div>
               <div className="flex items-center justify-between mb-2">
-                <label className="text-sm text-gray-700">单票绝对权重上限</label>
-                <span className="text-sm font-mono text-gray-800 px-2 py-0.5 bg-gray-100 rounded-lg">
+                <label className="text-sm text-slate-700">单票绝对权重上限</label>
+                <span className="text-sm font-mono text-slate-800 px-2 py-0.5 bg-slate-100 rounded-lg">
                   {((params.max_weight || 0.05) * 100).toFixed(1)}%
                 </span>
               </div>
@@ -225,7 +225,7 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
                 min={1}
                 max={20}
                 step={0.5}
-                className="w-full h-2.5 bg-gray-200 rounded-2xl appearance-none cursor-pointer accent-purple-500"
+                className="w-full h-2.5 bg-slate-200 rounded-2xl appearance-none cursor-pointer accent-indigo-500"
               />
             </div>
           </>
@@ -246,8 +246,8 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
             {hasParam('min_score') && (
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <label className="text-sm text-gray-700">最低分阈值 (min_score)</label>
-                  <span className="text-sm font-mono text-gray-800 px-2 py-0.5 bg-gray-100 rounded-lg">
+                  <label className="text-sm text-slate-700">最低分阈值 (min_score)</label>
+                  <span className="text-sm font-mono text-slate-800 px-2 py-0.5 bg-slate-100 rounded-lg">
                     {getNumberParam('min_score', 0).toFixed(4)}
                   </span>
                 </div>
@@ -258,14 +258,14 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
                   min={-50}
                   max={200}
                   step={1}
-                  className="w-full h-2.5 bg-gray-200 rounded-2xl appearance-none cursor-pointer accent-indigo-500"
+                  className="w-full h-2.5 bg-slate-200 rounded-2xl appearance-none cursor-pointer accent-indigo-500"
                 />
               </div>
             )}
             <div>
               <div className="flex items-center justify-between mb-2">
-                <label className="text-sm text-gray-700">单只股票最大权重</label>
-                <span className="text-sm font-mono text-gray-800 px-2 py-0.5 bg-gray-100 rounded-lg">{(getNumberParam('max_weight', 0.05) * 100).toFixed(1)}%</span>
+                <label className="text-sm text-slate-700">单只股票最大权重</label>
+                <span className="text-sm font-mono text-slate-800 px-2 py-0.5 bg-slate-100 rounded-lg">{(getNumberParam('max_weight', 0.05) * 100).toFixed(1)}%</span>
               </div>
               <input
                 type="range"
@@ -274,7 +274,7 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
                 min={1}
                 max={20}
                 step={0.5}
-                className="w-full h-2.5 bg-gray-200 rounded-2xl appearance-none cursor-pointer accent-blue-500"
+                className="w-full h-2.5 bg-slate-200 rounded-2xl appearance-none cursor-pointer accent-indigo-500"
               />
             </div>
           </>
@@ -284,8 +284,8 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
         {hasParam('momentum_period') && (
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="text-sm text-gray-700">动量回看周期 (天, momentum_period)</label>
-              <span className="text-sm font-mono text-gray-800 px-2 py-0.5 bg-gray-100 rounded-lg">{getNumberParam('momentum_period', 20)}</span>
+              <label className="text-sm text-slate-700">动量回看周期 (天, momentum_period)</label>
+              <span className="text-sm font-mono text-slate-800 px-2 py-0.5 bg-slate-100 rounded-lg">{getNumberParam('momentum_period', 20)}</span>
             </div>
             <input
               type="range"
@@ -294,7 +294,7 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
               min={5}
               max={60}
               step={1}
-              className="w-full h-2.5 bg-gray-200 rounded-2xl appearance-none cursor-pointer accent-blue-500"
+              className="w-full h-2.5 bg-slate-200 rounded-2xl appearance-none cursor-pointer accent-indigo-500"
             />
           </div>
         )}
@@ -311,11 +311,11 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
           <>
             {renderTopK("超配选股数量", 10, 100)}
             <div>
-              <label className="text-sm text-gray-700 block mb-2">跟踪基准市场</label>
+              <label className="text-sm text-slate-700 block mb-2">跟踪基准市场</label>
               <select
                 value={params.market || 'csi300'}
                 onChange={(e) => onChange({ ...params, market: e.target.value })}
-                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-blue-500"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-indigo-500"
               >
                 <option value="csi300">沪深300 (csi300)</option>
                 <option value="csi500">中证500 (csi500)</option>
@@ -328,8 +328,8 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
         {!isLongShortTopk && hasParam('lookback_days') && (
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="text-sm text-gray-700">波动率估计回看周期 (天)</label>
-              <span className="text-sm font-mono text-gray-800 px-2 py-0.5 bg-gray-100 rounded-lg">{getNumberParam('lookback_days', 60)}</span>
+              <label className="text-sm text-slate-700">波动率估计回看周期 (天)</label>
+              <span className="text-sm font-mono text-slate-800 px-2 py-0.5 bg-slate-100 rounded-lg">{getNumberParam('lookback_days', 60)}</span>
             </div>
             <input
               type="range"
@@ -338,7 +338,7 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
               min={20}
               max={120}
               step={5}
-              className="w-full h-2.5 bg-gray-200 rounded-2xl appearance-none cursor-pointer accent-blue-500"
+              className="w-full h-2.5 bg-slate-200 rounded-2xl appearance-none cursor-pointer accent-indigo-500"
             />
           </div>
         )}
@@ -348,8 +348,8 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
           <>
             <div>
               <div className="flex items-center justify-between mb-2">
-                <label className="text-sm text-gray-700">止损阈值 (%)</label>
-                <span className="text-sm font-mono text-gray-800 px-2 py-0.5 bg-gray-100 rounded-lg text-red-600">{(getNumberParam('stop_loss', -0.08) * 100).toFixed(0)}%</span>
+                <label className="text-sm text-slate-700">止损阈值 (%)</label>
+                <span className="text-sm font-mono text-slate-800 px-2 py-0.5 bg-slate-100 rounded-lg text-red-600">{(getNumberParam('stop_loss', -0.08) * 100).toFixed(0)}%</span>
               </div>
               <input
                 type="range"
@@ -358,13 +358,13 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
                 min={1}
                 max={30}
                 step={1}
-                className="w-full h-2.5 bg-gray-200 rounded-2xl appearance-none cursor-pointer accent-red-500"
+                className="w-full h-2.5 bg-slate-200 rounded-2xl appearance-none cursor-pointer accent-red-500"
               />
             </div>
             <div>
               <div className="flex items-center justify-between mb-2">
-                <label className="text-sm text-gray-700">止盈阈值 (%)</label>
-                <span className="text-sm font-mono text-gray-800 px-2 py-0.5 bg-gray-100 rounded-lg text-green-600">+{(getNumberParam('take_profit', 0.15) * 100).toFixed(0)}%</span>
+                <label className="text-sm text-slate-700">止盈阈值 (%)</label>
+                <span className="text-sm font-mono text-slate-800 px-2 py-0.5 bg-slate-100 rounded-lg text-emerald-600">+{(getNumberParam('take_profit', 0.15) * 100).toFixed(0)}%</span>
               </div>
               <input
                 type="range"
@@ -373,7 +373,7 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
                 min={5}
                 max={50}
                 step={1}
-                className="w-full h-2.5 bg-gray-200 rounded-2xl appearance-none cursor-pointer accent-green-500"
+                className="w-full h-2.5 bg-slate-200 rounded-2xl appearance-none cursor-pointer accent-emerald-500"
               />
             </div>
           </>
@@ -383,8 +383,8 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
         {hasParam('vol_lookback') && (
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="text-sm text-gray-700">波动率回看周期 (天)</label>
-              <span className="text-sm font-mono text-gray-800 px-2 py-0.5 bg-gray-100 rounded-lg">{getNumberParam('vol_lookback', 20)}</span>
+              <label className="text-sm text-slate-700">波动率回看周期 (天)</label>
+              <span className="text-sm font-mono text-slate-800 px-2 py-0.5 bg-slate-100 rounded-lg">{getNumberParam('vol_lookback', 20)}</span>
             </div>
             <input
               type="range"
@@ -393,9 +393,9 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
               min={5}
               max={60}
               step={1}
-              className="w-full h-2.5 bg-gray-200 rounded-2xl appearance-none cursor-pointer accent-teal-500"
+              className="w-full h-2.5 bg-slate-200 rounded-2xl appearance-none cursor-pointer accent-teal-500"
             />
-            <div className="mt-1 text-[10px] text-gray-400 italic">
+            <div className="mt-1 text-[10px] text-slate-400 italic">
               基于近 N 天日度收益率标准差估算波动率，低波动标的获得更高权重
             </div>
           </div>
@@ -412,22 +412,22 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
           if (extraNumberEntries.length === 0 && extraBoolEntries.length === 0) return null;
 
           return (
-            <div className="pt-4 border-t border-gray-100 space-y-3">
-              <div className="text-xs font-bold text-gray-400 uppercase tracking-wider">模板扩展参数</div>
+            <div className="pt-4 border-t border-slate-100 space-y-3">
+              <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">模板扩展参数</div>
               {extraNumberEntries.map(([key, value]) => (
                 <div key={key} className="flex items-center gap-3">
-                  <label className="w-44 text-xs text-gray-600">{key}</label>
+                  <label className="w-44 text-xs text-slate-600">{key}</label>
                   <input
                     type="number"
                     value={Number(value)}
                     step={0.01}
                     onChange={(e) => onChange({ ...params, [key]: Number(e.target.value) })}
-                    className="flex-1 px-2 py-1 bg-gray-50 border border-gray-200 rounded text-xs font-mono text-gray-700 focus:outline-none"
+                    className="flex-1 px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs font-mono text-slate-700 focus:outline-none"
                   />
                 </div>
               ))}
               {extraBoolEntries.map(([key, value]) => (
-                <label key={key} className="flex items-center gap-2 text-xs text-gray-700">
+                <label key={key} className="flex items-center gap-2 text-xs text-slate-700">
                   <input
                     type="checkbox"
                     checked={Boolean(value)}
@@ -442,10 +442,10 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
         })()}
 
         {/* 5. 费率统一显示 */}
-        <div className="pt-4 border-t border-gray-100">
+        <div className="pt-4 border-t border-slate-100">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">交易费率 (万分之)</span>
-            <span className="text-xs text-gray-400 italic">已匹配 A 股标准</span>
+            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">交易费率 (万分之)</span>
+            <span className="text-xs text-slate-400 italic">已匹配 A 股标准</span>
           </div>
           <div className="space-y-3">
             <div className="flex items-center gap-3">
@@ -456,9 +456,9 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
                   const c = Number(e.target.value);
                   onChange({ ...params, buy_cost: (c + 0.1) / 10000, sell_cost: (c + 0.1 + 5.0) / 10000 });
                 }}
-                className="w-20 px-2 py-1 bg-gray-50 border border-gray-200 rounded text-xs font-mono text-gray-700 focus:outline-none"
+                className="w-20 px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs font-mono text-slate-700 focus:outline-none"
               />
-              <span className="text-[10px] text-gray-500">双向基础佣金</span>
+              <span className="text-[10px] text-slate-500">双向基础佣金</span>
             </div>
           </div>
         </div>

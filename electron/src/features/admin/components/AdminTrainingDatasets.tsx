@@ -331,7 +331,7 @@ export const AdminTrainingDatasets: React.FC = () => {
       })}
     </Row>
 
-    <Alert type="info" showIcon message={<span className="font-bold text-sm">单次任务只能选择一个数据源</span>} description={<span className="text-xs">默认 L1 因子。L1、L2 是独立训练源，禁止跨源自由拼接；数据或 OHLCV 覆盖不完整时，直读训练入口会拒绝提交。</span>} className="rounded-2xl border border-blue-100" style={{ background: '#f0f7ff' }} />
+    <Alert type="info" showIcon message={<span className="font-bold text-sm">单次任务只能选择一个数据源</span>} description={<span className="text-xs">默认 L1 因子。L1、L2 是独立训练源，禁止跨源自由拼接；数据或 OHLCV 覆盖不完整时，直读训练入口会拒绝提交。</span>} className="rounded-2xl border border-indigo-100" style={{ background: '#f0f7ff' }} />
 
     <Row gutter={[12, 12]}>
       <Col xs={24} lg={18}><Card title={<span className="font-bold">因子目录</span>} extra={<Space><Input allowClear value={keyword} onChange={event => setKeyword(event.target.value)} placeholder="搜索因子、分类或中文解释" style={{ width: 200 }} className="[&>input]:!rounded-xl" /><Tag className="rounded-full m-0">{factorRows.length} 个已发现字段</Tag>{draft && <Tag color="orange" className="rounded-full m-0">{pending.length} 个待分类</Tag>}</Space>} className="rounded-2xl border border-slate-100 shadow-sm overflow-hidden" styles={{ header: { padding: '12px 16px' }, body: { padding: 16 } }}>

@@ -232,9 +232,9 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                   onClick={() => selectAlgorithm(option.key)}
                   disabled={isRunning || !algorithmsReady}
                   aria-pressed={algorithm === option.key}
-                  className={`rounded-lg px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:opacity-40 ${
+                  className={`rounded-lg px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-40 ${
                     algorithm === option.key
-                      ? 'bg-white text-blue-600 shadow-xs'
+                      ? 'bg-white text-indigo-600 shadow-xs'
                       : 'text-slate-500 hover:text-slate-800'
                   }`}
                 >
@@ -250,7 +250,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
               value={universe}
               onChange={(e) => setUniverse(e.target.value as UniverseId)}
               disabled={isRunning}
-              className="min-w-0 max-w-52 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-200 disabled:opacity-40"
+              className="min-w-0 max-w-52 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-200 disabled:opacity-40"
               title="选择因子挖掘的股票池"
             >
               {universes.length > 0
@@ -261,7 +261,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                   ))
                 : <option value={universe}>{universe === 'all_a' ? '全部A股' : universe === 'csi500' ? '中证500' : universe === 'csi300' ? '沪深300' : universe}</option>}
             </select>
-            <span className="shrink-0 rounded-md bg-blue-50 px-2 py-1 text-[11px] font-medium text-blue-600">A股</span>
+            <span className="shrink-0 rounded-md bg-indigo-50 px-2 py-1 text-[11px] font-medium text-indigo-600">A股</span>
           </label>
           {!algorithmsReady && isAuthenticated && (
             <p role="status" className="w-full text-xs text-amber-700">算法能力暂不可用，暂不能提交</p>
@@ -290,7 +290,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                     : '例如：寻找短期动量反转与成交量变化之间的关系，挖掘具有稳定超额收益的因子…'
               }
               disabled={isRunning}
-              className="mt-3 block w-full resize-none rounded-xl border border-slate-100 bg-slate-50/50 px-4 py-3 text-xs leading-7 text-slate-800 placeholder:text-slate-400 focus:border-blue-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-50 disabled:opacity-60"
+              className="mt-3 block w-full resize-none rounded-xl border border-slate-100 bg-slate-50/50 px-4 py-3 text-xs leading-7 text-slate-800 placeholder:text-slate-400 focus:border-indigo-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-50 disabled:opacity-60"
               rows={4}
               style={{ minHeight: '112px', maxHeight: '240px' }}
             />
@@ -304,7 +304,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                   disabled={isRunning || previewing}
                   aria-pressed={useCustomMiningDirection}
                   title="使用「设置 → 挖掘方向」中的选项"
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-2 text-xs transition-colors disabled:opacity-40 ${useCustomMiningDirection ? 'bg-purple-50 text-purple-700' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-700'}`}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-2 text-xs transition-colors disabled:opacity-40 ${useCustomMiningDirection ? 'bg-indigo-50 text-indigo-700' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-700'}`}
                 >
                   <Compass className="h-3.5 w-3.5" />预设方向{useCustomMiningDirection ? ' · 已启用' : ''}
                 </button>
@@ -328,7 +328,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                   type="button"
                   onClick={() => onResearchDirections(buildTaskConfig())}
                   disabled={isRunning || previewing || !isAuthenticated || isAuthenticating || !algorithmsReady || invalidDateWindow || !input.trim() || useCustomMiningDirection}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:border-blue-200 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:border-indigo-200 hover:text-indigo-600 disabled:cursor-not-allowed disabled:opacity-40"
                   title={useCustomMiningDirection ? '请关闭自选方向并填写研究需求' : '拆解研究方向并批量挖掘'}
                 >
                   <WandSparkles className="h-4 w-4" />
@@ -339,7 +339,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
               {algorithm === 'rdagent' && algorithms.find((item) => item.key === algorithm)?.supports_sampled_direction_batches === true && onSampleDirections && (
                 <button type="button" onClick={() => onSampleDirections(buildTaskConfig(), algorithms.find((item) => item.key === algorithm)?.supports_direction_quota === true)}
                   disabled={isRunning || previewing || !isAuthenticated || isAuthenticating || !algorithmsReady || invalidDateWindow}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:border-blue-200 hover:text-blue-600 disabled:opacity-40">
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:border-indigo-200 hover:text-indigo-600 disabled:opacity-40">
                   多方向选择
                 </button>
               )}
@@ -353,7 +353,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             onClick={() => setWindowExpanded(!windowExpanded)}
             aria-expanded={windowExpanded}
             aria-controls="mining-date-window"
-            className="flex w-full items-center gap-2 py-3 text-left text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-300"
+            className="flex w-full items-center gap-2 py-3 text-left text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-300"
           >
             <CalendarDays className="h-4 w-4 shrink-0 text-slate-400" />
             <span className="shrink-0 font-medium text-slate-600">{algorithm === 'statistical' ? '统计窗口' : '实验窗口'}</span>
@@ -367,17 +367,17 @@ export const ChatInput: React.FC<ChatInputProps> = ({
               <fieldset className="min-w-0">
                 <legend className="mb-2 text-xs font-medium text-slate-600">挖掘区间{algorithm === 'statistical' ? '（必填）' : '（可选）'}</legend>
                 <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 text-xs text-slate-400">
-                  <input aria-label={`${algorithm === 'statistical' ? '统计' : 'RD-Agent'}挖掘开始日期`} type="date" value={miningStart} onChange={(event) => setMiningStart(event.target.value)} disabled={isRunning} className="w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:opacity-50" />
+                  <input aria-label={`${algorithm === 'statistical' ? '统计' : 'RD-Agent'}挖掘开始日期`} type="date" value={miningStart} onChange={(event) => setMiningStart(event.target.value)} disabled={isRunning} className="w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:opacity-50" />
                   <span>至</span>
-                  <input aria-label={`${algorithm === 'statistical' ? '统计' : 'RD-Agent'}挖掘结束日期`} type="date" value={miningEnd} onChange={(event) => setMiningEnd(event.target.value)} disabled={isRunning} className="w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:opacity-50" />
+                  <input aria-label={`${algorithm === 'statistical' ? '统计' : 'RD-Agent'}挖掘结束日期`} type="date" value={miningEnd} onChange={(event) => setMiningEnd(event.target.value)} disabled={isRunning} className="w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:opacity-50" />
                 </div>
               </fieldset>
               <fieldset className="min-w-0">
                 <legend className="mb-2 text-xs font-medium text-slate-600">样本外检验 OOS（可选）</legend>
                 <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 text-xs text-slate-400">
-                  <input aria-label={`${algorithm === 'statistical' ? '统计' : 'RD-Agent'}验证开始日期`} type="date" value={validStart} onChange={(event) => setValidStart(event.target.value)} disabled={isRunning} className="w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:opacity-50" />
+                  <input aria-label={`${algorithm === 'statistical' ? '统计' : 'RD-Agent'}验证开始日期`} type="date" value={validStart} onChange={(event) => setValidStart(event.target.value)} disabled={isRunning} className="w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:opacity-50" />
                   <span>至</span>
-                  <input aria-label={`${algorithm === 'statistical' ? '统计' : 'RD-Agent'}验证结束日期`} type="date" value={validEnd} onChange={(event) => setValidEnd(event.target.value)} disabled={isRunning} className="w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:opacity-50" />
+                  <input aria-label={`${algorithm === 'statistical' ? '统计' : 'RD-Agent'}验证结束日期`} type="date" value={validEnd} onChange={(event) => setValidEnd(event.target.value)} disabled={isRunning} className="w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:opacity-50" />
                 </div>
               </fieldset>
             </div>
@@ -410,7 +410,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
               type="button"
               onClick={handleSubmit}
               disabled={isRunning || previewing || !isAuthenticated || isAuthenticating || !algorithmsReady || invalidDateWindow || Boolean(invalidStatisticalOptions)}
-              className="ml-auto inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm shadow-blue-500/20 transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none"
+              className="ml-auto inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none"
               title={previewing ? '正在预览参数' : '发送 (Enter)'}
             >
               {previewing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
@@ -477,7 +477,7 @@ const PreviewDialog: React.FC<{
       {preview.algorithm.key === 'statistical' && preview.statistical_config && <StatisticalOptionsSummary value={preview.statistical_config} />}
       <div className="mt-5 flex justify-end gap-2">
         <button type="button" onClick={onCancel} className="rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-600">返回修改</button>
-        <button type="button" onClick={onConfirm} className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white">确认并开始</button>
+        <button type="button" onClick={onConfirm} className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white">确认并开始</button>
       </div>
     </div>
   </div>

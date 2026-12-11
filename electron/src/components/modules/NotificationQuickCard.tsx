@@ -199,26 +199,26 @@ export const NotificationQuickCard: React.FC<NotificationQuickCardProps> = ({
             <span className="text-lg font-bold text-amber-900">{stats.total}</span>
           </div>
         </div>
-        <div className="bg-rose-50 rounded-xl p-1.5 border border-rose-100">
+        <div className="bg-red-50 rounded-xl p-1.5 border border-red-100">
           <div className="flex items-center justify-center space-x-1.5">
-            <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
-            <span className="text-xs font-medium text-rose-900">未读</span>
-            <span className="text-lg font-bold text-rose-900">{stats.unread}</span>
+            <AlertCircle className="w-3.5 h-3.5 text-red-600" />
+            <span className="text-xs font-medium text-red-900">未读</span>
+            <span className="text-lg font-bold text-red-900">{stats.unread}</span>
           </div>
         </div>
       </div>
 
       <div className="grid grid-cols-4 gap-1 mb-2.5 relative z-10 bg-slate-50 border border-slate-100/80 rounded-xl p-1.5">
         <div className="text-center">
-          <div className="w-6 h-6 bg-blue-50 rounded-full flex items-center justify-center mx-auto mb-1">
-            <Settings className="w-3 h-3 text-blue-500" />
+          <div className="w-6 h-6 bg-indigo-50 rounded-full flex items-center justify-center mx-auto mb-1">
+            <Settings className="w-3 h-3 text-indigo-500" />
           </div>
           <p className="text-[10px] font-bold text-slate-400 uppercase">系统</p>
           <p className="text-xs font-bold text-slate-800">{stats.system}</p>
         </div>
         <div className="text-center">
-          <div className="w-6 h-6 bg-rose-50 rounded-full flex items-center justify-center mx-auto mb-1">
-            <TrendingUp className="w-3 h-3 text-rose-500" />
+          <div className="w-6 h-6 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-1">
+            <TrendingUp className="w-3 h-3 text-red-500" />
           </div>
           <p className="text-[10px] font-bold text-slate-400 uppercase">交易</p>
           <p className="text-xs font-bold text-slate-800">{stats.trading}</p>
@@ -260,7 +260,7 @@ export const NotificationQuickCard: React.FC<NotificationQuickCardProps> = ({
                 <motion.div
                   key={notification.id}
                   onClick={() => openAction(notification)}
-                  className={`flex items-center justify-between py-1.5 px-2.5 rounded-xl transition-colors cursor-pointer bg-white border border-slate-100 shadow-sm ${!notification.is_read ? 'border-l-4 border-l-blue-500' : ''}`}
+                  className={`flex items-center justify-between py-1.5 px-2.5 rounded-xl transition-colors cursor-pointer bg-white border border-slate-100 shadow-sm ${!notification.is_read ? 'border-l-4 border-l-indigo-500' : ''}`}
                   title={`${notification.title} · ${relativeTime}${navigationHint ? ` · ${navigationHint}` : ''}`}
                   whileHover={{ backgroundColor: '#f1f5f9', borderColor: '#e2e8f0' }}
                   initial={{ opacity: 0, y: 10 }}
@@ -308,7 +308,7 @@ export const NotificationQuickCard: React.FC<NotificationQuickCardProps> = ({
       {!expanded && (
         <motion.button
           onClick={onExpand}
-          className="w-full mt-2.5 py-2 px-4 bg-amber-500 text-white rounded-xl font-bold text-sm hover:bg-amber-600 transition-colors relative z-10 shadow-lg shadow-amber-100"
+          className="w-full mt-2.5 py-2 px-4 bg-amber-500 text-white rounded-xl font-bold text-sm hover:bg-amber-600 transition-colors relative z-10 shadow-sm"
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.98 }}
         >

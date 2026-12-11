@@ -62,9 +62,9 @@ export const HeaderBar: React.FC = () => {
           }`}
         >
           <div className="relative">
-            <Wifi className={`w-4 h-4 ${apiStatus === 'connected' ? 'text-green-500' : 'text-red-500'}`} />
+            <Wifi className={`w-4 h-4 ${apiStatus === 'connected' ? 'text-emerald-500' : 'text-red-500'}`} />
             {apiStatus === 'connected' && (
-              <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-green-400 rounded-full animate-ping" />
+              <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-emerald-400 rounded-full animate-ping" />
             )}
           </div>
           {apiStatus === 'connected' && (
@@ -107,14 +107,14 @@ export const HeaderBar: React.FC = () => {
             onClick={() => handleModeSwitch(tradingMode === 'real' ? 'simulation' : 'real')}
             className={`relative flex h-8 w-[72px] shrink-0 items-center rounded-full border px-1 transition-all focus:outline-none shadow-sm ${tradingMode === 'simulation'
               ? 'border-emerald-200 bg-emerald-50/50'
-              : 'border-blue-200 bg-blue-50/50'
+              : 'border-indigo-200 bg-indigo-50/50'
               }`}
             title={tradingMode === 'real' ? '切换仪表盘数据源：模拟盘' : '切换仪表盘数据源：实盘'}
           >
             <span
               className={`absolute top-0.5 bottom-0.5 w-[32px] rounded-full shadow-sm transition-transform duration-200 ${tradingMode === 'simulation'
                 ? 'translate-x-[32px] bg-emerald-500'
-                : 'translate-x-0 bg-blue-500'
+                : 'translate-x-0 bg-indigo-500'
                 }`}
             />
             <span className="relative z-10 flex w-full items-center justify-between px-1.5 text-[9px] font-black tracking-tighter">

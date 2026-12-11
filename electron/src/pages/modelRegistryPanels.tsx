@@ -94,15 +94,15 @@ export const WfaInterpretation: React.FC<{ wfa: any }> = ({ wfa }) => {
     <div className="mt-3 rounded-xl bg-white/70 border border-slate-100/60 p-3">
       <div className="flex items-center justify-between mb-2">
         <Text className="text-[9px] font-black text-slate-500 uppercase tracking-wider">判断解读</Text>
-        <Text className={clsx('text-[9px] font-black', okCount === checks.length ? 'text-emerald-600' : okCount >= 2 ? 'text-amber-600' : 'text-rose-500')}>
+        <Text className={clsx('text-[9px] font-black', okCount === checks.length ? 'text-emerald-600' : okCount >= 2 ? 'text-amber-600' : 'text-red-500')}>
           {okCount}/{checks.length} 项达标
         </Text>
       </div>
       <div className="space-y-1">
         {checks.map((c, i) => (
           <div key={i} className="flex items-start gap-1.5">
-            <span className={clsx('mt-0.5 text-[8px] font-black', c.ok ? 'text-emerald-500' : 'text-rose-400')}>{c.ok ? '✓' : '✗'}</span>
-            <Text className={clsx('text-[10px] leading-snug', c.ok ? 'text-slate-600' : 'text-rose-500/80')}>
+            <span className={clsx('mt-0.5 text-[8px] font-black', c.ok ? 'text-emerald-500' : 'text-red-400')}>{c.ok ? '✓' : '✗'}</span>
+            <Text className={clsx('text-[10px] leading-snug', c.ok ? 'text-slate-600' : 'text-red-500/80')}>
               <span className="font-bold text-slate-500">{c.label}：</span>{c.text}
             </Text>
           </div>
@@ -136,7 +136,7 @@ export const ModelCard: React.FC<{
       className={clsx(
         'p-3.5 rounded-2xl cursor-pointer transition-all duration-200 border select-none',
         isSelected
-          ? 'bg-white border-blue-500 shadow-lg shadow-blue-100 ring-1 ring-blue-400'
+          ? 'bg-white border-indigo-500 shadow-sm ring-1 ring-indigo-400'
           : 'bg-transparent border-transparent hover:bg-white hover:border-slate-200 hover:shadow-sm'
       )}
     >
@@ -150,14 +150,14 @@ export const ModelCard: React.FC<{
         <Text className="text-[8px] text-slate-400 font-mono">{dayjs(model.created_at).format('YY/MM/DD')}</Text>
       </div>
       <div className="flex items-start justify-between gap-2">
-        <Text className={clsx('font-black text-[11px] tracking-tight truncate block leading-tight min-w-0', isSelected ? 'text-blue-700' : 'text-slate-800')}>
+        <Text className={clsx('font-black text-[11px] tracking-tight truncate block leading-tight min-w-0', isSelected ? 'text-indigo-700' : 'text-slate-800')}>
           {modelDisplayName(model)}
         </Text>
         {canSetDefault && (
           <Button
             size="small"
             type="text"
-            className="h-5 px-2 text-[9px] font-black rounded-md text-slate-500 hover:text-blue-600 hover:bg-blue-50 flex-shrink-0"
+            className="h-5 px-2 text-[9px] font-black rounded-md text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 flex-shrink-0"
             onClick={(e) => {
               e.stopPropagation();
               onSetDefault();
@@ -265,18 +265,17 @@ export const ModelDetailPanel: React.FC<{ model: UserModelRecord }> = ({ model }
               <div 
                 key={item.key} 
                 className={clsx(
-                  "rounded-2xl p-5 border relative group transition-all duration-300 shadow-sm hover:shadow-md",
-                  "bg-gradient-to-br",
-                  item.color === 'blue' ? 'from-blue-50/50 to-slate-100/80 border-blue-100/60' : 
-                  item.color === 'indigo' ? 'from-indigo-50/50 to-slate-100/80 border-indigo-100/60' : 
-                  'from-emerald-50/50 to-slate-100/80 border-emerald-100/60'
+                  "rounded-2xl p-5 border relative group transition-all duration-300 shadow-sm",
+                  item.color === 'blue' ? 'bg-indigo-50/50 border-indigo-100' :
+                  item.color === 'indigo' ? 'bg-indigo-50/50 border-indigo-100' :
+                  'bg-emerald-50/50 border-emerald-100'
                 )}
               >
                 <div className="flex items-center justify-between mb-3">
                   <Text className="text-[10px] font-black text-slate-500 uppercase tracking-widest opacity-80">{item.label}</Text>
                   <div className={clsx(
                     "h-2 w-2 rounded-full",
-                    item.color === 'blue' && 'bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.4)]',
+                    item.color === 'blue' && 'bg-indigo-500 shadow-[0_0_8px_rgba(59,130,246,0.4)]',
                     item.color === 'indigo' && 'bg-indigo-500 shadow-[0_0_8px_rgba(99,102,241,0.4)]',
                     item.color === 'emerald' && 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.4)]',
                   )} />
@@ -290,7 +289,7 @@ export const ModelDetailPanel: React.FC<{ model: UserModelRecord }> = ({ model }
                   <div className="flex flex-col items-center gap-1.5 w-full">
                     <div className={clsx(
                       "px-2 py-0.5 rounded text-[9px] font-black tracking-wider uppercase whitespace-nowrap shadow-sm",
-                      item.color === 'blue' ? 'bg-blue-600 text-white' : 
+                      item.color === 'blue' ? 'bg-indigo-600 text-white' : 
                       item.color === 'indigo' ? 'bg-indigo-600 text-white' : 'bg-emerald-600 text-white'
                     )}>
                       IR {item.icir?.toFixed(3) || '—'}
@@ -299,7 +298,7 @@ export const ModelDetailPanel: React.FC<{ model: UserModelRecord }> = ({ model }
                     <div className={clsx(
                       "text-[9px] font-bold flex items-center justify-center gap-1 px-2 py-0.5 rounded-full border whitespace-nowrap bg-white/60 shadow-inner",
                       item.trendLabel === '基线' ? 'border-slate-100 text-slate-400' :
-                      item.trendLabel.includes('+') ? 'border-rose-100 text-rose-600 bg-rose-50/50' : 'border-emerald-100 text-emerald-600 bg-emerald-50/50'
+                      item.trendLabel.includes('+') ? 'border-red-100 text-red-600 bg-red-50/50' : 'border-emerald-100 text-emerald-600 bg-emerald-50/50'
                     )}>
                       {item.trendLabel === '基线' ? <Activity size={8} /> : item.trendLabel.includes('+') ? <ChevronUp size={8} /> : <ChevronDown size={8} />}
                       <span className="opacity-70">较上段</span>
@@ -328,13 +327,13 @@ export const ModelDetailPanel: React.FC<{ model: UserModelRecord }> = ({ model }
             <div className="glass-panel rounded-3xl p-6 border border-slate-100/50">
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
-                  <div className="h-4 w-1 bg-violet-500 rounded-full" />
+                  <div className="h-4 w-1 bg-indigo-500 rounded-full" />
                   <Text className="text-xs font-black text-slate-800 uppercase">特征工程资产 ({features.length})</Text>
                 </div>
               </div>
               <div className="flex flex-wrap gap-1.5 max-h-[300px] overflow-y-auto custom-scrollbar">
                 {features.map((f, i) => (
-                  <Tag key={i} className="m-0 px-2 py-0.5 rounded-md border-0 bg-slate-100/80 text-slate-600 text-[10px] font-mono hover:bg-violet-50 hover:text-violet-600 transition-colors cursor-default">
+                  <Tag key={i} className="m-0 px-2 py-0.5 rounded-md border-0 bg-slate-100/80 text-slate-600 text-[10px] font-mono hover:bg-indigo-50 hover:text-indigo-600 transition-colors cursor-default">
                     {f}
                   </Tag>
                 ))}
@@ -367,7 +366,7 @@ export const ModelDetailPanel: React.FC<{ model: UserModelRecord }> = ({ model }
           {timePeriods && (() => {
             const splitStats = calcTimeSplitStats(timePeriods);
             const segments = [
-              { label: '训练集', range: timePeriods.train, days: splitStats.train.days, color: 'bg-blue-500' },
+              { label: '训练集', range: timePeriods.train, days: splitStats.train.days, color: 'bg-indigo-500' },
               ...(splitStats.val ? [{ label: '验证集', range: timePeriods.val, days: splitStats.val.days, color: 'bg-indigo-500' }] : []),
               ...(splitStats.test ? [{ label: '测试集', range: timePeriods.test, days: splitStats.test.days, color: 'bg-emerald-500' }] : []),
             ];
@@ -412,10 +411,10 @@ export const ModelDetailPanel: React.FC<{ model: UserModelRecord }> = ({ model }
           )}
 
           {meta.wfa?.enabled && meta.wfa.windows?.length > 0 && (
-            <div className="glass-panel rounded-3xl p-5 border border-violet-100/60 bg-gradient-to-br from-violet-50/30 to-white">
+            <div className="glass-panel rounded-3xl p-5 border border-indigo-100/60 bg-indigo-50">
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
-                  <Activity size={13} className="text-violet-500" />
+                  <Activity size={13} className="text-indigo-500" />
                   <Text className="text-[10px] font-black text-slate-400 uppercase tracking-widest">WFA 稳定性诊断</Text>
                 </div>
                 <Tag className={clsx('m-0 rounded-full border-0 px-2 py-0.5 text-[9px] font-black', meta.wfa.stability === 'stable' ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600')}>
@@ -426,7 +425,7 @@ export const ModelDetailPanel: React.FC<{ model: UserModelRecord }> = ({ model }
               <div className="grid grid-cols-2 gap-2 mb-4">
                 <div className="flex flex-col items-center gap-0.5 p-2 bg-white/70 rounded-xl border border-slate-100/60">
                   <Text className="text-[8px] text-slate-400 uppercase tracking-wider">IC 均值</Text>
-                  <Text className={clsx('text-base font-black font-mono', Number(meta.wfa.ic_mean) >= 0.05 ? 'text-emerald-600' : Number(meta.wfa.ic_mean) >= 0 ? 'text-amber-600' : 'text-rose-500')}>
+                  <Text className={clsx('text-base font-black font-mono', Number(meta.wfa.ic_mean) >= 0.05 ? 'text-emerald-600' : Number(meta.wfa.ic_mean) >= 0 ? 'text-amber-600' : 'text-red-500')}>
                     {Number(meta.wfa.ic_mean).toFixed(4)}
                   </Text>
                 </div>
@@ -457,7 +456,7 @@ export const ModelDetailPanel: React.FC<{ model: UserModelRecord }> = ({ model }
                       <div className="flex-1 min-w-0">
                         <Text className="text-[9px] text-slate-400 font-mono block truncate">{w.val_start} → {w.val_end}</Text>
                       </div>
-                      <Text className={clsx('text-[10px] font-black font-mono', ic >= 0.05 ? 'text-emerald-600' : ic >= 0 ? 'text-amber-600' : 'text-rose-500')}>
+                      <Text className={clsx('text-[10px] font-black font-mono', ic >= 0.05 ? 'text-emerald-600' : ic >= 0 ? 'text-amber-600' : 'text-red-500')}>
                         {ic.toFixed(4)}
                       </Text>
                     </div>
@@ -541,7 +540,7 @@ export const TrainingSourcePanel: React.FC<{
         <div className="glass-panel w-56 rounded-2xl p-4 border border-slate-100/50 flex items-center gap-3">
           <div className={clsx(
             "w-10 h-10 rounded-xl flex items-center justify-center",
-            status === 'completed' ? "bg-emerald-500/10 text-emerald-500" : "bg-blue-500/10 text-blue-500"
+            status === 'completed' ? "bg-emerald-500/10 text-emerald-500" : "bg-indigo-500/10 text-indigo-500"
           )}>
             {isLoading ? <Spin size="small" /> : (status === 'completed' ? <CheckCircle2 size={22} /> : <Clock size={22} />)}
           </div>
@@ -557,7 +556,7 @@ export const TrainingSourcePanel: React.FC<{
         <div className="bg-slate-900/90 px-5 py-3 flex items-center justify-between border-b border-white/5 shrink-0">
           <div className="flex items-center gap-2">
             <div className="flex gap-1.5 mr-2">
-              <div className="w-2.5 h-2.5 rounded-full bg-rose-500/80" />
+              <div className="w-2.5 h-2.5 rounded-full bg-red-500/80" />
               <div className="w-2.5 h-2.5 rounded-full bg-amber-500/80" />
               <div className="w-2.5 h-2.5 rounded-full bg-emerald-500/80" />
             </div>
@@ -586,7 +585,7 @@ export const TrainingSourcePanel: React.FC<{
                     <span className={clsx(
                       "flex-1",
                       isNotice && "text-emerald-400",
-                      isError && "text-rose-400 font-bold",
+                      isError && "text-red-400 font-bold",
                       !isNotice && !isError && "text-slate-300"
                     )}>
                       {line}
@@ -675,8 +674,8 @@ export const AttributionAnalysisPanel: React.FC<{
           </Tag>
         </div>
         <Space>
-          <Button onClick={onRefresh} loading={loading} size="small" className="rounded-full h-8 text-[11px] font-bold border-slate-300 px-6 hover:border-violet-400 hover:text-violet-600 transition-all">刷新数据</Button>
-          <Button onClick={handleExport} icon={<Download size={14} />} size="small" className="rounded-full h-8 text-[11px] font-bold border-slate-300 px-6 hover:border-blue-400 hover:text-blue-600 transition-all">数据导出</Button>
+          <Button onClick={onRefresh} loading={loading} size="small" className="rounded-full h-8 text-[11px] font-bold border-slate-300 px-6 hover:border-indigo-400 hover:text-indigo-600 transition-all">刷新数据</Button>
+          <Button onClick={handleExport} icon={<Download size={14} />} size="small" className="rounded-full h-8 text-[11px] font-bold border-slate-300 px-6 hover:border-indigo-400 hover:text-indigo-600 transition-all">数据导出</Button>
         </Space>
       </div>
 
@@ -734,11 +733,11 @@ export const AttributionAnalysisPanel: React.FC<{
                       const percent = Math.min((v / maxAbsShap) * 100, 100);
                       return (
                         <div className="flex items-center w-full px-2 gap-3">
-                          <BarChart3 size={14} className="text-violet-400 shrink-0" />
+                          <BarChart3 size={14} className="text-indigo-400 shrink-0" />
                           <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden relative">
-                            <div className="h-full bg-violet-500 rounded-full" style={{ width: `${percent}%` }} />
+                            <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${percent}%` }} />
                           </div>
-                          <Text className="text-[10px] font-mono font-black text-violet-600 shrink-0 w-[60px] text-right">
+                          <Text className="text-[10px] font-mono font-black text-indigo-600 shrink-0 w-[60px] text-right">
                             {Number(v || 0).toFixed(6)}
                           </Text>
                         </div>
@@ -754,7 +753,7 @@ export const AttributionAnalysisPanel: React.FC<{
                     sorter: (a, b) => (a.mean_shap || 0) - (b.mean_shap || 0),
                     render: (v) => (
                       <div className="flex flex-col items-center leading-none">
-                        <Text className={clsx("text-[10px] font-mono font-black px-2 py-0.5 rounded", v >= 0 ? "text-rose-600 bg-rose-50" : "text-emerald-600 bg-emerald-50")}>
+                        <Text className={clsx("text-[10px] font-mono font-black px-2 py-0.5 rounded", v >= 0 ? "text-red-600 bg-red-50" : "text-emerald-600 bg-emerald-50")}>
                           {v >= 0 ? '+' : ''}{Number(v || 0).toFixed(6)}
                         </Text>
                       </div>
@@ -779,22 +778,22 @@ export const AttributionAnalysisPanel: React.FC<{
             {/* 右侧：说明 + 操作区 */}
             <div className="col-span-4 flex flex-col gap-4">
               <div className="bg-slate-50 rounded-2xl p-5 border border-slate-200 flex flex-col shadow-inner">
-                <div className="flex items-center gap-2 mb-4 text-violet-600">
+                <div className="flex items-center gap-2 mb-4 text-indigo-600">
                   <Info size={16} />
                   <Text className="text-xs font-black uppercase tracking-widest">说明</Text>
                 </div>
 
                 <div className="space-y-4 mb-4">
-                  <div className="relative pl-3 border-l-2 border-violet-400">
+                  <div className="relative pl-3 border-l-2 border-indigo-400">
                     <Text className="text-[11px] font-black text-slate-700 block mb-1">平均绝对贡献 (影响力)</Text>
                     <Text className="text-[10px] text-slate-500 leading-tight block">
                       代表因子的“话语权”。数值越高，说明该因子在模型判断中说话分量越重。
                     </Text>
                   </div>
-                  <div className="relative pl-3 border-l-2 border-rose-400">
+                  <div className="relative pl-3 border-l-2 border-red-400">
                     <Text className="text-[11px] font-black text-slate-700 block mb-1">方向 (因子脾气)</Text>
                     <Text className="text-[10px] text-slate-500 leading-tight block">
-                      <span className="text-rose-600 font-bold">正向</span> 表示因子越大模型越看好；<span className="text-emerald-600 font-bold">负向</span> 则相反。
+                      <span className="text-red-600 font-bold">正向</span> 表示因子越大模型越看好；<span className="text-emerald-600 font-bold">负向</span> 则相反。
                     </Text>
                   </div>
                   <div className="relative pl-3 border-l-2 border-emerald-400">
@@ -939,10 +938,10 @@ export const InferenceCenterPanel: React.FC<{
                  <div className="space-y-4">
                     <div className={clsx(
                       "flex items-center justify-between p-3.5 rounded-2xl border",
-                      precheck.passed ? "bg-emerald-50/40 border-emerald-100/60" : "bg-rose-50/40 border-rose-100/60"
+                      precheck.passed ? "bg-emerald-50/40 border-emerald-100/60" : "bg-red-50/40 border-red-100/60"
                     )}>
                       <div className="flex items-center gap-3">
-                        {precheck.passed ? <CheckCircle2 size={20} className="text-emerald-500" /> : <AlertCircle size={20} className="text-rose-500" />}
+                        {precheck.passed ? <CheckCircle2 size={20} className="text-emerald-500" /> : <AlertCircle size={20} className="text-red-500" />}
                         <div>
                           <Text className="text-xs font-black text-slate-800 block leading-tight">
                             {precheck.passed ? "环境就绪" : "预检阻断"}
@@ -961,10 +960,10 @@ export const InferenceCenterPanel: React.FC<{
                       {precheck.items.filter(item => item.key !== 'calendar_trade_date' && item.key !== 'data_fallback').slice(0, 8).map(item => (
                         <div key={item.key} className="flex items-center justify-between p-2.5 bg-white/40 rounded-xl border border-slate-100/60">
                           <div className="flex items-center gap-2 min-w-0">
-                            <div className={clsx("w-1 h-1 rounded-full shrink-0", item.passed ? "bg-emerald-500" : "bg-rose-500")} />
+                            <div className={clsx("w-1 h-1 rounded-full shrink-0", item.passed ? "bg-emerald-500" : "bg-red-500")} />
                             <Text className="text-xs font-bold text-slate-700 truncate">{item.label}</Text>
                            </div>
-                            {item.passed ? <CheckCircle2 size={14} className="text-emerald-400" /> : <AlertCircle size={14} className="text-rose-400" />}
+                            {item.passed ? <CheckCircle2 size={14} className="text-emerald-400" /> : <AlertCircle size={14} className="text-red-400" />}
                         </div>
                       ))}
                     </div>
@@ -974,9 +973,9 @@ export const InferenceCenterPanel: React.FC<{
           </div>
 
           {/* 手动执行面板 */}
-          <div className="glass-panel rounded-3xl p-5 border border-slate-100/50 bg-blue-50/5 flex-1 flex flex-col">
+          <div className="glass-panel rounded-3xl p-5 border border-slate-100/50 bg-indigo-50/5 flex-1 flex flex-col">
             <div className="flex items-center gap-3 mb-5">
-              <div className="bg-blue-500/10 p-2 rounded-xl text-blue-600">
+              <div className="bg-indigo-500/10 p-2 rounded-xl text-indigo-600">
                 <Play size={18} />
               </div>
               <Text className="text-sm font-black text-slate-800 uppercase tracking-tight leading-none">手动推理执行</Text>
@@ -994,9 +993,9 @@ export const InferenceCenterPanel: React.FC<{
               </div>
               <div className="col-span-4">
                 <Text className="text-xs font-bold text-slate-500 mb-1.5 block pl-1">预测目标 T+{horizonDays}</Text>
-                <div className="h-10 flex items-center px-4 bg-blue-50/20 rounded-xl border border-blue-100/40">
-                  <Calendar size={14} className="text-blue-400 mr-2" />
-                  <Text className="font-mono font-black text-sm text-blue-700">{targetDateLoading ? '...' : targetDate || '—'}</Text>
+                <div className="h-10 flex items-center px-4 bg-indigo-50/20 rounded-xl border border-indigo-100/40">
+                  <Calendar size={14} className="text-indigo-400 mr-2" />
+                  <Text className="font-mono font-black text-sm text-indigo-700">{targetDateLoading ? '...' : targetDate || '—'}</Text>
                 </div>
               </div>
               <div className="col-span-4 flex gap-2">
@@ -1006,7 +1005,7 @@ export const InferenceCenterPanel: React.FC<{
                   onClick={onRun}
                   loading={running}
                   disabled={!precheck?.passed}
-                  className="flex-1 rounded-xl h-10 bg-blue-600 border-0 font-bold shadow-md shadow-blue-100 text-xs"
+                  className="flex-1 rounded-xl h-10 bg-indigo-600 border-0 font-bold shadow-sm text-xs"
                 >
                   立即执行
                 </Button>
@@ -1017,24 +1016,24 @@ export const InferenceCenterPanel: React.FC<{
                       <Star
                         size={15}
                         fill={isDefault ? '#fcd34d' : 'none'}
-                        className={isDefault ? 'text-yellow-300' : 'text-slate-300'}
+                        className={isDefault ? 'text-amber-300' : 'text-slate-300'}
                       />
                     }
                     onClick={isDefault ? undefined : onRunAsDefault}
                     className={clsx(
                       'rounded-xl h-10 w-10 border transition-colors',
                       isDefault
-                        ? 'border-yellow-100 bg-yellow-50/60 cursor-default shadow-none'
-                        : 'border-slate-200 hover:border-yellow-200 hover:bg-yellow-50/40'
+                        ? 'border-amber-100 bg-amber-50/60 cursor-default shadow-none'
+                        : 'border-slate-200 hover:border-amber-200 hover:bg-amber-50/40'
                     )}
                   />
                 </Tooltip>
               </div>
             </div>
 
-            <div className="mt-auto flex items-start gap-2.5 p-3.5 bg-blue-50/40 rounded-2xl border border-blue-100/30">
-               <Info size={14} className="text-blue-400 mt-0.5 shrink-0" />
-                 <Text className="text-xs text-blue-700 leading-relaxed">
+            <div className="mt-auto flex items-start gap-2.5 p-3.5 bg-indigo-50/40 rounded-2xl border border-indigo-100/30">
+               <Info size={14} className="text-indigo-400 mt-0.5 shrink-0" />
+                 <Text className="text-xs text-indigo-700 leading-relaxed">
                   <span className="font-black mr-1">温馨提示：</span>
                   手动运行的结果会记录为”手动任务”。如果你点亮星星设为”默认”，模拟交易将直接使用本次推理的结果。
                   顶部可切换推理股票池：选池后仅池内标的落信号，不进模型 pred.parquet。
@@ -1045,7 +1044,7 @@ export const InferenceCenterPanel: React.FC<{
 
         {/* 右侧：状态与历史 - 使用 flex-1 拉齐高度 */}
         <div className="col-span-4 space-y-4 flex flex-col h-full">
-           <div className="glass-panel rounded-2xl p-4 border border-slate-100/50 bg-gradient-to-br from-white to-emerald-50/10">
+           <div className="glass-panel rounded-2xl p-4 border border-slate-100/50 bg-white">
               {(() => {
                 const todayStr = dayjs().format('YYYY-MM-DD');
                 const latestDate = latestInferenceRun?.prediction_trade_date;
@@ -1109,7 +1108,7 @@ export const InferenceCenterPanel: React.FC<{
                   <Text className="text-xs font-bold text-slate-500">本次推理排名</Text>
                   {rankingLoading && <Spin size="small" />}
                   {!rankingLoading && rankingResult && (
-                    <Tag className="m-0 border-0 text-xs font-bold px-2 rounded-md bg-blue-50 text-blue-600">
+                    <Tag className="m-0 border-0 text-xs font-bold px-2 rounded-md bg-indigo-50 text-indigo-600">
                      {rankingResult.target_date} · {rankingResult.rankings.length} 只
                    </Tag>
                  )}
@@ -1126,11 +1125,11 @@ export const InferenceCenterPanel: React.FC<{
                         key={r.code}
                         onClick={() => setMiniStock(r)}
                         title="点击查看 K 线与模型分数"
-                        className="flex h-8 items-center gap-2 px-2 rounded-lg bg-slate-50/70 border border-slate-100/60 hover:bg-blue-50/40 transition-colors whitespace-nowrap overflow-hidden cursor-pointer"
+                        className="flex h-8 items-center gap-2 px-2 rounded-lg bg-slate-50/70 border border-slate-100/60 hover:bg-indigo-50/40 transition-colors whitespace-nowrap overflow-hidden cursor-pointer"
                       >
                         <span className={clsx(
                           'w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold shrink-0',
-                          r.rank <= 3 ? 'bg-rose-500 text-white' : 'bg-slate-200 text-slate-600',
+                          r.rank <= 3 ? 'bg-red-500 text-white' : 'bg-slate-200 text-slate-600',
                         )}>
                           {r.rank}
                         </span>
@@ -1138,11 +1137,11 @@ export const InferenceCenterPanel: React.FC<{
                         <Text className="text-xs text-slate-600 truncate flex-1 min-w-0">{r.name || ''}</Text>
                         <Text className="text-xs text-slate-400 truncate shrink-0 max-w-[80px]">{r.industry || ''}</Text>
                         <div className="flex items-center gap-1 shrink-0">
-                          <Text className={clsx('text-sm font-mono font-bold', r.score >= 0 ? 'text-rose-600' : 'text-emerald-600')}>
+                          <Text className={clsx('text-sm font-mono font-bold', r.score >= 0 ? 'text-red-600' : 'text-emerald-600')}>
                             {r.score.toFixed(4)}
                           </Text>
                           {r.signal === 'buy' ? (
-                            <Text className="text-xs font-bold text-rose-500">↑</Text>
+                            <Text className="text-xs font-bold text-red-500">↑</Text>
                           ) : r.signal === 'sell' ? (
                             <Text className="text-xs font-bold text-emerald-500">↓</Text>
                           ) : null}
@@ -1160,7 +1159,7 @@ export const InferenceCenterPanel: React.FC<{
            </div>
 
             <div className="glass-panel rounded-2xl p-4 border border-slate-100/50 flex items-center gap-3 shrink-0">
-               <RefreshCw size={14} className="text-blue-500 shrink-0" />
+               <RefreshCw size={14} className="text-indigo-500 shrink-0" />
                <div className="min-w-0 flex-1">
                  <Text className="text-xs font-bold text-slate-700 block leading-tight">每日自动补全</Text>
                  <Text className="text-xs text-slate-400 block leading-tight mt-0.5 truncate">
@@ -1598,7 +1597,7 @@ export const RollingRetrainPanel: React.FC<{
     <div className="space-y-4 pt-6 pb-2">
       <div className="flex gap-4 px-1">
         <div className="glass-panel flex-1 rounded-2xl p-4 border border-slate-100/50 flex items-center gap-3">
-          <div className="bg-blue-500/10 p-2.5 rounded-xl text-blue-500">
+          <div className="bg-indigo-500/10 p-2.5 rounded-xl text-indigo-500">
             <RefreshCw size={20} />
           </div>
           <div>

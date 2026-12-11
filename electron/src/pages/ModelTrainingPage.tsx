@@ -945,8 +945,8 @@ export const ModelTrainingPage: React.FC = () => {
       <div className={PAGE_LAYOUT.frameClass}>
         <header className={PAGE_LAYOUT.headerClass} style={{ height: `${PAGE_LAYOUT.headerHeight}px` }}>
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-500 rounded-2xl flex items-center justify-center shadow-lg">
-              <Brain className="w-5 h-5 text-white" />
+            <div className="w-10 h-10 bg-indigo-50 border border-indigo-100 rounded-2xl flex items-center justify-center">
+              <Brain className="w-5 h-5 text-indigo-600" />
             </div>
             <div className="flex items-center gap-2.5 ml-1">
               <h1 className="text-xl font-bold text-slate-800 tracking-tight">QuantMind</h1>
@@ -957,27 +957,27 @@ export const ModelTrainingPage: React.FC = () => {
         </header>
 
         <div className="flex flex-1 overflow-hidden">
-          <aside className="bg-white border-r border-gray-200 flex flex-col shadow-sm" style={{ width: `${PAGE_LAYOUT.sidebarWidth}px` }}>
+          <aside className="bg-white border-r border-slate-200 flex flex-col shadow-sm" style={{ width: `${PAGE_LAYOUT.sidebarWidth}px` }}>
             <div className="flex-1 py-4 overflow-y-auto custom-scrollbar">
               <div className="px-6 mb-2">
-                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">训练步骤</p>
+                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">训练步骤</p>
               </div>
               <div className="space-y-1">
                 {TRAINING_MODULES.map((m, i) => (
-                  <button key={m.title} onClick={() => setCurrentStep(i)} className={clsx('relative w-full px-6 text-left py-3 flex items-center gap-3', currentStep === i ? 'bg-blue-50' : 'hover:bg-gray-50')}>
-                    {currentStep === i && <div className="absolute left-0 top-0 bottom-0 w-1 bg-blue-500 rounded-r-full" />}
-                    <div className={clsx('w-9 h-9 rounded-xl flex items-center justify-center', currentStep === i ? 'bg-blue-100 text-blue-600' : 'bg-gray-100 text-gray-400')}>
+                  <button key={m.title} onClick={() => setCurrentStep(i)} className={clsx('relative w-full px-6 text-left py-3 flex items-center gap-3', currentStep === i ? 'bg-indigo-50' : 'hover:bg-slate-50')}>
+                    {currentStep === i && <div className="absolute left-0 top-0 bottom-0 w-1 bg-indigo-500 rounded-r-full" />}
+                    <div className={clsx('w-9 h-9 rounded-xl flex items-center justify-center', currentStep === i ? 'bg-indigo-100 text-indigo-600' : 'bg-slate-100 text-slate-400')}>
                       <m.icon size={16} />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-medium text-gray-900">{m.title}</div>
-                      <div className="text-[10px] text-gray-500 truncate">{m.description}</div>
+                      <div className="text-sm font-medium text-slate-900">{m.title}</div>
+                      <div className="text-[10px] text-slate-500 truncate">{m.description}</div>
                     </div>
                   </button>
                 ))}
               </div>
             </div>
-            <div className="p-4 border-t border-gray-100 space-y-3">
+            <div className="p-4 border-t border-slate-100 space-y-3">
                <div className="rounded-xl bg-slate-50 p-3 border border-slate-100">
                   <div className="flex items-center justify-between mb-2">
                     <div className="text-[10px] uppercase font-bold text-slate-400">训练执行配置</div>
@@ -985,7 +985,7 @@ export const ModelTrainingPage: React.FC = () => {
                       type="button"
                       onClick={() => loadNodes()}
                       disabled={nodesLoading}
-                      className="text-[10px] text-slate-400 hover:text-blue-600 flex items-center gap-1 transition-colors disabled:opacity-50"
+                      className="text-[10px] text-slate-400 hover:text-indigo-600 flex items-center gap-1 transition-colors disabled:opacity-50"
                       title="刷新节点就绪状态"
                     >
                       <RefreshCcw className={clsx('w-2.5 h-2.5', nodesLoading && 'animate-spin')} />
@@ -1032,21 +1032,21 @@ export const ModelTrainingPage: React.FC = () => {
             </div>
           </aside>
 
-          <main className="flex-1 flex flex-col bg-gray-50/50 min-w-0">
+          <main className="flex-1 flex flex-col bg-slate-50/50 min-w-0">
             <div className={PAGE_LAYOUT.breadcrumbClass}>
               <div className="flex items-center gap-2 text-sm">
-                <span className="text-gray-500">训练中心</span>
-                <span className="text-gray-400">/</span>
-                <span className="text-gray-800 font-medium">{currentModule.title}</span>
+                <span className="text-slate-500">训练中心</span>
+                <span className="text-slate-400">/</span>
+                <span className="text-slate-800 font-medium">{currentModule.title}</span>
               </div>
             </div>
 
             <div className={`flex-1 overflow-y-auto overflow-x-hidden p-6 ${TRAINING_PAGE_BOTTOM_SAFE_CLASS}`}>
               <div className="max-w-6xl mx-auto space-y-4">
-                <Card className="rounded-2xl border-gray-200 shadow-sm" styles={{ body: { padding: '12px 20px' } }}>
+                <Card className="rounded-2xl border-slate-200 shadow-sm" styles={{ body: { padding: '12px 20px' } }}>
                   <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
                     <div className="flex items-center gap-2 shrink-0">
-                      <CurrentIcon size={18} className="text-blue-500" />
+                      <CurrentIcon size={18} className="text-indigo-500" />
                       <Title level={5} className="!mb-0">{currentModule.title}</Title>
                     </div>
                     {isQuantDBMarket(currentMarket) && (
@@ -1104,7 +1104,7 @@ export const ModelTrainingPage: React.FC = () => {
                       )}
                       <Tooltip title={disableStartTraining ? startDisabledReason : undefined}>
                         <span className={disableStartTraining ? 'inline-block' : undefined}>
-                          <Button size="small" type="primary" icon={<ChevronRight size={14}/>} className="rounded-xl h-8 bg-blue-600 font-bold px-4 shadow-sm" onClick={stepAction} disabled={disableStartTraining}>
+                          <Button size="small" type="primary" icon={<ChevronRight size={14}/>} className="rounded-xl h-8 bg-indigo-600 font-bold px-4 shadow-sm" onClick={stepAction} disabled={disableStartTraining}>
                             {stepActionLabel}
                           </Button>
                         </span>
@@ -1114,7 +1114,7 @@ export const ModelTrainingPage: React.FC = () => {
                 </Card>
 
                 {isQuantDBMarket(currentMarket) && (
-                  <Card className="rounded-2xl border-gray-200 shadow-sm" styles={{ body: { padding: '14px 20px' } }}>
+                  <Card className="rounded-2xl border-slate-200 shadow-sm" styles={{ body: { padding: '14px 20px' } }}>
                     <TrainingDataSourceCards
                       sources={factorSources}
                       value={factorSource}

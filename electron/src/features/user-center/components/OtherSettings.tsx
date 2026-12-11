@@ -276,7 +276,7 @@ export const OtherSettings: React.FC<OtherSettingsProps> = ({ userId, tenantId }
   if (isLoading) {
     return (
       <div className="w-full pt-1">
-        <div className="w-full rounded-xl border border-gray-200 bg-white p-8 flex items-center justify-center min-h-[200px]">
+        <div className="w-full rounded-xl border border-slate-200 bg-white p-8 flex items-center justify-center min-h-[200px]">
           <Spin />
         </div>
       </div>
@@ -285,21 +285,21 @@ export const OtherSettings: React.FC<OtherSettingsProps> = ({ userId, tenantId }
 
   return (
     <div className="w-full pt-1 space-y-4">
-      <div className="rounded-xl border border-gray-200 bg-white overflow-hidden">
+      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
         <div className="p-4 space-y-3">
           <div className="flex items-center gap-2.5">
             <div className="p-1.5 bg-indigo-100 rounded-md">
               <Key className="w-4 h-4 text-indigo-600" />
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-gray-800">AI 服务配置</h3>
-              <p className="text-[11px] text-gray-500">配置模型供应商的 API Key、模型和接口地址，用于 AI-IDE 智能助手</p>
+              <h3 className="text-sm font-semibold text-slate-800">AI 服务配置</h3>
+              <p className="text-[11px] text-slate-500">配置模型供应商的 API Key、模型和接口地址，用于 AI-IDE 智能助手</p>
             </div>
           </div>
 
           {/* 供应商下拉 */}
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-gray-600">模型供应商</label>
+            <label className="text-xs font-medium text-slate-600">模型供应商</label>
             <Select
               value={providerId}
               onChange={handleProviderChange}
@@ -309,11 +309,11 @@ export const OtherSettings: React.FC<OtherSettingsProps> = ({ userId, tenantId }
             />
           </div>
 
-          <div className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs ${hasKey ? 'bg-green-50 text-green-700 border border-green-100' : 'bg-amber-50 text-amber-700 border border-amber-100'}`}>
+          <div className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs ${hasKey ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' : 'bg-amber-50 text-amber-700 border border-amber-100'}`}>
             {hasKey ? <CheckCircle className="w-3.5 h-3.5 shrink-0" /> : <AlertCircle className="w-3.5 h-3.5 shrink-0" />}
             <span className="font-medium">{hasKey ? '已配置' : '未配置'}</span>
             {hasKey && maskedKey && (
-              <span className="font-mono text-gray-500 bg-white/60 px-1.5 py-0.5 rounded">{maskedKey}</span>
+              <span className="font-mono text-slate-500 bg-white/60 px-1.5 py-0.5 rounded">{maskedKey}</span>
             )}
             {hasKey && (
               <Button
@@ -334,7 +334,7 @@ export const OtherSettings: React.FC<OtherSettingsProps> = ({ userId, tenantId }
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {/* 左列：接口地址 */}
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-gray-600">接口地址 Base URL</label>
+              <label className="text-xs font-medium text-slate-600">接口地址 Base URL</label>
               {meta.baseUrls.length > 0 ? (
                 <>
                   <Radio.Group
@@ -365,14 +365,14 @@ export const OtherSettings: React.FC<OtherSettingsProps> = ({ userId, tenantId }
                   className="!h-8 !rounded-[8px]"
                 />
               )}
-              <div className="text-[11px] text-gray-400 font-mono break-all">
+              <div className="text-[11px] text-slate-400 font-mono break-all">
                 {resolveBaseUrl() || '未选择接口地址'}
               </div>
             </div>
 
             {/* 右列：模型 */}
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-gray-600">模型 Model</label>
+              <label className="text-xs font-medium text-slate-600">模型 Model</label>
               {meta.models.length > 0 ? (
                 <>
                   <Select
@@ -410,8 +410,8 @@ export const OtherSettings: React.FC<OtherSettingsProps> = ({ userId, tenantId }
           </div>
 
           {/* 自定义请求头（可选） */}
-          <div className="space-y-1.5 border-t border-gray-100 pt-3">
-            <label className="text-xs font-medium text-gray-600">自定义请求头（可选）</label>
+          <div className="space-y-1.5 border-t border-slate-100 pt-3">
+            <label className="text-xs font-medium text-slate-600">自定义请求头（可选）</label>
             <Input.TextArea
               value={extraHeaders}
               onChange={(e) => setExtraHeaders(e.target.value)}
@@ -419,14 +419,14 @@ export const OtherSettings: React.FC<OtherSettingsProps> = ({ userId, tenantId }
               autoSize={{ minRows: 1, maxRows: 4 }}
               className="!rounded-[8px] !text-xs !font-mono"
             />
-            <p className="text-[11px] text-gray-400">
+            <p className="text-[11px] text-slate-400">
               部分自建网关需额外鉴权头（如 x-opencode-session）；留空则不发送。
             </p>
           </div>
 
           {/* 下方：API Key */}
-          <div className="space-y-1.5 border-t border-gray-100 pt-3">
-            <label className="text-xs font-medium text-gray-600">{meta.label} API Key</label>
+          <div className="space-y-1.5 border-t border-slate-100 pt-3">
+            <label className="text-xs font-medium text-slate-600">{meta.label} API Key</label>
             <div className="flex gap-2 items-center">
               <div className="relative flex-1">
                 <Input
@@ -440,7 +440,7 @@ export const OtherSettings: React.FC<OtherSettingsProps> = ({ userId, tenantId }
                 <button
                   type="button"
                   onClick={() => setShowKey(!showKey)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 z-10"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 z-10"
                 >
                   {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -466,7 +466,7 @@ export const OtherSettings: React.FC<OtherSettingsProps> = ({ userId, tenantId }
             </div>
           </div>
 
-          <div className="text-[11px] text-gray-400 space-y-0.5 pt-1 border-t border-gray-100">
+          <div className="text-[11px] text-slate-400 space-y-0.5 pt-1 border-t border-slate-100">
             <p>• API Key 安全存储在您的个人档案中，仅用于 AI-IDE 智能助手</p>
             <p>• 支持多供应商：DeepSeek、阿里云百炼、智谱，可自定义接口地址与模型</p>
             <p>• 获取 Key：<a href="https://platform.deepseek.com/" target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">DeepSeek</a> | <a href="https://bailian.console.aliyun.com/" target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">阿里云百炼</a> | <a href="https://bigmodel.cn/usercenter/proj-mgmt/apikeys" target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">智谱</a></p>

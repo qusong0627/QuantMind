@@ -41,7 +41,7 @@ export const ResearchExperienceDialog: React.FC<{ universe: string; onClose: () 
         </div>
       </div>
       <div className="space-y-5 overflow-y-auto p-4 text-sm text-slate-600">
-        <p className="rounded-lg bg-blue-50 p-3 text-xs text-blue-800">仅汇总当前账号在所选股票池中的历史记录。任务完成不代表因子有效；经验只提供研究线索，所有新因子仍需独立检验。</p>
+        <p className="rounded-lg bg-indigo-50 p-3 text-xs text-indigo-800">仅汇总当前账号在所选股票池中的历史记录。任务完成不代表因子有效；经验只提供研究线索，所有新因子仍需独立检验。</p>
         {loading && <p role="status">正在读取本人历史记录…</p>}
         {error && <p role="alert" className="text-red-600">{error}</p>}
         {memory && <>

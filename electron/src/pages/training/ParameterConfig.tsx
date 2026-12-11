@@ -834,7 +834,7 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
                     </div>
                   </div>
                   <Alert
-                    className="mt-3 rounded-xl border-violet-100 bg-white/60"
+                    className="mt-3 rounded-xl border-indigo-100 bg-white/60"
                     type="info"
                     showIcon
                     message="诊断说明"

@@ -92,7 +92,7 @@ const FactorSelectionReport: React.FC<{ report: any }> = ({ report }) => {
   const funnel = [
     { label: '输入特征', value: Number(sc.input) || 0, color: 'bg-slate-400' },
     { label: '|IC|/|ICIR| 通过', value: Number(sc.ic_pass) || 0, color: 'bg-indigo-400' },
-    { label: '相关性剪枝后', value: Number(sc.corr_pass) || 0, color: 'bg-violet-400' },
+    { label: '相关性剪枝后', value: Number(sc.corr_pass) || 0, color: 'bg-indigo-400' },
     { label: '稳定性通过', value: Number(sc.stable) || 0, color: 'bg-emerald-400' },
     { label: '最终入选', value: Number(sc.selected) || 0, color: 'bg-emerald-500' },
   ];
@@ -252,15 +252,15 @@ const WfaInterpretation: React.FC<{ wfa: any }> = ({ wfa }) => {
     <div className="mt-3 rounded-xl bg-slate-50/70 border border-slate-100 p-3">
       <div className="flex items-center justify-between mb-2">
         <div className="text-[9px] font-black uppercase tracking-wider text-slate-500">判断解读</div>
-        <Text className={clsx('text-[9px] font-black', okCount === checks.length ? 'text-emerald-600' : okCount >= 2 ? 'text-amber-600' : 'text-rose-500')}>
+        <Text className={clsx('text-[9px] font-black', okCount === checks.length ? 'text-emerald-600' : okCount >= 2 ? 'text-amber-600' : 'text-red-500')}>
           {okCount}/{checks.length} 项达标
         </Text>
       </div>
       <div className="space-y-1">
         {checks.map((c, i) => (
           <div key={i} className="flex items-start gap-1.5">
-            <span className={clsx('mt-0.5 text-[8px] font-black', c.ok ? 'text-emerald-500' : 'text-rose-400')}>{c.ok ? '✓' : '✗'}</span>
-            <Text className={clsx('text-[10px] leading-snug', c.ok ? 'text-slate-600' : 'text-rose-500/80')}>
+            <span className={clsx('mt-0.5 text-[8px] font-black', c.ok ? 'text-emerald-500' : 'text-red-400')}>{c.ok ? '✓' : '✗'}</span>
+            <Text className={clsx('text-[10px] leading-snug', c.ok ? 'text-slate-600' : 'text-red-500/80')}>
               <span className="font-bold text-slate-500">{c.label}：</span>{c.text}
             </Text>
           </div>
@@ -344,14 +344,14 @@ export const TrainingResultView: React.FC<TrainingResultViewProps> = ({
                     result.modelRegistration?.status === 'ready'
                       ? 'bg-emerald-50 text-emerald-600'
                       : result.modelRegistration?.status === 'failed'
-                        ? 'bg-rose-50 text-rose-600'
+                        ? 'bg-red-50 text-red-600'
                         : 'bg-amber-50 text-amber-600',
                   )}
                 >
                   {result.modelRegistration?.status || 'unknown'}
                 </Tag>
                 {result.metadata.market ? (
-                  <Tag className="m-0 rounded-full border-0 bg-blue-50 px-3 py-1 text-blue-600">
+                  <Tag className="m-0 rounded-full border-0 bg-indigo-50 px-3 py-1 text-indigo-600">
                     {MARKET_LABELS[result.metadata.market.toUpperCase()] || result.metadata.market}
                   </Tag>
                 ) : null}
@@ -361,7 +361,7 @@ export const TrainingResultView: React.FC<TrainingResultViewProps> = ({
                 <Button
                   size="small"
                   type="primary"
-                  className="rounded-xl bg-blue-600"
+                  className="rounded-xl bg-indigo-600"
                   loading={settingDefaultModel}
                   disabled={result.modelRegistration?.status !== 'ready'}
                   onClick={onSetDefaultModel}
@@ -507,7 +507,7 @@ export const TrainingResultView: React.FC<TrainingResultViewProps> = ({
                     const labels = ['训练集', '验证集', '测试集'];
                     const seg = result.metrics![split];
                     const icVal = seg.ic;
-                    const color = icVal >= 0.10 ? 'text-emerald-600' : icVal >= 0.05 ? 'text-amber-600' : 'text-rose-500';
+                    const color = icVal >= 0.10 ? 'text-emerald-600' : icVal >= 0.05 ? 'text-amber-600' : 'text-red-500';
                     return (
                       <div key={split} className="rounded-xl bg-slate-50 px-3 py-2 text-center">
                         <div className="text-[9px] font-semibold uppercase tracking-wider text-slate-400">{labels[i]}</div>
@@ -521,10 +521,10 @@ export const TrainingResultView: React.FC<TrainingResultViewProps> = ({
             )}
 
             {result.wfa?.enabled && result.wfa.windows?.length > 0 && (
-              <div className="rounded-2xl border border-violet-200 bg-white p-4">
+              <div className="rounded-2xl border border-indigo-200 bg-white p-4">
                 <div className="mb-3 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <Activity size={14} className="text-violet-500" />
+                    <Activity size={14} className="text-indigo-500" />
                     <div className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">
                       WFA 稳定性诊断
                     </div>
@@ -539,7 +539,7 @@ export const TrainingResultView: React.FC<TrainingResultViewProps> = ({
                 <div className="mb-4 grid grid-cols-2 gap-2">
                   <div className="rounded-xl bg-slate-50 px-3 py-2 text-center">
                     <div className="text-[9px] font-semibold uppercase tracking-wider text-slate-400">IC 均值</div>
-                    <div className={`mt-0.5 text-sm font-bold ${result.wfa.ic_mean >= 0.05 ? 'text-emerald-600' : result.wfa.ic_mean >= 0 ? 'text-amber-600' : 'text-rose-500'}`}>
+                    <div className={`mt-0.5 text-sm font-bold ${result.wfa.ic_mean >= 0.05 ? 'text-emerald-600' : result.wfa.ic_mean >= 0 ? 'text-amber-600' : 'text-red-500'}`}>
                       {Number(result.wfa.ic_mean).toFixed(4)}
                     </div>
                   </div>

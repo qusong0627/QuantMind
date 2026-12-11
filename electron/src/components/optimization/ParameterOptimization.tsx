@@ -8,10 +8,10 @@ export const ParameterOptimization: React.FC = () => {
 
   return (
     <div className="h-full flex flex-col relative">
-      <div className="bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between shrink-0">
+      <div className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between shrink-0">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">参数优化（Beta）</h1>
-          <p className="text-sm text-gray-500 mt-1">
+          <h1 className="text-2xl font-bold text-slate-900">参数优化（Beta）</h1>
+          <p className="text-sm text-slate-500 mt-1">
             受限可用模式：仅开放稳定网格搜索，默认服务于 Top-K 策略调参
           </p>
         </div>
@@ -36,7 +36,7 @@ export const ParameterOptimization: React.FC = () => {
 
       <button
         onClick={() => setIsHelpOpen(true)}
-        className="absolute bottom-8 right-8 p-4 bg-white text-indigo-600 rounded-full shadow-lg hover:shadow-xl hover:bg-gray-50 transition-all z-20 border border-gray-100 group"
+        className="absolute bottom-8 right-8 p-4 bg-white text-indigo-600 rounded-full shadow-lg hover:shadow-xl hover:bg-slate-50 transition-all z-20 border border-slate-100 group"
         title="查看帮助文档"
       >
         <HelpCircle className="w-6 h-6 group-hover:scale-110 transition-transform" />
