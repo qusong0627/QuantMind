@@ -195,7 +195,7 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
                   min={-200}
                   max={200}
                   step={5}
-                  className="w-full h-3 bg-red-600 rounded-2xl appearance-none cursor-pointer accent-slate-900 border border-slate-100"
+                  className="w-full h-3 bg-gradient-to-r from-red-400 via-slate-200 to-indigo-400 rounded-2xl appearance-none cursor-pointer accent-slate-900 border border-slate-100"
                 />
                 <div className="absolute left-1/2 -translate-x-1/2 -top-4 text-[10px] text-slate-400 font-bold bg-white px-1">NEUTRAL (0.00)</div>
                 <div className="flex justify-between mt-2 px-1">
