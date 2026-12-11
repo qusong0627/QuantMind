@@ -890,6 +890,8 @@ class LongShortTopkBuilder(StrategyBuilder):
                 "max_weight": request.strategy_params.max_weight,
                 "long_exposure": request.strategy_params.long_exposure,
                 "short_exposure": request.strategy_params.short_exposure,
+                "max_short_exposure": request.strategy_params.max_short_exposure,
+                "margin_stock_pool": request.strategy_params.margin_stock_pool,
                 "rebalance_days": request.strategy_params.rebalance_days,
                 "account_stop_loss": request.strategy_params.account_stop_loss,
                 "max_leverage": request.strategy_params.max_leverage,

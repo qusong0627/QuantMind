@@ -386,13 +386,16 @@ class DynamicRiskMixin:
         if self.account_stop_loss == 0.0:
             return False
 
-        # 兼容两种格式：
-        #   正数比例 (如 0.8)  → 净值跌破初始值的 80% 时触发
-        #   负数回撤 (如 -0.2) → 净值从初始值下跌 20% 时触发（等同于 0.8 格式）
-        if self.account_stop_loss > 0:
-            threshold_ratio = self.account_stop_loss
-        else:
+        # 兼容三种格式：
+        #   负数回撤 (如 -0.2)     → 净值下跌 20%（跌破初始值 80%）时触发
+        #   正数回撤 (0 < x <= 0.5) → 如前端传入 0.1/0.2 表示最大亏损 10%/20%（跌破 90%/80%）触发
+        #   剩余净值比例 (0.5 < x < 1.0) → 兼容旧写法，如 0.8 表示跌破初始值 80% 时触发
+        if self.account_stop_loss < 0:
             threshold_ratio = 1.0 + self.account_stop_loss  # -0.2 → 0.8
+        elif self.account_stop_loss <= 0.5:
+            threshold_ratio = 1.0 - self.account_stop_loss  # 0.2 → 0.8
+        else:
+            threshold_ratio = self.account_stop_loss  # 0.8 → 0.8
 
         if threshold_ratio <= 0.0 or threshold_ratio >= 1.0:
             return False

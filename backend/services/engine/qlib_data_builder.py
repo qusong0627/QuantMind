@@ -363,11 +363,14 @@ class QlibDataBuilder:
         if self._market == "CN":
             from backend.shared.stock_pool.builtins import BUILTIN_POOLS, cn_index_symbols
 
+            known_set = set(qlib_symbols)
             has_etf_pool = any(p.pool_type == POOL_TYPE_SYSTEM_ETF for p in BUILTIN_POOLS)
             if cn_index_symbols() or has_etf_pool:
                 self._build_universe_instruments(
-                    inst_dir, start_date, end_date, set(qlib_symbols)
+                    inst_dir, start_date, end_date, known_set
                 )
+            # 两融标的池（宽松口径：出现在 2_base_sector/margin_trading 即纳入，按交易日连续区间写入）
+            self._build_margin_instruments(inst_dir, cal_dates, known_set)
         return len(qlib_symbols)
 
     def _collect_raw_symbols(self) -> set[str]:
@@ -505,6 +508,87 @@ class QlibDataBuilder:
                 logger.info("Qlib universe %s: %d symbols -> %s", universe, len(syms), out)
             except Exception as e:
                 logger.warning("生成股票池 %s 成分文件失败: %s", universe, e)
+
+    def _build_margin_instruments(
+        self, inst_dir: Path, cal_dates: list[str], known: set[str]
+    ) -> int:
+        """从 QuantDB `2_base_sector/margin_trading` 构建 `instruments/margin.txt`。
+
+        采用宽松两融口径：只要某交易日出现在 margin_trading 分区中即视为当日两融标的。
+        按交易日历将每只股票在榜日期聚合成连续的 `(symbol, start_date, end_date)` 多段区间，
+        避免调出两融名单后的前视偏差；写入采用 tmp + replace 保证原子性。
+        """
+        margin_dir = self._hub.data_dir / "2_base_sector" / "margin_trading"
+        if not margin_dir.is_dir():
+            logger.info("未找到 %s，跳过 instruments/margin.txt 构建", margin_dir)
+            return 0
+
+        import duckdb
+
+        cal_index = {d: i for i, d in enumerate(cal_dates)}
+        glob_pat = str(margin_dir / "dt=*" / "data.parquet")
+        try:
+            con = duckdb.connect(config={"memory_limit": "4GB", "threads": "2"})
+            try:
+                rows = con.execute(
+                    f"""
+                    SELECT DISTINCT symbol, strftime(CAST(time AS DATE), '%Y-%m-%d') AS dt
+                    FROM read_parquet('{glob_pat}', hive_partitioning=1)
+                    WHERE symbol IS NOT NULL AND time IS NOT NULL
+                    ORDER BY symbol, dt
+                    """
+                ).fetchall()
+            finally:
+                con.close()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("读取 margin_trading 构建 margin.txt 失败: %s", exc)
+            return 0
+
+        if not rows:
+            logger.warning("margin_trading 无有效记录，跳过 margin.txt 构建")
+            return 0
+
+        # 按 symbol 分组，转换为交易日历下标并合并连续区间（允许 1 天偶发缺数不切碎区间：gap <= 1）
+        per_sym: dict[str, list[int]] = {}
+        for raw_sym, dt_str in rows:
+            idx = cal_index.get(dt_str)
+            if idx is None:
+                continue
+            qs = self._to_qlib_symbol(str(raw_sym))
+            if not qs or (known and qs not in known):
+                continue
+            per_sym.setdefault(qs, []).append(idx)
+
+        lines: list[str] = []
+        for qs in sorted(per_sym.keys()):
+            idxs = sorted(set(per_sym[qs]))
+            seg_start = idxs[0]
+            seg_prev = idxs[0]
+            for cur in idxs[1:]:
+                if cur <= seg_prev + 1:
+                    seg_prev = cur
+                else:
+                    lines.append(f"{qs}\t{cal_dates[seg_start]}\t{cal_dates[seg_prev]}\n")
+                    seg_start = cur
+                    seg_prev = cur
+            lines.append(f"{qs}\t{cal_dates[seg_start]}\t{cal_dates[seg_prev]}\n")
+
+        if not lines:
+            logger.warning("margin_trading 与 Qlib 行情标的/交易日历无交集，跳过 margin.txt")
+            return 0
+
+        out = inst_dir / "margin.txt"
+        tmp = inst_dir / "margin.txt.tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.writelines(lines)
+        tmp.replace(out)
+        logger.info(
+            "Qlib margin.txt 构建完成（宽松两融口径）: %d symbols, %d intervals -> %s",
+            len(per_sym),
+            len(lines),
+            out,
+        )
+        return len(per_sym)
 
     # ------------------------------------------------------------------
     # 特征构建
