@@ -1,0 +1,39 @@
+.ai-ide-assistant-markdown {
+    overflow-wrap: anywhere;
+    word-break: normal;
+}
+
+.ai-ide-assistant-markdown :not(pre) > code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.ai-ide-assistant-markdown pre {
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.ai-ide-markdown-table-scroll {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+}
+
+.ai-ide-assistant-markdown .ai-ide-markdown-table-scroll table {
+    width: 100%;
+    margin: 0;
+    table-layout: auto;
+}
+
+.ai-ide-assistant-markdown .ai-ide-markdown-table-scroll th,
+.ai-ide-assistant-markdown .ai-ide-markdown-table-scroll td {
+    min-width: 6rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    vertical-align: top;
+}
+
+.ai-ide-assistant-markdown .ai-ide-markdown-table-scroll th:first-child,
+.ai-ide-assistant-markdown .ai-ide-markdown-table-scroll td:first-child {
+    min-width: 2.75rem;
+}

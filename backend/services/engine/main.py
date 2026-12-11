@@ -333,12 +333,14 @@ async def auth_middleware(request: Request, call_next):
 
     # 2. 如果没有信任 Header，尝试直接校验 JWT (支持 Nginx 直接转发)
     auth_header = request.headers.get("Authorization")
+    verified_jti = ""
     if not user_id and auth_header and auth_header.startswith("Bearer "):
         try:
             token = auth_header.split(" ")[1]
             payload = AuthManager().verify_token(token)
             user_id = str(payload.get("sub") or payload.get("user_id") or "")
             tenant_id = str(payload.get("tenant_id") or "default")
+            verified_jti = str(payload.get("jti") or "")
         except Exception:
             # 校验失败不立即报错，留待具体的路由逻辑（或 internal_secret 检查）决定
             pass
@@ -366,6 +368,7 @@ async def auth_middleware(request: Request, call_next):
             "/api/v1/alpha-agent/",
             "/api/v1/pipeline/",
             "/api/v1/admin/",
+            "/api/v1/ai-ide/agent/",
         )
         if not user_id and any(path.startswith(p) for p in protected_prefixes):
             return JSONResponse(
@@ -374,8 +377,14 @@ async def auth_middleware(request: Request, call_next):
             )
 
     if user_id:
-        # 注入到 request.state
-        request.state.user = {"user_id": user_id, "tenant_id": tenant_id, "sub": user_id}
+        # 注入到 request.state；jti 供 SSE 与 AI-IDE Agent 复查会话状态
+        request.state.user = {
+            "user_id": user_id,
+            "tenant_id": tenant_id,
+            "sub": user_id,
+            "jti": verified_jti
+            or (request.headers.get("X-Session-Jti", "") if is_internal_call else ""),
+        }
 
     response = await call_next(request)
     return response
@@ -496,11 +505,13 @@ except ImportError as e:
 
 
 try:
+    from backend.services.engine.routers.ai_ide.agent import router as ai_agent_router
     from backend.services.engine.routers.ai_ide.chat import router as ai_chat_router
     from backend.services.engine.routers.ai_ide.config import router as ai_config_router
     from backend.services.engine.routers.ai_ide.executor import router as ai_executor_router
     from backend.services.engine.routers.ai_ide.workspace import router as ai_workspace_router
 
+    app.include_router(ai_agent_router, prefix="/api/v1/ai-ide/agent", tags=["Cloud IDE-Agent"])
     app.include_router(ai_chat_router, prefix="/api/v1/ai-ide/ai", tags=["Cloud IDE-AI"])
     app.include_router(ai_config_router, prefix="/api/v1/ai-ide/config", tags=["Cloud IDE-Config"])
     app.include_router(ai_executor_router, prefix="/api/v1/ai-ide/execute", tags=["Cloud IDE-Executor"])

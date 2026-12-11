@@ -33,7 +33,12 @@ _HOP_HEADERS = {
 }
 
 # 客户端绝不允许自带身份/内部调用 Header — 否则可冒充任意用户
-_UNTRUSTED_CLIENT_HEADERS = {"x-user-id", "x-tenant-id", "x-internal-call"}
+_UNTRUSTED_CLIENT_HEADERS = {
+    "x-user-id",
+    "x-tenant-id",
+    "x-internal-call",
+    "x-session-jti",
+}
 
 
 def _sanitize_request_headers(headers: Iterable, user: dict | None = None) -> dict[str, str]:
@@ -48,6 +53,8 @@ def _sanitize_request_headers(headers: Iterable, user: dict | None = None) -> di
     if user:
         out["X-User-Id"] = str(user.get("user_id") or "")
         out["X-Tenant-Id"] = str(user.get("tenant_id") or "default")
+        # 透传 api 已验证的 jti，供引擎侧 SSE 与 Agent 复查会话
+        out["X-Session-Jti"] = str(user.get("jti") or "")
 
     return out
 
@@ -149,6 +156,16 @@ async def _forward_stream(request: Request, upstream_path: str, user: dict | Non
     raise map_upstream_http_error("ai_ide", last_exc or Exception("Unknown AI-IDE stream proxy error"))
 
 
+def _is_streaming_subpath(subpath: str) -> bool:
+    """Chat, agent turns and execution logs must not be buffered by the proxy."""
+    return (
+        subpath == "ai/chat"
+        or subpath == "agent/turns"
+        or subpath.startswith("execute/logs/")
+        or (subpath.startswith("strategy-lab/run/") and subpath.endswith("/status"))
+    )
+
+
 # 统一捕获 /api/v1/ai-ide 下的所有请求
 @router.api_route(
     "/api/v1/ai-ide/{subpath:path}",
@@ -158,15 +175,6 @@ async def _forward_stream(request: Request, upstream_path: str, user: dict | Non
 async def proxy_ai_ide(subpath: str, request: Request, user: dict | None = Depends(get_optional_user)):
     upstream_path = f"/api/v1/ai-ide/{subpath}"
 
-    # 针对流式回复接口使用 StreamingResponse
-    is_streaming = False
-    if subpath == "ai/chat":
-        is_streaming = True
-    elif subpath.startswith("execute/logs/"):
-        is_streaming = True
-    elif subpath.startswith("strategy-lab/run/") and subpath.endswith("/status"):
-        is_streaming = True
-
-    if is_streaming:
+    if _is_streaming_subpath(subpath):
         return await _forward_stream(request, upstream_path, user)
     return await _forward(request, upstream_path, user)

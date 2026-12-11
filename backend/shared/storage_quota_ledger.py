@@ -254,6 +254,27 @@ def user_model_resource_key(
     )
 
 
+def ai_ide_workspace_resource_key(
+    tenant_id: str, user_id: str, workspace_id: str, relative_path: str
+) -> str:
+    """Quota key for one AI-IDE project file. Counts as the strategies category."""
+    from backend.shared.owner_path import owner_segment
+
+    relative = Path(str(relative_path or ""))
+    if (
+        relative.is_absolute()
+        or not relative.parts
+        or any(part in {"", ".", ".."} for part in relative.parts)
+        or any("\\" in part or "\x00" in part for part in relative.parts)
+    ):
+        raise StorageQuotaUnavailable("AI-IDE 项目路径无效")
+    return (
+        f"ai_ide_workspaces/{owner_segment(tenant_id)}/"
+        f"{owner_segment(user_id)}/{owner_segment(workspace_id)}/"
+        f"{relative.as_posix()}"
+    )
+
+
 def user_strategy_resource_key(tenant_id: str, user_id: str, strategy_id: str) -> str:
     """Stable quota key for the source saved by IDE, Lab, or strategy APIs."""
     import re
@@ -1440,6 +1461,14 @@ async def reconcile_local_storage(root: str | Path | None = None) -> None:
     pipeline_files = await asyncio.to_thread(
         _walk_all_pipeline_artifact_files, pipeline_root
     )
+    workspace_root = Path(os.getenv("AI_IDE_WORKSPACE_ROOT", "/data/ai_ide_workspaces"))
+    if not workspace_root.is_absolute():
+        workspace_root = Path("/app") / workspace_root
+    workspace_files = await asyncio.to_thread(
+        _walk_all_owner_storage_files,
+        workspace_root,
+        "ai_ide_workspaces",
+    )
     factor_pool_panel_files = await asyncio.to_thread(
         _walk_all_factor_pool_panel_files, factor_pool_panel_root
     )
@@ -1466,6 +1495,7 @@ async def reconcile_local_storage(root: str | Path | None = None) -> None:
         ("模型", model_files),
         ("回测", backtest_files),
         ("AI IDE/Lab", pipeline_files),
+        ("AI-IDE 项目", workspace_files),
         ("因子研究面板", factor_pool_panel_files),
         ("用户因子数据集", user_factor_dataset_files),
         ("训练", training_files),
