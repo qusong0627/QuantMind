@@ -447,7 +447,7 @@ curl -s -X POST -H "$AUTH" "$BASE/api/v1/news/sources/{source_id}/refresh"
 当用户要求**分析批量推理结果 / 解读信号 / 选股决策 / 负分参考**时，使用 [[batch-inference-analysis]] 技能。
 当用户要求**生成投研报告 / 深度研报 / 多Agent分析**时，使用 [[stock-deep-research]] 技能。
 
-> 注：投研报告由 [[stock-deep-research]] 技能（智能体自主版，任意大模型可跑）编排生成，落盘后由「技能中心 → 报告档案」统一浏览。
+> 注：投研报告由 [[stock-deep-research]] 技能（智能体自主版，任意大模型可跑）编排生成，落盘后由「报告中心」统一浏览。
 
 ## 9. 相关技能
 

@@ -212,6 +212,23 @@ async def get_report_pdf(filename: str):
     raise HTTPException(status_code=404, detail=f"PDF 不存在: {filename}")
 
 
+@router.get("/files/md/{filename}")
+async def get_report_markdown(filename: str):
+    """返回 Markdown 报告原文（text/plain，供前端渲染预览）。同名取最新。"""
+    if not _safe_filename(filename):
+        raise HTTPException(status_code=400, detail="非法文件名")
+    root = _resolve_results_dir()
+    candidates = [
+        p for p in _iter_report_files(root) if p.name == filename and p.suffix.lower() == ".md"
+    ]
+    if not candidates:
+        raise HTTPException(status_code=404, detail=f"Markdown 不存在: {filename}")
+    candidates.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    from fastapi.responses import PlainTextResponse
+
+    return PlainTextResponse(candidates[0].read_text(encoding="utf-8", errors="replace"))
+
+
 # ============================================================================
 # 上传
 # ============================================================================

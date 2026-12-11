@@ -56,7 +56,7 @@
     <text x="141" y="22" text-anchor="middle" font-size="12" font-weight="700" fill="#1e293b">Engine 引擎服务  (:8001)</text>
     <text x="141" y="56" text-anchor="middle" font-size="11" font-weight="600" fill="#334155">Qlib 回测 · StrategyLab · 批量推理</text>
     <text x="141" y="73" text-anchor="middle" font-size="11" fill="#64748b">RD-Agent / AlphaAgent 因子挖掘</text>
-    <text x="141" y="90" text-anchor="middle" font-size="11" fill="#64748b">投研报告归档（技能中心）</text>
+    <text x="141" y="90" text-anchor="middle" font-size="11" fill="#64748b">投研报告归档（报告中心）</text>
     <text x="141" y="107" text-anchor="middle" font-size="11" fill="#64748b">13 模型训练（本地 Docker / AutoDL）</text>
     <text x="141" y="124" text-anchor="middle" font-size="11" fill="#64748b">AI-IDE · data_platform · quantbot</text>
     <text x="141" y="143" text-anchor="middle" font-size="10" fill="#94a3b8">耗时任务 → Celery qlib_backtest_srv</text>

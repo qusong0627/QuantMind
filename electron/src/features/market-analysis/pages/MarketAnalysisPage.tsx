@@ -189,7 +189,7 @@ export const MarketAnalysisPage: React.FC = () => {
   // 个股资金流「筹码四分结构」柱状图
   const renderFourBarChart = (s: StockMoneyFlowItem) => {
     const items = [
-      { label: '超大单', key: 'super_large', color: '#e11d48', cls: 'text-rose-700' },
+      { label: '超大单', key: 'super_large', color: '#e11d48', cls: 'text-red-700' },
       { label: '大单', key: 'large', color: '#ea580c', cls: 'text-orange-700' },
       { label: '中单', key: 'medium', color: '#d97706', cls: 'text-amber-700' },
       { label: '小单', key: 'small', color: '#059669', cls: 'text-emerald-700' },
@@ -207,7 +207,7 @@ export const MarketAnalysisPage: React.FC = () => {
               <div className="flex-1 h-6 bg-slate-100 rounded-full overflow-hidden">
                 <div className="h-full rounded-full transition-all duration-500" style={{ width: `${pct}%`, backgroundColor: i.color }} />
               </div>
-              <span className={`w-24 text-right font-mono text-xs font-extrabold flex-shrink-0 ${yi >= 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
+              <span className={`w-24 text-right font-mono text-xs font-extrabold flex-shrink-0 ${yi >= 0 ? 'text-red-700' : 'text-emerald-700'}`}>
                 {yi >= 0 ? '+' : ''}{yi.toFixed(2)} 亿
               </span>
             </div>
@@ -349,13 +349,13 @@ export const MarketAnalysisPage: React.FC = () => {
           style={{ height: `${PAGE_LAYOUT.headerHeight}px` }}
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 bg-gradient-to-br from-purple-600 via-indigo-600 to-purple-700 rounded-2xl flex items-center justify-center shadow-md shrink-0">
-              <Activity className="w-5 h-5 text-white" />
+            <div className="w-10 h-10 bg-indigo-50 border border-indigo-100 rounded-2xl flex items-center justify-center shrink-0">
+              <Activity className="w-5 h-5 text-indigo-600" />
             </div>
             <div className="flex items-center gap-2.5 min-w-0">
               <h1 className="text-lg font-bold text-slate-800 tracking-tight whitespace-nowrap">市场分析</h1>
-              <span className="hidden sm:inline-flex px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200/80 text-[11px] font-bold font-mono items-center gap-1">
-                <Sparkles className="w-3 h-3 text-purple-600" />
+              <span className="hidden sm:inline-flex px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80 text-[11px] font-bold font-mono items-center gap-1">
+                <Sparkles className="w-3 h-3 text-indigo-600" />
                 <span>QuantDB 2.0 数据引擎</span>
               </span>
             </div>
@@ -367,29 +367,29 @@ export const MarketAnalysisPage: React.FC = () => {
                 title="行情数据对应的最新交易日"
                 className="hidden lg:flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-50 text-slate-600 border border-slate-200/70 text-[11px] font-bold font-mono whitespace-nowrap"
               >
-                <Clock className="w-3 h-3 text-purple-500" />
+                <Clock className="w-3 h-3 text-indigo-500" />
                 <span>数据日期:</span>
-                <span className="text-purple-700 font-extrabold">{dataDate}</span>
+                <span className="text-indigo-700 font-extrabold">{dataDate}</span>
               </span>
             )}
             <div className="relative w-48 sm:w-60">
               <Input
-                prefix={<Search className="w-3.5 h-3.5 text-purple-400 mr-1.5" />}
+                prefix={<Search className="w-3.5 h-3.5 text-indigo-400 mr-1.5" />}
                 placeholder="全局搜索行业或股票..."
                 value={searchQuery}
                 onChange={(e) => { setSearchQuery(e.target.value); setIsSearchOpen(true); }}
                 onFocus={() => setIsSearchOpen(true)}
                 onBlur={() => setTimeout(() => setIsSearchOpen(false), 150)}
-                className="rounded-xl border border-purple-200/80 bg-slate-50/60 text-xs text-slate-800 placeholder-slate-400 py-1 px-3 shadow-2xs hover:border-purple-300 focus:bg-white focus:ring-2 focus:ring-purple-100 transition-all"
+                className="rounded-xl border border-indigo-200/80 bg-slate-50/60 text-xs text-slate-800 placeholder-slate-400 py-1 px-3 shadow-2xs hover:border-indigo-300 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition-all"
               />
               {isSearchOpen && searchQuery.trim() && searchResults.length > 0 && (
-                <div className="absolute left-0 right-0 top-full mt-1.5 bg-white rounded-xl border border-purple-100 shadow-xl z-50 overflow-hidden max-h-80 overflow-y-auto">
+                <div className="absolute left-0 right-0 top-full mt-1.5 bg-white rounded-xl border border-indigo-100 shadow-xl z-50 overflow-hidden max-h-80 overflow-y-auto">
                   {searchResults.map((item) => (
                     <button
                       key={item.symbol}
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => { setFocusStock(item); setActiveTab('stock-flow'); setSearchQuery(''); setIsSearchOpen(false); }}
-                      className="w-full flex items-center justify-between gap-2 px-3 py-2 hover:bg-purple-50 border-b border-slate-100 last:border-0 text-left"
+                      className="w-full flex items-center justify-between gap-2 px-3 py-2 hover:bg-indigo-50 border-b border-slate-100 last:border-0 text-left"
                     >
                       <span className="text-xs font-extrabold text-slate-800 truncate">{item.name}</span>
                       <span className="text-[11px] font-mono text-slate-400">{item.symbol}</span>
@@ -410,10 +410,10 @@ export const MarketAnalysisPage: React.FC = () => {
                 placeholder="快照日期(默认最新)"
                 className="!w-36 sm:!w-40"
                 size="small"
-                suffixIcon={<Clock className="w-3 h-3 text-purple-400" />}
+                suffixIcon={<Clock className="w-3 h-3 text-indigo-400" />}
               />
               {snapDate && (
-                <span className="text-[11px] text-slate-400 cursor-pointer hover:text-purple-600 whitespace-nowrap" onClick={() => { if (!analyzing) selectSnapshotDate(); }}>
+                <span className="text-[11px] text-slate-400 cursor-pointer hover:text-indigo-600 whitespace-nowrap" onClick={() => { if (!analyzing) selectSnapshotDate(); }}>
                   最新
                 </span>
               )}
@@ -423,17 +423,17 @@ export const MarketAnalysisPage: React.FC = () => {
             <button
               onClick={handleTriggerAnalysis}
               disabled={analyzing}
-              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-extrabold shadow-md transition-all duration-200 whitespace-nowrap cursor-pointer ${
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-extrabold shadow-sm transition-all duration-200 whitespace-nowrap cursor-pointer ${
                 analyzing
-                  ? 'bg-purple-400 text-white cursor-wait opacity-80'
-                  : 'bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-700 hover:from-purple-500 hover:to-indigo-500 active:scale-95 text-white shadow-purple-600/30'
+                  ? 'bg-indigo-400 text-white cursor-wait opacity-80'
+                  : 'bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white'
               }`}
               title="从本地 QuantDB 读取最新数据并重新执行全市场多维分析"
             >
               {analyzing ? (
                 <RefreshCw className="w-3.5 h-3.5 animate-spin" />
               ) : (
-                <Zap className="w-3.5 h-3.5 text-amber-300 fill-amber-300" />
+                <Zap className="w-3.5 h-3.5 text-white fill-white" />
               )}
               <span>{analyzing ? '正在分析…' : '市场分析'}</span>
             </button>
@@ -441,7 +441,7 @@ export const MarketAnalysisPage: React.FC = () => {
         </header>
 
         {/* 📊 二级控制条：五大核心指数快照 + 功能 Tabs 导航 */}
-        <div className="flex-shrink-0 bg-slate-50/70 border-b border-gray-100 px-6 py-2.5 flex flex-col gap-2.5">
+        <div className="flex-shrink-0 bg-slate-50/70 border-b border-slate-100 px-6 py-2.5 flex flex-col gap-2.5">
           <BroadMarketHeader indices={indices} loading={loading} />
           <div className="flex items-center justify-between pt-0.5">
             <div className="flex items-center gap-1.5 overflow-x-auto">
@@ -454,7 +454,7 @@ export const MarketAnalysisPage: React.FC = () => {
                     onClick={() => setActiveTab(tab.id)}
                     className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold transition-all duration-200 whitespace-nowrap ${
                       isActive
-                        ? 'bg-purple-600 text-white shadow-md shadow-purple-600/25 scale-[1.01]'
+                        ? 'bg-indigo-600 text-white shadow-sm scale-[1.01]'
                         : 'bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 border border-slate-200/80 shadow-2xs'
                     }`}
                   >
@@ -471,16 +471,16 @@ export const MarketAnalysisPage: React.FC = () => {
         </div>
 
         {/* 📈 主内容区：全景看板禁用外部滚动条，保证 100% 紧凑铺满 */}
-        <div className={`flex-1 min-h-0 ${activeTab === 'panorama' || activeTab === 'tag-lookup' ? 'overflow-hidden p-4' : 'overflow-y-auto p-6 pb-20'} flex flex-col gap-3.5 bg-[#f8fafc] custom-scrollbar`}>
+        <div className={`flex-1 min-h-0 ${activeTab === 'panorama' || activeTab === 'tag-lookup' ? 'overflow-hidden p-4' : 'overflow-y-auto p-6 pb-20'} flex flex-col gap-3.5 bg-[#f4f6f8] custom-scrollbar`}>
           {/* 📊 资金流向全景主功能页 (含 1日/3日/5日/10日/20日 横向柱状图) */}
       {activeTab === 'flow-bar' && (
         <div className="flex flex-col gap-4">
           {/* 🛠️ 控制中心工具栏 Toolbar */}
-          <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 border border-purple-100/80 shadow-xs flex flex-wrap items-center justify-between gap-4">
+          <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 border border-slate-200/70 shadow-xs flex flex-wrap items-center justify-between gap-4">
             {/* 1. 周期选择器 (1日, 3日, 5日, 10日, 20日) */}
             <div className="flex items-center gap-2">
               <span className="text-xs font-extrabold text-slate-700 flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5 text-purple-600" />
+                <Clock className="w-3.5 h-3.5 text-indigo-600" />
                 <span>统计周期:</span>
               </span>
               <div className="flex items-center bg-slate-100/90 border border-slate-200/60 p-1 rounded-full gap-1 shadow-2xs">
@@ -490,7 +490,7 @@ export const MarketAnalysisPage: React.FC = () => {
                     onClick={() => setPeriod(p.id)}
                     className={`px-3.5 py-1 rounded-full text-xs font-extrabold transition-all duration-200 ${
                       period === p.id
-                        ? 'bg-purple-600 text-white shadow-md shadow-purple-600/20 scale-[1.02]'
+                        ? 'bg-indigo-600 text-white shadow-sm scale-[1.02]'
                         : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
                     }`}
                   >
@@ -502,13 +502,13 @@ export const MarketAnalysisPage: React.FC = () => {
 
             {/* 2. 维度与分类选择 */}
             <div className="flex items-center gap-3">
-              <div className="flex items-center bg-purple-50/90 border border-purple-200/70 rounded-full p-1 gap-1 shadow-2xs">
+              <div className="flex items-center bg-indigo-50/90 border border-indigo-200/70 rounded-full p-1 gap-1 shadow-2xs">
                 <button
                   onClick={() => setFlowDimension('sector')}
                   className={`px-4 py-1 rounded-full text-xs font-extrabold transition-all duration-200 ${
                     flowDimension === 'sector'
-                      ? 'bg-purple-600 text-white shadow-md shadow-purple-600/20 scale-[1.02]'
-                      : 'text-purple-700 hover:text-purple-900 hover:bg-purple-100/60'
+                      ? 'bg-indigo-600 text-white shadow-sm scale-[1.02]'
+                      : 'text-indigo-700 hover:text-indigo-900 hover:bg-indigo-100/60'
                   }`}
                 >
                   板块/行业流向
@@ -517,8 +517,8 @@ export const MarketAnalysisPage: React.FC = () => {
                   onClick={() => setFlowDimension('stock')}
                   className={`px-4 py-1 rounded-full text-xs font-extrabold transition-all duration-200 ${
                     flowDimension === 'stock'
-                      ? 'bg-purple-600 text-white shadow-md shadow-purple-600/20 scale-[1.02]'
-                      : 'text-purple-700 hover:text-purple-900 hover:bg-purple-100/60'
+                      ? 'bg-indigo-600 text-white shadow-sm scale-[1.02]'
+                      : 'text-indigo-700 hover:text-indigo-900 hover:bg-indigo-100/60'
                   }`}
                 >
                   个股流向
@@ -556,7 +556,7 @@ export const MarketAnalysisPage: React.FC = () => {
                   onClick={() => setChartViewMode('bar')}
                   className={`flex items-center gap-1.5 px-4 py-1 rounded-full text-xs font-extrabold transition-all duration-200 ${
                     chartViewMode === 'bar'
-                      ? 'bg-purple-600 text-white shadow-md shadow-purple-600/20 scale-[1.02]'
+                      ? 'bg-indigo-600 text-white shadow-sm scale-[1.02]'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -567,7 +567,7 @@ export const MarketAnalysisPage: React.FC = () => {
                   onClick={() => setChartViewMode('treemap')}
                   className={`flex items-center gap-1.5 px-4 py-1 rounded-full text-xs font-extrabold transition-all duration-200 ${
                     chartViewMode === 'treemap'
-                      ? 'bg-purple-600 text-white shadow-md shadow-purple-600/20 scale-[1.02]'
+                      ? 'bg-indigo-600 text-white shadow-sm scale-[1.02]'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -577,16 +577,16 @@ export const MarketAnalysisPage: React.FC = () => {
               </div>
 
               {/* 4. 排序口径 (绝对净值 vs 相对涨跌) */}
-              <div className="flex items-center bg-amber-50/90 border border-amber-200/70 rounded-full p-1 gap-1 shadow-2xs">
+              <div className="flex items-center bg-slate-100 border border-slate-200/70 rounded-full p-1 gap-1">
                 <button
                   onClick={() => setSortMode('absolute')}
-                  className={`px-3 py-1 rounded-full text-xs font-extrabold transition-all ${sortMode === 'absolute' ? 'bg-amber-600 text-white shadow' : 'text-amber-700'}`}
+                  className={`px-3 py-1 rounded-full text-xs font-extrabold transition-all ${sortMode === 'absolute' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
                 >
                   绝对(亿)
                 </button>
                 <button
                   onClick={() => setSortMode('relative')}
-                  className={`px-3 py-1 rounded-full text-xs font-extrabold transition-all ${sortMode === 'relative' ? 'bg-amber-600 text-white shadow' : 'text-amber-700'}`}
+                  className={`px-3 py-1 rounded-full text-xs font-extrabold transition-all ${sortMode === 'relative' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
                 >
                   相对(%)
                 </button>
@@ -599,11 +599,11 @@ export const MarketAnalysisPage: React.FC = () => {
             <div
               className={`${
                 selectedFlowItem ? 'lg:col-span-8' : 'lg:col-span-12'
-              } bg-white/95 backdrop-blur-md rounded-3xl p-5 border border-purple-100/80 shadow-md shadow-purple-500/5 flex flex-col gap-3 transition-all duration-300`}
+              } bg-white/95 backdrop-blur-md rounded-3xl p-5 border border-slate-200/70 shadow-sm flex flex-col gap-3 transition-all duration-300`}
             >
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-purple-600 animate-pulse" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-indigo-600 animate-pulse" />
                   <h3 className="text-sm font-extrabold text-slate-900">
                     {period.toUpperCase()} 资金净流入/净流出{flowDimension === 'sector' ? '板块' : '个股'}排行榜
                   </h3>
@@ -632,13 +632,13 @@ export const MarketAnalysisPage: React.FC = () => {
 
             {/* 🎯 点击下钻卡片 Panel */}
             {selectedFlowItem && (
-              <div className="lg:col-span-4 bg-white/95 backdrop-blur-md rounded-3xl p-5 border border-purple-100/80 shadow-md shadow-purple-500/5 flex flex-col gap-4 animate-in fade-in slide-in-from-right-4 duration-300">
-                <div className="flex items-center justify-between border-b border-purple-100 pb-3">
+              <div className="lg:col-span-4 bg-white/95 backdrop-blur-md rounded-3xl p-5 border border-slate-200/70 shadow-sm flex flex-col gap-4 animate-in fade-in slide-in-from-right-4 duration-300">
+                <div className="flex items-center justify-between border-b border-indigo-100 pb-3">
                   <div>
                     <h4 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
                       <span>{selectedFlowItem.name}</span>
                       {selectedFlowItem.symbol && (
-                        <span className="text-xs font-mono text-purple-600 bg-purple-50 px-2 py-0.5 rounded-md border border-purple-200">
+                        <span className="text-xs font-mono text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200">
                           {selectedFlowItem.symbol}
                         </span>
                       )}
@@ -655,17 +655,17 @@ export const MarketAnalysisPage: React.FC = () => {
 
                 <div className="flex flex-col gap-3">
                   <div className="grid grid-cols-2 gap-2">
-                    <div className="bg-purple-50/60 rounded-2xl p-3 border border-purple-100">
+                    <div className="bg-indigo-50/60 rounded-2xl p-3 border border-indigo-100">
                       <span className="text-[11px] text-slate-500">区间累计净流入</span>
-                      <div className={`text-base font-extrabold font-mono mt-1 ${selectedFlowItem.net_inflow >= 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                      <div className={`text-base font-extrabold font-mono mt-1 ${selectedFlowItem.net_inflow >= 0 ? 'text-red-600' : 'text-emerald-600'}`}>
                         {selectedFlowItem.net_inflow >= 0 ? '+' : ''}
                         {(selectedFlowItem.net_inflow / 100000000).toFixed(2)} 亿元
                       </div>
                     </div>
 
-                    <div className="bg-purple-50/60 rounded-2xl p-3 border border-purple-100">
+                    <div className="bg-indigo-50/60 rounded-2xl p-3 border border-indigo-100">
                       <span className="text-[11px] text-slate-500">主力净占比</span>
-                      <div className="text-base font-extrabold font-mono text-purple-700 mt-1">
+                      <div className="text-base font-extrabold font-mono text-indigo-700 mt-1">
                         {selectedFlowItem.main_ratio}%
                       </div>
                     </div>
@@ -674,9 +674,9 @@ export const MarketAnalysisPage: React.FC = () => {
                   <div className="flex flex-col gap-2 pt-2 border-t border-slate-100">
                     <span className="text-xs font-bold text-slate-700">筹码四分结构 (元):</span>
                     <div className="space-y-1.5 text-xs font-mono">
-                      <div className="flex justify-between items-center bg-rose-50/80 px-3 py-1.5 rounded-xl border border-rose-100">
-                        <span className="text-rose-700 font-bold">🔴 超大单 (主力)</span>
-                        <span className="font-extrabold text-rose-800">
+                      <div className="flex justify-between items-center bg-red-50/80 px-3 py-1.5 rounded-xl border border-red-100">
+                        <span className="text-red-700 font-bold">🔴 超大单 (主力)</span>
+                        <span className="font-extrabold text-red-800">
                           {(selectedFlowItem.super_large / 100000000).toFixed(2)} 亿
                         </span>
                       </div>
@@ -722,15 +722,15 @@ export const MarketAnalysisPage: React.FC = () => {
               profitEffect={breadth?.profit_effect}
               limitUpBrokenRatio={breadth?.limit_up_broken_ratio}
             />
-            <div className="flex flex-col gap-2 bg-white/95 backdrop-blur-md rounded-2xl p-3.5 border border-purple-100/80 shadow-md shadow-purple-500/5 shrink-0">
+            <div className="flex flex-col gap-2 bg-white/95 backdrop-blur-md rounded-2xl p-3.5 border border-slate-200/70 shadow-sm shrink-0">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
-                  <TrendingUp className="w-3.5 h-3.5 text-purple-600" />
+                  <TrendingUp className="w-3.5 h-3.5 text-indigo-600" />
                   <span>主力资金净流入 Top 5 股票</span>
                 </h3>
                 <span
                   onClick={() => setActiveTab('stock-flow')}
-                  className="text-[11px] text-purple-600 font-extrabold hover:underline cursor-pointer flex items-center"
+                  className="text-[11px] text-indigo-600 font-extrabold hover:underline cursor-pointer flex items-center"
                 >
                   完整排行榜 ➔
                 </span>
@@ -739,10 +739,10 @@ export const MarketAnalysisPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="lg:col-span-7 bg-white/95 backdrop-blur-md rounded-2xl p-3.5 border border-purple-100/80 shadow-md shadow-purple-500/5 flex flex-col min-h-0 justify-between">
-            <div className="flex items-center justify-between border-b border-purple-100/60 pb-2 mb-1 shrink-0">
+          <div className="lg:col-span-7 bg-white/95 backdrop-blur-md rounded-2xl p-3.5 border border-slate-200/70 shadow-sm flex flex-col min-h-0 justify-between">
+            <div className="flex items-center justify-between border-b border-indigo-100/60 pb-2 mb-1 shrink-0">
               <h3 className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
-                <Layers className="w-3.5 h-3.5 text-purple-600" />
+                <Layers className="w-3.5 h-3.5 text-indigo-600" />
                 <span>通达信二级分类热力矩形图谱</span>
               </h3>
               <span className="text-[10px] text-slate-400 font-mono">市值权重 vs 涨跌幅</span>
@@ -758,7 +758,7 @@ export const MarketAnalysisPage: React.FC = () => {
         <div className="bg-white/90 backdrop-blur-md rounded-2xl p-5 border border-slate-200/80 shadow-sm flex flex-col gap-4">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
-              <Network className="w-3.5 h-3.5 text-purple-600" />
+              <Network className="w-3.5 h-3.5 text-indigo-600" />
               <span>主力与散户资金流动全景桑基图 (Sankey Diagram)</span>
             </h3>
             <span className="text-xs text-slate-400">资金实时划转链条</span>
@@ -774,31 +774,31 @@ export const MarketAnalysisPage: React.FC = () => {
       {activeTab === 'stock-flow' && (
         <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
           {focusStock && (
-            <div id="focus-stock-detail" className="flex-shrink-0 bg-white/95 backdrop-blur-md rounded-3xl p-5 border border-purple-100/80 shadow-md shadow-purple-500/5 flex flex-col gap-4 scroll-mt-4">
+            <div id="focus-stock-detail" className="flex-shrink-0 bg-white/95 backdrop-blur-md rounded-3xl p-5 border border-slate-200/70 shadow-sm flex flex-col gap-4 scroll-mt-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
-                  <TrendingUp className="w-3.5 h-3.5 text-purple-600" />
+                  <TrendingUp className="w-3.5 h-3.5 text-indigo-600" />
                   <span>个股资金流详情</span>
-                  <span className="font-mono text-purple-600 bg-purple-50 px-2 py-0.5 rounded-md border border-purple-200">
+                  <span className="font-mono text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200">
                     {focusStock.name} ({focusStock.symbol})
                   </span>
                 </h3>
                 <span className="text-xs text-slate-400 font-mono">{breadth?.trade_date || dataDate}</span>
               </div>
               <div className="grid grid-cols-3 gap-4">
-                <div className="bg-purple-50/60 rounded-2xl p-4 border border-purple-100 flex flex-col items-center justify-center text-center">
+                <div className="bg-indigo-50/60 rounded-2xl p-4 border border-indigo-100 flex flex-col items-center justify-center text-center">
                   <span className="text-[11px] text-slate-500">当日净流入</span>
-                  <div className={`text-base font-extrabold font-mono mt-1 ${(focusStock.net_inflow ?? 0) >= 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                  <div className={`text-base font-extrabold font-mono mt-1 ${(focusStock.net_inflow ?? 0) >= 0 ? 'text-red-600' : 'text-emerald-600'}`}>
                     {(focusStock.net_inflow ?? 0) >= 0 ? '+' : ''}{((focusStock.net_inflow ?? 0) / 1e8).toFixed(2)} 亿元
                   </div>
                 </div>
-                <div className="bg-purple-50/60 rounded-2xl p-4 border border-purple-100 flex flex-col items-center justify-center text-center">
+                <div className="bg-indigo-50/60 rounded-2xl p-4 border border-indigo-100 flex flex-col items-center justify-center text-center">
                   <span className="text-[11px] text-slate-500">主力净占比</span>
-                  <div className="text-base font-extrabold font-mono text-purple-700 mt-1">{focusStock.main_ratio ?? 0}%</div>
+                  <div className="text-base font-extrabold font-mono text-indigo-700 mt-1">{focusStock.main_ratio ?? 0}%</div>
                 </div>
-                <div className="bg-purple-50/60 rounded-2xl p-4 border border-purple-100 flex flex-col items-center justify-center text-center">
+                <div className="bg-indigo-50/60 rounded-2xl p-4 border border-indigo-100 flex flex-col items-center justify-center text-center">
                   <span className="text-[11px] text-slate-500">涨跌幅 / 最新价</span>
-                  <div className={`text-base font-extrabold font-mono mt-1 ${(focusStock.pct_change ?? 0) >= 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                  <div className={`text-base font-extrabold font-mono mt-1 ${(focusStock.pct_change ?? 0) >= 0 ? 'text-red-600' : 'text-emerald-600'}`}>
                     {(focusStock.pct_change ?? 0) >= 0 ? '+' : ''}{focusStock.pct_change?.toFixed(2)}% / {focusStock.close_price ?? '—'}
                   </div>
                 </div>
@@ -808,7 +808,7 @@ export const MarketAnalysisPage: React.FC = () => {
           )}
           <div className="flex items-center justify-between flex-shrink-0">
             <h3 className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
-              <TrendingUp className="w-3.5 h-3.5 text-purple-600" />
+              <TrendingUp className="w-3.5 h-3.5 text-indigo-600" />
               <span>个股主力资金净流入排行榜</span>
             </h3>
             <span className="text-xs text-slate-400">包含超大单、大单、中单、小单拆解</span>

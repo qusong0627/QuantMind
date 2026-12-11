@@ -33,10 +33,10 @@ export const MarketBreadthCard: React.FC<MarketBreadthCardProps> = ({
     <div className={`bg-white/90 backdrop-blur-md rounded-2xl p-4 border border-slate-200/80 shadow-sm flex flex-col gap-3 ${className}`}>
       <div className="flex items-center justify-between">
         <h3 className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
-          <Flame className="w-3.5 h-3.5 text-purple-600" />
+          <Flame className="w-3.5 h-3.5 text-indigo-600" />
           <span>全市场情绪温度计与赚钱效应</span>
         </h3>
-        <span className="px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 text-[11px] font-bold border border-purple-100 font-mono">
+        <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-bold border border-indigo-100 font-mono">
           全市场总成交: ¥{totalTurnoverYi.toLocaleString()} 亿
         </span>
       </div>
@@ -56,9 +56,9 @@ export const MarketBreadthCard: React.FC<MarketBreadthCardProps> = ({
         </div>
 
         <div className="w-full h-3.5 rounded-full bg-slate-100 overflow-hidden flex items-center p-0.5 border border-slate-200/60">
-          <div className="h-full bg-gradient-to-r from-red-500 to-red-400 rounded-l-full transition-all" style={{ width: `${advPct}%` }} />
+          <div className="h-full bg-red-500 rounded-l-full transition-all" style={{ width: `${advPct}%` }} />
           <div className="h-full bg-slate-300 transition-all" style={{ width: `${flatPct}%` }} />
-          <div className="h-full bg-gradient-to-r from-emerald-400 to-emerald-500 rounded-r-full transition-all" style={{ width: `${decPct}%` }} />
+          <div className="h-full bg-emerald-500 rounded-r-full transition-all" style={{ width: `${decPct}%` }} />
         </div>
       </div>
 
@@ -74,9 +74,9 @@ export const MarketBreadthCard: React.FC<MarketBreadthCardProps> = ({
           <div className="text-lg font-extrabold font-mono text-emerald-600">{limitDownCount} <span className="text-xs font-normal">家</span></div>
         </div>
 
-        <div className="bg-purple-50/80 p-3 rounded-2xl border border-purple-100">
-          <div className="text-[11px] text-purple-600/80 font-medium">炸板率</div>
-          <div className="text-lg font-extrabold font-mono text-purple-700">{limitUpBrokenRatio}%</div>
+        <div className="bg-indigo-50/80 p-3 rounded-2xl border border-indigo-100">
+          <div className="text-[11px] text-indigo-600/80 font-medium">炸板率</div>
+          <div className="text-lg font-extrabold font-mono text-indigo-700">{limitUpBrokenRatio}%</div>
         </div>
 
         <div className="bg-slate-50 p-3 rounded-2xl border border-slate-100">

@@ -115,13 +115,13 @@ const InteractiveTrendLine30D: React.FC<{
     <div className="relative flex items-center gap-3">
       {/* 悬浮交互浮层 (鼠标指向指定日期显示当日详细资金) */}
       {hoverPt && (
-        <div className={`absolute left-1/2 -translate-x-1/2 bg-slate-950/95 text-white p-3 rounded-2xl shadow-2xl border border-purple-500/40 text-xs z-50 whitespace-nowrap backdrop-blur-md pointer-events-none animate-in fade-in zoom-in-95 duration-150 ${isFirstRow ? 'top-full mt-2' : 'bottom-full mb-2'}`}>
-          <div className="font-mono text-[11px] text-purple-300 font-extrabold border-b border-slate-800 pb-1.5 mb-1.5 flex items-center justify-between gap-4">
+        <div className={`absolute left-1/2 -translate-x-1/2 bg-slate-950/95 text-white p-3 rounded-2xl shadow-2xl border border-indigo-500/40 text-xs z-50 whitespace-nowrap backdrop-blur-md pointer-events-none animate-in fade-in zoom-in-95 duration-150 ${isFirstRow ? 'top-full mt-2' : 'bottom-full mb-2'}`}>
+          <div className="font-mono text-[11px] text-indigo-300 font-extrabold border-b border-slate-800 pb-1.5 mb-1.5 flex items-center justify-between gap-4">
             <span className="flex items-center gap-1">
-              <Calendar className="w-3 h-3 text-purple-400" />
+              <Calendar className="w-3 h-3 text-indigo-400" />
               {hoverPt.date}
             </span>
-            <span className="px-1.5 py-0.5 rounded bg-purple-950 text-purple-300 text-[10px]">
+            <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 text-[10px]">
               第 {hoverPt.idx + 1} / {dailyPoints.length} 交易日
             </span>
           </div>
@@ -170,8 +170,8 @@ const InteractiveTrendLine30D: React.FC<{
           {/* 鼠标悬浮竖向准星辅助线与提示点 */}
           {hoverPt && (
             <>
-              <line x1={hoverPt.x} y1="4" x2={hoverPt.x} y2={height - 4} stroke="#a855f7" strokeDasharray="2 2" strokeWidth="1.5" />
-              <circle cx={hoverPt.x} cy={hoverPt.y} r="4.5" fill="#a855f7" stroke="#ffffff" strokeWidth="2" />
+              <line x1={hoverPt.x} y1="4" x2={hoverPt.x} y2={height - 4} stroke="#6366f1" strokeDasharray="2 2" strokeWidth="1.5" />
+              <circle cx={hoverPt.x} cy={hoverPt.y} r="4.5" fill="#6366f1" stroke="#ffffff" strokeWidth="2" />
             </>
           )}
 
@@ -206,7 +206,7 @@ export const StockMoneyFlowTable: React.FC<StockMoneyFlowTableProps> = ({
       width: 50,
       align: 'center',
       render: (_, __, index) => (
-        <span className="font-mono text-xs font-extrabold text-purple-600">
+        <span className="font-mono text-xs font-extrabold text-indigo-600">
           {index + 1}
         </span>
 
@@ -219,7 +219,7 @@ export const StockMoneyFlowTable: React.FC<StockMoneyFlowTableProps> = ({
       width: 165,
       render: (symbol, record) => (
         <div className="flex items-center gap-2.5 py-1 whitespace-nowrap">
-          <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-700 font-extrabold text-xs flex items-center justify-center border border-purple-100 shadow-inner flex-shrink-0">
+          <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-700 font-extrabold text-xs flex items-center justify-center border border-indigo-100 shadow-inner flex-shrink-0">
             {record.name.substring(0, 1)}
           </div>
           <div className="truncate">
@@ -329,7 +329,7 @@ export const StockMoneyFlowTable: React.FC<StockMoneyFlowTableProps> = ({
       width: 60,
       align: 'center',
       render: (_, __, index) => (
-        <span className="font-mono text-xs font-extrabold text-purple-600">
+        <span className="font-mono text-xs font-extrabold text-indigo-600">
           {index + 1}
         </span>
 
@@ -348,7 +348,7 @@ export const StockMoneyFlowTable: React.FC<StockMoneyFlowTableProps> = ({
               <span>{record.name}</span>
               <ArrowUpRight className="w-2.5 h-2.5 text-slate-400 flex-shrink-0" />
             </div>
-            <div className="text-[10px] text-purple-600/90 font-mono font-bold leading-tight">{symbol}</div>
+            <div className="text-[10px] text-indigo-600/90 font-mono font-bold leading-tight">{symbol}</div>
           </div>
         </div>
       ),
@@ -424,17 +424,17 @@ export const StockMoneyFlowTable: React.FC<StockMoneyFlowTableProps> = ({
   ];
 
   return (
-    <div className={`w-full flex flex-col gap-3 bg-white/95 backdrop-blur-md rounded-2xl ${isMini ? 'p-1 border-0 shadow-none' : 'p-4 border border-purple-100/80 shadow-sm'}`}>
+    <div className={`w-full flex flex-col gap-3 bg-white/95 backdrop-blur-md rounded-2xl ${isMini ? 'p-1 border-0 shadow-none' : 'p-4 border border-indigo-100/80 shadow-sm'}`}>
       {/* 按日查询交易日切换 Header */}
       {!isMini && (
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-purple-100/60 pb-3">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-indigo-100/60 pb-3">
           <div className="flex items-center gap-2">
             <span className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5 text-purple-600" />
+              <Calendar className="w-3.5 h-3.5 text-indigo-600" />
               <span>最新交易日:</span>
             </span>
             {latestDate ? (
-              <span className="px-3 py-1 rounded-full bg-purple-100/80 text-purple-700 text-xs font-bold font-mono border border-purple-200 shadow-2xs">
+              <span className="px-3 py-1 rounded-full bg-indigo-100/80 text-indigo-700 text-xs font-bold font-mono border border-indigo-200 shadow-2xs">
                 {latestDate} (最新数据)
               </span>
             ) : (
@@ -445,7 +445,7 @@ export const StockMoneyFlowTable: React.FC<StockMoneyFlowTableProps> = ({
           </div>
 
           <span className="text-[11px] text-slate-500 font-medium flex items-center gap-1">
-            <Sparkles className="w-3.5 h-3.5 text-purple-500" />
+            <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
             右侧折线图支持鼠标光标滑动按日划转查阅 30 个交易日明细
           </span>
         </div>
@@ -459,7 +459,7 @@ export const StockMoneyFlowTable: React.FC<StockMoneyFlowTableProps> = ({
           loading={loading}
           pagination={false}
           size="middle"
-          rowClassName={onStockClick ? "h-16 hover:bg-purple-50/30 transition-colors cursor-pointer" : "h-16 hover:bg-purple-50/30 transition-colors"}
+          rowClassName={onStockClick ? "h-16 hover:bg-indigo-50/30 transition-colors cursor-pointer" : "h-16 hover:bg-indigo-50/30 transition-colors"}
           onRow={onStockClick ? (record) => ({ onClick: () => onStockClick(record) }) : undefined}
           scroll={isMini ? undefined : { x: 1100 }}
         />

@@ -68,7 +68,7 @@ const AdminStockPool = lazy(() => import('./features/admin/components/AdminStock
 const AdminOrderManagement = lazy(() => import('./features/admin/components/AdminOrderManagement').then(m => ({ default: m.AdminOrderManagement })));
 const AdminInferenceMonitor = lazy(() => import('./features/admin/components/AdminInferenceMonitor').then(m => ({ default: m.AdminInferenceMonitor })));
 const AlphaResearchPage = lazy(() => import('./features/alpha-research/pages/AlphaResearchPage'));
-const SkillsCenterPage = lazy(() => import('./features/skills-center/pages/SkillsCenterPage'));
+const ReportCenterPage = lazy(() => import('./features/report-archive/pages/ReportCenterPage'));
 
 // 主题切换hook
 // 主题管理已移除 - 应用统一使用浅色主题
@@ -189,7 +189,7 @@ export default function App() {
       'trading': '/trading',
       'rss-news': '/rss-news',
       'alpha-research': '/alpha-research',
-      skills: '/skills',
+      'report-center': '/report-center',
       'profile': '/user-center',
       'admin': '/admin',
     };
@@ -231,8 +231,8 @@ export default function App() {
       dispatch(setCurrentTab('stock-terminal' as DashboardTab));
     } else if (location.pathname.startsWith('/research')) {
       dispatch(setCurrentTab('research' as DashboardTab));
-    } else if (location.pathname.startsWith('/skills')) {
-      dispatch(setCurrentTab('skills' as DashboardTab));
+    } else if (location.pathname.startsWith('/report-center')) {
+      dispatch(setCurrentTab('report-center' as DashboardTab));
     } else if (location.pathname.startsWith('/trading')) {
       dispatch(setCurrentTab('trading' as DashboardTab));
     } else if (location.pathname.startsWith('/rss-news')) {
@@ -595,11 +595,11 @@ export default function App() {
                     }
                   />
                   <Route
-                    path="/skills"
+                    path="/report-center"
                     element={
                       <ProtectedRoute>
                         <Suspense fallback={<RouteFallback />}>
-                          <SkillsCenterPage />
+                          <ReportCenterPage />
                         </Suspense>
                       </ProtectedRoute>
                     }

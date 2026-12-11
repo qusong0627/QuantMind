@@ -147,7 +147,7 @@ export const CapitalFlowHorizontalBarChart: React.FC<CapitalFlowHorizontalBarCha
               </div>
               <div style="display:flex; justify-content:space-between; margin-bottom:8px; font-size:11px;">
                 <span style="color:#94a3b8;">主力资金净占比:</span>
-                <span style="font-weight:700; color:#c084fc;">${item.main_ratio}%</span>
+                <span style="font-weight:700; color:#818cf8;">${item.main_ratio}%</span>
               </div>
               
               <div style="border-top:1px dashed rgba(255,255,255,0.1); pt:6px; font-size:11px;">
@@ -218,7 +218,7 @@ export const CapitalFlowHorizontalBarChart: React.FC<CapitalFlowHorizontalBarCha
                 color: isPos
                   ? new echarts.graphic.LinearGradient(0, 0, 1, 0, [
                       { offset: 0, color: '#f43f5e' },
-                      { offset: 1, color: '#8b5cf6' },
+                      { offset: 1, color: '#6366f1' },
                     ])
                   : new echarts.graphic.LinearGradient(1, 0, 0, 0, [
                       { offset: 0, color: '#10b981' },
@@ -249,7 +249,7 @@ export const CapitalFlowHorizontalBarChart: React.FC<CapitalFlowHorizontalBarCha
               {
                 xAxis: 0,
                 lineStyle: {
-                  color: '#8b5cf6',
+                  color: '#6366f1',
                   width: 2,
                   type: 'solid',
                 },
@@ -257,7 +257,7 @@ export const CapitalFlowHorizontalBarChart: React.FC<CapitalFlowHorizontalBarCha
                   show: true,
                   formatter: '0 轴居中',
                   position: 'end',
-                  color: '#7c3aed',
+                  color: '#4f46e5',
                   fontSize: 10,
                   fontWeight: 'bold',
                 },
@@ -303,7 +303,7 @@ export const CapitalFlowHorizontalBarChart: React.FC<CapitalFlowHorizontalBarCha
       </div>
       {loading && (
         <div className="absolute inset-0 bg-white/60 backdrop-blur-xs flex items-center justify-center rounded-2xl">
-          <span className="text-xs text-purple-600 font-bold animate-pulse">数据加载中...</span>
+          <span className="text-xs text-indigo-600 font-bold animate-pulse">数据加载中...</span>
         </div>
       )}
     </div>

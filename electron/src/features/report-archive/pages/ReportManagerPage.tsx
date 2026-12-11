@@ -9,7 +9,8 @@
  * 由 QuantBot 技能（个股研究/复盘/市场分析/选股…）落盘后在此统一浏览。
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import ReactMarkdown from 'react-markdown';
 import {
   FileText,
   FolderPlus,
@@ -19,7 +20,7 @@ import {
   ChevronDown,
   RefreshCw,
   File as FileIcon,
-  Info,
+  Search,
 } from 'lucide-react';
 import PdfPreview from '../components/PdfPreview';
 import { Modal } from 'antd';
@@ -97,6 +98,15 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return data.data ?? data;
 }
 
+/** 报告类型：文件名 {名称代码}_{日期}_{类型}.ext 的最后一段，缺省为「其他」 */
+function reportKind(filename: string): string {
+  const stem = filename.replace(/\.[^.]+$/, '');
+  const kind = stem.split('_').slice(2).join('_');
+  return kind || '其他';
+}
+
+const isPreviewable = (filename: string): boolean => /\.(pdf|md)$/i.test(filename);
+
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes}B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)}KB`;
@@ -143,6 +153,13 @@ const ReportManagerPage: React.FC<ReportManagerPageProps> = ({
   const [bannerDismissed, setBannerDismissed] = useState(false); // 引导横幅已关闭
   const [showMoveFolder, setShowMoveFolder] = useState(false); // 移动到文件夹弹层
   const [moveTarget, setMoveTarget] = useState('');
+  const [query, setQuery] = useState('');
+  const [kindFilter, setKindFilter] = useState('all');
+  const [dateStart, setDateStart] = useState('');
+  const [dateEnd, setDateEnd] = useState('');
+  const [mdText, setMdText] = useState<string | null>(null);
+  const [mdLoading, setMdLoading] = useState(false);
+  const [mdError, setMdError] = useState('');
 
   const loadFiles = useCallback(async () => {
     try {
@@ -162,9 +179,77 @@ const ReportManagerPage: React.FC<ReportManagerPageProps> = ({
     loadFiles();
   }, [loadFiles]);
 
-  // 解析文件归属（根目录或某文件夹）
-  const rootFiles = list.files;
-  const allFolders = list.folders;
+  // 全量文件（用于总数与类型选项）
+  const allKinds = useMemo(() => {
+    const set = new Set<string>();
+    const add = (f: ReportFile) => set.add(reportKind(f.filename));
+    list.files.forEach(add);
+    list.folders.forEach((fo) => {
+      fo.files.forEach(add);
+      (fo.subfolders || []).forEach((sf) => sf.files.forEach(add));
+    });
+    return Array.from(set).sort();
+  }, [list]);
+
+  const filtering = !!(query.trim() || kindFilter !== 'all' || dateStart || dateEnd);
+  const matchFile = useCallback(
+    (f: ReportFile): boolean => {
+      const q = query.trim().toLowerCase();
+      if (q && !`${f.name} ${f.ticker} ${f.filename}`.toLowerCase().includes(q)) return false;
+      if (kindFilter !== 'all' && reportKind(f.filename) !== kindFilter) return false;
+      if (dateStart && (!f.date || f.date < dateStart)) return false;
+      if (dateEnd && (!f.date || f.date > dateEnd)) return false;
+      return true;
+    },
+    [query, kindFilter, dateStart, dateEnd],
+  );
+
+  // 筛选后的视图；筛选时隐藏空文件夹并自动展开
+  const rootFiles = useMemo(() => list.files.filter(matchFile), [list, matchFile]);
+  const allFolders = useMemo<ReportFolder[]>(() => {
+    if (!filtering) return list.folders;
+    return list.folders
+      .map((fo) => ({
+        ...fo,
+        files: fo.files.filter(matchFile),
+        subfolders: (fo.subfolders || [])
+          .map((sf) => ({ ...sf, files: sf.files.filter(matchFile) }))
+          .filter((sf) => sf.files.length > 0),
+      }))
+      .filter((fo) => fo.files.length > 0 || (fo.subfolders || []).length > 0);
+  }, [list, filtering, matchFile]);
+  const totalAll =
+    list.files.length +
+    list.folders.reduce(
+      (s, fo) => s + fo.files.length + (fo.subfolders || []).reduce((n, sf) => n + sf.files.length, 0),
+      0,
+    );
+
+  // Markdown 预览：选中 .md 时拉取原文
+  useEffect(() => {
+    setMdText(null);
+    setMdError('');
+    if (!selected || !/\.md$/i.test(selected)) return;
+    const controller = new AbortController();
+    const token = localStorage.getItem('access_token');
+    setMdLoading(true);
+    fetch(`${ENGINE_BASE()}/files/md/${encodeURIComponent(selected)}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      signal: controller.signal,
+    })
+      .then((r) => {
+        if (!r.ok) throw new Error(String(r.status));
+        return r.text();
+      })
+      .then((t) => setMdText(t))
+      .catch(() => {
+        if (!controller.signal.aborted) setMdError('Markdown 加载失败，请刷新后重试。');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setMdLoading(false);
+      });
+    return () => controller.abort();
+  }, [selected, previewKey]);
 
   // 文件夹内文件数（含股票名子文件夹）
   const countFolderFiles = (folder: ReportFolder): number =>
@@ -271,7 +356,7 @@ const ReportManagerPage: React.FC<ReportManagerPageProps> = ({
   };
 
   // 文件总数（用于判断是否显示引导）
-  const totalFiles = rootFiles.length + allFolders.reduce((s, f) => s + countFolderFiles(f), 0);
+  const totalFiles = totalAll;
   const showBanner = !bannerDismissed && totalFiles === 0;
 
   const handleDeleteFolder = (path: string) => {
@@ -296,7 +381,8 @@ const ReportManagerPage: React.FC<ReportManagerPageProps> = ({
   };
 
   const renderFileItem = (file: ReportFile, indent = 0) => {
-    const isPdf = file.filename.toLowerCase().endsWith('.pdf');
+    const isPdf = isPreviewable(file.filename);
+    const isMd = /\.md$/i.test(file.filename);
     return (
       <div
         key={file.filename}
@@ -323,7 +409,7 @@ const ReportManagerPage: React.FC<ReportManagerPageProps> = ({
           style={{ accentColor: '#6366f1', flexShrink: 0 }}
         />
         {isPdf ? (
-          <FileText style={{ width: 15, height: 15, color: '#ef4444', flexShrink: 0 }} />
+          <FileText style={{ width: 15, height: 15, color: isMd ? '#3b82f6' : '#ef4444', flexShrink: 0 }} />
         ) : (
           <FileIcon style={{ width: 15, height: 15, color: '#94a3b8', flexShrink: 0 }} />
         )}
@@ -386,7 +472,7 @@ const ReportManagerPage: React.FC<ReportManagerPageProps> = ({
                 <RefreshCw className="w-3.5 h-3.5" />
               </button>
               <span className="text-[10px] font-bold bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded-md border border-indigo-100/80">
-                {rootFiles.length + allFolders.reduce((s, f) => s + countFolderFiles(f), 0)} 份
+                {filtering ? `${rootFiles.length + allFolders.reduce((s, f) => s + countFolderFiles(f), 0)} / ${totalAll}` : totalAll} 份
               </span>
             </div>
             <div style={{ display: 'flex', gap: 6, marginTop: 12 }}>
@@ -447,6 +533,41 @@ const ReportManagerPage: React.FC<ReportManagerPageProps> = ({
                 移动
               </button>
             </div>
+            <div style={{ position: 'relative', marginTop: 10 }}>
+              <Search style={{ position: 'absolute', left: 8, top: 7, width: 13, height: 13, color: '#94a3b8' }} />
+              <input
+                type="text"
+                aria-label="搜索报告"
+                placeholder="搜索股票名 / 代码 / 文件名"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                style={{ width: '100%', boxSizing: 'border-box', border: '1px solid #e2e8f0', borderRadius: 7, padding: '5px 8px 5px 26px', fontSize: 11, outline: 'none' }}
+              />
+            </div>
+            <select
+              aria-label="报告类型"
+              value={kindFilter}
+              onChange={(e) => setKindFilter(e.target.value)}
+              style={{ width: '100%', marginTop: 6, border: '1px solid #e2e8f0', borderRadius: 7, padding: '4px 6px', fontSize: 11, background: '#fff' }}
+            >
+              <option value="all">全部类型</option>
+              {allKinds.map((k) => (
+                <option key={k} value={k}>{k}</option>
+              ))}
+            </select>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 6 }}>
+              <input type="date" aria-label="开始日期" value={dateStart} onChange={(e) => setDateStart(e.target.value)} style={{ flex: 1, minWidth: 0, border: '1px solid #e2e8f0', borderRadius: 7, padding: '3px 4px', fontSize: 10.5 }} />
+              <span style={{ fontSize: 10, color: '#94a3b8' }}>至</span>
+              <input type="date" aria-label="结束日期" value={dateEnd} onChange={(e) => setDateEnd(e.target.value)} style={{ flex: 1, minWidth: 0, border: '1px solid #e2e8f0', borderRadius: 7, padding: '3px 4px', fontSize: 10.5 }} />
+            </div>
+            {filtering && (
+              <button
+                onClick={() => { setQuery(''); setKindFilter('all'); setDateStart(''); setDateEnd(''); }}
+                style={{ marginTop: 6, border: 'none', background: 'transparent', color: '#6366f1', fontSize: 11, cursor: 'pointer', padding: 0 }}
+              >
+                清除筛选
+              </button>
+            )}
             {showMoveFolder && (
               <div style={{
                 marginTop: 8,
@@ -541,6 +662,9 @@ const ReportManagerPage: React.FC<ReportManagerPageProps> = ({
               </div>
             ) : (
               <>
+                {filtering && rootFiles.length === 0 && allFolders.length === 0 && (
+                  <div style={{ textAlign: 'center', padding: 40, color: '#94a3b8', fontSize: 13 }}>没有匹配的报告</div>
+                )}
                 {rootFiles.length > 0 && (
                   <div style={{ marginBottom: 8 }}>
                     <div style={{ fontSize: 11, fontWeight: 600, color: '#6366f1', padding: '4px 12px', textTransform: 'uppercase', letterSpacing: 0.5 }}>
@@ -567,7 +691,7 @@ const ReportManagerPage: React.FC<ReportManagerPageProps> = ({
                           color: '#334155',
                         }}
                       >
-                        {expandedFolders.has(folder.name) ? (
+                        {filtering || expandedFolders.has(folder.name) ? (
                           <ChevronDown style={{ width: 14, height: 14, color: '#94a3b8' }} />
                         ) : (
                           <ChevronRight style={{ width: 14, height: 14, color: '#94a3b8' }} />
@@ -592,12 +716,12 @@ const ReportManagerPage: React.FC<ReportManagerPageProps> = ({
                           <Trash2 style={{ width: 12, height: 12 }} />
                         </button>
                       </div>
-                      {expandedFolders.has(folder.name) && (
+                      {(filtering || expandedFolders.has(folder.name)) && (
                         <div style={{ marginTop: 2 }}>
                           {folder.files.map((f) => renderFileItem(f, 12))}
                           {subfolders.map((sub) => {
                             const subPath = `${folder.name}/${sub.name}`;
-                            const isSubOpen = expandedSubfolders.has(subPath);
+                            const isSubOpen = filtering || expandedSubfolders.has(subPath);
                             return (
                               <div key={sub.name} style={{ marginLeft: 12, marginBottom: 4 }}>
                                 <div
@@ -657,6 +781,7 @@ const ReportManagerPage: React.FC<ReportManagerPageProps> = ({
               <div className="flex items-center gap-2 px-5 py-3 border-b border-gray-200 bg-white shrink-0">
                 <FileText className="w-4 h-4 text-indigo-600" />
                 <span className="text-xs font-bold text-slate-800">{selected}</span>
+                {!/\.md$/i.test(selected) && (
                 <a
                   href={`${ENGINE_BASE()}/files/pdf/${encodeURIComponent(selected)}`}
                   target="_blank"
@@ -665,15 +790,33 @@ const ReportManagerPage: React.FC<ReportManagerPageProps> = ({
                 >
                   新窗口打开
                 </a>
+                )}
               </div>
               <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col items-center">
-                <PdfErrorBoundary>
-                  <PdfPreview
-                    key={previewKey}
-                    url={`${ENGINE_BASE()}/files/pdf/${encodeURIComponent(selected)}`}
-                    filename={selected}
-                  />
-                </PdfErrorBoundary>
+                {/\.md$/i.test(selected) ? (
+                  mdLoading ? (
+                    <div style={{ padding: 40, color: '#94a3b8', fontSize: 13 }}>加载中...</div>
+                  ) : mdError ? (
+                    <div style={{ padding: 40, color: '#ef4444', fontSize: 13 }}>{mdError}</div>
+                  ) : (
+                    <article className="w-full max-w-3xl bg-white border border-gray-200 rounded-xl p-8 text-sm text-slate-800 leading-relaxed select-text [&_h1]:text-xl [&_h1]:font-bold [&_h1]:mb-3 [&_h2]:text-lg [&_h2]:font-bold [&_h2]:mt-5 [&_h2]:mb-2 [&_h3]:font-bold [&_h3]:mt-4 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2 [&_table]:border-collapse [&_td]:border [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:px-2 [&_th]:py-1 [&_th]:bg-slate-50">
+                      <ReactMarkdown
+                        skipHtml
+                        components={{ a: ({ children }) => <span>{children}</span>, img: () => null }}
+                      >
+                        {mdText ?? ''}
+                      </ReactMarkdown>
+                    </article>
+                  )
+                ) : (
+                  <PdfErrorBoundary>
+                    <PdfPreview
+                      key={previewKey}
+                      url={`${ENGINE_BASE()}/files/pdf/${encodeURIComponent(selected)}`}
+                      filename={selected}
+                    />
+                  </PdfErrorBoundary>
+                )}
               </div>
             </>
           ) : (
@@ -682,7 +825,7 @@ const ReportManagerPage: React.FC<ReportManagerPageProps> = ({
                 <FileText className="w-8 h-8" />
               </div>
               <div className="text-base font-black text-slate-800 mb-2">
-                选择左侧报告查看 PDF 预览
+                选择左侧报告查看 PDF / Markdown 预览
               </div>
               <div className="text-xs text-slate-400 max-w-sm leading-relaxed">
                 在 QuantBot 中输入「深度分析某只股票」或运行研究报告类技能，

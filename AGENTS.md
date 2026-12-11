@@ -95,6 +95,37 @@ npm run dashboard:build  # 生产环境构建
 - Python：行宽 88，使用 ruff 做检查与格式化
 - TypeScript：提交前端改动前必须运行 `npm run typecheck`
 
+## 前端视觉规范（浅色系，对齐模拟交易页）
+
+新增或改动前端页面一律遵循本节，范本为 `electron/src/pages/trading/RealTradingPage.tsx` 与 `electron/src/components/layout/TradingShell.tsx`。
+
+**色彩硬性规则**
+- **中性色只用 `slate-*`**，禁止新增 `gray-*`。文字：主 `slate-800`、次 `slate-500`、弱 `slate-400`；边框 `slate-200`（或 `slate-200/70`）。
+- **强调色只用 `indigo`**：主按钮 `indigo-600`（悬停 `indigo-700`）；选中/标签 `indigo-50` 底 + `indigo-600` 字 + `indigo-100` 边。禁止新增 `blue-*`、`purple-*`、`violet-*`、`sky-*`。
+- **语义色仅用于状态**，统一浅底深字：成功/买入 `emerald-50` + `emerald-700` + `emerald-200`；警告/持有 `amber-*`；危险/卖出 `red-*`。禁止 `green-*`、`yellow-*`，禁止实心深色状态块。信息类提示框用 `indigo` 或 `slate`，不用 `blue`。
+- **禁止渐变**：不得使用 `bg-gradient-*`、`from-*`、`to-*`、`radial-gradient`/`linear-gradient` 做背景。图标块用 `indigo-50` 底 + `indigo-600` 图标。唯一例外：交易区点阵底纹（`TradingMain`）。
+- **禁止彩色阴影与发光**：阴影用 `shadow-sm`，或低透明度 slate 色；不得用彩色 glow。
+- 深色块仅限：行情/K 线图表、代码编辑区、交易区品牌方块 `#172238`。其他区域保持浅色。
+
+**层级底色（由外到内）**
+
+| 层级 | 颜色 |
+|---|---|
+| 页面底 | `#f4f6f8`（纯色，不用渐变） |
+| 主容器 | `#f6f8fa`，边框 `white/90`，`rounded-[32px]` |
+| 侧栏 | `#fafbfc`，右边框 `slate-200/70` |
+| 内容区 | `#f4f6f8`（交易区可叠加细点阵 `#cbd5e1`，透明度 40%） |
+| 卡片 | `white` 或 `#f6f8fa`，圆角 `rounded-[22px]`（小卡片 `rounded-xl`），`border` + `shadow-sm` |
+
+**组件细节**
+- 圆角：按钮/输入框 `rounded-lg`，标签 `rounded-md`，卡片 `rounded-xl` ~ `rounded-[22px]`。
+- 选中菜单项：白底 + `text-indigo-600` + `ring-1 ring-slate-200/70`，左侧 3px `indigo-500` 竖条。
+- 分组标题：12px、大写、`tracking-[0.18em]`、`slate-400`。
+- 在线/运行状态点 `emerald-500`，离线 `slate-300`。
+- 页面外框优先复用 `PAGE_LAYOUT`（`electron/src/config/pageLayout.ts`）或 `TradingShell`，不要自造外壳。
+- antd 组件：`Tag` 等需显式指定与上述语义色一致的样式，不依赖 antd 默认色。
+- 历史页面（含 `blue/purple/gray/渐变`）不要求一次改完；**触碰到的页面/组件顺手按本规范收敛**，不得反向引入新的违规写法。
+
 ## 开发与部署工作流
 
 ### 1. 前端开发（NPM 模式）
