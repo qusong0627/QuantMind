@@ -1,69 +1,66 @@
 # QuantMind 因子与特征参考
 
-> **说明（2026）**：本文为历史特征参考。Alpha158/扩展微结构特征现由 QuantDB
-> `6_ml_datasets/alpha_library`（Alpha101+GTJA191+Alpha158，429 列）与
-> `l1_l2_factors` 直接提供；原 `Alpha158Ext` 处理器已移除。
+> **说明（2026）**：模型训练与推理特征统一由 QuantDB `6_ml_datasets/alpha_library`（Alpha101+GTJA191+Alpha158，429 列）与 `l1_l2_factors` 提供，标准训练特征目录定义在 `config/features/model_training_feature_catalog_v1.json`（共 **534 维**，15 个业务分类）。原 `Alpha158Ext` 处理器及 `EXT_*` 命名已移除。
 
-## 1. Alpha158vwap 基础因子 (158 维)
+## 1. 标准特征目录与基础价量因子（534 维）
 
-Qlib 内置 Alpha158 处理器，默认输出 158 维特征，涵盖：
+训练中心与推理链路不再依赖 `Alpha158Ext`，而是直接读取 QuantDB `6_ml_datasets/alpha_library` 与 `l1_l2_factors`，并按 `config/features/model_training_feature_catalog_v1.json` 组织为 534 维标准特征，涵盖：
 
 | 类别 | 示例特征 | 说明 |
 |------|----------|------|
-| **价格类** | OPEN, HIGH, LOW, CLOSE, VWAP | 日内价格数据 |
-| **量价关系** | VOLUME, AMOUNT, TURNOVER | 成交量/金额/换手率 |
-| **技术指标** | MACD, KDJ, RSI, BOLL | 经典技术指标 |
-| **滚动统计** | MEAN/STD/MAX/MIN($close, N) | N 日滚动窗口统计 |
-| **动量类** | CORR/COV/REF 衍生 | 价格动量与相关性 |
-| **波动率** | STD($close, N), BETA | 波动率与风险指标 |
+| **基础行情 (OHLCV)** | `open`, `high`, `low`, `close`, `volume` | 后复权日行情基础字段 |
+| **动量 (`mom_`)** | `mom_ret_1d`, `mom_ret_5d`, `mom_ret_20d`, `mom_ret_60d` | 多窗口收益率与动量特征 |
+| **波动率 (`vol_`)** | `vol_std_5`, `vol_std_20`, `vol_atr_14`, `vol_parkinson` | 历史波动率、ATR 与极差/跳跃风险 |
+| **流动性 (`liq_`/`turn_`/`amt_`)** | `liq_turnover_os`, `liq_volume_ma_10`, `turn_20`, `amt_log` | 成交量、成交额与换手率衍生指标 |
+| **技术指标 (`tech_`/经典指标)** | `tech_bb_width`, `tech_cci_20`, `tech_adx_14`, `macd_dif`, `rsi_14` | 布林带、CCI、ADX、MACD、KDJ、RSI 等 |
+| **GTJA Alpha191 (`gtja_`)** | `gtja_016`, `gtja_032`, `gtja_062`, `gtja_083` | 国泰君安 Alpha191 经典价量因子 |
 
-完整特征可通过 `Alpha158Ext` 处理器获取。
+完整 534 维特征清单、覆盖率与实测 IC/ICIR 可直接查阅 `config/features/model_training_feature_catalog_v1.json` 或通过 `GET /api/v1/models/feature-catalog` 获取。
 
-## 2. 扩展微结构因子 (24 维)
+## 2. 现行扩展特征体系（资金流 / 微观结构 / 波动 / 基本面等）
 
-在 Alpha158 基础上追加 24 维市场微结构与高频特征：
+替代已移除的 `EXT_*` 扩展微结构因子，现行 QuantDB 因子体系按前缀划分为以下核心扩展类别：
 
-| 类别 | 特征名 | 说明 |
-|------|--------|------|
-| **估值** | EXT_PB, EXT_PE | 市净率、市盈率 |
-| **流动性** | EXT_TURNOVER, EXT_MONEY_NORM20 | 换手率、归一化成交额 |
-| **资金流** | EXT_NET_BUY_AMT_RATIO, EXT_LARGE_ORDER_NET_RATIO | 净买入比例、大单净流入 |
-| **买卖压力** | EXT_BUY_VOL_RATIO, EXT_SELL_VOL_RATIO, EXT_BUY_AMT_RATIO, EXT_SELL_AMT_RATIO | 买卖量/金额占比 |
-| **订单分布** | EXT_BUY_ORDER_CNT_NORM20, EXT_SELL_ORDER_CNT_NORM20 | 买卖订单数归一化 |
-| **已实现波动** | EXT_RV, EXT_RSK EW, EXT_RKURT, EXT_RRV, EXT_RJV | 已实现波动率/偏度/峰度/极差波动/跳空波动 |
-| **跳空冲击** | EXT_JUMP_IMPACT, EXT_JUMP_VOL_RATIO, EXT_BIPOWER_VAR | 跳空冲击与连续波动分解 |
-| **VPIN** | EXT_VPIN8, EXT_VPIN50 | 交易量知情交易概率 |
-| **高频** | EXT_HF_RV, EXT_HF_RSK EW, EXT_HF_RKURT, EXT_HF_RRV, EXT_HF_VOL_NORM20 | 高频已实现波动系列 |
+| 类别 | 前缀 | 代表特征 | 说明 |
+|------|------|----------|------|
+| **资金流** | `flow_` | `flow_net_amount`, `flow_net_amount_ratio`, `flow_large_net_amount`, `flow_large_net_ratio` | 主力/大单/中单净流入及金额占比 |
+| **微观结构** | `micro_` | `micro_qsp_equal`, `micro_esp_equal`, `micro_vpin_8`, `micro_vpin_20`, `micro_vpin_50` | 高频买卖价差、盘口流动性与 VPIN 知情交易概率 |
+| **已实现波动与跳跃** | `vol_` | `vol_std_20`, `vol_atr_14`, `vol_parkinson`, `vol_jump_*` | 滚动波动率、极差波动与跳空冲击分解 |
+| **基本面与估值** | `fun_` / 财务列 | `fun_mv`, `fun_total_mv`, `fun_turnover_20`, `pe_ttm`, `pe_static`, `ps_ttm` | 市值、换手与估值/盈利基础特征 |
+| **风格因子** | `style_` | `style_ln_mv_total`, `style_ln_mv_float`, `style_bp`, `style_ep_ttm`, `style_smb` | 市值、价值、盈利等横截面风格暴露 |
+| **行业与概念** | `ind_` / `concept_` | `ind_ret_5d`, `ind_vol_20`, `ind_code_l1`, `concept_hot_score`, `concept_momentum_top3` | 申万行业动量/编码与题材概念热度 |
+| **筹码与持仓结构** | `chip_` / `ca_` | `chip_profit_ratio_20`, `chip_concentration_20`, `ca_n_pis`, `ca_hhi_disc` | 筹码获利盘/集中度与披露持仓结构 |
+| **自建因子** | `custom_` | `custom_ret_1d`, `custom_amp_1d`, `custom_close_pos`, `custom_vol_ratio_5` | 平台内置价量自建因子 |
 
-## 3. 基本面硬过滤因子 (88 维)
+## 3. 基本面硬过滤因子（按列动态读取）
 
-通过 `FundamentalFilterMixin` 提供，策略 kwargs 中传 `f_{field}_{op}` 即可使用：
+通过 `FundamentalFilterMixin`（底层经 `FundamentalAligner` 对接 `QuantDBDataHub` 动态按列读取，不再限制为固定 88 维），策略 `kwargs` 中传入 `f_{field}_{op}` 即可启用硬过滤：
 
 | 类别 | 常用字段 | 说明 |
 |------|----------|------|
-| **市值** | total_mv, float_mv | 总市值、流通市值 |
-| **盈利** | roe, roa, gross_margin, net_profit | ROE、ROA、毛利率、净利润 |
-| **估值** | pe, pb, ps | PE、PB、PS |
-| **成长** | revenue_yoy, net_profit_yoy | 营收同比、净利同比 |
-| **质量** | is_st, audit_opinion | ST 标识、审计意见 |
+| **市值** | `total_mv`, `float_mv` | 总市值、流通市值 |
+| **盈利** | `roe`, `roa`, `gross_margin`, `net_profit` | ROE、ROA、毛利率、净利润 |
+| **估值** | `pe_ttm`, `pb`, `ps` | 滚动市盈率（PE_TTM）、市净率、市销率 |
+| **成长** | `revenue_yoy`, `net_profit_yoy` | 营收同比、净利同比 |
+| **质量** | `is_st`, `audit_opinion` | ST 标识、审计意见 |
 
-操作符后缀：`_max` (<=), `_min` (>=), `_not` (!=), `_in` (包含)
-示例：`f_total_mv_min: 1e9`, `f_is_st_not: 1`, `f_roe_min: 0.1`
+操作符后缀：`_max` (`<=`)、`_min` (`>=`)、`_not` (`!=`)、`_in`（包含）。  
+示例：`f_total_mv_min: 1e9`, `f_pe_ttm_max: 50`, `f_is_st_not: 1`, `f_roe_min: 0.1`。
 
 ## 4. RD-Agent 因子演化
 
-通过 `python -m rdagent.app.qlib_rd_loop.factor` 自动挖掘因子：
-- 输入：seed factors（基于 Alpha191 模板）+ 用户需求描述
-- 输出：IC > 0.05、ICIR > 0.5 的新因子
-- 产出存入 `rd_agent_factors` 表
+由 `backend/services/engine/quantbot/rd_agent_launcher.py`（`RDAgentLauncher`）统一编排启动：
+- **执行方式**：优先通过 Docker SDK 启动 `quantmind-rdagent` 单次容器运行 `/app/scripts/rd_agent/rd_agent_run.py`（开发环境无 Docker 时自动回落本地 subprocess 执行该脚本）
+- **输入**：按 `factor_type` 自动生成的种子因子（`SEED_FACTOR_TEMPLATES`）+ 任务参数（`--task-id`、`--user-id`、`--seed`、`--loop-n`、`--provider-uri`）
+- **输出**：演化产出的因子按 `task_id` 存入 `rd_agent_factors` 表，并在任务完成后汇总 IC、Sharpe 等评估指标
 
 ## 5. 因子推荐场景
 
 | 场景 | 推荐因子 |
 |------|----------|
-| **低波动策略** | EXT_RV, EXT_RRV, EXT_RJV + REF($close,5)/REF($close,20) |
-| **价值因子** | EXT_PB, EXT_PE, $pb + roe 组合 |
-| **动量因子** | REF($close,5)/REF($close,20) - 传统动量 |
-| **资金流因子** | EXT_NET_BUY_AMT_RATIO, EXT_LARGE_ORDER_NET_RATIO |
-| **质量因子** | f_roe_min + f_revenue_yoy_min 组合过滤 |
-| **流动性因子** | EXT_TURNOVER + EXT_MONEY_NORM20 组合 |
+| **低波动策略** | `vol_std_20`, `vol_atr_14`, `vol_parkinson` + `mom_ret_20d` |
+| **价值因子** | `style_bp`, `style_ep_ttm`, `pe_ttm` + `f_roe_min` 硬过滤 |
+| **动量因子** | `mom_ret_5d`, `mom_ret_20d`, `gtja_016` |
+| **资金流与微结构** | `flow_net_amount_ratio`, `flow_large_net_ratio`, `micro_vpin_20` |
+| **质量因子** | `f_roe_min` + `f_revenue_yoy_min` + `f_is_st_not` 组合过滤 |
+| **流动性因子** | `liq_turnover_os`, `turn_20`, `amt_log` 组合 |

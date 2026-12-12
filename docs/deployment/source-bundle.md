@@ -10,7 +10,7 @@
 curl -fsSL https://gitee.com/qusong0627/QuantMind/raw/master/deploy/full-deploy.sh | sudo bash
 ```
 
-默认 CDN 地址为 `https://www.quantmindai.cn/downloads`。详情见 [deploy/README.md](deploy/README.md)。
+默认 CDN 地址为 `https://www.quantmindai.cn/downloads`。详情见 [deploy/README.md](../../deploy/README.md)。
 
 ## 源码手动部署
 
@@ -20,9 +20,9 @@ curl -fsSL https://gitee.com/qusong0627/QuantMind/raw/master/deploy/full-deploy.
 
 | 服务 | 默认地址 |
 | --- | --- |
-| Web | `http://<服务器 IP>:3000` |
-| API 文档 | `http://<服务器 IP>:8000/docs` |
-| Dashboard | `http://<服务器 IP>:8501` |
+| API 网关 / 文档 | `http://<服务器 IP>:8000/docs` |
+| Engine / Trade / Stream | `8001` / `8002` / `8003`（与 API 同在 `quantmind` 容器内） |
+| MCP（Streamable HTTP） | `http://<服务器 IP>:8010`（可用 `MCP_PORT` 覆盖） |
 | QwenPaw | `http://<服务器 IP>:8088` |
 
 ## 更新与常用命令

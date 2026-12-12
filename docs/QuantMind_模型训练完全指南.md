@@ -19,21 +19,29 @@
 
 ---
 
-## 二、系统里的特征池（169 个特征）
+## 二、系统里的特征池（534 个特征）
 
-训练时你会选择特征，它们分以下几类（前缀代表类别）：
+训练时你会从标准特征目录（`config/features/model_training_feature_catalog_v1.json`，共 **534 个特征**、15 个业务分类）中选择特征，主要前缀与分类如下：
 
-| 前缀 | 类别 | 含义 | 典型特征 |
-|------|------|------|---------|
-| `mom_` | 动量 | 过去 N 日收益、乖离 | mom_ret_5d、mom_ret_20d、mom_ret_60d |
-| `vol_` | 波动率 | 波动幅度、风险 | vol_std_20、vol_atr_14、vol_parkinson |
-| `liq_` | 流动性 | 成交量、换手 | liq_volume、liq_amount、liq_turnover_os |
-| `fun_` | 基本面 | 估值、盈利 | fun_pe、fun_pb、fun_roe、fun_peg |
-| `style_` | 风格 | 市值、成长、价值 | style_ln_mv_total、style_bp、style_ep_ttm |
-| `chip_` | 筹码 | 股东、持仓结构 | chip_*（筹码分布） |
-| `tech_` | 技术指标 | KDJ/MACD/RSI 等 | tech_kdj、tech_macd、tech_rsi |
-| `ind_` | 行业 | 申万行业 | ind_code_l1（类别特征）|
-| `concept_` | 概念 | 题材概念 | concept_* |
+| 前缀 / 类别 | 分类 | 数量 | 含义 | 典型特征 |
+|------------|------|------|------|---------|
+| `micro_` | 微观结构 | 155 | 高频盘口、买卖价差、VPIN 等微结构特征 | `micro_qsp_equal`、`micro_vpin_8`、`micro_vpin_20` |
+| `flow_` | 资金流 | 66 | 主力/大单/中单净流入及占比 | `flow_net_amount`、`flow_net_amount_ratio`、`flow_large_net_ratio` |
+| `vol_` | 波动率 | 50 | 波动幅度、ATR、跳跃与偏度风险 | `vol_std_20`、`vol_atr_14`、`vol_parkinson` |
+| `ind_` | 行业因子 | 32 | 申万行业收益、波动与行业编码 | `ind_ret_5d`、`ind_vol_20`、`ind_code_l1` |
+| `mom_` | 动量 | 24 | 过去 N 日收益、动量与乖离 | `mom_ret_5d`、`mom_ret_20d`、`mom_ret_60d` |
+| `liq_` | 流动性 | 22 | 成交量均值、量比、换手率 | `liq_volume`、`liq_turnover_os`、`liq_volume_ma_10` |
+| `style_` | 风格因子 | 18 | 市值、估值、成长、SMB 等风格暴露 | `style_ln_mv_total`、`style_bp`、`style_ep_ttm` |
+| `turn_` | 换手衍生 | 16 | 多窗口换手率特征 | `turn_1`、`turn_3`、`turn_10`、`turn_20` |
+| `amt_` | 成交额衍生 | 16 | 成交额均值、对数成交额与价格位置 | `amt_log`、`amt_ma_20`、`amt_close_pos` |
+| `gtja_` | GTJA Alpha191 | 16 | 国泰君安 Alpha191 经典价量因子 | `gtja_016`、`gtja_032`、`gtja_062`、`gtja_083` |
+| `fun_` | 基本面 | 15 | 基本面估值、市值与换手指标 | `fun_mv`、`fun_total_mv`、`fun_turnover_20` |
+| `concept_` | 概念热度 | 10 | 题材概念热度、动量与拥挤度 | `concept_hot_score`、`concept_momentum_top3` |
+| `chip_` | 筹码分布 | 8 | 获利盘比例、筹码集中度、筹码峰距 | `chip_profit_ratio_20`、`chip_concentration_20` |
+| `tech_` | 技术指标 | 7 | 布林带、CCI、ADX、量价相关等 | `tech_bb_width`、`tech_cci_20`、`tech_adx_14` |
+| `ca_` | 持仓结构 | 7 | 机构/券商披露持仓集中度与重叠度 | `ca_n_pis`、`ca_hhi_disc`、`ca_rank_overlap_20d` |
+| `custom_` | 自建因子 | 5 | 平台内置基础价量自建因子 | `custom_ret_1d`、`custom_amp_1d`、`custom_close_pos` |
+| 基础行情与其他 | OHLCV / 经典指标 / 财务 | 67 | 复权 OHLCV 及无统一前缀的指标/财务列 | `open`、`close`、`macd_dif`、`rsi_14`、`pe_ttm`、`ps_ttm` |
 
 ---
 
@@ -46,7 +54,7 @@
 - **优势**：对动量、换手类因子的非线性捕捉好；与 XGBoost 异构，适合做集成
 - **最佳特征**：动量 + 波动 + 流动性为主（mom_ret_*、vol_std_*、liq_turnover_*）
 - **建议**：**第一个模型必跑它**，3 分钟内完成，作为其他模型的对照基准
-- **典型参数**：learning_rate 0.02、num_leaves 31、min_child_samples 150、feature_fraction 0.7
+- **典型参数**：learning_rate 0.02、num_leaves 31、min_data_in_leaf 300、feature_fraction 0.6
 
 #### 2. XGBoost
 - **特点**：level-wise 分裂，与 LightGBM 互补
@@ -66,7 +74,7 @@
 - **最佳特征**：任意（不挑特征类型）
 - **建议**：诊断用，帮助判断"值得投入复杂模型吗"
 
-#### 5. Ridge（线性基线）
+#### 5. Ridge（线性基线，后端注册键名：`linear`）
 - **特点**：线性回归 + L2 正则
 - **优势**：**sanity check 工具**——若 Ridge 的 IC > 0.03，说明特征有线性信号，树模型应更好；若 Ridge IC≈0 但树模型高，说明信号在非线性交互
 - **最佳特征**：适合已做标准化的特征
@@ -110,7 +118,7 @@
 - **最佳特征**：vol_jump_zadj、liq_volume_ratio_*（异动类特征）
 - **建议**：需要频繁重训模型时优先；kernel_size 可调（5→7 捕捉更长期依赖）
 
-#### 12. NativeTFT（轻量 TFT）
+#### 12. NativeTFT（轻量 TFT，后端注册键名：`nativetft`）
 - **特点**：GRU 时序编码 + 注意力 + 门控残差，QuantMind 自研
 - **优势**：比 pytorch_forecasting TFT 轻 10 倍；GRU 效果好想加注意力时的选择
 - **最佳特征**：动量 + 波动率的时序组合
@@ -144,8 +152,8 @@
 
 ### 阶段四：验证上线
 1. **看 test 集 ICIR**（模型管理页"生产监控"看真实 IC）
-2. **软门禁**：test_rank_icir < 0.05 的模型保持候选态，人工评估后激活
-3. **融合模型**：多周期（T+1/3/5/10）+ 多模型融合，选"生产IC动态"权重
+2. **样本外软门禁**：`test_rank_icir < 0.05`（或缺失）或 `test_rank_ic <= 0`（或缺失）的模型会停留在 `candidate` 候选态（不自动设为默认），需人工评估后在模型管理页手动激活（`POST /api/v1/models/{model_id}/activate`）
+3. **上线与切换**：验证通过后设为默认模型或绑定到指定策略；如需多模型融合，使用阶段三的 Stacking 训练配置（历史「多周期训练 + 手工融合模型」能力已下线）
 
 ---
 
@@ -155,7 +163,7 @@
 |------|--------|------|
 | 标签周期（T+N） | T+5 / T+10 | 短周期信号噪、长周期信号慢；A 股常用 T+5 |
 | learning_rate | 0.01-0.03 | 太小慢、太大过拟合 |
-| 特征数量 | 60-80（从 169 选）| 过多易过拟合 |
+| 特征数量 | 60-80（从 534 选）| 过多易过拟合 |
 | 数据时间窗 | 训练 3-5 年 | 太短不充分、太长含旧结构 |
 | 截面预处理 | 开启 | 标准化 + 缩尾，必开 |
 | 因子筛选 | n_top 60-80 | IC/ICIR 阈值初筛 + 相关性去冗余，替代手写公式试错 |

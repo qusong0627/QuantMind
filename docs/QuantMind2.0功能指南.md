@@ -12,7 +12,7 @@
   ```text
   数据底座 -> 因子挖掘 -> 模型训练 -> 批量推理 -> 组合回测 -> 模拟交易 -> 生产监控
   ```
-- **股票代码规范（CRITICAL）**：全项目强制使用**前缀格式**（如 `SH600036`），禁止后缀格式（`600036.SH`）。后端统一走 `backend/shared/stock_utils.py -> StockCodeUtil.to_prefix()`，前端走 `electron/src/utils/portfolioUtils.ts -> normalizeStockCode()`。
+- **股票代码规范（CRITICAL）**：全系统（后端 / 前端 / PostgreSQL / Redis / API / 行情）统一使用**后缀格式**（如 `600036.SH`、`000300.SH`）。后端统一走 `backend/shared/stock_utils.py -> StockCodeUtil.normalize()` / `to_suffix()`（`to_prefix()` 仅作过渡兼容读取老数据，新写入禁用）；前端统一走 `electron/src/utils/portfolioUtils.ts -> normalizeSymbol()`（`normalizeStockCode()` 已废弃）。唯一例外是进出 Qlib 层边界时经 `StockCodeUtil.to_qlib()` 转为全小写 `sh600036`（不落库）。
 - **Redis 库分配**：0=general、1=auth、2=trade、3=market、4=backtest、5=cache。
 
 ---
@@ -25,8 +25,8 @@ QuantMind 2.0 围绕五大方向升级：
 | --- | --- | --- |
 | 1 | 分析类工具 | 新增市场分析与投研分析工具矩阵，全面分析资金走向与未来趋势 |
 | 2 | 模型工场 | 模型支持增至 **13 种**，覆盖树模型/线性/DL 全类型 |
-| 3 | 数据同步 | 增量更新客户端 + 自动更新，数据获取更便捷 |
-| 4 | 一键部署 | 后端打包完整镜像，offline/online/update 三脚本一键部署 |
+| 3 | 数据同步 | QuantDB 在线增量同步 + 前端同步调度，数据获取更便捷 |
+| 4 | 一键部署 | 后端打包完整镜像，`full-deploy.sh` / `update.sh` / `make-offline-pkg.sh` 一键部署与离线分发 |
 | 5 | 模型广场 | 新增 Model Hub，支持模型免费共享与下载 |
 
 ---
@@ -96,7 +96,7 @@ QuantMind 2.0 围绕五大方向升级：
 - **可视化训练配置**：`electron/src/pages/training/`（训练参数、特征选择、WFA 稳定性诊断）。
 - **WFA 滚动窗口稳定性诊断**：rolling / expanding 多窗分别回测，输出各窗 IC 与「稳定 / 不稳定」结论；仅支持 LightGBM / XGBoost / CatBoost / Ridge（`docker/training/diagnostics/wfa.py`）。
 - **Stacking 多模型集成**：时序 K-Fold OOF + Ridge 元学习器（`docker/training/train.py: train_stacking`）；推理侧 `backend/services/engine/inference/model_loader.py` 支持 `is_ensemble` + `stacking`。**当前无 GUI 多选入口**，需导入训练配置文件（`model_types` ≥ 2 且 `ensemble_method: stacking`）。
-- **参数优化实验室**：Top-K 策略参数（`topk` / `n_drop`）网格搜索（`electron/src/components/optimization/`）。
+- **参数优化实验室**：支持 Top-K 策略参数（`topk` / `n_drop` 等）的**网格搜索**（`GridSearchPanel.tsx`）与**遗传算法优化**（`GeneticOptimizationPanel.tsx`）（位于 `electron/src/components/optimization/`）。
 - **Optuna 超参搜索（后端可选 · 暂无前端入口）**：`docker/training/train.py: _tune_tree_hyperparams` 以验证集 Rank ICIR 为目标做 TPE 搜索，仅树模型；需 payload 顶层显式传 `optuna.enabled=true`，未安装 optuna 时自动降级跳过。
 - **算力调度**：本地 Docker 训练（CPU；`local_docker_orchestrator.py` 自动探测并挂载 GPU）；远程**自建 GPU 节点（AutoDL）**（`remote_ssh_orchestrator.py`、`node_manager.py`），需先在个人中心/后台配置节点。
 - **模型注册中心**：`backend/shared/model_registry.py`（`model_registry_service`），统一模型元数据、默认模型、策略绑定、启停/归档、集成模型注册。
@@ -107,45 +107,43 @@ QuantMind 2.0 围绕五大方向升级：
 
 ## 4. 功能三：数据同步与自动更新
 
-### 4.1 开源版数据更新客户端
+### 4.1 QuantDB 在线增量同步
 
-**脚本**：`scripts/data/update_client.py`
-**文档**：`docs/开源版数据更新客户端使用指南.md`
+**脚本**：`backend/scripts/quantdb_daily_sync.py`（A 股唯一数据同步入口）
 
-- **作用**：增量更新本地 `db/qlib_data`、`db/feature_snapshots`、`stock_daily_latest` 等离线数据，无需手动搬运全量包。
-- **更新机制**（客户端不持 COS 密钥）：
+- **数据流**：
   ```text
-  客户端 -> X-Access-Key/X-Secret-Key 请求 quantmind-api
-  -> 校验 API Key 与订阅 data_access 权限
-  -> 返回短时效 COS signed URL
-  -> 客户端下载更新包 -> sha256 校验 -> 解包到 db/ -> 记录已应用版本
+  QuantDB SDK sync_dataset() -> data/quantdb/ (parquet 增量更新)
+  -> 批量填充 PG stock_daily_latest (DuckDB join + execute_values)
+  -> 增量更新 Qlib 缓存 (data/quantdb/.qlib_cache/cn_data)
   ```
-- **幂等**：状态文件 `.quantmind_data_update_state.json` 记录已应用版本，重复运行自动跳过。
-- **安全**：解包前校验 tar 成员路径，拒绝绝对路径与 `../`。
-- **自动更新**：支持 crontab/launchd 定时任务，每日自动同步最新数据。
+- **覆盖数据集**：日线（未复权/前复权/后复权）、指数日线、融资融券、估值、技术指标、市场情绪、ML 特征/L1/L1+L2 因子、因子字典、ETF K 线与因子等。
 - **常用命令**：
   ```bash
-  python scripts/data/update_client.py --dry-run        # 预览
-  python scripts/data/update_client.py                  # 应用最新
-  python scripts/data/update_client.py --version 20260504  # 补装指定版本
+  python backend/scripts/quantdb_daily_sync.py                                  # 每日增量同步
+  python backend/scripts/quantdb_daily_sync.py --full                           # 全量重灌（自 2016-01-04 起）
+  python backend/scripts/quantdb_daily_sync.py --parquet-only                   # 仅同步 parquet（不更新 PG/Qlib）
+  python backend/scripts/quantdb_daily_sync.py --datasets daily_forward,valuation  # 指定数据集
+  python backend/scripts/quantdb_daily_sync.py --status                         # 查看同步状态
   ```
 
-### 4.2 QuantDB 在线同步
+### 4.2 前端同步调度与多市场 Hub
 
-- **入口**：登录系统后在【个人中心】➔【数据平台】填入 QuantDB API Key 一键绑定与在线同步。
-- **脚本**：`backend/scripts/quantdb_daily_sync.py`（在线增量同步）；另有 `sync_quantdb_data.py`、`sync_stocks_from_quantdb.py`、北向资金相关 `quantdb_north_*.py` 等。
-- **市场 Hub 适配**：`backend/services/engine/data_platform/` 按市场注册数据 Hub（CN/HK/US/CRYPTO/FUTURES），K 线查询统一走 `quantdb_hub.py -> QuantDBDataHub` 等。
+- **绑定入口**：登录系统后在【个人中心】➔【数据平台】填入 QuantDB API Key 一键绑定并触发在线同步。
+- **定时同步调度**：系统不内置默认市场数据同步调度；是否开启与触发时间一律以用户在前端「同步调度」保存的 Redis 配置（`quantmind:sync_schedule:{market}`）为准，未配置时各市场默认 `enabled=false`。
+- **市场 Hub 适配**：`backend/services/engine/data_platform/` 按市场注册数据 Hub（CN/HK/US/CRYPTO/FUTURES），K 线与行情查询统一经 `quantdb_hub.py -> QuantDBDataHub` 等适配器访问。
 
 ---
 
 ## 5. 功能四：完整镜像与一键部署
 
-**部署脚本**：`deploy/`（README 见 `deploy/README.md`）
+**部署脚本**：`deploy/`（说明见 `deploy/README.md`）
 
 | 方式 | 脚本 | 场景 |
 | --- | --- | --- |
-| 完整部署 | `full-deploy.sh` | 从 CDN 下载完整业务数据/模型/Qlib 数据包，开箱即用 |
-| 一键更新 | `update.sh` | 已部署服务器更新代码与核心服务 |
+| 完整部署 | `deploy/full-deploy.sh` | 从 CDN 或离线包拉取完整镜像、业务数据、模型与 Qlib 数据，开箱即用 |
+| 一键更新 | `deploy/update.sh` | 已部署服务器更新代码、核心服务及 QwenPaw 技能 |
+| 离线包制作 | `deploy/make-offline-pkg.sh` | 打包完整离线分发包，供无外网或内网环境部署 |
 
 **完整部署**（一条命令）：
 ```bash
@@ -154,13 +152,13 @@ curl -fsSL https://gitee.com/qusong0627/QuantMind/raw/master/deploy/full-deploy.
 离线包内置：预构建镜像（`images.tar.zst`）、业务数据（`data-system.tar.zst`）、PostgreSQL 初始化备份（`postgres-all.sql.zst`）、QwenPaw 模型卷。
 
 **部署完成后访问**：
-- Web 控制台 `http://<IP>:3000`
-- API 网关 `http://<IP>:8000`、Swagger `http://<IP>:8000/docs`
+- 桌面客户端（Electron）连接 `http://<IP>:8000`
+- API 网关 `http://<IP>:8000`、Swagger 文档 `http://<IP>:8000/docs`
 - 默认管理员 `admin` / `admin123`
 
 **一键更新**：`sudo bash deploy/update.sh`（保留 PostgreSQL、Redis、`data/`、`models/`、`db/qlib_data/`，不丢失数据库与模型资产）。
 
-**服务端口**：api 8000 / engine 8001 / trade 8002 / stream 8003 / data gateway 8004。
+**服务端口**：api `8000` / engine `8001` / trade `8002` / stream `8003` / data gateway `8004` / mcp `8010` / qwenpaw `8088`。
 
 ---
 
@@ -168,11 +166,13 @@ curl -fsSL https://gitee.com/qusong0627/QuantMind/raw/master/deploy/full-deploy.
 
 ### 6.1 定位
 
-模型广场（Model Hub）是 **QuantDB 开放生态**的共享能力：OSS 后端通过统一网关代理远程 QuantDB 广场服务，前端提供完整的浏览、发布、下载体验。
+模型广场（Model Hub）是 **QuantDB 开放生态**的共享能力，前端提供完整的浏览、发布、下载与导入体验。
 
 **前端页面**：`electron/src/pages/ModelHubPage.tsx`
 **服务层**：`electron/src/services/modelHubService.ts`
-**API**：`/api/v1/hub/models`（本地网关失败时自动回退远程 QuantDB 网关）
+**API 与回退策略**：
+- 列表/详情查询**优先直连远程 QuantDB 网关**（默认 `https://quantdb.quantmind.cloud`，支持 `localStorage.quantdb_api_host` 或 `VITE_QUANTDB_API_HOST` 覆盖）；列表查询失败时自动回退至本地网关 `${API_GATEWAY}/api/v1/hub/models`。
+- 写操作（上传凭证、发布、导入、点赞、下架）统一经本地网关代理转发，由后端注入服务端 `QUANTDB_API_KEY`，前端不携带明文密钥。
 
 ### 6.2 核心能力
 
@@ -196,7 +196,27 @@ curl -fsSL https://gitee.com/qusong0627/QuantMind/raw/master/deploy/full-deploy.
 
 ---
 
-## 7. 相关模块索引（快速定位）
+## 7. 已落地的扩展核心模块
+
+### 7.1 远程 MCP 服务（端口 8010）
+
+- **定位**：基于 Streamable HTTP + JSON-RPC 2.0 的远程工具适配层（`backend/services/mcp/`），作为 `backend/main_oss.py` 第 5 服务进程运行，业务真源仍在 API（8000）与 Engine（8001）。
+- **鉴权与能力**：复用 AK/SK（`quant.read` / `task.run` scope），提供模型训练、推理、因子挖掘、策略回测与统一任务管理共 20 个核心工具，供 Claude Desktop、Cursor 等外部 Agent 调用。
+- **前端配置**：【个人中心】➔【MCP 配置】（`electron/src/features/user-center/components/McpSettings.tsx`）动态推导连接地址并管理 MCP Key。详见 `docs/MCP_OSS_第一阶段设计.md`。
+
+### 7.2 QuantBot / QwenPaw（端口 8088）
+
+- **定位**：量化 AI 助手独立容器（`docker/Dockerfile.qwenpaw`，对外端口 `8088`），与 `quantmind` 共享代码挂载与 `/data` 存储卷，内置 `reportlab` 与中文字体，可直接将 Markdown 研报转换为 PDF。
+- **技能与人格管理**：统一入口为 `scripts/quantbot_init.sh`（经 API 导入 `skills/` 技能池、启用并写入量化人格）；部署与升级链路统一通过 `deploy/sync-qwenpaw-skills.sh` 经 `docker exec qwenpaw` 同步。
+
+### 7.3 技能中心报告归档（`/api/v1/reports`）
+
+- **后端入口**：`backend/services/engine/routers/report_archive.py`（前缀 `/api/v1/reports`，经 `engine_proxy.py` 转发至 engine `8001`），是报告浏览、上传、移动与删除的唯一入口。
+- **存储约定**：归档根目录为 `QM_REPORT_ARCHIVE_DIR`（默认 `/data/reports/stock_reports`），目录结构 `{根}/{市场中文名}/{股票名}/{股票名}{代码}_{日期}_{报告类型}.{md,pdf}`，统一承接 QuantBot 各投研技能落盘的报告并在前端「技能中心 → 股票报告」展示。
+
+---
+
+## 8. 相关模块索引（快速定位）
 
 | 功能 | 后端 | 前端 |
 | --- | --- | --- |
@@ -204,12 +224,16 @@ curl -fsSL https://gitee.com/qusong0627/QuantMind/raw/master/deploy/full-deploy.
 | 投研聚合 | `backend/services/api/routers/research_service.py`、`research_features_service.py` | `electron/src/pages/ResearchPlatformPage.tsx` |
 | 模型训练/推理 | `backend/services/api/routers/model_training.py`、`backend/services/engine/inference/` | `electron/src/pages/training/`、`electron/src/pages/ModelRegistryPage.tsx` |
 | 模型注册中心 | `backend/shared/model_registry.py` | — |
-| 数据同步客户端 | `scripts/data/update_client.py` | 【个人中心】➔【数据平台】 |
-| 一键部署 | `deploy/full-deploy.sh`、`update.sh` | — |
-| 模型广场 | 网关代理 `/api/v1/hub/models` | `electron/src/pages/ModelHubPage.tsx` |
+| 参数优化实验室 | `backend/services/engine/qlib_app/` | `electron/src/components/optimization/` |
+| 数据同步与调度 | `backend/scripts/quantdb_daily_sync.py`、`backend/services/engine/data_platform/` | 【个人中心】➔【数据平台】 / 同步调度 |
+| 一键部署 | `deploy/full-deploy.sh`、`deploy/update.sh`、`deploy/make-offline-pkg.sh` | — |
+| 模型广场 | 本地网关代理 `/api/v1/hub/models` | `electron/src/pages/ModelHubPage.tsx` |
+| 远程 MCP | `backend/services/mcp/`（端口 `8010`） | `electron/src/features/user-center/components/McpSettings.tsx` |
+| QuantBot / QwenPaw | `docker/Dockerfile.qwenpaw`、`scripts/quantbot_init.sh`（端口 `8088`） | QuantBot 对话入口 |
+| 报告归档 | `backend/services/engine/routers/report_archive.py`（`/api/v1/reports`） | 技能中心「股票报告」页 |
 
 ---
 
-## 8. 免责声明
+## 9. 免责声明
 
 > 本系统产出的所有分析报告与交易信号均由 AI 算法自动生成，可能存在误差或失效风险；实际投资决策请结合自身风险承受能力或咨询合规专业机构。**股市有风险，入市需谨慎。**

@@ -1,11 +1,10 @@
 # Strategy Lab 完整规范
 
-> 本文档为 QuantMind「策略实验室」(Strategy Lab) 模块的完整设计规范。
+> 本文档为 QuantMind「策略实验室」(Strategy Lab) 模块的设计规范与已落地实现现状（保留原始设计背景与演进脉络）。
 >
-> **版本**：v1.0 · 规划态
+> **版本**：v1.1 · 已落地（持续迭代）
 > **作者**：QuantMind Dev
-> **更新日期**：2026-06-12
-> **目标**：为后续 19 天开发提供单一信源 (Single Source of Truth)。
+> **说明**：各章节已按当前代码库实际实现同步，仍处于规划态的功能均已显式标注。
 
 ---
 
@@ -106,24 +105,23 @@
 
 ### 3.2 布局规则
 
-- **三栏宽度可拖拽**：默认 `15% / 50% / 35%`，最小 `200/400/300`
-- **底部 Tab 抽屉**：可上下拖拽，最高占 60% 视口高度，支持折叠
-- **AI 助手抽屉**：默认开，可一键收起到右侧悬浮按钮
-- **主题**：复用 AIIDE 暗色主题，保持视觉一致性
-- **响应式断点**：< 1280px 折叠 AI 助手为悬浮抽屉；< 1024px 提示"建议大屏使用"
+- **三栏布局**：左栏为策略/示例侧栏，中栏为 Monaco 代码编辑器，右栏为回测结果面板（含评分卡、KPI 卡片与 8 个常驻 Tab：净值曲线 / K 线 ▲▼ / 月度热力 / 回测记录 / 年度统计 / 成交 / 末日持仓 / 日志，以及引擎有警告时出现的条件「提示」Tab）
+- **AI 助手抽屉**：通过顶栏入口展开右侧抽屉（`StrategyLabAiDrawer`），自动注入当前代码与报错信息
+- **主题**：遵循平台浅色视觉规范（`slate-*` 中性色 + `indigo-*` 强调色，浅色外壳 `StrategyLabShell`，仅代码编辑区与日志终端等保留深色底）
+- **响应式断点**：< 1280px 收起侧栏；< 1024px 建议大屏使用
 
 ### 3.3 路由
 
 ```
-/strategy-lab                    主页面（新建/默认空白）
-/strategy-lab/:script_id         打开已保存的脚本
-/strategy-lab/run/:run_id        分享一次回测结果（v2 加 share token）
+/strategy-lab                    主页面（已实现）
+/strategy-lab/:script_id         打开已保存的脚本（规划项，暂未实现）
+/strategy-lab/run/:run_id        分享一次回测结果（规划项，暂未实现）
 ```
 
-App.tsx 加路由：
+App.tsx 路由：
 
 ```tsx
-<Route path="/strategy-lab/*" element={<StrategyLabPage />} />
+<Route path="/strategy-lab" element={<StrategyLabPage />} />
 ```
 
 侧边栏菜单 `'strategy-lab': '/strategy-lab'` 与 `'ai-ide': '/ai-ide'` 同级。
@@ -148,13 +146,14 @@ App.tsx 加路由：
 def setup(ctx):
     """初始化（一次性）：声明池子、初始资金、调仓节奏、参数"""
     # ── 必填 ──
-    ctx.universe   = 'csi300'           # 股票池
+    ctx.universe   = 'csi300'           # 股票池（内置池代码见 BUILTIN_CODES，或后缀正典 list[str]）
     ctx.start      = '2020-01-01'
     ctx.end        = '2025-12-31'
     ctx.cash       = 1_000_000          # 初始资金（元）
-    ctx.benchmark  = 'SH000300'
+    ctx.benchmark  = '000300.SH'        # 默认基准（全系统后缀正典）
 
     # ── 选填（默认即合规）──
+    ctx.stock_pool = None               # 可选：全局股票池 ref（如 'pool:csi1000'），与 universe 取交集
     ctx.commission = 0.0003             # 万三
     ctx.slippage   = 0.0005             # 万五
     ctx.tax_sell   = 0.0005             # 印花税卖单 0.05%（2023+）
@@ -220,10 +219,11 @@ def on_finish(ctx):
 
 | 属性 | 类型 | 默认 | 说明 |
 |---|---|---|---|
-| `universe` | str / List[str] | 必填 | `csi300` / `csi500` / `all_a` / `hk_main` / `us_sp500` / 自定义列表 |
+| `universe` | str / List[str] | 必填 | 内置股票池白名单动态取自 `backend.shared.stock_pool.builtins.BUILTIN_CODES`（与行情库同源），或传入后缀正典列表（如 `['600519.SH', '000001.SZ']`） |
+| `stock_pool` | str / None | `None` | 全局股票池 ref（如 `'pool:csi1000'`），语义为 `universe ∩ stock_pool`，`None`/`all` 时不过滤 |
 | `start` / `end` | str | 必填 | YYYY-MM-DD |
 | `cash` | float | 必填 | 初始资金 |
-| `benchmark` | str | `SH000300` | 基准 |
+| `benchmark` | str | `000300.SH` | 基准（后缀正典，Qlib 边界自动转换） |
 | `commission` | float | 0.0003 | 双向手续费率 |
 | `slippage` | float | 0.0005 | 双向滑点 |
 | `tax_sell` | float | 0.0005 | 印花税（仅卖单） |
@@ -232,6 +232,7 @@ def on_finish(ctx):
 | `max_position_per_stock` | float | 0.10 | 单股最大仓位 |
 | `max_positions` | int | 10 | 同时持仓股票数 |
 | `engine` | str | `qlib` | 暂只支持 `qlib` |
+| `freq` | str | `day` | `'day'` / `'30min'` / `'5min'` |
 
 #### 4.3.2 数据访问
 
@@ -298,8 +299,9 @@ ctx.equity                      # 当前总权益
 
 ```python
 ctx.log(msg, level='info')      # 日志（出现在结果区"日志"Tab）
-ctx.plot_line(name, value)      # 在 K 线上画指标线（如支撑位）
-ctx.plot_marker(symbol, type='alert', text='')  # 自定义 marker
+ctx.plot_line(name, value, symbol=None)          # 在 K 线上画指标线（如支撑位）
+ctx.plot_marker(symbol, type='alert', text='', price=None)  # 自定义 marker
+ctx.drawn_line(name, default=None)               # 读取用户在 K 线 UI 上手画的水平价位线（通过请求体 drawn_lines 注入）
 ctx.param(name, choices, default)  # 声明扫描参数
 
 # 内置工具
@@ -331,59 +333,68 @@ import talib  # 技术指标库
 
 ## 5. 后端架构
 
-### 5.1 模块树
+### 5.1 模块树（已落地结构）
 
 ```
 backend/services/engine/strategy_lab/
 ├── __init__.py
-├── routers.py                  # FastAPI 路由（8 个接口）
+├── routers.py                  # FastAPI 路由（挂载于 /api/v1/ai-ide/strategy-lab/*）
+├── translator.py               # SDK → RedisTopkStrategy STRATEGY_CONFIG 翻译器
 ├── sdk/
-│   ├── context.py              # Context 类
+│   ├── context.py              # Context 类（含 stock_pool、drawn_line 等）
 │   ├── bar.py                  # Bar 类（OHLCV + features）
 │   ├── position.py             # Position 类
 │   └── data_dict.py            # 字段元数据
 ├── runner/
-│   ├── ast_checker.py          # AST 白名单
-│   ├── subprocess_runner.py    # 复用 ai_ide/executor.py 的子进程框架
-│   ├── progress.py             # 进度推送（SSE）
-│   └── result_collector.py     # 结果聚合
+│   ├── ast_checker.py          # AST 白名单安全校验
+│   ├── subprocess_runner.py    # 子进程同步/异步执行框架
+│   ├── container_runner.py     # 容器隔离运行适配
+│   ├── worker.py               # 子进程入口与沙盒 globals 构建
+│   ├── progress.py             # 进度发布与读取（Redis + SSE）
+│   └── result_collector.py     # script_sha 计算与结果存取
 ├── engine/
-│   ├── qlib_adapter.py         # SDK → Qlib backtest
-│   ├── execution_model.py      # 成交模型（A股严格 / simple）
-│   └── translator.py           # SDK → RedisFreeFormStrategy 翻译器
+│   ├── broker.py               # 撮合与成交模型（A 股严格 / simple）
+│   ├── data_provider.py        # Qlib / 本地行情数据提供器
+│   └── loop.py                 # 事件驱动回测主循环（run_backtest）
 ├── overfit/
-│   ├── train_test_split.py     # 关卡 1
-│   ├── walk_forward.py         # 关卡 2
-│   ├── sensitivity.py          # 关卡 3
-│   ├── monte_carlo.py          # 关卡 4
-│   └── score_card.py           # 评分卡
-├── snippets/
-│   └── builtin/                # 30 个内置示例（v3 斐波等）
+│   └── runner.py               # 4 关卡过拟合检测与加权评分
+├── eval/
+│   ├── prompts.py              # AI 生成评测题集
+│   ├── runner.py               # 评测执行器
+│   └── scorer.py               # 评测打分器
 └── cron/
-    └── daily_scan.py           # 每日扫描已保存策略
-
-backend/services/engine/qlib_app/utils/extended_strategies.py
-└── + RedisFreeFormStrategy     # 新增（~250 行）
+    └── daily_scan.py           # 每日监控扫描（Redis 读写）
 ```
+
+> **说明**：后端无 `snippets/` 目录，内置示例脚本维护在前端 `electron/src/features/strategy-lab/components/snippets.ts`；亦未新增 `RedisFreeFormStrategy`。
 
 ### 5.2 接口清单
 
-| 接口 | 方法 | 用途 |
+Engine 服务将路由器挂载在 `/api/v1/ai-ide/strategy-lab/*`，API 网关经 `backend/services/api/routers/engine_proxy.py` 对外代理 `/api/v1/strategy-lab/*`。
+
+#### 已实现接口
+
+| 路径（相对 `/strategy-lab`） | 方法 | 用途 |
 |---|---|---|
-| `/strategy-lab/run` | POST | 同步回测（< 30s 自动判断） |
-| `/strategy-lab/run/async` | POST | 异步回测，返回 `task_id` |
-| `/strategy-lab/run/{id}/status` | GET (SSE) | 进度推送 |
-| `/strategy-lab/run/{id}/result` | GET | 拉取完整结果 |
-| `/strategy-lab/kline-with-trades` | GET | K 线 + 该次回测的交易点 |
-| `/strategy-lab/snippets` | GET | 30 个内置 + 我的脚本 |
-| `/strategy-lab/snippets` | POST | 保存我的脚本 |
-| `/strategy-lab/snippets/{id}` | DELETE | 删除我的脚本 |
-| `/strategy-lab/data-dict` | GET | 152 维字段元数据（hover 提示用） |
-| `/strategy-lab/chat` | POST (SSE) | 透传 ai_ide/chat，注入 Lab 系统提示词 |
-| `/strategy-lab/translate-to-template` | POST | SDK → 平台模板 |
-| `/strategy-lab/overfit-check` | POST | 跑 4 关卡 |
-| `/strategy-lab/param-scan` | POST | 参数扫描 |
-| `/strategy-lab/compare` | POST | 两次回测对比 |
+| `/run` | POST | 同步回测，直接返回 `RunResult`（支持 `stock_pool`、`drawn_lines`） |
+| `/run/async` | POST | 异步提交回测，返回 `{run_id, status: "queued"}` |
+| `/run/{run_id}/status` | GET (SSE) | 推送回测进度事件流 |
+| `/run/{run_id}/result` | GET | 拉取指定 `run_id` 的完整 `RunResult` JSON |
+| `/overfit-check` | POST | 运行 4 关卡过拟合检测，返回 `OverfitReport` |
+| `/translate` | POST | 将 SDK 脚本翻译为包装 `RedisTopkStrategy` 的模板，并经 `strategy_storage.save()` 入库 |
+| `/watch` | POST / GET | 注册 / 查询每日扫描监控列表（存 Redis `qm:lab:watch*`） |
+| `/watch/{script_sha}` | DELETE | 从每日扫描监控列表移除脚本 |
+| `/signals` | GET | 获取最近一次每日扫描信号（供 Dashboard 信号卡展示） |
+| `/scan/run-now` | POST | 手动立即触发一次每日扫描（默认 `lookback_days=7`） |
+
+#### 规划中 / 未单独实现接口
+
+以下早期规划接口未在 `strategy_lab/routers.py` 单独实现：
+- `/kline-with-trades`（前端 `StrategyLabKlineView` 直接消费回测结果中的 `trades` / `overlays` 与行情接口）
+- `/snippets`（内置示例位于前端 `snippets.ts`，用户脚本保存统一走 `strategy_storage`）
+- `/data-dict`（未暴露独立接口）
+- `/chat`（前端 `StrategyLabAiDrawer` 直接复用 AI-IDE 现有聊天接口）
+- `/param-scan`、`/compare`（参数敏感度已内嵌于 `/overfit-check`；版本对比由前端保留 `prevResult` 叠加曲线实现）
 
 ### 5.3 数据契约
 
@@ -421,7 +432,7 @@ backend/services/engine/qlib_app/utils/extended_strategies.py
   "trades": [
     {
       "date": "2024-03-15",
-      "symbol": "SH600519",
+      "symbol": "600519.SH",
       "direction": "BUY",
       "price": 1820.50,
       "qty": 100,
@@ -431,11 +442,11 @@ backend/services/engine/qlib_app/utils/extended_strategies.py
     }
   ],
   "positions": [
-    {"date": "2024-03-15", "symbol": "SH600519", "qty": 100,
+    {"date": "2024-03-15", "symbol": "600519.SH", "qty": 100,
      "cost": 1820.50, "market_value": 182050, "pnl_pct": 0}
   ],
   "overlays": {
-    "SH600519": [
+    "600519.SH": [
       {"name": "S1", "color": "red", "style": "dashed",
        "values": [{"date": "...", "value": 1810}, ...]}
     ]
@@ -459,61 +470,17 @@ backend/services/engine/qlib_app/utils/extended_strategies.py
 }
 ```
 
-### 5.4 数据库表（增 / 改）
+### 5.4 数据持久化方案（已落地）
 
-#### 5.4.1 复用 `qm_backtest_runs`（已有）
+> **与早期规划的差异**：项目未新增 `qm_lab_scripts` / `qm_lab_signals` 数据库表，也不存在 `backend/migrations/` 迁移脚本；策略、回测结果、每日扫描监控与信号按以下方式持久化：
 
-新增字段：
-
-```sql
-ALTER TABLE qm_backtest_runs
-  ADD COLUMN source VARCHAR(32) DEFAULT 'platform',  -- platform / strategy_lab
-  ADD COLUMN script_sha VARCHAR(64),
-  ADD COLUMN data_snapshot_at TIMESTAMPTZ,
-  ADD COLUMN parent_run_id VARCHAR(64);              -- vs上一版用
-CREATE INDEX idx_qm_backtest_runs_source ON qm_backtest_runs(source, user_id);
-```
-
-#### 5.4.2 新表 `qm_lab_scripts`
-
-```sql
-CREATE TABLE qm_lab_scripts (
-  id BIGSERIAL PRIMARY KEY,
-  script_id VARCHAR(64) UNIQUE NOT NULL,
-  user_id BIGINT NOT NULL,
-  name VARCHAR(200) NOT NULL,
-  description TEXT,
-  code TEXT NOT NULL,
-  params JSONB DEFAULT '{}',
-  visibility VARCHAR(16) DEFAULT 'private',  -- private / shared / public（v2）
-  daily_scan_enabled BOOLEAN DEFAULT FALSE,
-  tags VARCHAR(255)[],
-  latest_run_id VARCHAR(64),
-  latest_score INT,
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  updated_at TIMESTAMPTZ DEFAULT NOW()
-);
-CREATE INDEX idx_qm_lab_scripts_user_id ON qm_lab_scripts(user_id);
-CREATE INDEX idx_qm_lab_scripts_daily_scan ON qm_lab_scripts(daily_scan_enabled) WHERE daily_scan_enabled;
-```
-
-#### 5.4.3 新表 `qm_lab_signals`（每日扫描产出）
-
-```sql
-CREATE TABLE qm_lab_signals (
-  id BIGSERIAL PRIMARY KEY,
-  script_id VARCHAR(64) NOT NULL,
-  user_id BIGINT NOT NULL,
-  scan_date DATE NOT NULL,
-  symbol VARCHAR(16) NOT NULL,
-  direction VARCHAR(8) NOT NULL,    -- BUY / SELL
-  reason VARCHAR(64),
-  detail JSONB,
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  UNIQUE (script_id, scan_date, symbol, direction)
-);
-CREATE INDEX idx_qm_lab_signals_user_date ON qm_lab_signals(user_id, scan_date DESC);
-```
+1. **策略与转模板产物**：统一经 `backend/shared/strategy_storage.py`（`get_strategy_storage_service().save()`）写入平台策略库，原始 SDK 脚本保存在 `metadata.sdk_source` 中。
+2. **回测进度与单次结果**：由 `runner/progress.py` 和 `runner/result_collector.py` 存于 Redis（支持 SSE 进度流与 `run_id` 结果拉取）；历史回测列表复用平台回测历史接口。
+3. **每日扫描监控与信号**：全部持久化在 Redis（由 `cron/daily_scan.py` 读写）：
+   - `qm:lab:watch`（Set）：已注册监控的 `script_sha` 集合
+   - `qm:lab:watch:meta`（Hash）：`script_sha -> JSON {user_id, name, code, registered_at}`
+   - `qm:lab:signals:latest`（String/JSON）：最近一次扫描产出的信号列表与时间戳
+   - `qm:lab:scan:last_run`（String）：最近扫描运行记录
 
 ### 5.5 可重复性保障
 
@@ -530,52 +497,35 @@ CREATE INDEX idx_qm_lab_signals_user_date ON qm_lab_signals(user_id, scan_date D
 
 ## 6. 前端架构
 
-### 6.1 模块树
+### 6.1 模块树（已落地扁平结构）
 
 ```
 electron/src/features/strategy-lab/
 ├── pages/
-│   └── StrategyLabPage.tsx       # 主页面
+│   └── StrategyLabPage.tsx           # 主页面（路由 /strategy-lab）
 ├── components/
-│   ├── layout/
-│   │   ├── ThreeColumnLayout.tsx # 三栏拖拽
-│   │   └── BottomDrawer.tsx      # 底部 Tab 抽屉
-│   ├── editor/
-│   │   ├── CodeEditor.tsx        # Monaco 包装（复用 AIIDE）
-│   │   ├── HoverProvider.tsx     # 字段元数据 hover
-│   │   └── DiffPreview.tsx       # AI 改代码预览
-│   ├── ai/
-│   │   ├── AIChatPanel.tsx       # 复用 AIIDE ChatPanel（抽组件）
-│   │   ├── PromptLibrary.tsx     # 30 个示例
-│   │   └── DiffAcceptReject.tsx
-│   ├── kline/
-│   │   ├── EnhancedKlineChart.tsx  # 包 KlineChart + markers + overlays
-│   │   ├── TradeMarker.tsx
-│   │   ├── DrawnLineTool.tsx     # 手画线（v1.5）
-│   │   └── WhyExplainModal.tsx
-│   ├── result/
-│   │   ├── EquityCurve.tsx       # 复用 EnhancedQuickBacktest 抽出
-│   │   ├── KpiCards.tsx
-│   │   ├── MonthlyHeatmap.tsx
-│   │   ├── PositionTable.tsx
-│   │   ├── TradeTable.tsx
-│   │   ├── ScoreCard.tsx
-│   │   ├── OverfitReport.tsx
-│   │   └── ParamScanHeatmap.tsx
-│   ├── compare/
-│   │   └── VsLastVersionPanel.tsx
-│   └── progress/
-│       └── ProgressBar.tsx
+│   ├── StrategyLabShell.tsx          # 浅色系页面外壳与三栏布局
+│   ├── StrategyLabSidebar.tsx        # 左侧策略/文件侧栏
+│   ├── SnippetSidebar.tsx            # 内置示例代码侧栏
+│   ├── snippets.ts                   # 内置示例脚本清单
+│   ├── StrategyLabAiDrawer.tsx       # AI 助手抽屉（带入当前代码与报错）
+│   ├── StrategyLabResultPanel.tsx    # 回测结果面板（8 常驻 Tab + 条件提示 Tab）
+│   ├── StrategyLabKlineView.tsx      # K 线 + 买卖点 ▲▼ + 手画线（drawn_lines）
+│   ├── EquityChart.tsx               # 净值曲线（支持叠加 prevResult 对比）
+│   ├── KpiCards.tsx                  # 核心 KPI 指标卡
+│   ├── MonthlyReturnsHeatmap.tsx     # 月度收益热力图
+│   ├── YearlyStats.tsx               # 年度统计表
+│   ├── ScoreCard.tsx                 # 评分卡（0.6 基础分 + 0.4 4关卡分）
+│   └── WhyExplainerModal.tsx         # 成交原因 Why 弹窗
 ├── services/
-│   ├── strategyLabService.ts
-│   ├── snippetService.ts
-│   └── chatService.ts
-├── store/
-│   └── strategyLabSlice.ts
-└── types/
-    ├── sdk.ts
-    └── result.ts
+│   └── strategyLabService.ts         # Strategy Lab API 客户端
+├── types/
+│   └── index.ts                      # 请求/结果类型定义
+└── utils/
+    └── humanizeError.ts              # 报错中文摘要与修复提示
 ```
+
+> 前端采用组件内 React 状态 + `strategyLabService` 管理回测与对比状态（未单独拆分 Redux `strategyLabSlice.ts`）。
 
 ### 6.2 复用清单（关键省工）
 
@@ -698,13 +648,11 @@ FORBIDDEN_NODES = {
 
 ## 8. AI 助手集成
 
-### 8.1 复用 ai_ide/chat.py
+### 8.1 AI 助手接入方式
 
-不重写，注入新的系统提示词：
+前端 `StrategyLabAiDrawer.tsx` 复用平台 AI 对话能力，在对话请求中自动注入当前编辑器代码与最近一次回测报错。提示词核心约束要点如下：
 
-```python
-# backend/services/engine/routers/ai_ide/skill_templates/strategy_lab.md
-
+```text
 你是 QuantMind Strategy Lab 的策略研究员助手。用户问什么，你就用 Python 给代码。
 
 【硬约束】生成的代码必须遵守这套 SDK：
@@ -717,29 +665,9 @@ FORBIDDEN_NODES = {
 - 风控：ctx.set_stop_loss(sym, -0.10) / ctx.set_take_profit(sym, 0.15)
 - 持仓：ctx.position(sym).qty / .cost / .pnl_pct / .holding_days
 - 禁止：os/sys/subprocess/socket/open(...,'w')/exec/eval
-
-【数据可用】
-- 标的池：csi300 / csi500 / csi800 / hs300_ext / all_a / hk_main / us_sp500
-- 频率：day / 30min（5min 仅近 2 年）
-- 字段：$open $high $low $close $volume $factor + 152 维特征
-  （详见 ctx.list_features() 或调用工具 get_data_dict()）
-- 时间范围：2010-01-01 ~ {{TODAY}}
-
-【回测原则】
-- 严禁未来函数（只能用 bar.close 当前及之前）
-- 严禁前视（因子要 shift(1)）
-- 默认 A 股合规模型：T+1、印花税 0.05%、涨跌停过滤、次开成交
-
-【当前上下文】
-{{USER_CURRENT_CODE}}
-{{LAST_RUN_RESULT_SUMMARY}}
-
-【输出格式】
-- 直接给完整可运行代码，不要解释
-- 在代码上方一行注释说明思路（≤30字）
-- 关键变量加中文注释
-- 必须包含 setup + on_bar 或 on_universe
 ```
+
+用户可在回复的代码块中一键点击「应用到编辑器」替换当前代码。
 
 ### 8.2 上下文注入
 
@@ -796,32 +724,26 @@ Sprint 1 必跨 30 个标准 prompt 测试集，**通过率 ≥ 60%** 才能进 
 
 ## 9. 防过拟合检测（4 关卡）
 
-### 9.1 关卡设计
+### 9.1 关卡设计（`overfit/runner.py` 实际实现）
 
-| 关卡 | 检查 | 实现 |
-|---|---|---|
-| **1. 训练/测试分割** | 是否有样本外验证 | 默认 70/30 时序拆分，分别给 KPI，差距 > 50% 红色警报 |
-| **2. 走查验证（Walk-Forward）** | 滚动训练/测试是否稳 | 5 折滚动（如 2016-18→19/19-21→22），各折 Sharpe 标准差 |
-| **3. 参数敏感度** | 单参数 ±20% 收益稳吗 | 自动跑 ±10%/±20%，绘等高线，悬崖警告 |
-| **4. 蒙特卡洛打乱** | 真信号还是运气 | 把买卖日随机重排 1000 次，真策略 Sharpe 应排前 5% |
+| 关卡 | 检查 | 实现与通过条件 | 权重 |
+|---|---|---|---|
+| **1. 训练/测试分割** | 是否有样本外验证 | 70/30 时序拆分；样本外 Sharpe ≥ 0.6 × 训练期 Sharpe 且样本外累计收益 > 0 通过 | 0.30 |
+| **2. 走查验证（Walk-Forward）** | 滚动训练/测试是否稳 | **3 折**滚动：`[0..50%]→(50..70%]`、`[0..70%]→(70..85%]`、`[0..85%]→(85..100%]`；至少 2 折测试期 Sharpe > 0 通过 | 0.30 |
+| **3. 参数敏感度** | 邻近参数收益是否稳健 | 枚举 `ctx.param()` 邻近取值（或数值参数 ±20%），扰动 Sharpe 波动小于基线 50% 通过 | 0.20 |
+| **4. 蒙特卡洛打乱** | 真信号还是运气 | 对日收益率随机洗牌 **100 次**，基线累计收益高于第 80 百分位通过 | 0.20 |
 
 ### 9.2 评分算法
 
-```
-total = 100 - sum(deductions)
-
-deductions = [
-  ('Sharpe < 0.5', -15 if sharpe < 0.5 else 0),
-  ('最大回撤 < -25%', -15 if max_dd < -0.25 else 0),
-  ('胜率 < 40%', -10 if win_rate < 0.40 else 0),
-  ('交易笔数 < 10', -10 if n_trades < 10 else 0),
-  ('集中度过高（前3票贡献>80%）', -10 if top3_contrib > 0.80 else 0),
-  ('训测Sharpe差>50%', -15 if abs(sr_train - sr_test) / sr_train > 0.50 else 0),
-  ('参数敏感度高（±20%夏普差>0.3）', -10 if param_sens > 0.3 else 0),
-  ('蒙特卡洛排名 < 95%', -10 if mc_rank < 0.95 else 0),
-  ('数据未来函数嫌疑', -25 if has_future_leak() else 0),
-]
-```
+1. **4 关卡过拟合总分**（`backend/services/engine/strategy_lab/overfit/runner.py`）：
+   ```python
+   total_score = int(gate1.score * 0.30 + gate2.score * 0.30 + gate3.score * 0.20 + gate4.score * 0.20)
+   ```
+2. **基础启发评分**（前端 `ScoreCard.tsx`，满分 100）：按夏普（最高 30）、年化收益（最高 25）、最大回撤（最高 25）、交易样本量（最高 20）累加。
+3. **综合评分**：未运行 4 关卡时直接显示基础启发分；运行 4 关卡后按以下公式混合展示：
+   ```ts
+   finalScore = Math.round(quickScore * 0.6 + overfit.total_score * 0.4)
+   ```
 
 ### 9.3 报告 UI
 
@@ -841,127 +763,77 @@ deductions = [
 
 ## 10. 闭环：转模板上实盘
 
-### 10.1 翻译器架构
+### 10.1 翻译器架构（`translator.py` 实际实现）
 
 ```
 ┌─────────────────┐
-│ SDK 脚本         │  setup() + on_bar()
+│ SDK 脚本         │  setup() + on_bar() / on_universe()
 └────────┬────────┘
          ▼
 ┌─────────────────┐
-│ AST 解析         │  抽出 universe, 触发条件, 风控参数
+│ AST 安全校验     │  assert_safe(code)
 └────────┬────────┘
          ▼
 ┌─────────────────┐
-│ 模板代码生成      │  生成 RedisFreeFormStrategy 子类
+│ 提取 setup 配置  │  沙盒 exec setup() 提取 universe/start/end/cash/params（失败时正则回退并标 needs_review）
 └────────┬────────┘
          ▼
-┌─────────────────────────────┐
-│ 写入 strategy_templates/   │
-│   <id>.json + <id>.py      │
-│   markets: ["a_share"]     │
-└────────┬────────────────────┘
+┌───────────────────────────────────────────┐
+│ 生成 STRATEGY_CONFIG 包装代码              │
+│   class: RedisTopkStrategy                │
+│   module_path: ...extended_strategies     │
+│   原始 SDK 源码存 metadata.sdk_source      │
+└────────┬──────────────────────────────────┘
          ▼
-   等模板缓存 TTL 过期（60s）
-         ▼
-   平台「策略向导」可见
+┌───────────────────────────────────────────┐
+│ strategy_storage.save() 入库              │
+│   用户「我的策略」/ 策略向导可见与可编辑   │
+└───────────────────────────────────────────┘
 ```
 
-### 10.2 RedisFreeFormStrategy 设计
+> **说明**：实际未引入 `RedisFreeFormStrategy`，而是由 `backend/services/engine/strategy_lab/translator.py` 生成包装现有 `RedisTopkStrategy` 的 `STRATEGY_CONFIG`（供回测中心 `CustomStrategyBuilder` 识别），并将原始 SDK 源码保存在 `metadata.sdk_source` 中以便回溯。
 
-新增于 `extended_strategies.py`，~250 行：
-
-```python
-class RedisFreeFormStrategy(DynamicRiskMixin, RedisLoggerMixin):
-    """事件驱动通用策略（不依赖 PRED 信号）
-
-    被 SDK 翻译器自动生成。每天遍历 universe，
-    对每只股票调用 user_on_bar(ctx, bar)；
-    （可选）每日开盘前调 user_on_universe(ctx, date, snapshot)。
-    """
-
-    def __init__(self, *args, **kwargs):
-        self.user_setup_kwargs = kwargs.pop('setup_kwargs', {})
-        self.user_code = kwargs.pop('user_code', '')
-        self.script_sha = kwargs.pop('script_sha', '')
-        self.init_redis(kwargs)
-        self.init_dynamic_risk(kwargs)
-        # 在隔离命名空间执行用户代码
-        self._user_module = self._compile_user_code(self.user_code)
-        super().__init__(*args, **kwargs)
-
-    def generate_trade_decision(self, execute_result=None):
-        # 1. 构造 ctx + 当日 bar
-        # 2. 先调 on_universe（如有）
-        # 3. 遍历 universe 调 on_bar
-        # 4. 收集订单，转成 TradeDecisionWO
-        ...
-```
-
-### 10.3 翻译触发流程
+### 10.2 翻译触发流程
 
 ```
-用户在 Strategy Lab 点 [📤 转模板]
+用户在 Strategy Lab 点 [转模板]
    ↓
-前端 → POST /strategy-lab/translate-to-template
+前端 → POST /api/v1/strategy-lab/translate
    ↓
 后端：
-  1. 跑 4 关卡过拟合检测
-  2. 评分 < 70 拒绝（"请先解决警告"）
-  3. AST 解析 → 生成 .json + .py
-  4. 写入 strategy_templates/ 目录
-  5. invalidate templates cache
+  1. AST 安全校验（未强制 4 关卡过拟合门禁拦截）
+  2. 提取 setup() 配置与 ctx.param()，缺失必填项时标记 needs_review=true
+  3. 生成 RedisTopkStrategy 包装代码 + Qlib 配置字典
+  4. 调用 backend/shared/strategy_storage.py 的 strategy_storage.save() 持久化
    ↓
-返回模板 ID + 跳转链接（去策略向导预览）
+返回 strategy_id / strategy_name / needs_review / notes / template
 ```
 
 ---
 
 ## 11. 每日扫描 Cron
 
-### 11.1 定时任务
+### 11.1 定时任务（已落地）
 
-```python
-# backend/services/engine/strategy_lab/cron/daily_scan.py
-@celery_app.task(name='strategy_lab.daily_scan')
-def run_daily_scan():
-    """每日 16:30（A股收盘后）扫描所有 daily_scan_enabled=true 的脚本。"""
-    scripts = db.query(LabScript).filter_by(daily_scan_enabled=True).all()
-    today = pd.Timestamp.now(tz='Asia/Shanghai').normalize()
-    for script in scripts:
-        try:
-            signals = run_one_day(script.code, script.params, date=today)
-            for sig in signals:
-                db.add(LabSignal(
-                    script_id=script.script_id,
-                    user_id=script.user_id,
-                    scan_date=today.date(),
-                    symbol=sig.symbol,
-                    direction=sig.direction,
-                    reason=sig.reason,
-                    detail=sig.detail,
-                ))
-            db.commit()
-        except Exception as e:
-            logger.error(f'daily_scan failed for {script.script_id}: {e}')
-```
+- **Celery 任务名**：`engine.tasks.strategy_lab_daily_scan`（定义于 `backend/services/engine/tasks/celery_tasks.py`，内部调用 `backend/services/engine/strategy_lab/cron/daily_scan.py` 的 `run_daily_scan(lookback_days=7)`）
+- **调度时间**：工作日 **20:00**（环境变量 `STRATEGY_LAB_SCAN_ENABLED` 默认 `true`）
+- **数据存储**：读写 Redis（`qm:lab:watch`、`qm:lab:watch:meta`、`qm:lab:signals:latest`、`qm:lab:scan:last_run`），不依赖 PG 新表
+- **手动触发**：`POST /api/v1/strategy-lab/scan/run-now`（Dashboard 信号卡上的「立即扫描」按钮）
 
 ### 11.2 Dashboard 展示
 
-`/dashboard` 加一个新卡片"今日策略信号"：
+`/dashboard` 展示「策略实验室扫描」卡片（数据来自 `GET /api/v1/strategy-lab/signals`）：
 
 ```
-📊 今日策略信号 (2026-06-12)
+📊 今日策略信号
 ─────────────────────────────────
 [v3 斐波那契] 触发 3 只
-  ▲ 600519  S2_hit   close=1810
-  ▲ 002415  S1_hit   close=21.5
-  ▼ 300750  R2_hit   close=235
+  ▲ 600519.SH  S2_hit   close=1810
+  ▲ 002415.SZ  S1_hit   close=21.5
+  ▼ 300750.SZ  R2_hit   close=235
 
 [双均线策略] 触发 1 只
-  ▲ 600036  20日金叉60日   close=42.5
-
-[全部 12 个监控策略 →]
+  ▲ 600036.SH  20日金叉60日   close=42.5
 ```
 
 ---
@@ -1115,29 +987,23 @@ def run_daily_scan():
 
 详见 §4.3，此处略。
 
-### 15.3 文件清单（开发时新增/修改）
+### 15.3 文件清单（已落地核心文件）
 
-#### 后端新增
+#### 后端
 ```
-backend/services/engine/strategy_lab/  (整个目录)
-backend/services/engine/qlib_app/utils/extended_strategies.py  (+RedisFreeFormStrategy)
-backend/migrations/xxxx_add_strategy_lab_tables.py
-strategy_templates/lab_*.json/.py  (翻译器产物)
-docs/Strategy_Lab规范.md  (本文档)
-```
-
-#### 前端新增
-```
-electron/src/features/strategy-lab/  (整个目录)
-electron/src/App.tsx  (+/strategy-lab 路由)
+backend/services/engine/strategy_lab/           # Strategy Lab 全部核心模块（含 translator.py）
+backend/services/engine/main.py                 # 挂载 /api/v1/ai-ide/strategy-lab/*
+backend/services/api/routers/engine_proxy.py    # 代理 /api/v1/strategy-lab/*
+backend/services/engine/tasks/celery_tasks.py   # engine.tasks.strategy_lab_daily_scan
+backend/shared/strategy_storage.py              # 策略与转模板产物统一持久化
+docs/Strategy_Lab规范.md                         # 本文档
+docs/Strategy_Lab用户手册.md                     # 用户手册
 ```
 
-#### 复用抽取
+#### 前端
 ```
-electron/src/components/Editor/CodeEditor.tsx  (从 AIIDEPage 抽出)
-electron/src/components/AIChatPanel/  (从 AIIDEPage 抽出)
-electron/src/components/BacktestResult/EquityCurve.tsx (从 EnhancedQuickBacktest 抽出)
-electron/src/components/BacktestResult/KpiCards.tsx (同上)
+electron/src/features/strategy-lab/             # Strategy Lab 全部前端页面与扁平组件
+electron/src/App.tsx                            # /strategy-lab 路由
 ```
 
 ### 15.4 名词索引
@@ -1147,13 +1013,13 @@ electron/src/components/BacktestResult/KpiCards.tsx (同上)
 | SDK | Strategy Lab 自创策略写法 (`setup` + `on_bar` + `on_universe`) |
 | Context (`ctx`) | SDK 暴露的全局对象 |
 | Bar | 一根 K 线（OHLCV + 因子） |
-| Universe | 股票池 |
+| Universe | 股票池（内置代码来自 `BUILTIN_CODES` 或自定义后缀列表） |
 | 横截面 | 同一天对比多股选股 |
 | 时序 | 同一只股票按时间触发 |
-| 走查回测 (Walk-Forward) | 滚动训练/测试 |
+| 走查回测 (Walk-Forward) | 3 折滚动训练/测试 |
 | Why 解释器 | 点交易点显示触发原因 |
-| 4 关卡 | 过拟合检测的四个步骤 |
-| 翻译器 | SDK → Qlib RedisFreeFormStrategy |
+| 4 关卡 | 过拟合检测的四个步骤（训测分割 / 3 折走查 / 参敏 / 100 次蒙卡） |
+| 翻译器 | `translator.py`：SDK → `RedisTopkStrategy` 的 `STRATEGY_CONFIG` 模板 |
 
 ---
 
@@ -1170,4 +1036,4 @@ electron/src/components/BacktestResult/KpiCards.tsx (同上)
 
 ---
 
-**文档结束。下一步：进入 Sprint 1 Day 1 开始实现。**
+**文档结束。本规范已与当前代码库实现对齐，后续接口或 SDK 变更请同步更新本文档与 [Strategy_Lab用户手册.md](./Strategy_Lab用户手册.md)。**

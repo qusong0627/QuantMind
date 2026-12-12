@@ -21,13 +21,13 @@ QuantMind 想解决的就是这件事。它是完整的：数据、因子、模�
 | 树模型 | LightGBM / XGBoost / CatBoost / 随机森林 | 速度与效果的基线，CatBoost 对类别特征友好 |
 | 线性 | Ridge | 基线 sanity check，判断非线性到底贡献了多少 |
 | 深度学习 | MLP / GRU / LSTM / ALSTM / Transformer | 时序建模，GRU 是性价比最高的档 |
-| 深度学习 | TabNet / TCN / NativeTF | 表格 SOTA、时序卷积、轻量 Transformer 变体 |
+| 深度学习 | TabNet / TCN / NativeTFT | 表格 SOTA、时序卷积、轻量 Transformer 变体 |
 
 ![模型训练中心：参数配置](../../images/ModelTraining.png)
 
 除了选模型，训练目标支持 T+N 口径的分类 / 回归 / 排序三种，标签定义写死在配置里而不是散落在脚本中。上下文参数也一并管起来：行业编码是否作为特征、截面缺失值填充与 Z-score 标准化、收益率分位推理（P10/P50/P90，用于「回归模型当作排序信号」的场景）、Walk-forward 稳定性诊断（滚动窗口逐段检验模型在不同历史区间的稳定性，不产生正式模型）。
 
-训练跑在 Celery 队列上，支持本地 Docker（CPU）和远端 GPU 节点（AutoDL / SeetaCloud）两种执行环境，多租户隔离。
+训练跑在 Celery 队列上，支持本地 Docker（CPU）和远端 GPU 节点（AutoDL）两种执行环境，多租户隔离。
 
 ---
 
@@ -116,9 +116,9 @@ QuantMind 想解决的就是这件事。它是完整的：数据、因子、模�
 | 存储 | PostgreSQL（行情 · 交易 · 用户）/ Redis（6 库分域）/ 对象存储 + 本地卷（策略 · 报告 · 模型）/ Qlib Parquet（特征 · 日历 · 因子） |
 | 前端 | Electron + React + TypeScript + Vite + Tailwind |
 | 数据 | QuantDB 自建管线（行情 + 财务 + 300+ 维因子宽表），Parquet 优先，禁止第三方数据源混用 |
-| AI | 多模型 provider 抽象 + MCP 服务（42 个工具 / 8 大类）+ 30 个 QuantBot 技能包 |
+| AI | 多模型 provider 抽象 + MCP 服务（20 个工具 / 6 个模块：`meta`、`tasks`、`training`、`inference`、`factor`、`backtest`）+ 30 个 QuantBot 技能包 |
 
-架构上后端收敛为四个服务：`api`(8000) / `engine`(8001) / `trade`(8002) / `stream`(8003)，共享层 `backend/shared` 统一管理 DB、Redis、配置、策略存储、交易日历、股票代码工具。开源版默认单容器多进程，一条命令起全栈。
+架构上后端收敛为五个服务：`api`(8000) / `engine`(8001) / `trade`(8002) / `stream`(8003) / `mcp`(8010)，共享层 `backend/shared` 统一管理 DB、Redis、配置、策略存储、交易日历、股票代码工具。开源版默认单容器多进程，一条命令起全栈。
 
 全部代码约 50 万行（自有部分，不含引入的上游项目）。
 

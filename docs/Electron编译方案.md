@@ -12,7 +12,7 @@ QuantMind 桌面端采用 **Electron + React + Vite** 技术栈，实现双部�
 |------|------|------|
 | 渲染进程 | React 18 + TypeScript | React 18.3.1, TS 5.4.5 |
 | 构建工具 | Vite | 7.2.4 |
-| Electron | Electron | 40.8.0 |
+| Electron | Electron | ^43.4.1 |
 | 打包工具 | electron-builder | 24.13.3 |
 | 状态管理 | Redux Toolkit + Recoil + Zustand | - |
 | UI 框架 | Ant Design 5 + Tailwind CSS 3 | - |
@@ -168,20 +168,21 @@ electron/
 ```typescript
 new BrowserWindow({
   width: 1440, height: 1000,
-  minWidth: 1440, minHeight: 1000,
-  maxWidth: 1440, maxHeight: 1000,
-  resizable: false,
-  maximizable: false,
-  fullscreenable: false,
+  // macOS 解锁窗口尺寸，启动后在 ready-to-show 时最大化；
+  // Windows/Linux 维持 1440×1000 固定尺寸（自定义 TitleBar 按固定尺寸设计）
+  ...(process.platform === 'darwin'
+    ? { minWidth: 1280, minHeight: 800, resizable: true, maximizable: true, fullscreenable: true }
+    : { minWidth: 1440, minHeight: 1000, maxWidth: 1440, maxHeight: 1000, resizable: false, maximizable: false, fullscreenable: false }),
   frame: false,                          // 无边框窗口
-  transparent: win32 && !isWin11,        // Win10 透明（CSS 圆角）
-  titleBarStyle: darwin ? 'hiddenInset' : 'hidden',
+  transparent: !windowsVersion.isWin11,  // Win10 透明（CSS 圆角）；Win11 走原生圆角不透明
+  titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
   webPreferences: {
     preload: preloadPath,
     contextIsolation: true,
     nodeIntegration: false,
     sandbox: false,
-    webSecurity: true,
+    webSecurity: false,                  // 为兼容 QwenPaw iframe 跨域加载
+    webviewTag: true,
   }
 })
 ```
@@ -207,13 +208,15 @@ new BrowserWindow({
 | `export:save-file` | R→M | 保存文件对话框 |
 | `app:check-for-update` | R→M | 手动检查更新 |
 | `app:install-update` | R→M | 安装更新并重启 |
+| `config:get-server-url` | R→M | 获取服务器配置地址 |
+| `config:set-server-url` | R→M | 设置服务器配置地址 |
 | `menu-export-data` | M→R | 菜单触发导出 |
 | `update-*` | M→R | 更新进度事件 |
 
 ### 4.4 自动更新 (`electron-updater`)
 
-- **OSS 版**：默认禁用（无更新服务器）
-- **启用方式**：设置环境变量 `UPDATE_SERVER_URL`（或平台专用 `UPDATE_SERVER_URL_WIN/MAC/LINUX`）
+- **更新源**：已在 `electron/main.ts` 中硬编码启用 `https://cos.quantmind.cloud/update/oss`（`generic` provider，与 `electron/package.json` 中的 `build.publish[].url` 一致），不再读取 `UPDATE_SERVER_URL*` 环境变量
+- **开发模式**：默认跳过更新检查（如需在开发模式联调，设置 `TEST_UPDATE=1`）
 - **更新策略**：
   - 启动 5 秒后首次检查
   - 每 4 小时后台定时检查
@@ -246,7 +249,10 @@ interface Window {
     onUpdateDownloaded: (callback: (info: any) => void) => () => void;
     onUpdateError: (callback: (error: any) => void) => () => void;
     installUpdate: () => Promise<void>;
-    checkForUpdates: () => Promise<{ checking: boolean }>;
+    checkForUpdates: () => Promise<{ checking: boolean; reason?: string; error?: string }>;
+    isElectron: () => boolean;
+    getServerUrl: () => Promise<string>;
+    setServerUrl: (url: string) => Promise<{ success: boolean; error?: string }>;
   };
 }
 ```
@@ -284,7 +290,6 @@ interface Window {
 | `VITE_API_URL` | 开发代理目标 | `http://localhost:8000` |
 | `VITE_PORT` | Vite 开发端口 | `3000` |
 | `VITE_DEV` | 开发模式标志 | `1` |
-| `UPDATE_SERVER_URL` | 自动更新服务器 | `https://updates.example.com` |
 | `CSC_IDENTITY_AUTO_DISCOVERY` | 跳过代码签名 | `false` |
 
 ### 6.3 Vite Define 注入
@@ -400,7 +405,11 @@ npm run dev
 
 ### 8.3 生产构建
 
+> **执行目录说明**：8.3～8.6 节中的 `npm run build`、`npm run build:package`、`npm run build:package:win` 等命令需先进入 **`electron/`** 目录执行；若在仓库根目录执行，请使用对应的 workspace 包装脚本（如 `npm run dashboard:build`、`npm run dashboard:package:win`、`npm run dashboard:package:win:dir`）。
+
 ```bash
+cd electron
+
 # 方式一：仅构建（不打包）
 npm run build
 # 输出：
@@ -416,6 +425,8 @@ npm run build:package
 ### 8.4 Windows 打包
 
 ```bash
+cd electron
+
 # 完整打包（NSIS 安装程序 + Portable）
 npm run build:package:win
 
@@ -430,21 +441,23 @@ npm run build:package:win:builder
 ```
 dist/
 ├── win-unpacked/                           # 解压后的应用目录
-├── QuantMind量化助手 Setup 1.0.0.exe       # NSIS 安装程序
-└── QuantMind量化助手 1.0.0 Portable.exe    # 便携版
+├── QuantMind量化助手 Setup 2.6.8.exe       # NSIS 安装程序
+└── QuantMind量化助手 2.6.8 Portable.exe    # 便携版
 ```
 
 ### 8.5 macOS 打包
 
 ```bash
+cd electron
+
 # 构建 + 打包
 npm run build:package
 
 # 产物
 dist/
 ├── mac/                                    # .app 应用
-├── QuantMind量化助手-1.0.0.dmg             # DMG 安装包
-└── QuantMind量化助手-1.0.0-mac.zip         # ZIP 压缩包
+├── QuantMind量化助手-2.6.8.dmg             # DMG 安装包
+└── QuantMind量化助手-2.6.8-mac.zip         # ZIP 压缩包
 ```
 
 **注意**：macOS 代码签名需要配置证书，当前配置 `identity: null` 跳过签名。
@@ -452,14 +465,16 @@ dist/
 ### 8.6 Linux 打包
 
 ```bash
+cd electron
+
 # 构建 + 打包
 npm run build:package
 
 # 产物
 dist/
 ├── linux-unpacked/                         # 解压后的应用目录
-├── QuantMind量化助手-1.0.0.AppImage        # AppImage
-└── quantmind-quantmind_1.0.0_amd64.deb     # DEB 包
+├── QuantMind量化助手-2.6.8.AppImage        # AppImage
+└── quantmind-quantmind_2.6.8_amd64.deb     # DEB 包
 ```
 
 ---
@@ -520,6 +535,7 @@ jobs:
 | 引擎服务 | 8001 | Qlib 回测、AI 策略 |
 | 交易服务 | 8002 | 订单、持仓、风控 |
 | 流媒体服务 | 8003 | 实时行情、WebSocket |
+| MCP 服务 | 8010 | 远程 MCP（Streamable HTTP） |
 
 ### 10.3 Web 部署代理配置
 
@@ -603,7 +619,7 @@ ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ npm run build:package
 **问题**: Windows 打包缺少图标
 ```bash
 # 确保 build/ 目录包含正确图标
-ls build/icon.ico build/logo.ico build/logo.png
+ls build/logo.ico build/logo.png
 ```
 
 **问题**: macOS 签名失败
@@ -656,16 +672,23 @@ VITE_USER_API_URL=http://127.0.0.1:8000/api/v1
 ### 12.1 构建优化
 
 ```typescript
-// vite.config.ts
+// vite.config.ts（函数式分包）
 {
   build: {
     rollupOptions: {
       output: {
-        manualChunks: {
-          vendor: ['react', 'react-dom'],
-          antd: ['antd'],
-          echarts: ['echarts'],
-          monaco: ['monaco-editor'],
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (id.includes('@monaco-editor') || id.includes('monaco-editor')) return 'vendor-monaco';
+          if (id.includes('echarts')) return 'vendor-echarts';
+          if (id.includes('framer-motion')) return 'vendor-motion';
+          if (id.includes('react-router')) return 'vendor-router';
+          if (id.includes('date-fns')) return 'vendor-datefns';
+          if (id.includes('prismjs')) return 'vendor-prism';
+          if (id.includes('react-markdown') || id.includes('remark-gfm')) return 'vendor-markdown';
+          if (id.includes('lucide-react')) return 'vendor-icons';
+          const packageName = getPackageName(id);
+          return packageName ? `vendor-${packageName.replace('@', '').replace('/', '-')}` : undefined;
         }
       }
     }
@@ -699,12 +722,14 @@ npx depcheck
 ### 13.1 版本更新
 
 ```bash
+cd electron
+
 # 1. 更新版本号
-npm version patch  # 1.0.0 -> 1.0.1
+npm version patch  # 2.6.8 -> 2.6.9
 # 或
-npm version minor  # 1.0.0 -> 1.1.0
+npm version minor  # 2.6.8 -> 2.7.0
 # 或
-npm version major  # 1.0.0 -> 2.0.0
+npm version major  # 2.6.8 -> 3.0.0
 
 # 2. 构建打包
 npm run build:package
@@ -712,22 +737,17 @@ npm run build:package
 # 3. 测试安装包
 # 安装并验证功能
 
-# 4. 发布（如配置了自动更新服务器）
+# 4. 发布到配置的自动更新源
 npm run build:package:win:publish
 ```
 
 ### 13.2 自动更新服务器配置
 
-```bash
-# 设置更新服务器 URL
-export UPDATE_SERVER_URL=https://your-update-server.com/releases
+当前自动更新地址已固定配置在以下两处（不再读取 `UPDATE_SERVER_URL*` 环境变量）：
+- `electron/electron/main.ts`：`const UPDATE_SERVER_URL = 'https://cos.quantmind.cloud/update/oss'`
+- `electron/package.json`：`build.publish` 中 `provider: "generic"`、`url: "https://cos.quantmind.cloud/update/oss"`
 
-# 或使用平台专用 URL
-export UPDATE_SERVER_URL_WIN=https://your-server.com/win
-export UPDATE_SERVER_URL_MAC=https://your-server.com/mac
-```
-
-更新服务器需提供 `latest.yml`（Windows）或 `latest-mac.yml`（macOS）文件，包含版本信息和下载链接。
+如需切换为自建更新服务器，请同步修改上述两处地址，并在更新服务器提供 `latest.yml`（Windows）或 `latest-mac.yml`（macOS）文件，包含版本信息和下载链接。
 
 ---
 
@@ -737,7 +757,7 @@ export UPDATE_SERVER_URL_MAC=https://your-server.com/mac
 
 | 依赖 | 版本 | 用途 |
 |------|------|------|
-| electron | 40.8.0 | 桌面应用框架 |
+| electron | ^43.4.1 | 桌面应用框架 |
 | electron-builder | 24.13.3 | 打包工具 |
 | electron-updater | 6.6.2 | 自动更新 |
 | electron-log | 5.4.3 | 日志记录 |
@@ -756,8 +776,8 @@ export UPDATE_SERVER_URL_MAC=https://your-server.com/mac
 | contextIsolation | true | 上下文隔离 |
 | nodeIntegration | false | 禁用 Node.js 集成 |
 | sandbox | false | 沙箱模式（关闭以兼容） |
-| webSecurity | true | Web 安全策略 |
-| webviewTag | false | 禁用 webview |
+| webSecurity | false | 关闭以兼容 QwenPaw iframe 跨域加载 |
+| webviewTag | true | 启用 webview 标签 |
 
 ### 14.3 快捷键
 

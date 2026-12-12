@@ -13,19 +13,19 @@
 3. 完成后右侧面板会显示：
    - **策略评分卡**（基础 0-100 分，运行 4 关卡后会与过拟合得分混合）
    - **KPI 卡片**：年化、Sharpe、最大回撤、Alpha 等
-   - **6 个 Tab**：净值曲线 / K 线 ▲▼ / 月度热力 / 年度统计 / 成交明细 / 末日持仓 / 日志
+   - **8 个常驻 Tab**：净值曲线 / K 线 ▲▼ / 月度热力 / 回测记录 / 年度统计 / 成交 / 末日持仓 / 日志（若引擎产出警告，会额外显示条件「提示」Tab）
 
 ## 3. 编辑器约定
 
 ```python
 def setup(ctx):
-    ctx.universe = ["sh600036", "sh000001"]
+    ctx.universe = ["600036.SH", "000001.SH"]
     ctx.start = "2024-01-02"
     ctx.end   = "2024-06-30"
     ctx.cash  = 1_000_000
 
 def on_bar(ctx, bar):
-    if bar.symbol == "sh600036" and ctx.position(bar.symbol).qty == 0:
+    if bar.symbol == "600036.SH" and ctx.position(bar.symbol).qty == 0:
         ctx.buy(bar.symbol, weight=0.5, reason="init")
 ```
 
@@ -38,12 +38,13 @@ def on_bar(ctx, bar):
 | API | 用途 |
 |---|---|
 | `ctx.universe / start / end / cash` | 声明回测窗口 |
+| `ctx.stock_pool` | 绑定全局股票池 ref（如 `"pool:csi1000"`），与 `universe` 取交集 |
 | `ctx.buy(symbol, weight, reason)` | 按目标权重买入 |
 | `ctx.sell(symbol, all=True, reason)` | 按持仓卖出 |
 | `ctx.history(symbol, n=20, field='close')` | 历史数据 |
-| `ctx.indicator('sma', symbol, n=20)` | 内置指标（sma / ema / rsi / macd） |
 | `ctx.plot_line(name, value, symbol)` | K 线上画水平线 |
 | `ctx.plot_marker(symbol, type, text, price)` | K 线上画自定义箭头 |
+| `ctx.drawn_line(name, default=None)` | 读取用户在 K 线界面手画的水平价位线 |
 | `ctx.param('name', range(...), default=...)` | 声明可调参数（4 关卡参敏检测会自动扫描） |
 | `ctx.log(msg)` | 写日志（在「日志」Tab 查看） |
 
@@ -63,7 +64,7 @@ def on_bar(ctx, bar):
 3. **参敏扫描**：枚举 `ctx.param()` 取值，看 sharpe 标准差
 4. **蒙卡 100 次**：随机洗牌日收益率，看你的累计收益排名
 
-总分 = `0.3·关卡1 + 0.3·关卡2 + 0.2·关卡3 + 0.2·关卡4`，会与基础启发评分按 4:6 混合后显示。
+总分 = `0.3·关卡1 + 0.3·关卡2 + 0.2·关卡3 + 0.2·关卡4`，最终综合评分按「**基础启发分占 60% + 4 关卡过拟合分占 40%**」（`round(基础分 × 0.6 + 4关卡分 × 0.4)`）混合后显示。
 
 ## 6. 回测结果可视化
 
@@ -81,7 +82,7 @@ def on_bar(ctx, bar):
 ## 7. 一键上线：转模板 + 加入扫描
 
 - **转模板**：把 SDK 脚本翻译成 Qlib 风格策略模板，自动保存到「我的策略」。可在「策略向导」继续编辑或上线。需要回测时间窗 / cash / universe 已声明。
-- **加入每日扫描**：把脚本注册到 `qm:lab:watch`，工作日 18:30 由 Celery beat 自动跑一次（`STRATEGY_LAB_SCAN_ENABLED=true`），新触发的当日交易会出现在 Dashboard 的「策略实验室扫描」卡片。
+- **加入每日扫描**：把脚本注册到 `qm:lab:watch`，工作日 **20:00** 由 Celery beat（任务 `engine.tasks.strategy_lab_daily_scan`，环境变量 `STRATEGY_LAB_SCAN_ENABLED` 默认 `true`）自动跑一次，新触发的当日交易会出现在 Dashboard 的「策略实验室扫描」卡片。
 
 手动触发：Dashboard 信号卡上 **立即扫描** 按钮。
 

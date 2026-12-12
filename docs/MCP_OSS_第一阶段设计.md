@@ -127,28 +127,35 @@
 
 ```yaml
 ports:
-  - "8010:8010"   # MCP；只想本机用时改成 "127.0.0.1:8010:8010"
+  - "${MCP_PORT:-8010}:${MCP_PORT:-8010}"   # MCP（默认 0.0.0.0；只想本机用时改成 "127.0.0.1:${MCP_PORT:-8010}:${MCP_PORT:-8010}"）
 environment:
   - MCP_ENABLED=${MCP_ENABLED:-true}
-  - MCP_PORT=8010
-  - MCP_API_BASE_URL=http://127.0.0.1:8000
-  - MCP_ENGINE_BASE_URL=http://127.0.0.1:8001
-  - MCP_MAX_TASK_CONCURRENCY=${MCP_MAX_TASK_CONCURRENCY:-3}
-  - MCP_RATE_LIMIT_PER_MIN=${MCP_RATE_LIMIT_PER_MIN:-60}
-  - MCP_TASK_REGISTRY_TTL_S=${MCP_TASK_REGISTRY_TTL_S:-604800}
+  - MCP_PORT=${MCP_PORT:-8010}
   # 可选：固定公网地址/域名；不填则按请求 Host 动态推导
   - MCP_PUBLIC_BASE_URL=${MCP_PUBLIC_BASE_URL:-}
   - MCP_PUBLIC_PORT=${MCP_PUBLIC_PORT:-}      # 留空跟随 MCP_PORT
   - MCP_PUBLIC_MODE=${MCP_PUBLIC_MODE:-auto}   # auto | port | path
+  - MCP_API_BASE_URL=http://127.0.0.1:8000
+  - MCP_ENGINE_BASE_URL=http://127.0.0.1:8001
+  - MCP_READ_TIMEOUT_MS=${MCP_READ_TIMEOUT_MS:-15000}
+  - MCP_HEAVY_TIMEOUT_MS=${MCP_HEAVY_TIMEOUT_MS:-30000}
+  - MCP_REPORT_TIMEOUT_MS=${MCP_REPORT_TIMEOUT_MS:-60000}
+  - MCP_SUBMIT_TIMEOUT_MS=${MCP_SUBMIT_TIMEOUT_MS:-60000}
+  - MCP_INFERENCE_SYNC_TIMEOUT_MS=${MCP_INFERENCE_SYNC_TIMEOUT_MS:-300000}
+  - MCP_TASK_REGISTRY_TTL_S=${MCP_TASK_REGISTRY_TTL_S:-604800}
+  - MCP_MAX_TASK_CONCURRENCY=${MCP_MAX_TASK_CONCURRENCY:-3}
+  - MCP_PENDING_STALE_S=${MCP_PENDING_STALE_S:-1800}
+  - MCP_RATE_LIMIT_PER_MIN=${MCP_RATE_LIMIT_PER_MIN:-60}
+  - MCP_REDIS_DB=${MCP_REDIS_DB:-0}
 ```
 
 `.env.example` 同步增加。**不需要新容器/新镜像**；代码通过现有 bind mount 或镜像内代码生效。
 
 ### 4.3 暴露方式
 
-- 默认只给桌面端/本机 Agent 用：`127.0.0.1:8010:8010`。
-- 需要远程客户端时，前面加 Nginx/Caddy + TLS，只反代 `/mcp` 与 `/health`，不要暴露整个 8010 到公网。
-- 不做 OAuth 之前，AK/SK 会出现在客户端配置里，必须要求 TLS。
+- `docker-compose.yml` 默认映射 `"${MCP_PORT:-8010}:${MCP_PORT:-8010}"`（绑定 `0.0.0.0`），便于桌面端或局域网 Agent 直连；如仅限本机访问，可改为 `127.0.0.1:${MCP_PORT:-8010}:${MCP_PORT:-8010}`。
+- 需要公网远程客户端时，前面加 Nginx/Caddy + TLS，只反代 `/mcp` 与 `/health`，不要直接把 8010 裸露到公网。
+- 不做 OAuth 之前，AK/SK 会出现在客户端配置里，公网访问必须启用 TLS。
 
 ### 4.4 MCP 地址动态解析（读取前端配置的 IP）
 
@@ -291,7 +298,7 @@ X-Secret-Key: sk_xxx
 - 在 API 服务新增 `POST /api/v1/open/auth/introspect`：
   - 入参 `{access_key, secret_key}`
   - 校验 `is_active`、`expires_at`、`verify_secret`
-  - 返回 `{user_id, tenant_id, scopes, key_expires_at}`
+  - 返回 `{user_id, tenant_id, scopes, expires_at}`
 - MCP 按 `sha256(AK)` + `HMAC(SK)` 缓存 60 秒；缓存过期或 Key 变更时重新 introspect。
 - 优点：Key 逻辑只在 API 服务一处；撤销/改权限 60 秒内生效；MCP 不需要 JWT 密钥。
 
@@ -330,7 +337,7 @@ X-Tenant-Id: <identity.tenant_id>
 X-Request-Id: <trace_id>
 ```
 
-并拒绝客户端传入的 `X-User-Id` / `X-Tenant-Id` / `X-Internal-Call` / `Authorization` 等头。
+服务端忽略客户端传入的 `X-User-Id` / `X-Tenant-Id` / `X-Internal-Call` / `Authorization` 等敏感头，并在转发上游时由 `UpstreamClient` 按认证结果强制覆盖构造上述内部头。
 
 ---
 
@@ -350,13 +357,13 @@ backend/services/mcp/
 ├── shaper.py            # 信封 / meta / 代码格式 / 分页
 ├── upstream.py          # API/Engine 内部头客户端、扇出
 ├── governance.py        # 限频、审计日志
-├── task.py              # 任务 ID 编码、状态归一、取消、列表
-├── submissions.py       # 幂等键
+├── task.py              # 任务 ID 编码、状态归一、取消、列表、幂等收据
 └── tools/
     ├── __init__.py
+    ├── _helpers.py      # 公共参数解析与格式化辅助
     ├── meta.py          # qm_guide / qm_whoami
     ├── tasks.py         # qm_task_status / cancel / list
-    ├── training.py      # qm_training_context / qm_train_model / qm_model_registry
+    ├── training.py      # qm_training_context / qm_train_model / qm_model_registry / qm_model_attribution
     ├── inference.py     # qm_run_inference / qm_inference_signals
     ├── factor.py        # qm_run_factor_mining / qm_factor_library / qm_factor_dictionary / qm_factor_job_*
     └── backtest.py      # qm_run_backtest / qm_backtest_report / qm_backtest_history
@@ -443,6 +450,8 @@ P1 采用**可解析 ID**，而不是企业版的 ULID + 登记表：
 task_{abbr}_{upstream_id}
 ```
 
+当前 `backend/services/mcp/task.py`（`KINDS`）已注册 6 种任务类型（`qlib_optimization` 暂未实现）：
+
 | kind | abbr | 上游 ID | 示例 |
 |---|---|---|---|
 | model_training | tr | runId | `task_tr_train_20261203_ab12cd34` |
@@ -451,7 +460,6 @@ task_{abbr}_{upstream_id}
 | alpha_factor_mining | fm | task_id | `task_fm_xxx` |
 | factor_job | fj | job_id | `task_fj_xxx` |
 | qlib_backtest | bt | backtest_id | `task_bt_xxx` |
-| qlib_optimization | opt | optimization_id | `task_opt_xxx` |
 
 好处：
 
@@ -547,7 +555,7 @@ Redis 只保留：
 
 ## 11. 前端接入
 
-在 `electron/src/features/user-center` 增加「MCP 配置」页签（OSS 目前没有）：
+OSS 已在 `electron/src/features/user-center/components/McpSettings.tsx` 落地「MCP 配置」页签：
 
 1. 创建 MCP Key：
    - `POST /api/v1/api-keys`
@@ -572,8 +580,6 @@ Redis 只保留：
 4. Key 列表、撤销、轮换 secret。
 5. 健康状态：`GET <推导出的 MCP origin>/health` 显示工具数与版本；失败时提示可能是防火墙/端口未映射，而不是直接把地址判死。
 
-如果不想新增页面，也可以先只提供后端接口 + 文档，让用户用 curl 建 Key。
-
 ---
 
 ## 12. 实施阶段
@@ -590,7 +596,7 @@ Redis 只保留：
 
 ### P1：四条链路（3–5 天）
 
-- `task.py` + `submissions.py`。
+- `task.py`（任务适配与幂等收据）。
 - 训练：`qm_training_context`、`qm_train_model`、`qm_model_registry`。
 - 推理：`qm_run_inference`、`qm_inference_signals`。
 - 因子：`qm_run_factor_mining`、`qm_factor_library`、`qm_factor_job_submit/get/cancel`。
@@ -635,13 +641,13 @@ Redis 只保留：
 
 | 风险/待定 | 影响 | 建议 |
 |---|---|---|
-| 是否把 `quant.read`/`task.run` 加进 `ALL_SCOPES` | 空权限 Key 会自动获得 MCP 权限 | 前端显式建 Key；文档写明空权限语义 |
+| `quant.read`/`task.run` 与 `ALL_SCOPES`（已定案） | 避免存量空权限 Key 自动获得算力权限 | 已纳入 `ALL_SCOPES`，但空 `permissions` 的旧 Key 仅授予 `OPENAPI_SCOPES`（见 `openapi_auth.py:resolve_effective_scopes`）；MCP Key 必须显式写入 `quant.read`/`task.run` |
 | MCP 直连 API/Engine 还是走网关 | 直连简单；走网关要改 `get_optional_user` 信任内部头 | **直连**，避免改鉴权中间件 |
 | 回测 `user_id` 默认值 | 不填必 422 | MCP 统一回填认证身份 |
 | 因子挖掘费用 | `loop_n` 默认 5 会烧 token | MCP 默认 1、上限 3，提交前确认 |
 | 推理 `partial` 状态 | 直接映射 succeeded 会掩盖部分失败 | `succeeded` + `raw_status=partial` + warning |
 | 单 worker | 进程内限频/任务状态不能多副本 | 第一阶段单 worker；多副本需 Redis 化 |
-| 端口暴露 | AK/SK 明文在客户端配置 | 远程必须 TLS；默认绑 127.0.0.1 |
+| 端口暴露 | AK/SK 明文在客户端配置 | Compose 默认映射 `0.0.0.0`（仅本机用可改 `127.0.0.1`）；公网远程访问必须走 TLS 反代 |
 | 上游状态语义不稳定 | 状态误判 | 每 kind 单测 + 未知状态归 running |
 | 企业版代码迁移 | 直接搬会拖入 OAuth/门户/85 工具 | 只复用模式，重写 slim 版 |
 

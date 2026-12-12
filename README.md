@@ -123,7 +123,7 @@ cd /opt/quantmind && sudo bash deploy/update.sh --force
 >
 > * 数据集：<https://www.modelscope.cn/datasets/qusong0627/LightGBM_Alpha300>
 >
-> * 部署完成后请到【管理后台】→【数据管理】点击【初始化数据】拉取，或按文档**解压到标准目录** `/opt/quantmind/data/quantdb/`（容器内通过 `./data:/data` 挂载读取 `/data/quantdb`），详见 [`docs/QuantDB_数据包解压指南.md`](docs/QuantDB_数据包解压指南.md)：
+> * 部署完成后请到【管理后台】→【数据管理】点击【初始化数据】拉取，数据将落盘至标准目录 `/opt/quantmind/data/quantdb/`（容器内通过 `./data:/data` 挂载读取 `/data/quantdb`），详见 [部署指南](docs/部署指南.md)：
 >
 >   ```bash
 >   # 推荐：部署完成后到【管理后台】→【数据管理】点击【初始化数据】自动拉取
@@ -373,7 +373,7 @@ quantmind/
 └── docker-compose.yml        # 容器服务编排定义（含 qwenpaw 机器人容器）
 ```
 
-> 详细文档参考：[部署指南](docs/部署指南.md) • [2.0 功能指南](docs/QuantMind2.0功能指南.md) • [MCP 接入设计](docs/MCP_OSS_第一阶段设计.md) • [源码包部署](docs/deployment/source-bundle.md) • [通达信桥接](docs/integrations/tdx-bridge.md)
+> 详细文档参考：[部署指南](docs/部署指南.md) • [2.0 功能指南](docs/QuantMind2.0功能指南.md) • [MCP 接入设计](docs/MCP_OSS_第一阶段设计.md) • [源码包部署](docs/deployment/source-bundle.md)
 
 ***
 
