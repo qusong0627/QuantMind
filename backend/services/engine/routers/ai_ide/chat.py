@@ -431,48 +431,20 @@ class ChatRequest(BaseModel):
 
 @router.post("/chat")
 async def chat_completions(request: Request, item: ChatRequest):
-    # 1. 用户配置优先：个人中心「AI 服务配置」(user_profiles) 完整时直接使用
-    api_key = ""
-    base_url = ""
-    model = ""
-    extra_headers: dict[str, str] = {}
-    user_context = getattr(request.state, "user", None)
-    if user_context:
-        user_id = user_context.get("user_id")
-        try:
-            from sqlalchemy import text
-            async with get_session(read_only=True) as session:
-                result = await session.execute(
-                    text(
-                        "SELECT api_key, llm_base_url, llm_model, llm_extra_headers "
-                        "FROM user_profiles WHERE user_id = :user_id"
-                    ),
-                    {"user_id": user_id}
-                )
-                row = result.fetchone()
-                if row and row[0] and row[1] and row[2]:
-                    api_key, base_url, model = row[0], row[1], row[2]
-                    if len(row) > 3 and row[3]:
-                        from backend.services.engine.alpha_agent.llm_client import parse_extra_headers
-                        extra_headers = parse_extra_headers(row[3])
-        except Exception as e:
-            logger.warning(
-                f"Could not fetch individual LLM config for user {user_id}: {e}"
-            )
+    # 统一走个人中心「AI 服务配置」优先 → 环境变量兜底
+    from backend.services.engine.alpha_agent.llm_client import (
+        resolve_effective_llm_config,
+    )
 
-    # 2. 用户未配置完整时，回退系统全局模型配置（与因子挖掘共用同一解析器）
-    if not (api_key and base_url and model):
-        try:
-            from backend.services.engine.alpha_agent.llm_client import resolve_llm_config
+    user_context = getattr(request.state, "user", None) or {}
+    user_id = user_context.get("user_id")
+    tenant_id = user_context.get("tenant_id", "default")
 
-            cfg = resolve_llm_config()
-            if cfg is not None:
-                api_key, base_url, model = cfg.api_key, cfg.base_url, cfg.model
-                if not extra_headers:
-                    extra_headers = dict(cfg.headers)
-        except Exception as e:
-            logger.warning(f"resolve_llm_config failed: {e}")
-    base_url = base_url or "https://api.deepseek.com"
+    cfg, llm_source = await resolve_effective_llm_config(user_id, tenant_id)
+    api_key = cfg.api_key if cfg else ""
+    base_url = (cfg.base_url if cfg else "") or "https://api.deepseek.com"
+    model = cfg.model if cfg else ""
+    extra_headers: dict[str, str] = dict(cfg.headers) if cfg else {}
 
     # 获取项目根目录，以便读取文档
     project_root = os.getcwd()
@@ -480,8 +452,8 @@ async def chat_completions(request: Request, item: ChatRequest):
     # 打印非敏感初始化参数以便诊断
     masked_key = f"{api_key[:6]}...{api_key[-4:]}" if len(api_key) > 10 else "***"
     logger.info(
-        f"Initializing QuantAgent: model={model}, base_url={base_url}, api_key={masked_key}, "
-        f"extra_headers={list(extra_headers.keys())}"
+        f"Initializing QuantAgent: source={llm_source}, model={model}, base_url={base_url}, "
+        f"api_key={masked_key}, extra_headers={list(extra_headers.keys())}"
     )
 
     # 检测 mock key

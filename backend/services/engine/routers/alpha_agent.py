@@ -115,68 +115,22 @@ _backtest_processes: dict[str, subprocess.Popen] = {}
 _backtest_cancelled: set[str] = set()
 
 
-async def _fetch_profile_llm_config(user_id: str, tenant_id: str):
-    """读取用户个人中心「AI 服务配置」（Profile 的 api_key/llm_base_url/llm_model）。
+async def _fetch_profile_llm_config(user_id: str, tenant_id: str = "default"):
+    """读取用户个人中心「AI 服务配置」（委托给统一解析器）。"""
+    from backend.services.engine.alpha_agent.llm_client import fetch_profile_llm_config
 
-    与 AI-IDE 共享同一份凭证。无有效 Key 返回 None。
-    """
+    return await fetch_profile_llm_config(user_id, tenant_id)
+
+
+async def _resolve_effective_llm_config(
+    user_id: str | None = None, tenant_id: str = "default"
+):
+    """以用户设置为准：优先当前用户 Profile 的「AI 服务配置」，环境变量仅作兜底。"""
     from backend.services.engine.alpha_agent.llm_client import (
-        LLMConfig,
-        _is_placeholder,
-        parse_extra_headers,
+        resolve_effective_llm_config,
     )
 
-    try:
-        from backend.shared.auth import get_internal_call_secret
-
-        gateway = os.getenv("INTERNAL_API_GATEWAY_URL") or "http://127.0.0.1:8000"
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            resp = await client.get(
-                f"{gateway}/api/v1/profiles/{user_id}",
-                headers={
-                    "X-Internal-Call": get_internal_call_secret(),
-                    "X-User-Id": user_id,
-                    "X-Tenant-Id": tenant_id,
-                },
-            )
-        if resp.status_code != 200:
-            logger.warning("[alpha-agent] fetch profile %s llm config: http %s", user_id, resp.status_code)
-            return None
-        data = resp.json().get("data", {})
-        key = (data.get("api_key") or "").strip()
-        if not key or _is_placeholder(key):
-            return None
-        base = (data.get("llm_base_url") or "").strip()
-        model = (data.get("llm_model") or "").strip()
-        # 以用户设置为准：base/model 缺失视为未配置，回退 env 兜底
-        if not base or not model:
-            return None
-        base = base.rstrip("/")
-        # DeepSeek 等 Anthropic 兼容端点（.../anthropic）走 Anthropic 协议
-        protocol = "anthropic" if "/anthropic" in base or model.lower().startswith("astron") else "openai"
-        # OpenAI 兼容端点统一保留 /v1（实际调用/RD-Agent 子进程都按 {base}/chat/completions 拼接）
-        if protocol == "openai" and not base.endswith("/v1"):
-            base += "/v1"
-        headers = parse_extra_headers(data.get("llm_extra_headers"))
-        return LLMConfig(
-            api_key=key, base_url=base, model=model, protocol=protocol, headers=headers
-        )
-    except Exception:
-        logger.exception("[alpha-agent] fetch profile llm config failed")
-        return None
-
-
-async def _resolve_effective_llm_config(user_id: str, tenant_id: str):
-    """以用户设置为准：优先当前用户 Profile 的「AI 服务配置」，环境变量仅作兜底。"""
-    from backend.services.engine.alpha_agent.llm_client import resolve_llm_config
-
-    cfg = await _fetch_profile_llm_config(user_id, tenant_id)
-    if cfg is not None:
-        return cfg, "user_profile"
-    cfg = resolve_llm_config()
-    if cfg is not None:
-        return cfg, "env"
-    return None, "none"
+    return await resolve_effective_llm_config(user_id, tenant_id)
 
 
 class FactorBacktestCancelled(RuntimeError):
@@ -909,16 +863,10 @@ async def get_universes(request: Request):
 async def get_llm_config(request: Request):
     """返回当前生效的 LLM 配置状态（不回显完整 key）。
 
-    优先级：服务器环境变量 > 当前用户个人中心的 AI 服务配置。
+    优先级：当前用户个人中心「AI 服务配置」 > 服务器环境变量。
     """
-    from backend.services.engine.alpha_agent.llm_client import resolve_llm_config
-
     auth_user_id, auth_tenant_id = get_authenticated_identity(request)
-    cfg = await _fetch_profile_llm_config(auth_user_id, auth_tenant_id)
-    source = "user_profile"
-    if cfg is None:
-        cfg = resolve_llm_config()
-        source = "env"
+    cfg, source = await _resolve_effective_llm_config(auth_user_id, auth_tenant_id)
     if cfg is None:
         return {
             "code": 200,

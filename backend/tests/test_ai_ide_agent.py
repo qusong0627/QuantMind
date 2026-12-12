@@ -226,6 +226,177 @@ class AIIDEAgentTests(unittest.TestCase):
             self.assertEqual(tool_events[0]["error_code"], "dirty")
             self.assertEqual(fs.read_file("strat.py")["content"], "topk = 10\n")
 
+    def test_default_complete_uses_user_profile_llm_config_first(self) -> None:
+        from unittest.mock import AsyncMock
+
+        from backend.services.engine.alpha_agent import llm_client
+
+        profile_cfg = llm_client.LLMConfig(
+            api_key="sk-user-profile-key",
+            base_url="https://open.bigmodel.cn/api/paas/v4",
+            model="glm-5.3",
+            protocol="openai",
+            headers={"X-Custom-Auth": "token-123"},
+        )
+        captured: dict = {}
+
+        class _FakeResponse:
+            status_code = 200
+            headers = {"content-type": "application/json"}
+            content = json.dumps(
+                {
+                    "choices": [
+                        {"message": {"content": "来自个人中心配置", "tool_calls": []}}
+                    ]
+                }
+            ).encode("utf-8")
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return False
+
+            async def aread(self):
+                return self.content
+
+        class _FakeClient:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return False
+
+            def stream(self, method, url, headers=None, json=None):
+                captured["method"] = method
+                captured["url"] = url
+                captured["headers"] = headers
+                captured["json"] = json
+                return _FakeResponse()
+
+        async def _run():
+            with (
+                patch.object(
+                    llm_client,
+                    "fetch_profile_llm_config",
+                    new=AsyncMock(return_value=profile_cfg),
+                ) as mock_fetch,
+                patch.object(ai_loop.httpx, "AsyncClient", _FakeClient),
+            ):
+                res = await ai_loop.default_complete(
+                    [{"role": "user", "content": "hi"}],
+                    ai_loop.TOOLS,
+                    user_id="user-42",
+                    tenant_id="tenant-9",
+                )
+                mock_fetch.assert_awaited_once_with("user-42", "tenant-9")
+                return res
+
+        result = asyncio.run(_run())
+        self.assertEqual(result["content"], "来自个人中心配置")
+        # 智谱 /v4 不应被错误补 /v1
+        self.assertEqual(
+            captured["url"], "https://open.bigmodel.cn/api/paas/v4/chat/completions"
+        )
+        self.assertEqual(captured["json"]["model"], "glm-5.3")
+        self.assertEqual(
+            captured["headers"]["Authorization"], "Bearer sk-user-profile-key"
+        )
+        self.assertEqual(captured["headers"]["X-Custom-Auth"], "token-123")
+
+    def test_default_complete_supports_anthropic_protocol_and_missing_error(self) -> None:
+        from unittest.mock import AsyncMock
+
+        from backend.services.engine.alpha_agent import llm_client
+
+        anthropic_cfg = llm_client.LLMConfig(
+            api_key="sk-ant-key",
+            base_url="https://api.deepseek.com/anthropic",
+            model="deepseek-chat",
+            protocol="anthropic",
+            headers={},
+        )
+        captured: dict = {}
+
+        class _FakeResp:
+            status_code = 200
+
+            def json(self):
+                return {
+                    "content": [
+                        {"type": "text", "text": "先读取文件"},
+                        {
+                            "type": "tool_use",
+                            "id": "toolu_1",
+                            "name": "read_file",
+                            "input": {"path": "strat.py"},
+                        },
+                    ]
+                }
+
+        class _FakeClient:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return False
+
+            async def post(self, url, headers=None, json=None):
+                captured["url"] = url
+                captured["headers"] = headers
+                captured["json"] = json
+                return _FakeResp()
+
+        async def _run_anthropic():
+            with (
+                patch.object(
+                    llm_client,
+                    "fetch_profile_llm_config",
+                    new=AsyncMock(return_value=anthropic_cfg),
+                ),
+                patch.object(ai_loop.httpx, "AsyncClient", _FakeClient),
+            ):
+                return await ai_loop.default_complete(
+                    [
+                        {"role": "system", "content": "sys"},
+                        {"role": "user", "content": "看下 strat.py"},
+                    ],
+                    ai_loop.TOOLS,
+                    user_id="user-1",
+                    tenant_id="default",
+                )
+
+        res = asyncio.run(_run_anthropic())
+        self.assertEqual(captured["url"], "https://api.deepseek.com/anthropic/v1/messages")
+        self.assertEqual(captured["json"]["system"], "sys")
+        self.assertEqual(res["content"], "先读取文件")
+        self.assertEqual(len(res["tool_calls"]), 1)
+        self.assertEqual(res["tool_calls"][0]["name"], "read_file")
+        self.assertEqual(res["tool_calls"][0]["arguments"], {"path": "strat.py"})
+
+        async def _run_unconfigured():
+            with patch.object(
+                ai_loop,
+                "resolve_effective_llm_config",
+                new=AsyncMock(return_value=(None, "none")),
+            ):
+                await ai_loop.default_complete(
+                    [{"role": "user", "content": "hi"}],
+                    ai_loop.TOOLS,
+                    user_id="user-1",
+                )
+
+        with self.assertRaises(WorkspaceError) as ctx:
+            asyncio.run(_run_unconfigured())
+        self.assertEqual(ctx.exception.status_code, 503)
+        self.assertIn("个人中心", str(ctx.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

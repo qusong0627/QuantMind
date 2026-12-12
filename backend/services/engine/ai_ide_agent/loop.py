@@ -18,8 +18,9 @@ from backend.services.engine.ai_ide_agent.files import (
     _file_relative,
 )
 from backend.services.engine.alpha_agent.llm_client import (
+    LLMConfig,
     openai_chat_url,
-    resolve_llm_config,
+    resolve_effective_llm_config,
 )
 from backend.shared.session_validation import AuthRejected, enforce_session_identity
 from backend.shared.user_code_ast import ALLOWED_MODULES, BANNED_CALLS
@@ -324,17 +325,171 @@ async def _post_non_stream(
     return _non_stream_result(response.content, on_delta)
 
 
+def _to_anthropic_messages(
+    messages: list[dict],
+) -> tuple[str, list[dict[str, Any]]]:
+    """把 OpenAI 格式的对话历史（含 tool_calls / tool）转为 Anthropic messages 格式。"""
+    system_parts: list[str] = []
+    converted: list[dict[str, Any]] = []
+    for msg in messages:
+        role = msg.get("role")
+        if role == "system":
+            text = str(msg.get("content") or "").strip()
+            if text:
+                system_parts.append(text)
+            continue
+        if role == "assistant":
+            blocks: list[dict[str, Any]] = []
+            text = str(msg.get("content") or "")
+            if text:
+                blocks.append({"type": "text", "text": text})
+            for call in msg.get("tool_calls") or []:
+                fn = call.get("function") or {}
+                try:
+                    args = json.loads(fn.get("arguments") or "{}")
+                except json.JSONDecodeError:
+                    args = {}
+                if not isinstance(args, dict):
+                    args = {}
+                blocks.append(
+                    {
+                        "type": "tool_use",
+                        "id": str(call.get("id") or fn.get("name") or "tool"),
+                        "name": str(fn.get("name") or ""),
+                        "input": args,
+                    }
+                )
+            converted.append({"role": "assistant", "content": blocks or ""})
+            continue
+        if role == "tool":
+            tool_block = {
+                "type": "tool_result",
+                "tool_use_id": str(msg.get("tool_call_id") or "tool"),
+                "content": str(msg.get("content") or ""),
+            }
+            if (
+                converted
+                and converted[-1]["role"] == "user"
+                and isinstance(converted[-1]["content"], list)
+            ):
+                converted[-1]["content"].append(tool_block)
+            else:
+                converted.append({"role": "user", "content": [tool_block]})
+            continue
+        converted.append({"role": "user", "content": str(msg.get("content") or "")})
+    return "\n\n".join(system_parts), converted
+
+
+def _to_anthropic_tools(tools: list[dict]) -> list[dict[str, Any]]:
+    converted: list[dict[str, Any]] = []
+    for item in tools or []:
+        fn = item.get("function") or {}
+        name = str(fn.get("name") or "")
+        if not name:
+            continue
+        converted.append(
+            {
+                "name": name,
+                "description": str(fn.get("description") or ""),
+                "input_schema": fn.get("parameters")
+                or {"type": "object", "properties": {}},
+            }
+        )
+    return converted
+
+
+async def _complete_anthropic(
+    config: LLMConfig,
+    messages: list[dict],
+    tools: list[dict],
+    on_delta: Callable[[str], None] | None,
+) -> dict[str, Any]:
+    """Anthropic 兼容端点（.../anthropic）调用，支持 tool_use。"""
+    system_text, conv = _to_anthropic_messages(messages)
+    payload: dict[str, Any] = {
+        "model": config.model,
+        "max_tokens": 4096,
+        "temperature": 0.1,
+        "messages": conv,
+    }
+    if system_text:
+        payload["system"] = system_text
+    anthropic_tools = _to_anthropic_tools(tools)
+    if anthropic_tools:
+        payload["tools"] = anthropic_tools
+    headers = {
+        "x-api-key": config.api_key,
+        "Authorization": f"Bearer {config.api_key}",
+        "anthropic-version": "2023-06-01",
+        "Content-Type": "application/json",
+        **config.headers,
+    }
+    url = f"{config.base_url.rstrip('/')}/v1/messages"
+    try:
+        async with httpx.AsyncClient(timeout=_llm_timeout()) as client:
+            response = await client.post(url, headers=headers, json=payload)
+            if response.status_code != 200:
+                raise WorkspaceError(
+                    502, f"AI 服务返回状态码 {response.status_code}。", "llm"
+                )
+            data = response.json()
+    except httpx.TimeoutException as exc:
+        raise WorkspaceError(
+            504, "AI 服务响应超时，请稍后重试。", "llm_timeout"
+        ) from exc
+    except httpx.RequestError as exc:
+        raise WorkspaceError(
+            502, "无法连接 AI 服务，请检查个人中心 AI 服务配置。", "llm_connection"
+        ) from exc
+    except ValueError as exc:
+        raise WorkspaceError(502, "AI 服务返回了无法解析的响应。", "llm") from exc
+
+    text_parts: list[str] = []
+    calls: list[dict[str, Any]] = []
+    for block in data.get("content") or []:
+        if not isinstance(block, dict):
+            continue
+        btype = block.get("type")
+        if btype == "text":
+            chunk = str(block.get("text") or "")
+            if chunk:
+                text_parts.append(chunk)
+        elif btype == "tool_use":
+            args = block.get("input")
+            calls.append(
+                {
+                    "id": str(block.get("id") or block.get("name") or "tool"),
+                    "name": str(block.get("name") or ""),
+                    "arguments": args if isinstance(args, dict) else {},
+                }
+            )
+    content = "".join(text_parts)
+    if content and on_delta:
+        on_delta(content)
+    return {"content": content, "tool_calls": calls}
+
+
 async def default_complete(
     messages: list[dict],
     tools: list[dict],
     on_delta: Callable[[str], None] | None = None,
+    *,
+    user_id: str | None = None,
+    tenant_id: str = "default",
+    llm_config: LLMConfig | None = None,
 ) -> dict[str, Any]:
-    """调用全局配置的 LLM；提供 on_delta 时以流式增量回调文本。"""
-    config = resolve_llm_config()
+    """调用系统统一 LLM（个人中心「AI 服务配置」优先，环境变量兜底）；提供 on_delta 时以流式增量回调文本。"""
+    config = llm_config
+    if config is None:
+        config, _source = await resolve_effective_llm_config(user_id, tenant_id)
     if config is None:
         raise WorkspaceError(
-            503, "系统尚未配置 AI 服务，请联系管理员配置后重试。", "llm"
+            503,
+            "未配置可用的 AI 服务，请在个人中心「其他设置 → AI 服务配置」填写，或联系管理员配置后重试。",
+            "llm",
         )
+    if config.protocol == "anthropic":
+        return await _complete_anthropic(config, messages, tools, on_delta)
     headers = {
         "Authorization": f"Bearer {config.api_key}",
         "Content-Type": "application/json",
@@ -537,13 +692,13 @@ def _execute_tool(
     raise WorkspaceError(400, "不支持的工具", "unknown_tool")
 
 
-def _accepts_on_delta(complete: Callable[..., Any]) -> bool:
-    """兼容只接受 (messages, tools) 的旧实现与测试替身。"""
+def _accepts_kwarg(complete: Callable[..., Any], name: str) -> bool:
+    """检查 complete 回调是否接受指定关键字参数（兼容旧实现与测试替身）。"""
     try:
         params = inspect.signature(complete).parameters
     except (TypeError, ValueError):
         return False
-    if "on_delta" in params:
+    if name in params:
         return True
     return any(param.kind is inspect.Parameter.VAR_KEYWORD for param in params.values())
 
@@ -552,10 +707,13 @@ async def _stream_complete(
     complete: Callable[..., Awaitable[dict]],
     messages: list[dict],
     tools: list[dict],
+    *,
+    extra_kwargs: dict[str, Any] | None = None,
 ) -> AsyncIterator[tuple[str, Any]]:
     """调用模型并转发增量文本。"""
-    if not _accepts_on_delta(complete):
-        yield "result", await complete(messages, tools)
+    call_kwargs = dict(extra_kwargs or {})
+    if not _accepts_kwarg(complete, "on_delta"):
+        yield "result", await complete(messages, tools, **call_kwargs)
         return
 
     queue: asyncio.Queue[str] = asyncio.Queue()
@@ -564,7 +722,9 @@ async def _stream_complete(
         if text:
             queue.put_nowait(text)
 
-    task = asyncio.create_task(complete(messages, tools, on_delta=on_delta))
+    task = asyncio.create_task(
+        complete(messages, tools, on_delta=on_delta, **call_kwargs)
+    )
     getter: asyncio.Task | None = None
     try:
         while True:
@@ -663,12 +823,24 @@ async def _run_turn(
         )
     tool_seq: int | None = None
     final = ""
+    complete_kwargs: dict[str, Any] = {}
+    if _accepts_kwarg(complete, "user_id"):
+        complete_kwargs["user_id"] = user_id
+    if _accepts_kwarg(complete, "tenant_id"):
+        complete_kwargs["tenant_id"] = tenant_id
+    if _accepts_kwarg(complete, "llm_config"):
+        resolved_cfg, _llm_source = await resolve_effective_llm_config(
+            user_id, tenant_id
+        )
+        complete_kwargs["llm_config"] = resolved_cfg
     try:
         for _round in range(MAX_ROUNDS):
             await recheck_session(user_id, tenant_id, jti)
             result: dict[str, Any] | None = None
             streamed = False
-            async for kind, value in _stream_complete(complete, messages, TOOLS):
+            async for kind, value in _stream_complete(
+                complete, messages, TOOLS, extra_kwargs=complete_kwargs
+            ):
                 if kind == "delta":
                     streamed = True
                     yield {"type": "delta", "text": redact(str(value))}
