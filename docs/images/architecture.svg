@@ -45,7 +45,7 @@
   <!-- 单镜像说明 -->
   <g transform="translate(40, 202)">
     <rect width="880" height="28" rx="6" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="1"/>
-    <text x="440" y="18" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">单镜像多进程：main_oss.py 内 spawn 拉起 Engine / Trade / Stream（看门狗自愈）</text>
+    <text x="440" y="18" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">单镜像多进程：main_oss.py 内 spawn 拉起 Engine / Trade / Stream / MCP (:8010)（看门狗自愈）</text>
   </g>
 
   <!-- 3. 核心服务 -->
@@ -94,7 +94,7 @@
   <!-- 服务间直连说明 -->
   <g transform="translate(40, 412)">
     <rect width="880" height="26" rx="6" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
-    <text x="440" y="17" text-anchor="middle" font-size="10.5" fill="#64748b">服务间直连（容器内 127.0.0.1）：ENGINE / TRADE / STREAM / MARKET_DATA / STRATEGY _SERVICE_URL · StockCodeUtil 跨层转换</text>
+    <text x="440" y="17" text-anchor="middle" font-size="10.5" fill="#64748b">服务间直连（容器内 127.0.0.1）：API/ENGINE/TRADE/STREAM · 远程 MCP :8010（Streamable HTTP · AK/SK）· StockCodeUtil 跨层转换</text>
   </g>
 
   <path d="M 480,438 L 480,448" fill="none" stroke="#cbd5e1" stroke-width="1.2" marker-end="url(#arrow)"/>
@@ -125,14 +125,14 @@
     <rect width="880" height="88" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
     <g transform="translate(145, 14)">
       <text x="0" y="14" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">PostgreSQL :5432</text>
-      <text x="0" y="31" text-anchor="middle" font-size="11" fill="#64748b">db_init.sql + upgrade_*.sql 自检</text>
+      <text x="0" y="31" text-anchor="middle" font-size="11" fill="#64748b">db_init.sql 统一初始化与存量收敛</text>
       <text x="0" y="47" text-anchor="middle" font-size="11" fill="#64748b">启动 seed admin · 股票池 seed</text>
     </g>
     <line x1="290" y1="12" x2="290" y2="76" stroke="#f1f5f9" stroke-width="1.5"/>
     <g transform="translate(440, 14)">
       <text x="0" y="14" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Redis :6379（16 库，用 0–5）</text>
       <text x="0" y="31" text-anchor="middle" font-size="11" fill="#64748b">0通用 1认证 2交易 3行情 4回测 5缓存</text>
-      <text x="0" y="47" text-anchor="middle" font-size="11" fill="#64748b">noeviction · 快照小写 / 序列前缀式</text>
+      <text x="0" y="47" text-anchor="middle" font-size="11" fill="#64748b">noeviction · 快照与序列均后缀式 600036.SH</text>
     </g>
     <line x1="590" y1="12" x2="590" y2="76" stroke="#f1f5f9" stroke-width="1.5"/>
     <g transform="translate(740, 14)">
@@ -161,13 +161,13 @@
     <text x="141" y="18" text-anchor="middle" font-size="11" font-weight="600" fill="#334155">市场：A股 / 港股 / 美股 / 期货</text>
     <text x="141" y="33" text-anchor="middle" font-size="10" fill="#64748b">加密默认关闭（ENABLE_CRYPTO=false）</text>
     <rect x="298" y="0" width="284" height="44" rx="6" fill="#ffffff" stroke="#e2e8f0" filter="url(#softShadow)"/>
-    <text x="440" y="18" text-anchor="middle" font-size="11" font-weight="600" fill="#334155">LLM：Qwen / DeepSeek（用户自配）</text>
-    <text x="440" y="33" text-anchor="middle" font-size="10" fill="#64748b">OpenAI 兼容 · 用户自配 embedding</text>
+    <text x="440" y="18" text-anchor="middle" font-size="11" font-weight="600" fill="#334155">LLM：个人中心统一配置（环境变量兜底）</text>
+    <text x="440" y="33" text-anchor="middle" font-size="10" fill="#64748b">DeepSeek / 百炼 / GLM · OpenAI &amp; Anthropic 兼容</text>
     <rect x="597" y="0" width="283" height="44" rx="6" fill="#ffffff" stroke="#e2e8f0" filter="url(#softShadow)"/>
     <text x="738" y="18" text-anchor="middle" font-size="11" font-weight="600" fill="#334155">训练算力：本地 Docker / AutoDL</text>
     <text x="738" y="33" text-anchor="middle" font-size="10" fill="#64748b">bind mount 热更新 · 改依赖才重 build</text>
   </g>
 
-  <text x="480" y="732" text-anchor="middle" font-size="10" fill="#94a3b8">约束：celery 消费者唯一（brpop 仅 1 个）· 同步调度以 Redis quantmind:sync_schedule 为准 · 前缀式 SH600036 对外 / 后缀式 600036.SH 对 Qlib</text>
+  <text x="480" y="732" text-anchor="middle" font-size="10" fill="#94a3b8">约束：celery 消费者唯一（brpop 仅 1 个）· 同步调度以 Redis quantmind:sync_schedule 为准 · 全系统后缀式 600036.SH / 仅 Qlib 桥接小写 sh600036</text>
   <text x="480" y="748" text-anchor="middle" font-size="10" fill="#94a3b8">数据闭环：数据底座 → 因子挖掘 → 训练 → 推理 → 回测 → 模拟交易 → 监控 · 仅供研究，不构成投资建议</text>
 </svg>
