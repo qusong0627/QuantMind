@@ -805,13 +805,24 @@ export class UserCenterService extends BaseApiClient {
 
   /**
    * 保存 LLM 配置 (API Key + Model + Base URL + 自定义请求头)
+   * apiKey 为 undefined 时不提交 qwen_api_key 字段，保留已保存的 Key；
+   * 传空字符串 '' 时显式清除已保存的 Key。
    */
-  async saveLLMConfig(apiKey: string, model?: string, baseUrl?: string, provider?: string, extraHeaders?: string): Promise<{ success: boolean; message?: string }> {
-    return this.post('/ai-ide/config/llm', { qwen_api_key: apiKey, model, base_url: baseUrl, provider, extra_headers: extraHeaders });
+  async saveLLMConfig(apiKey?: string, model?: string, baseUrl?: string, provider?: string, extraHeaders?: string): Promise<{ success: boolean; message?: string }> {
+    const payload: Record<string, unknown> = {
+      model,
+      base_url: baseUrl,
+      provider,
+      extra_headers: extraHeaders,
+    };
+    if (apiKey !== undefined) {
+      payload.qwen_api_key = apiKey;
+    }
+    return this.post('/ai-ide/config/llm', payload);
   }
 
   /**
-   * 测试 LLM 配置连通性（后端不落库，直接用传入的 Key/模型/地址发请求）
+   * 测试 LLM 配置连通性（后端不落库；apiKey 为空时由后端使用已保存的 Key 测试）
    */
   async testLLMConfig(apiKey: string, model?: string, baseUrl?: string, extraHeaders?: string): Promise<{ success: boolean; message?: string; status_code?: number }> {
     return this.post('/ai-ide/config/llm/test', { qwen_api_key: apiKey, model, base_url: baseUrl, extra_headers: extraHeaders });

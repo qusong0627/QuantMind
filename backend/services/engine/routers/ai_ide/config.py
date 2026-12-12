@@ -171,12 +171,34 @@ class LLMTestConfig(BaseModel):
 
 @router.post("/llm/test")
 async def test_llm_config(request: Request, config: LLMTestConfig):
-    """测试 LLM 配置连通性（不落库）：用传入的 Key / 模型 / 地址发一个最小 chat 请求"""
+    """测试 LLM 配置连通性（不落库）：传入 Key 时优先用传入值，未传时自动读取已保存的 Key。"""
     user = _get_user_info(request)
+    user_id = user["user_id"]
+    tenant_id = user.get("tenant_id", "default")
 
     api_key = config.qwen_api_key.strip()
     base_url = (config.base_url or "").strip()
     model = (config.model or "").strip()
+
+    # 未输入新 Key 时，自动读取当前用户 Profile 中已保存的 Key 参与测试
+    if not api_key:
+        try:
+            api_gateway = _get_api_gateway_url()
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                resp = await client.get(
+                    f"{api_gateway}/api/v1/profiles/{user_id}",
+                    headers={
+                        "X-Internal-Call": get_internal_call_secret(),
+                        "X-User-Id": user_id,
+                        "X-Tenant-Id": tenant_id,
+                    },
+                )
+            if resp.status_code == 200:
+                saved_key = (resp.json().get("data", {}).get("api_key") or "").strip()
+                if saved_key:
+                    api_key = saved_key
+        except Exception as e:
+            logger.warning(f"Failed to load saved API key for test (user={user_id}): {e}")
 
     if not api_key:
         raise HTTPException(status_code=400, detail="请填写 API Key 后再测试")
@@ -185,24 +207,41 @@ async def test_llm_config(request: Request, config: LLMTestConfig):
     if not model:
         raise HTTPException(status_code=400, detail="请填写模型名称后再测试")
 
-    # 与实际调用共用同一套 URL 拼接 + 自定义头，避免「测试通过、实际 404/400」
+    # 与实际调用共用同一套 URL 拼接 + 协议识别 + 自定义头，避免「测试通过、实际 404/400」
     from backend.services.engine.alpha_agent.llm_client import (
         openai_chat_url,
         parse_extra_headers,
     )
 
-    endpoint = openai_chat_url(base_url)
+    is_anthropic = "/anthropic" in base_url or model.lower().startswith("astron")
+    extra_headers = parse_extra_headers(config.extra_headers)
 
-    payload = {
-        "model": model,
-        "messages": [{"role": "user", "content": "ping"}],
-        "max_tokens": 8,
-    }
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json",
-        **parse_extra_headers(config.extra_headers),
-    }
+    if is_anthropic:
+        endpoint = f"{base_url.rstrip('/')}/v1/messages"
+        payload = {
+            "model": model,
+            "messages": [{"role": "user", "content": "ping"}],
+            "max_tokens": 8,
+        }
+        headers = {
+            "x-api-key": api_key,
+            "Authorization": f"Bearer {api_key}",
+            "anthropic-version": "2023-06-01",
+            "Content-Type": "application/json",
+            **extra_headers,
+        }
+    else:
+        endpoint = openai_chat_url(base_url)
+        payload = {
+            "model": model,
+            "messages": [{"role": "user", "content": "ping"}],
+            "max_tokens": 8,
+        }
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            **extra_headers,
+        }
 
     try:
         async with httpx.AsyncClient(timeout=20.0) as client:

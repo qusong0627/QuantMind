@@ -28,9 +28,10 @@ const PROVIDERS: ProviderMeta[] = [
     ],
     defaultBaseUrlId: 'openai',
     models: [
-      { label: 'deepseek-flash', value: 'deepseek-flash' },
+      { label: 'deepseek-chat', value: 'deepseek-chat' },
+      { label: 'deepseek-reasoner', value: 'deepseek-reasoner' },
     ],
-    defaultModel: 'deepseek-flash',
+    defaultModel: 'deepseek-chat',
   },
   {
     id: 'qwen',
@@ -211,7 +212,14 @@ export const OtherSettings: React.FC<OtherSettingsProps> = ({ userId, tenantId }
 
     setIsSaving(true);
     try {
-      await userCenterService.saveLLMConfig(trimmedKey, model, baseUrl, providerId, extraHeaders);
+      // 未输入新 Key 时传 undefined，避免把已保存的 Key 误清空
+      await userCenterService.saveLLMConfig(
+        trimmedKey ? trimmedKey : undefined,
+        model,
+        baseUrl,
+        providerId,
+        extraHeaders,
+      );
       message.success(trimmedKey ? `${meta.label} 配置保存成功` : '模型与接口地址已更新');
       setApiKey('');
       await loadApiKeyStatus();
@@ -240,8 +248,8 @@ export const OtherSettings: React.FC<OtherSettingsProps> = ({ userId, tenantId }
 
   const handleTest = async () => {
     const trimmedKey = apiKey.trim();
-    if (!trimmedKey) {
-      message.warning('请先在下方输入新的 API Key 后测试');
+    if (!trimmedKey && !hasKey) {
+      message.warning('请先填写 API Key 后再测试');
       return;
     }
 
@@ -293,7 +301,7 @@ export const OtherSettings: React.FC<OtherSettingsProps> = ({ userId, tenantId }
             </div>
             <div>
               <h3 className="text-sm font-semibold text-slate-800">AI 服务配置</h3>
-              <p className="text-[11px] text-slate-500">配置模型供应商的 API Key、模型和接口地址，用于 AI-IDE 智能助手</p>
+              <p className="text-[11px] text-slate-500">配置模型供应商的 API Key、模型和接口地址，统一用于 AI-IDE、因子挖掘等平台 AI 服务</p>
             </div>
           </div>
 
@@ -451,7 +459,7 @@ export const OtherSettings: React.FC<OtherSettingsProps> = ({ userId, tenantId }
                 onClick={handleSaveApiKey}
                 loading={isSaving}
                 disabled={!apiKey.trim() && !hasKey}
-                className="!h-8 !rounded-[8px]"
+                className="!h-8 !rounded-[8px] !bg-indigo-600 hover:!bg-indigo-700 !border-indigo-600"
               >
                 保存
               </Button>
@@ -467,7 +475,7 @@ export const OtherSettings: React.FC<OtherSettingsProps> = ({ userId, tenantId }
           </div>
 
           <div className="text-[11px] text-slate-400 space-y-0.5 pt-1 border-t border-slate-100">
-            <p>• API Key 安全存储在您的个人档案中，仅用于 AI-IDE 智能助手</p>
+            <p>• API Key 安全存储在您的个人档案中，统一用于 AI-IDE 智能助手与因子挖掘等 AI 服务</p>
             <p>• 支持多供应商：DeepSeek、阿里云百炼、智谱，可自定义接口地址与模型</p>
             <p>• 获取 Key：<a href="https://platform.deepseek.com/" target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">DeepSeek</a> | <a href="https://bailian.console.aliyun.com/" target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">阿里云百炼</a> | <a href="https://bigmodel.cn/usercenter/proj-mgmt/apikeys" target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">智谱</a></p>
           </div>
