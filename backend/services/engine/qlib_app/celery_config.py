@@ -216,6 +216,13 @@ if os.getenv("MODEL_ARCHIVE_PURGE_ENABLED", "true").lower() == "true":
         },
     }
 
+# 因子研究作业持久 outbox 派发（回测/验证/物化/补码恢复/文档整理等）
+if os.getenv("FACTOR_JOB_OUTBOX_ENABLED", "true").lower() == "true":
+    beat_schedule["dispatch-factor-job-outbox"] = {
+        "task": "engine.tasks.dispatch_factor_job_outbox",
+        "schedule": float(os.getenv("FACTOR_JOB_OUTBOX_INTERVAL_SEC", "5")),
+    }
+
 celery_app.conf.update(
     # 序列化
     task_serializer="json",
@@ -252,6 +259,7 @@ celery_app.conf.update(
     imports=(
         "backend.services.engine.qlib_app.tasks",
         "backend.services.engine.tasks.celery_tasks",
+        "backend.services.engine.alpha_agent.factor_job_tasks",
     ),
     # 监控配置
     worker_send_task_events=True,
