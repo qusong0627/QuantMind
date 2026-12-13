@@ -3664,7 +3664,9 @@ CREATE TABLE IF NOT EXISTS resource_lease_pools (
 );
 INSERT INTO resource_lease_pools (pool, epoch, ready)
 VALUES ('alpha_mining', 'oss-bootstrap', TRUE),
-       ('backtest', 'oss-bootstrap', TRUE)
+       ('backtest', 'oss-bootstrap', TRUE),
+       ('alpha_factor_jobs', 'oss-bootstrap', TRUE),
+       ('alpha_research_llm', 'oss-bootstrap', TRUE)
 ON CONFLICT (pool) DO UPDATE SET ready = TRUE, updated_at = NOW();
 
 -- resource_task_leases：任务租约（企业版原 v1.0.17，与 pools 同段，upgrade_v1.0.16.sql 末尾 R 节同 DDL）。
