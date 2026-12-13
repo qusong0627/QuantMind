@@ -78,27 +78,45 @@ def _normalize_pool_ref(universe: str) -> str:
     return f"pool:{u}"
 
 
-def _universe_is_valid(universe: str) -> bool:
+def _universe_is_valid(
+    universe: str,
+    *,
+    tenant_id: str | None = None,
+    user_id: str | None = None,
+) -> bool:
     if universe in _VALID_CN_UNIVERSES:
         return True
     try:
         from backend.shared.stock_pool.resolver import resolve_pool_sync
 
-        snap = resolve_pool_sync(_normalize_pool_ref(universe))
+        snap = resolve_pool_sync(
+            _normalize_pool_ref(universe),
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
         return bool(snap.unfiltered or snap.symbols)
     except Exception:
         return False
 
 
-def _resolve_custom_pool_instruments(universe: str) -> list[str] | None:
-    """非内置 code 时尝试全局股票池解析；内置池返回 None 走原逻辑。"""
+def _resolve_custom_pool_instruments(
+    universe: str,
+    *,
+    tenant_id: str | None = None,
+    user_id: str | None = None,
+) -> list[str] | None:
+    """非内置 code 时尝试全局/租户股票池解析；内置池返回 None 走原逻辑。"""
     if universe in _VALID_CN_UNIVERSES:
         return None
     try:
         from backend.shared.stock_pool.resolver import resolve_pool_sync
         from backend.shared.stock_utils import StockCodeUtil
 
-        snap = resolve_pool_sync(_normalize_pool_ref(universe))
+        snap = resolve_pool_sync(
+            _normalize_pool_ref(universe),
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
         if snap.unfiltered:
             return None
         if not snap.symbols:
@@ -2230,7 +2248,11 @@ def _vectorized_daily_spearman_ic(
 
 
 def _resolve_instruments_for_universe(
-    market_upper: str, universe: str
+    market_upper: str,
+    universe: str,
+    *,
+    tenant_id: str | None = None,
+    user_id: str | None = None,
 ) -> list[str] | str:
     """返回 Qlib instruments 选择。
 
@@ -2241,7 +2263,9 @@ def _resolve_instruments_for_universe(
     from qlib.data import D
 
     if market_upper == "CN":
-        custom = _resolve_custom_pool_instruments(universe)
+        custom = _resolve_custom_pool_instruments(
+            universe, tenant_id=tenant_id, user_id=user_id
+        )
         if custom is not None:
             return custom
         if universe in _QLIB_NATIVE_UNIVERSES:
@@ -2723,6 +2747,46 @@ def _resolve_factor_h5_path_for_market(market: str) -> str | None:
         if Path(p).exists():
             return p
     return None
+
+
+def _resolve_factor_panel_path_for_market(
+    market: str,
+    *,
+    factor_code: str | None = None,
+    datasets: Any = None,
+) -> str | None:
+    """解析函数式因子回测可用的公共 Parquet 面板路径。
+
+    优先复用白名单目录下已有的 parquet；若仅存在 H5 缓存则按需原子转换为
+    `/data/quantdb/.panel_cache/daily_pv_all.parquet` 供沙箱只读挂载。
+    """
+    del factor_code, datasets
+    parquet_candidates = [
+        Path("/data/quantdb/.panel_cache/daily_pv_all.parquet"),
+        Path("/data/mining_cache/panels/daily_pv_all.parquet"),
+        Path("/app/alphaagent/scenarios/qlib/experiment/factor_data_template/daily_pv_all.parquet"),
+        Path("/app/db/cn_data/daily_pv.parquet"),
+    ]
+    h5_path_str = _resolve_factor_h5_path_for_market(market)
+    h5_mtime = Path(h5_path_str).stat().st_mtime if h5_path_str else 0.0
+    for candidate in parquet_candidates:
+        if candidate.is_file() and candidate.stat().st_mtime >= h5_mtime:
+            return str(candidate)
+    if not h5_path_str:
+        return None
+    target = Path("/data/quantdb/.panel_cache/daily_pv_all.parquet")
+    try:
+        import pandas as pd
+
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_suffix(".parquet.tmp")
+        df = pd.read_hdf(h5_path_str)
+        df.to_parquet(tmp)
+        os.replace(tmp, target)
+        return str(target)
+    except Exception as exc:
+        logger.warning("Failed to build parquet panel cache from %s: %s", h5_path_str, exc)
+        return None
 
 
 async def _run_lightweight_backtest(
