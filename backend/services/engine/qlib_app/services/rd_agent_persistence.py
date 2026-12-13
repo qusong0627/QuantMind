@@ -21,6 +21,21 @@ from backend.shared.utc_datetime import to_utc_iso, utc_now
 logger = logging.getLogger(__name__)
 
 
+def coerce_icir(value: Any) -> float | None:
+    """Parse ``metadata_json.icir``. Missing, blank, and non-finite stay null."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, str) and not value.strip():
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if math.isnan(number) or math.isinf(number):
+        return None
+    return number
+
+
 def _parse_pg_json_ts(value: str) -> datetime:
     """解析 PG to_jsonb 吐出的 timestamptz 字符串。
 
@@ -486,6 +501,144 @@ class RDAgentFactorPersistence:
         if item.get("factor_revision_no") is not None:
             item["factor_revision_no"] = int(item["factor_revision_no"])
         return item
+
+    async def factor_page(
+        self,
+        *,
+        tenant_id: str,
+        user_id: str,
+        market: str | None = None,
+        universe: str | None = None,
+        status: str | None = None,
+        search: str | None = None,
+        quality: str | None = None,
+        archived: bool = False,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        """Return one owner-filtered page and its totals from the same snapshot."""
+        owner = OwnerScope(tenant_id, user_id)
+        if not 1 <= limit <= 200 or offset < 0:
+            raise ValueError("Invalid factor pagination")
+        if quality not in {None, "high", "medium", "low"}:
+            raise ValueError("Unknown factor quality")
+        query = (search or "").strip()
+        if len(query) > 200:
+            raise ValueError("Factor search exceeds 200 characters")
+        conditions = ["f.tenant_id=:tenant_id", "f.user_id=:user_id"]
+        conditions.append(
+            "f.archived_at IS NOT NULL" if archived else "f.archived_at IS NULL"
+        )
+        params: dict[str, Any] = {
+            **owner.sql_params(),
+            "limit": limit,
+            "offset": offset,
+        }
+        for key, value in (
+            ("market", market),
+            ("universe", universe),
+            ("status", status),
+        ):
+            if value:
+                conditions.append(f"f.{key}=:{key}")
+                params[key] = value
+        if query:
+            conditions.append(
+                "(strpos(lower(f.factor_name),lower(:search))>0 "
+                "OR strpos(lower(COALESCE(f.factor_formulation,f.factor_code,'')),lower(:search))>0 "
+                "OR strpos(lower(COALESCE(f.metadata_json->>'description','')),lower(:search))>0)"
+            )
+            params["search"] = query
+        quality_filter = "TRUE"
+        if quality is not None:
+            quality_filter = "quality_band=:quality"
+            params["quality"] = quality
+        where = " AND ".join(conditions)
+        async with get_session(read_only=True) as session:
+            row = (
+                (
+                    await session.execute(
+                        text(f"""
+                    WITH matching AS MATERIALIZED (
+                        SELECT f.factor_id,f.created_at,
+                               CASE
+                                 WHEN f.ic_value IS NULL OR f.ic_value IN
+                                      ('NaN'::float8,'Infinity'::float8,'-Infinity'::float8) THEN 'low'
+                                 WHEN abs(f.ic_value)>=0.05 THEN 'high'
+                                 WHEN abs(f.ic_value)>=0.02 THEN 'medium'
+                                 ELSE 'low'
+                               END AS quality_band
+                        FROM rd_agent_factors f WHERE {where}
+                    ), page AS (
+                        SELECT f.factor_id,f.factor_name,f.factor_code,f.status,
+                               CASE WHEN f.ic_value IN ('NaN'::float8,'Infinity'::float8,'-Infinity'::float8) THEN NULL ELSE f.ic_value END AS ic_value,
+                               CASE WHEN f.sharpe_ratio IN ('NaN'::float8,'Infinity'::float8,'-Infinity'::float8) THEN NULL ELSE f.sharpe_ratio END AS sharpe_ratio,
+                               CASE WHEN f.annual_return IN ('NaN'::float8,'Infinity'::float8,'-Infinity'::float8) THEN NULL ELSE f.annual_return END AS annual_return,
+                               CASE WHEN f.max_drawdown IN ('NaN'::float8,'Infinity'::float8,'-Infinity'::float8) THEN NULL ELSE f.max_drawdown END AS max_drawdown,
+                               CASE WHEN f.rank_ic IN ('NaN'::float8,'Infinity'::float8,'-Infinity'::float8) THEN NULL ELSE f.rank_ic END AS rank_ic,
+                               f.metadata_json->>'icir' AS icir,
+                               f.tenant_id,f.user_id,f.market,f.universe,
+                               f.factor_formulation,f.data_source,f.date_range,
+                               f.metadata_json,f.created_at,f.updated_at,f.archived_at,
+                               f.archive_reason,m.quality_band,
+                               (SELECT max(r.revision_no) FROM rd_agent_factor_revisions r
+                                WHERE r.tenant_id=:tenant_id AND r.user_id=:user_id
+                                  AND r.factor_id=f.factor_id) AS factor_revision_no
+                        FROM matching m JOIN rd_agent_factors f ON f.factor_id=m.factor_id
+                          AND f.tenant_id=:tenant_id AND f.user_id=:user_id
+                        WHERE {quality_filter}
+                        ORDER BY m.created_at DESC,m.factor_id DESC LIMIT :limit OFFSET :offset
+                    )
+                    SELECT jsonb_build_object(
+                        'total',(SELECT count(*) FROM matching WHERE {quality_filter}),
+                        'counts',jsonb_build_object(
+                            'total',(SELECT count(*) FROM matching),
+                            'high',(SELECT count(*) FROM matching WHERE quality_band='high'),
+                            'medium',(SELECT count(*) FROM matching WHERE quality_band='medium'),
+                            'low',(SELECT count(*) FROM matching WHERE quality_band='low')),
+                        'factors',COALESCE((SELECT jsonb_agg(to_jsonb(p)
+                            ORDER BY p.created_at DESC,p.factor_id DESC) FROM page p),'[]'::jsonb)
+                    ) AS payload
+                    """),
+                        params,
+                    )
+                )
+                .mappings()
+                .one()
+            )
+        payload = row["payload"]
+        if isinstance(payload, str):
+            payload = json.loads(payload)
+        for factor in payload["factors"]:
+            raw_metadata = factor.pop("metadata_json", None)
+            if isinstance(raw_metadata, str):
+                try:
+                    raw_metadata = json.loads(raw_metadata)
+                except (TypeError, ValueError):
+                    raw_metadata = None
+            factor["metadata"] = raw_metadata if isinstance(raw_metadata, dict) else {}
+            for key in ("created_at", "updated_at", "archived_at"):
+                value = factor.get(key)
+                if isinstance(value, str):
+                    factor[key] = _parse_pg_json_ts(value)
+            for key in (
+                "ic_value",
+                "rank_ic",
+                "sharpe_ratio",
+                "annual_return",
+                "max_drawdown",
+            ):
+                value = factor.get(key)
+                if value in {"NaN", "Infinity", "-Infinity"}:
+                    factor[key] = None
+                elif isinstance(value, float) and (
+                    math.isnan(value) or math.isinf(value)
+                ):
+                    factor[key] = None
+            factor["icir"] = coerce_icir(factor.get("icir"))
+            if factor["icir"] is None:
+                factor["icir"] = coerce_icir(factor["metadata"].get("icir"))
+        return {**payload, "limit": limit, "offset": offset, "archive_supported": True}
 
     async def list_factors(
         self,

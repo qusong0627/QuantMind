@@ -441,30 +441,118 @@ async def list_tasks(
 @router.get("/factors")
 async def list_factors(
     request: Request,
-    user_id: str | None = Query(None, description="已废弃：身份取自 JWT，仅用于防伪校验"),
+    user_id: str | None = Query(
+        None, description="已废弃：身份取自 JWT，仅用于防伪校验"
+    ),
     market: str | None = Query(None, description="按市场过滤"),
     universe: str | None = Query(None, description="按股票池过滤"),
-    status: str | None = Query(None, description="按状态过滤: pending/backtesting/completed/failed"),
+    status: str | None = Query(
+        None, description="按状态过滤: pending/backtesting/completed/failed"
+    ),
     limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    search: str | None = Query(None, max_length=200),
+    quality: str | None = Query(None, pattern="^(high|medium|low)$"),
+    archived: bool = Query(False, description="仅查看本人已归档因子"),
 ):
-    """列出当前用户已生成的因子"""
+    """列出当前用户已生成的因子（支持服务端分页、搜索、质量筛选与归档视图）"""
     auth_user_id, auth_tenant_id = get_authenticated_identity(request)
     assert_identity_not_spoofed(
         auth_user_id=auth_user_id,
         auth_tenant_id=auth_tenant_id,
         provided_user_id=user_id,
     )
-    factors = await persistence.list_factors(
-        user_id=auth_user_id, status=status, market=market, universe=universe, limit=limit,
+    page = await persistence.factor_page(
+        user_id=auth_user_id,
+        tenant_id=auth_tenant_id,
+        status=status,
+        market=market,
+        universe=universe,
+        limit=limit,
+        offset=offset,
+        search=search,
+        quality=quality,
+        archived=archived,
     )
-    return {"code": 200, "data": {"factors": factors, "total": len(factors)}}
+    factors = await _decorate_factor_rows(
+        page["factors"], tenant_id=auth_tenant_id, user_id=auth_user_id
+    )
+    return {"code": 200, "data": {**page, "factors": factors}}
+
+
+async def _decorate_factor_rows(
+    rows: list[dict], *, tenant_id: str, user_id: str
+) -> list[dict]:
+    """Add maturity and six-dimensional tags from current owner's evidence."""
+    from backend.services.engine.alpha_agent.factor_jobs import (
+        AlphaFactorJobPersistence,
+    )
+    from backend.shared.factor_lifecycle import (
+        MATURITY_UNKNOWN,
+        STATE_OBSERVING,
+        lifecycle_view,
+        redact_blind_readings,
+    )
+    from backend.shared.factor_tags import derive_tags
+    from backend.shared.utc_datetime import to_utc_iso, utc_now
+
+    factor_ids = [str(row.get("factor_id") or "") for row in rows]
+    factor_ids = [factor_id for factor_id in factor_ids if factor_id]
+    jobs = AlphaFactorJobPersistence()
+    first_completed: dict[str, datetime] = {}
+    ledger_degraded = False
+    try:
+        first_completed = await jobs.first_completed_backtest_at(
+            factor_ids, tenant_id=tenant_id, user_id=user_id
+        )
+    except Exception:
+        ledger_degraded = True
+        logger.warning("因子成熟度 run 证据查询失败，按盲窗口径隐藏读数", exc_info=True)
+    active_validations: set[str] = set()
+    try:
+        active_validations = await jobs.active_validation_factor_ids(
+            factor_ids, tenant_id=tenant_id, user_id=user_id
+        )
+    except Exception:
+        logger.warning("活跃验证状态查询失败", exc_info=True)
+
+    now = utc_now()
+    decorated: list[dict] = []
+    for row in rows:
+        item = dict(row)
+        factor_id = str(item.get("factor_id") or "")
+        lifecycle = lifecycle_view(
+            item,
+            first_completed_run_at=first_completed.get(factor_id),
+            now=now,
+            has_active_validation=factor_id in active_validations,
+        )
+        if ledger_degraded or lifecycle["state"] == STATE_OBSERVING:
+            metadata = item.get("metadata")
+            item["metadata"] = redact_blind_readings(metadata)
+            lifecycle["last_eval"] = None
+        item.pop("tenant_id", None)
+        item.pop("user_id", None)
+        item["lifecycle"] = lifecycle
+        item["tags"] = derive_tags(
+            item, maturity=(lifecycle.get("maturity") or MATURITY_UNKNOWN)
+        )
+        for field in ("created_at", "updated_at", "archived_at"):
+            if isinstance(item.get(field), datetime):
+                item[field] = to_utc_iso(item[field])
+        decorated.append(item)
+    return decorated
 
 
 @router.get("/factors/{factor_id}")
 async def get_factor(factor_id: str, request: Request):
     """获取单个因子详情"""
     factor = await _require_owned_factor(factor_id, request)
-    return {"code": 200, "data": factor}
+    auth_user_id, auth_tenant_id = get_authenticated_identity(request)
+    decorated = await _decorate_factor_rows(
+        [factor], tenant_id=auth_tenant_id, user_id=auth_user_id
+    )
+    return {"code": 200, "data": decorated[0]}
 
 
 def _resolve_factory_manifest() -> Path:
