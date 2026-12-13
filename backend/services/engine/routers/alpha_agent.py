@@ -2753,7 +2753,7 @@ def _resolve_factor_panel_path_for_market(
     market: str,
     *,
     factor_code: str | None = None,
-    datasets: Any = None,
+    datasets: object = None,
 ) -> str | None:
     """解析函数式因子回测可用的公共 Parquet 面板路径。
 
