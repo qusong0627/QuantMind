@@ -179,7 +179,11 @@ fwd_ret = close_s.groupby(level=1).pct_change().groupby(level=1).shift(-1)
 common = factor_s.index.intersection(fwd_ret.index)
 f_vals = factor_s.loc[common]
 r_vals = fwd_ret.loc[common]
-valid = np.isfinite(f_vals.to_numpy()) & np.isfinite(r_vals.to_numpy())
+valid = (
+    np.isfinite(f_vals.to_numpy())
+    & np.isfinite(r_vals.to_numpy())
+    & (np.abs(r_vals.to_numpy()) <= 0.35)
+)
 if int(valid.sum()) < 100:
     raise RuntimeError("Fewer than 100 finite factor/return observations remain")
 
@@ -206,15 +210,23 @@ if daily_rank_ic.empty:
     raise RuntimeError("Daily information coefficient could not be computed")
 
 ic_mean = float(daily_ic.mean()) if len(daily_ic) else float(daily_rank_ic.mean())
-rank_ic_mean = float(daily_rank_ic.mean())
+rank_ic_median = float(daily_rank_ic.median())
 ic_std = float(daily_ic.std(ddof=1)) if len(daily_ic) > 1 else 0.0
 rank_ic_std = float(daily_rank_ic.std(ddof=1)) if len(daily_rank_ic) > 1 else 0.0
 icir = float(ic_mean / (ic_std + 1e-8))
-rank_icir = float(rank_ic_mean / (rank_ic_std + 1e-8))
+rank_icir = float(rank_ic_median / (rank_ic_std + 1e-8))
+
+from backend.services.engine.alpha_agent.statistical.costs import (
+    daily_turnover_long,
+    net_rank_ic,
+)
+from backend.services.engine.alpha_agent.factor_job_series import build_factor_series
 
 cost_rate = float(req.get("factor_cost_rate") or 0.0015)
-daily_long = df_pair[df_pair["f_rank"] >= 0.7].groupby("date")["return"].mean().dropna()
-daily_long_net = daily_long - cost_rate * 0.2
+daily_long_gross = df_pair[df_pair["f_rank"] >= 0.7].groupby("date")["return"].mean().dropna()
+turnover = daily_turnover_long(df_pair["factor"], min_names=10).reindex(daily_long_gross.index)
+daily_long_net = daily_long_gross - turnover.fillna(0.0) * cost_rate
+gross_annual_return = float(daily_long_gross.mean() * 252) if len(daily_long_gross) else None
 annual_return = float(daily_long_net.mean() * 252) if len(daily_long_net) else None
 sharpe = None
 max_dd = None
@@ -225,20 +237,22 @@ if len(daily_long_net) > 1:
     dd = (equity.cummax() - equity) / equity.cummax()
     max_dd = float(dd.max()) if len(dd) else None
 
-from backend.services.engine.alpha_agent.statistical.costs import net_rank_ic
-from backend.services.engine.alpha_agent.factor_job_series import build_factor_series
-
 net_ric, net_ric_days = net_rank_ic(
     df_pair["factor"], df_pair["return"], cost_rate=cost_rate, min_names=10
 )
+net_ric_val = round(float(net_ric), 6) if net_ric is not None else None
 metrics = {
     "ic": round(ic_mean, 6),
-    "rank_ic": round(rank_ic_mean, 6),
+    "ic_mean": round(ic_mean, 6),
+    "rank_ic": round(rank_ic_median, 6),
+    "rank_ic_median": round(rank_ic_median, 6),
     "icir": round(icir, 6),
     "rank_icir": round(rank_icir, 6),
-    "net_rank_ic": round(float(net_ric), 6) if net_ric is not None else None,
+    "net_rank_ic": net_ric_val,
+    "net_rank_ic_mean": net_ric_val,
     "net_rank_ic_days": int(net_ric_days),
     "annual_return": round(annual_return, 6) if annual_return is not None else None,
+    "gross_annual_return": round(gross_annual_return, 6) if gross_annual_return is not None else None,
     "sharpe_ratio": round(sharpe, 6) if sharpe is not None else None,
     "max_drawdown": round(max_dd, 6) if max_dd is not None else None,
     "observations": int(len(df_pair)),

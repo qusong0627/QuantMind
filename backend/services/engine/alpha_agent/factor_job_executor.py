@@ -143,6 +143,40 @@ def _daily_series_snapshot(
     }
 
 
+def _resolve_builtin_universe_qlib_symbols(universe: str) -> list[str] | None:
+    """解析内置 A 股股票池（csi300/csi500 等）成分股为小写 Qlib 代码列表。"""
+    from backend.shared.stock_utils import StockCodeUtil
+
+    try:
+        from backend.services.engine.data_platform.quantdb_hub import QuantDBDataHub
+
+        hub = QuantDBDataHub.get_instance()
+        df = hub.fetch_universe_stocks(universe)
+        if df is not None and not df.empty and "symbol" in df.columns:
+            syms = sorted({StockCodeUtil.to_qlib(str(s)) for s in df["symbol"].dropna().tolist()})
+            if syms:
+                return syms
+    except Exception:
+        pass
+    try:
+        from backend.shared.qlib_paths import resolve_qlib_provider_uri
+
+        inst_file = Path(resolve_qlib_provider_uri("CN")) / "instruments" / f"{universe}.txt"
+        if inst_file.is_file():
+            syms = sorted(
+                {
+                    StockCodeUtil.to_qlib(line.split()[0])
+                    for line in inst_file.read_text(encoding="utf-8").splitlines()
+                    if line.strip()
+                }
+            )
+            if syms:
+                return syms
+    except Exception:
+        pass
+    return None
+
+
 def execute_factor_backtest(
     request: dict[str, Any],
     *,
@@ -258,6 +292,9 @@ def execute_factor_backtest(
         )
         if not data_path:
             raise RuntimeError("A-share functional factor panel data is unavailable")
+        resolved_universe_symbols = request.get("universe_symbols")
+        if resolved_universe_symbols is None and universe and universe != "all_a":
+            resolved_universe_symbols = _resolve_builtin_universe_qlib_symbols(universe)
         progress({"stage": "factor_eval", "progress_pct": 45})
         from backend.services.engine.strategy_lab.runner.container_runner import (
             run_functional_factor_metrics,
@@ -271,7 +308,7 @@ def execute_factor_backtest(
             datasets=request.get("datasets"),
             start_date=start,
             end_date=end,
-            universe_symbols=request.get("universe_symbols"),
+            universe_symbols=resolved_universe_symbols,
             lease=lease,
             budget=budget,
             lifecycle=lifecycle,
