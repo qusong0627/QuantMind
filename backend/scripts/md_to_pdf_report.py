@@ -557,106 +557,16 @@ def build_flat_story(content: str, styles: dict) -> list:
 
 
 def render_markdown_pdf(content: str) -> bytes:
-    """将 Markdown 文本直接渲染为 PDF 字节流（复用主报告排版引擎）。"""
-    import io
+    """将 Markdown 文本直接渲染为 PDF 字节流（复用 main 的完整排版与封面页码引擎）。"""
+    import tempfile
 
-    title, meta_lines = extract_cover_meta(content)
-
-    styles = {
-        "h1": ParagraphStyle(
-            "h1", fontName=FONT_NAME, fontSize=18, leading=26, spaceAfter=8,
-            textColor=C_TEXT, alignment=TA_CENTER,
-        ),
-        "h2": ParagraphStyle(
-            "h2", fontName=FONT_NAME, fontSize=14, leading=20,
-            spaceBefore=4, spaceAfter=3, textColor=C_PRIMARY,
-        ),
-        "blockquote": ParagraphStyle(
-            "blockquote", fontName=FONT_NAME, fontSize=9.5, leading=15,
-            textColor=C_MUTED, leftIndent=2 * mm,
-        ),
-        "body": ParagraphStyle(
-            "body", fontName=FONT_NAME, fontSize=10, leading=16, spaceAfter=6
-        ),
-        "table": ParagraphStyle("table", fontName=FONT_NAME, fontSize=9, leading=13),
-        "th": ParagraphStyle(
-            "th", fontName=FONT_NAME, fontSize=9, leading=13, textColor=colors.white
-        ),
-        "code": ParagraphStyle(
-            "code", fontName=FONT_NAME, fontSize=9, leading=14,
-            backColor=C_CODE_BG, spaceAfter=6,
-        ),
-        "cover_title": ParagraphStyle(
-            "cover_title", fontName=FONT_NAME, fontSize=24, leading=34,
-            textColor=colors.white, alignment=TA_CENTER,
-        ),
-        "cover_meta": ParagraphStyle(
-            "cover_meta", fontName=FONT_NAME, fontSize=10.5, leading=18,
-            textColor=colors.HexColor("#D8E2F0"), alignment=TA_CENTER,
-        ),
-        "cover_disc": ParagraphStyle(
-            "cover_disc", fontName=FONT_NAME, fontSize=9, leading=14,
-            textColor=colors.HexColor("#8FA3C0"), alignment=TA_CENTER,
-        ),
-    }
-
-    def _cover_flowables() -> list:
-        cover: list = [
-            Spacer(1, 58 * mm),
-            HRFlowable(
-                width=46 * mm, thickness=0.8, color=C_ACCENT,
-                spaceBefore=0, spaceAfter=4 * mm,
-            ),
-            Paragraph(render_inline_md(title), styles["cover_title"]),
-            Spacer(1, 5 * mm),
-            HRFlowable(
-                width=46 * mm, thickness=0.8, color=C_ACCENT,
-                spaceBefore=0, spaceAfter=10 * mm,
-            ),
-        ]
-        for line in meta_lines:
-            cover.append(Paragraph(render_inline_md(line), styles["cover_meta"]))
-        cover += [
-            Spacer(1, 46 * mm),
-            Paragraph(
-                "本报告基于公开数据与量化分析模型自动生成，仅供投研参考，不构成任何投资建议。",
-                styles["cover_disc"],
-            ),
-            PageBreak(),
-        ]
-        return cover
-
-    def _cover_page(canvas, _doc):
-        canvas.saveState()
-        canvas.setFillColor(C_COVER_BG)
-        canvas.rect(0, 0, PAGE_W, PAGE_H, stroke=0, fill=1)
-        canvas.setFillColor(C_ACCENT)
-        canvas.rect(0, PAGE_H - 10 * mm, PAGE_W, 1.2 * mm, stroke=0, fill=1)
-        canvas.setFillColor(colors.white)
-        canvas.setFont(FONT_NAME, 11)
-        canvas.drawCentredString(PAGE_W / 2, PAGE_H - 24 * mm, "QuantMind · 量化投研")
-        canvas.setFillColor(colors.HexColor("#8FA3C0"))
-        canvas.setFont(FONT_NAME, 7.5)
-        canvas.drawCentredString(
-            PAGE_W / 2, 12 * mm,
-            "本报告由 AI 自动生成，仅供研究参考，不构成投资建议",
-        )
-        canvas.restoreState()
-
-    buf = io.BytesIO()
-    doc = SimpleDocTemplate(
-        buf,
-        pagesize=A4,
-        leftMargin=18 * mm,
-        rightMargin=18 * mm,
-        topMargin=20 * mm,
-        bottomMargin=20 * mm,
-        title=title,
-        author="QuantMind 投研分析",
-    )
-    story = _cover_flowables() + build_flat_story(content, styles)
-    doc.build(story, onFirstPage=_cover_page, onLaterPages=lambda c, d: None)
-    return buf.getvalue()
+    with tempfile.TemporaryDirectory(prefix="qm_md_pdf_") as tmpdir:
+        tmp = Path(tmpdir)
+        md_file = tmp / "report.md"
+        pdf_file = tmp / "report.pdf"
+        md_file.write_text(content, encoding="utf-8")
+        main(str(md_file), str(pdf_file))
+        return pdf_file.read_bytes()
 
 
 def main(md_path: str, pdf_path: str) -> None:
