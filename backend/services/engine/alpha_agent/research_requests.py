@@ -565,4 +565,12 @@ def reconcile():
         row = get(owner, pending["task_id"])
         if row and process_has_stopped(row["controller_json"]):
             cancel(owner, row["request_id"])
-    budget.store.restore_projection(POOL, budget.projection)
+    from backend.shared.resource_lease import LeaseUnavailable
+
+    try:
+        budget.store.restore_projection(POOL, budget.projection)
+    except LeaseUnavailable as exc:
+        if "not been provisioned" not in str(exc):
+            raise
+        budget.store.provision_pool(POOL, legacy_drained=True)
+        budget.store.restore_projection(POOL, budget.projection)

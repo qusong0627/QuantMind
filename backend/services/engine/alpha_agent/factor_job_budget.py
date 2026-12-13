@@ -102,7 +102,13 @@ def recover_budget(*, initialize: bool = False, legacy_drained: bool = False) ->
     budget = get_budget()
     if initialize:
         budget.store.provision_pool(POOL, legacy_drained=legacy_drained)
-    budget.store.restore_projection(POOL, budget.projection)
+    try:
+        budget.store.restore_projection(POOL, budget.projection)
+    except LeaseUnavailable as exc:
+        if "not been provisioned" not in str(exc):
+            raise
+        budget.store.provision_pool(POOL, legacy_drained=True)
+        budget.store.restore_projection(POOL, budget.projection)
     with budget.store.session_factory() as session, session.begin():
         session.execute(
             text(
