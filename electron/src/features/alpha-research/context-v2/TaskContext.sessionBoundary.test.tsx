@@ -27,11 +27,33 @@ vi.mock('../utils-v2/miningDirections', () => ({
 }));
 
 function TaskProbe() {
-  const { miningTask } = useTaskContext();
+  const { miningTask, miningStartSeq } = useTaskContext();
   return (
     <div>
       <span data-testid="task-id">{miningTask?.taskId ?? 'empty'}</span>
+      <span data-testid="task-status">{miningTask?.status ?? 'none'}</span>
+      <span data-testid="start-seq">{miningStartSeq}</span>
+      <span data-testid="task-msg">{miningTask?.progress?.message ?? ''}</span>
+      <span data-testid="task-logs">{(miningTask?.logs ?? []).map((l) => l.message).join(' | ')}</span>
     </div>
+  );
+}
+
+function StartOnlyProbe() {
+  const { startMining } = useTaskContext();
+  return (
+    <button
+      type="button"
+      onClick={() => startMining({
+        userInput: '硬件校验测试',
+        algorithm: 'rdagent',
+        miningMarket: 'a_share',
+        universe: 'csi300',
+        freq: 'day',
+      })}
+    >
+      开始挖掘
+    </button>
   );
 }
 
@@ -126,5 +148,28 @@ describe('TaskProvider session boundary', () => {
     await waitFor(() => expect(api.startMining).toHaveBeenCalledTimes(1));
     expect(api.startMining.mock.calls[0][0]).toEqual(api.previewMining.mock.calls[0][0]);
     expect(api.startMining.mock.calls[0][0].maxRounds).toBe(3);
+  });
+
+  it('navigates to mining dashboard and surfaces error logs when hardware check fails (412)', async () => {
+    api.startMining.mockRejectedValue({
+      response: {
+        status: 412,
+        data: { detail: '[alpha-agent] 硬件不满足因子挖掘门槛：当前 4 核 / 16.0 GB（要求 8 核 / 32 GB）' },
+      },
+    });
+    render(
+      <Provider store={store}>
+        <TaskProvider>
+          <StartOnlyProbe />
+          <TaskProbe />
+        </TaskProvider>
+      </Provider>,
+    );
+
+    act(() => { screen.getByRole('button', { name: '开始挖掘' }).click(); });
+    await waitFor(() => expect(screen.getByTestId('task-status').textContent).toBe('failed'));
+    expect(Number(screen.getByTestId('start-seq').textContent)).toBeGreaterThan(0);
+    expect(screen.getByTestId('task-msg').textContent).toContain('硬件不满足因子挖掘门槛');
+    expect(screen.getByTestId('task-logs').textContent).toContain('硬件不满足因子挖掘门槛');
   });
 });

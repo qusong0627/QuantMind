@@ -608,6 +608,33 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         setMiningSubmissionPending(true);
         previewedMiningParamsRef.current = null;
+        const initialLog: LogEntry = {
+          id: generateId(),
+          timestamp: new Date().toISOString(),
+          level: 'info',
+          message: '正在提交因子挖掘任务，校验运行环境与硬件门槛...',
+        };
+        const bootTask: Task = {
+          taskId: '',
+          status: 'running',
+          config: intent.config,
+          progress: {
+            phase: 'parsing',
+            currentRound: 0,
+            totalRounds: intent.params.maxRounds || config.maxRounds || 3,
+            progress: 2,
+            message: '正在启动因子挖掘...',
+            timestamp: new Date().toISOString(),
+          },
+          logs: [initialLog],
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+        miningTaskRef.current = bootTask;
+        setMiningTask(bootTask);
+        miningStartSeqRef.current += 1;
+        setMiningStartSeq(miningStartSeqRef.current);
+
         const controller = new AbortController();
         submissionController.current = controller;
         const existing = intent.attempted ? await findMiningSubmission(intent.params, intent.requestKey, controller.signal) : null;
@@ -628,10 +655,11 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
             taskData.metrics.mediumQualityFactors = 0;
             taskData.metrics.lowQualityFactors = 0;
         }
+        if (!taskData.logs || taskData.logs.length === 0) {
+          taskData.logs = [initialLog];
+        }
         miningTaskRef.current = taskData;
         setMiningTask(taskData);
-        miningStartSeqRef.current += 1;
-        setMiningStartSeq(miningStartSeqRef.current);
         miningDataPointsRef.current = 0;
 
         // 绑定 WebSocket + 轮询兜底
@@ -651,7 +679,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
             ? detail
             : (textValue(error.message) || '无法连接后端服务');
         // Set error state instead of falling back to mock data
-        setMiningTask({
+        const prevLogs = miningTaskRef.current?.logs ?? [];
+        const failedTask: Task = {
           taskId: '',
           status: 'failed',
           config,
@@ -663,15 +692,20 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
             message: pendingSubmissionRef.current ? `提交结果未确认，请确认原提交：${failMsg}` : `启动失败: ${failMsg}`,
             timestamp: new Date().toISOString(),
           },
-          logs: [{
-            id: generateId(),
-            timestamp: new Date().toISOString(),
-            level: 'error' as const,
-            message: `启动挖掘任务失败: ${failMsg}`,
-          }],
-          createdAt: new Date().toISOString(),
+          logs: [
+            ...prevLogs,
+            {
+              id: generateId(),
+              timestamp: new Date().toISOString(),
+              level: 'error' as const,
+              message: `启动挖掘任务失败: ${failMsg}`,
+            },
+          ],
+          createdAt: miningTaskRef.current?.createdAt ?? new Date().toISOString(),
           updatedAt: new Date().toISOString(),
-        });
+        };
+        miningTaskRef.current = failedTask;
+        setMiningTask(failedTask);
       } finally {
         if (generation === sessionGenerationRef.current) {
           miningStartingRef.current = false;
