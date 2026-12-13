@@ -78,9 +78,11 @@ async def submit_recovery(payload: RecoveryRequest, request: Request):
         from backend.services.engine.alpha_agent.factor_job_executor import (
             _request_date,
         )
-        from backend.services.engine.alpha_agent.llm_client import resolve_llm_config
+        from backend.services.engine.alpha_agent.llm_client import (
+            resolve_effective_llm_config,
+        )
 
-        config = resolve_llm_config()
+        config, _ = await resolve_effective_llm_config(user, tenant)
 
         def freeze_evaluation():
             if not alpha_router._universe_is_valid(

@@ -112,9 +112,11 @@ async def execute_document_organization(
         text = await asyncio.to_thread(
             _read_source, markdown_key, tenant_id=tenant_id, user_id=user_id
         )
-        from backend.services.engine.alpha_agent.llm_client import resolve_llm_config
+        from backend.services.engine.alpha_agent.llm_client import (
+            resolve_effective_llm_config,
+        )
 
-        config = resolve_llm_config()
+        config, _ = await resolve_effective_llm_config(user_id, tenant_id)
         if config is None:
             raise OrganizeError("LLM 整理服务未配置，请联系管理员")
         base_chat = _default_chat_factory(config)

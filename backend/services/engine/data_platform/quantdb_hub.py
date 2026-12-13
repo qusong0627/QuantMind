@@ -395,6 +395,11 @@ class QuantDBDataHub:
             return []
         return sorted(dates)
 
+    def latest_partition_date(self, rel_path: str) -> str | None:
+        """返回指定相对目录下的最新分区日期（YYYYMMDD），无分区时返回 None。"""
+        dates = self._partition_dates(rel_path)
+        return dates[-1] if dates else None
+
     def partition_columns(self, rel_path: str, dt: str) -> set[str]:
         """指定分区的列名集合（只读 parquet footer，不扫数据行）。
 

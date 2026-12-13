@@ -137,6 +137,21 @@ print(json.dumps(files))
     }
 
 
+def _should_use_local_factor_fallback() -> bool:
+    """OSS 单容器无独立 Docker 沙箱镜像/入口时，自动启用本地独立子进程因子评估。"""
+    flag = os.getenv("STRATEGY_LAB_LOCAL_FALLBACK", "").strip().lower()
+    if flag in {"0", "false", "no", "off"}:
+        return False
+    if flag in {"1", "true", "yes", "on"}:
+        return True
+    entrypoint = Path(__file__).resolve().parents[3] / "shared" / "sandbox_entrypoint.py"
+    if not entrypoint.is_file():
+        return True
+    if os.name == "posix" and not Path("/var/run/docker.sock").exists():
+        return True
+    return False
+
+
 def run_container(
     payload: dict,
     timeout_sec: int,
@@ -146,14 +161,24 @@ def run_container(
     budget=None,
     lifecycle: dict | None = None,
 ) -> tuple[int, dict[str, bytes], str]:
+    sandbox_mode = payload.get("_sandbox_mode", "lab")
+    if sandbox_mode == "factor" and _should_use_local_factor_fallback():
+        from .local_factor_runner import run_local_factor_sandbox
+
+        if lifecycle is not None:
+            lifecycle.setdefault("cleanup_confirmed", True)
+            lifecycle.setdefault("intent_recorded", False)
+        return run_local_factor_sandbox(
+            payload, timeout_sec=timeout_sec, cancel_event=cancel_event
+        )
+
     # OSS-ADAPT: OSS 单容器无 docker 沙箱/远端挖掘节点，保留 API 签名，
-    # 执行入口直接 raise（降级为本地 subprocess 的 worker 链在 OSS 不存在）。
+    # 执行入口直接 raise。
     try:
         import docker
     except ImportError as exc:
         raise RuntimeError("OSS 单容器不支持远端挖掘节点：docker 沙箱不可用") from exc
 
-    sandbox_mode = payload.get("_sandbox_mode", "lab")
     if sandbox_mode not in {
         "lab",
         "factor",
@@ -353,23 +378,27 @@ def run_container(
         daemon_id = str(client.info().get("ID") or "") if lease is not None else ""
         related_containers = [{"name": keeper_name, "labels": keeper_labels}]
         if lease is not None:
-            from backend.services.engine.routers.ai_ide.resource_budget import (
-                record_container_intent,
-            )
+            try:
+                from backend.services.engine.routers.ai_ide.resource_budget import (
+                    record_container_intent,
+                )
+            except ImportError:
+                record_container_intent = None
 
-            if not daemon_id or not record_container_intent(
-                lease,
-                daemon_id=daemon_id,
-                container_name=sandbox_name,
-                labels=labels,
-                related_containers=related_containers,
-                volume_name=volume_name,
-                volume_labels=keeper_labels,
-                budget=budget,
-            ):
-                raise RuntimeError("Could not persist Strategy Lab container intent")
-            lifecycle["intent_recorded"] = True
-            lifecycle["cleanup_confirmed"] = False
+            if record_container_intent is not None:
+                if not daemon_id or not record_container_intent(
+                    lease,
+                    daemon_id=daemon_id,
+                    container_name=sandbox_name,
+                    labels=labels,
+                    related_containers=related_containers,
+                    volume_name=volume_name,
+                    volume_labels=keeper_labels,
+                    budget=budget,
+                ):
+                    raise RuntimeError("Could not persist Strategy Lab container intent")
+                lifecycle["intent_recorded"] = True
+                lifecycle["cleanup_confirmed"] = False
             if cancel_event is not None and cancel_event.is_set():
                 raise SandboxExecutionCancelled(
                     "Sandbox execution cancelled before Docker create"

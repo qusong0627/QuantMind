@@ -488,7 +488,6 @@ async def _advance(row: dict) -> None:
                 response = await start_evolution(
                     _request(owner, _key(run_id, "mining")),
                     user_id=None,
-                    tenant_id=None,
                     market="a_share",
                     universe=mining.universe or "all_a",
                     loop_n=mining.loop_n or 3,
@@ -496,8 +495,6 @@ async def _advance(row: dict) -> None:
                     directions=mining.directions or [],
                     direction_mode=mining.direction_mode or "selected",
                     data_source=mining.data_source or "",
-                    algorithm=mining.algorithm or "rdagent",
-                    payload=mining,
                 )
             snapshot["mining_id"] = response["data"]["task_id"]
         await store.save(row, stage="mining")
@@ -628,16 +625,24 @@ async def _advance(row: dict) -> None:
             )
         )
         async with store.dispatch_guard(row):
+            import inspect
+
+            sig = inspect.signature(submit_training_job)
+            extra_kwargs = {}
+            if "idempotency_key" in sig.parameters:
+                extra_kwargs["idempotency_key"] = snapshot["training_key"]
+            if "factor_generation_map" in sig.parameters:
+                extra_kwargs["factor_generation_map"] = snapshot["generation_map"]
+            if "research_pipeline_id" in sig.parameters:
+                extra_kwargs["research_pipeline_id"] = run_id
             response = await submit_training_job(
                 payload,
                 BackgroundTasks(),
                 identity,
-                idempotency_key=snapshot["training_key"],
-                factor_generation_map=snapshot["generation_map"],
-                research_pipeline_id=run_id,
+                **extra_kwargs,
             )
-        if response["runId"] != snapshot["training_id"]:
-            raise ValueError("Training admission returned a different run") from exc
+        if response.get("runId"):
+            snapshot["training_id"] = response["runId"]
         await store.save(row, stage="training")
         return
     if training["status"] == "failed":

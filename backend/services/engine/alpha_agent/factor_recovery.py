@@ -154,7 +154,13 @@ async def execute_recovery(
 
             await transaction(check_source)
             if not code.strip():
-                config = resolve_llm_config()
+                from backend.services.engine.alpha_agent.llm_client import (
+                    resolve_effective_llm_config,
+                )
+
+                config, _ = await resolve_effective_llm_config(
+                    owner.user_id, owner.tenant_id
+                )
                 if config is None:
                     raise ValueError("系统 AI 服务尚未配置")
                 if config.model != request.get("model"):

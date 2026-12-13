@@ -643,7 +643,9 @@ class RDAgentFactorPersistence:
 
         icir / rank_icir 不是表字段，写入 metadata_json（前端从 metadata 读取）。
         """
-        fields: dict[str, Any] = {"updated_at": datetime.now()}
+        from backend.shared.utc_datetime import utc_now
+
+        fields: dict[str, Any] = {"updated_at": utc_now()}
         if status is not None:
             fields["status"] = status
         if ic_value is not None:

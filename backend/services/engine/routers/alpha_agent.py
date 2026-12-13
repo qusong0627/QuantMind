@@ -2755,18 +2755,25 @@ def _resolve_factor_panel_path_for_market(
     factor_code: str | None = None,
     datasets: object = None,
 ) -> str | None:
-    """解析函数式因子回测可用的公共 Parquet 面板路径。
+    """解析函数式因子回测可用的公共 Parquet 面板路径（按市场隔离 + 文件锁防并发覆写）。
 
     优先复用白名单目录下已有的 parquet；若仅存在 H5 缓存则按需原子转换为
-    `/data/quantdb/.panel_cache/daily_pv_all.parquet` 供沙箱只读挂载。
+    `/data/quantdb/.panel_cache/<market>.parquet` 供沙箱只读挂载。
     """
     del factor_code, datasets
+    safe_market = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in (market or "a_share"))
+    filename = "daily_pv_all.parquet" if safe_market == "a_share" else f"daily_pv_{safe_market}.parquet"
     parquet_candidates = [
-        Path("/data/quantdb/.panel_cache/daily_pv_all.parquet"),
-        Path("/data/mining_cache/panels/daily_pv_all.parquet"),
-        Path("/app/alphaagent/scenarios/qlib/experiment/factor_data_template/daily_pv_all.parquet"),
-        Path("/app/db/cn_data/daily_pv.parquet"),
+        Path("/data/quantdb/.panel_cache") / filename,
+        Path("/data/mining_cache/panels") / filename,
     ]
+    if safe_market == "a_share":
+        parquet_candidates.extend(
+            [
+                Path("/app/alphaagent/scenarios/qlib/experiment/factor_data_template/daily_pv_all.parquet"),
+                Path("/app/db/cn_data/daily_pv.parquet"),
+            ]
+        )
     h5_path_str = _resolve_factor_h5_path_for_market(market)
     h5_mtime = Path(h5_path_str).stat().st_mtime if h5_path_str else 0.0
     for candidate in parquet_candidates:
@@ -2774,19 +2781,51 @@ def _resolve_factor_panel_path_for_market(
             return str(candidate)
     if not h5_path_str:
         return None
-    target = Path("/data/quantdb/.panel_cache/daily_pv_all.parquet")
+    target = Path("/data/quantdb/.panel_cache") / filename
+    lock_fh = None
+    tmp: Path | None = None
     try:
+        import uuid
         import pandas as pd
 
         target.parent.mkdir(parents=True, exist_ok=True)
-        tmp = target.with_suffix(".parquet.tmp")
+        try:
+            import fcntl
+
+            lock_fh = open(str(target) + ".lock", "w")
+            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+        except ImportError:
+            lock_fh = None
+
+        if target.is_file() and target.stat().st_mtime >= h5_mtime:
+            return str(target)
+
+        tmp = target.with_name(f"{target.stem}.{os.getpid()}.{uuid.uuid4().hex[:8]}.parquet.tmp")
         df = pd.read_hdf(h5_path_str)
         df.to_parquet(tmp)
         os.replace(tmp, target)
+        tmp = None
         return str(target)
     except Exception as exc:
         logger.warning("Failed to build parquet panel cache from %s: %s", h5_path_str, exc)
         return None
+    finally:
+        if tmp is not None and tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+        if lock_fh is not None:
+            try:
+                import fcntl
+
+                fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+            except Exception:
+                pass
+            try:
+                lock_fh.close()
+            except Exception:
+                pass
 
 
 async def _run_lightweight_backtest(

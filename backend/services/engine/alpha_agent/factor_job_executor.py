@@ -405,9 +405,11 @@ def execute_factor_backtest(
         raise RuntimeError("Fewer than 100 finite factor/return observations remain")
     factor_values = factor_values.iloc[np.flatnonzero(valid)]
     return_values = return_values.iloc[np.flatnonzero(valid)]
-    ic_mean, rank_ic_median, icir, observations = (
-        alpha_router._vectorized_daily_spearman_ic(factor_values, return_values)
-    )
+    ic_result = alpha_router._vectorized_daily_spearman_ic(factor_values, return_values)
+    if len(ic_result) == 5:
+        ic_mean, rank_ic_median, icir, _rank_icir, observations = ic_result
+    else:
+        ic_mean, rank_ic_median, icir, observations = ic_result
     if observations <= 0:
         raise RuntimeError("Daily information coefficient could not be computed")
 

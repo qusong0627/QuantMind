@@ -533,7 +533,24 @@ class RDLoopWrapper:
             self._link_h5(cache_path, output_path)
             return True
 
+        os.makedirs(cache_dir, exist_ok=True)
+        lock_fh = None
+        tmp_path: str | None = None
         try:
+            try:
+                import fcntl
+
+                lock_fh = open(cache_path + ".lock", "w")
+                fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+            except ImportError:
+                lock_fh = None
+
+            # 持锁后二次校验，避免并发任务重复全量重建
+            if os.path.exists(cache_path) and self._h5_cache_fresh(quantdb_dir, cache_path):
+                logger.info("[%s] h5 cache hit after lock: %s", self.market, cache_path)
+                self._link_h5(cache_path, output_path)
+                return True
+
             from backend.services.engine.data_platform.quantdb_hub import QuantDBDataHub
             hub = QuantDBDataHub(quantdb_dir)
             if not hub.available:
@@ -556,7 +573,7 @@ class RDLoopWrapper:
             import numpy as np
 
             symbols = [str(s) for s in symbols]
-            start_d, end_d = date(2020, 1, 1), date(2026, 12, 31)
+            start_d, end_d = date(2020, 1, 1), date.today()
 
             # 批量读取：一次查全部 symbol，避免逐股票 N 次分区扫描
             # （早期实现对 ~5400 只股票各查 2 次，单次生成需 40 分钟以上）
@@ -625,10 +642,13 @@ class RDLoopWrapper:
             )
             combined = combined.sort_index()
 
+            import uuid
+
             os.makedirs(cache_dir, exist_ok=True)
-            tmp_path = cache_path + ".tmp"
+            tmp_path = f"{cache_path}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
             combined.to_hdf(tmp_path, key="data", mode="w")
             os.replace(tmp_path, cache_path)
+            tmp_path = None
             self._link_h5(cache_path, output_path)
             logger.info(
                 "[%s] Generated enriched h5 from parquet: %s (%d rows, %d cols)",
@@ -639,6 +659,23 @@ class RDLoopWrapper:
         except Exception as exc:
             logger.error("[%s] Failed to generate h5 from parquet: %s", self.market, exc)
             return self._use_stale_cache(cache_path, output_path)
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+            if lock_fh is not None:
+                try:
+                    import fcntl
+
+                    fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+                except Exception:
+                    pass
+                try:
+                    lock_fh.close()
+                except Exception:
+                    pass
 
     def _merge_enrich(
         self,

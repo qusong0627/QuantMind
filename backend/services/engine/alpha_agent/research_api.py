@@ -137,7 +137,9 @@ async def handle_explain(factor_id: str, request: Request):
     previous = await _existing(owner, key, "explain", {"factor_id": factor_id})
     if previous:
         return _response(previous)
-    config, _ = await alpha_router._resolve_effective_llm_config()
+    config, _ = await alpha_router._resolve_effective_llm_config(
+        owner.user_id, owner.tenant_id
+    )
     if config is None:
         raise HTTPException(status_code=412, detail="系统尚未配置 AI 服务")
     source = _source(factor)
@@ -273,7 +275,9 @@ async def handle_decompose(payload, request: Request):
         user_id=owner.user_id,
     ):
         raise HTTPException(status_code=400, detail="本人股票池不存在或不可用")
-    config, _ = await alpha_router._resolve_effective_llm_config()
+    config, _ = await alpha_router._resolve_effective_llm_config(
+        owner.user_id, owner.tenant_id
+    )
     if config is None:
         raise HTTPException(status_code=412, detail="系统尚未配置 AI 服务")
     try:

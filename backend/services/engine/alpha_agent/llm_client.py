@@ -229,21 +229,21 @@ async def resolve_effective_llm_config(
     return None, "none"
 
 
-async def chat(
+async def chat_with_meta(
     messages: list[dict[str, str]],
     *,
     max_tokens: int = 500,
     temperature: float = 0.3,
     timeout: float = 30,
     config: LLMConfig | None = None,
-) -> str:
-    """调用 LLM 返回纯文本。messages 为 [{role, content}, ...]。
-
-    config 不传时从环境变量解析；调用方可显式传入（如用户 Profile 中的 Key）。
-    """
+    extra_body: dict | None = None,
+) -> tuple[str, dict]:
+    """调用 LLM 返回 (纯文本, 元信息)，元信息含 finish_reason / has_reasoning / usage。"""
     cfg = config or resolve_llm_config()
     if cfg is None:
-        raise RuntimeError("未配置可用的 LLM API Key（DEEPSEEK_API_KEY / AI_IDE_LLM_API_KEY / OPENAI_API_KEY 均为空或占位符）")
+        raise RuntimeError(
+            "未配置可用的 LLM API Key（DEEPSEEK_API_KEY / AI_IDE_LLM_API_KEY / OPENAI_API_KEY 均为空或占位符）"
+        )
 
     async with httpx.AsyncClient(timeout=timeout) as client:
         if cfg.protocol == "anthropic":
@@ -257,6 +257,10 @@ async def chat(
             }
             if sys_msgs:
                 payload["system"] = "\n\n".join(sys_msgs)
+            if isinstance(extra_body, dict):
+                for k, v in extra_body.items():
+                    if k not in payload:
+                        payload[k] = v
             resp = await client.post(
                 f"{cfg.base_url.rstrip('/')}/v1/messages",
                 headers={
@@ -275,6 +279,10 @@ async def chat(
                 "max_tokens": max_tokens,
                 "temperature": temperature,
             }
+            if isinstance(extra_body, dict):
+                for k, v in extra_body.items():
+                    if k not in payload:
+                        payload[k] = v
             resp = await client.post(
                 openai_chat_url(cfg.base_url),
                 headers={
@@ -288,5 +296,49 @@ async def chat(
         resp.raise_for_status()
         data = resp.json()
         if cfg.protocol == "anthropic":
-            return "".join(b.get("text", "") for b in data.get("content", []))
-        return data["choices"][0]["message"]["content"]
+            blocks = data.get("content", []) or []
+            text_out = "".join(
+                b.get("text", "") for b in blocks if isinstance(b, dict) and b.get("type", "text") == "text"
+            )
+            has_reasoning = any(
+                isinstance(b, dict) and b.get("type") in {"thinking", "reasoning"}
+                for b in blocks
+            )
+            stop_reason = data.get("stop_reason")
+            finish_reason = "length" if stop_reason == "max_tokens" else stop_reason
+            return text_out, {
+                "finish_reason": finish_reason,
+                "has_reasoning": has_reasoning,
+                "usage": data.get("usage") or {},
+            }
+        choice = (data.get("choices") or [{}])[0] or {}
+        message = choice.get("message") or {}
+        text_out = message.get("content") or ""
+        has_reasoning = bool(message.get("reasoning_content") or message.get("reasoning"))
+        return text_out, {
+            "finish_reason": choice.get("finish_reason"),
+            "has_reasoning": has_reasoning,
+            "usage": data.get("usage") or {},
+        }
+
+
+async def chat(
+    messages: list[dict[str, str]],
+    *,
+    max_tokens: int = 500,
+    temperature: float = 0.3,
+    timeout: float = 30,
+    config: LLMConfig | None = None,
+) -> str:
+    """调用 LLM 返回纯文本。messages 为 [{role, content}, ...]。
+
+    config 不传时从环境变量解析；调用方可显式传入（如用户 Profile 中的 Key）。
+    """
+    text_out, _ = await chat_with_meta(
+        messages,
+        max_tokens=max_tokens,
+        temperature=temperature,
+        timeout=timeout,
+        config=config,
+    )
+    return text_out
