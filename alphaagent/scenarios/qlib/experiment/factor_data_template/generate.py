@@ -14,7 +14,7 @@ data["$return"] = data.groupby(level=0)["$close"].pct_change().fillna(0)
 
 print(data)
 
-data.to_hdf("./daily_pv_all.h5", key="data")
+data.to_parquet("./daily_pv_all.parquet", index=True)
 
 fields = ["$open", "$close", "$high", "$low", "$volume"]  # , "$amount", "$turn", "$pettm", "$pbmrq"
 data = (
@@ -32,4 +32,4 @@ data = (
 # 计算收益率
 data["$return"] = data.groupby(level=0)["$close"].pct_change().fillna(0)
 print(data)
-data.to_hdf("./daily_pv_debug.h5", key="data")
+data.to_parquet("./daily_pv_debug.parquet", index=True)

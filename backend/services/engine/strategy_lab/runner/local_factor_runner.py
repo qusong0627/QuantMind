@@ -70,17 +70,19 @@ os.chdir(str(workdir))
 
 parquet_path = req.get("factor_data_path")
 h5_fallback = req.get("factor_h5_path")
-if h5_fallback and Path(h5_fallback).is_file():
-    try:
-        os.symlink(h5_fallback, workdir / "daily_pv.h5")
-    except OSError:
-        shutil.copy2(h5_fallback, workdir / "daily_pv.h5")
+needs_legacy_h5 = ("read_hdf" in code) or (".h5" in code)
 if parquet_path and Path(parquet_path).is_file():
     try:
         os.symlink(parquet_path, workdir / "daily_pv.parquet")
     except OSError:
         shutil.copy2(parquet_path, workdir / "daily_pv.parquet")
-    if not (workdir / "daily_pv.h5").exists():
+if needs_legacy_h5:
+    if h5_fallback and Path(h5_fallback).is_file():
+        try:
+            os.symlink(h5_fallback, workdir / "daily_pv.h5")
+        except OSError:
+            shutil.copy2(h5_fallback, workdir / "daily_pv.h5")
+    elif parquet_path and Path(parquet_path).is_file() and not (workdir / "daily_pv.h5").exists():
         df_tmp = pd.read_parquet(parquet_path)
         df_tmp.to_hdf(str(workdir / "daily_pv.h5"), key="data", mode="w")
 
@@ -88,10 +90,10 @@ ns = {"__name__": "__main__", "pd": pd, "np": np}
 exec(compile(code, "<factor>", "exec"), ns)
 
 factor_df = None
-if (workdir / "result.h5").is_file():
-    factor_df = pd.read_hdf(str(workdir / "result.h5"))
-elif (workdir / "result.parquet").is_file():
+if (workdir / "result.parquet").is_file():
     factor_df = pd.read_parquet(str(workdir / "result.parquet"))
+elif (workdir / "result.h5").is_file():
+    factor_df = pd.read_hdf(str(workdir / "result.h5"))
 else:
     calc_fns = [
         v for k, v in ns.items()
@@ -106,12 +108,15 @@ else:
             pass
     if factor_df is None:
         for f in sorted(workdir.iterdir()):
+            if f.suffix == ".parquet" and f.name != "daily_pv.parquet":
+                factor_df = pd.read_parquet(str(f))
+                break
             if f.suffix == ".h5" and f.name != "daily_pv.h5":
                 factor_df = pd.read_hdf(str(f))
                 break
 
 if factor_df is None:
-    raise RuntimeError("Factor code produced no result.h5 or DataFrame output")
+    raise RuntimeError("Factor code produced no result.parquet/result.h5 or DataFrame output")
 if isinstance(factor_df, pd.DataFrame):
     factor_s = factor_df.iloc[:, 0]
 else:

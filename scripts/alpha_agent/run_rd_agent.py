@@ -118,11 +118,12 @@ def compute_factor_ic(
 
     Args:
         factor_code: 因子源码（含 calculate_*）
-        data_path: daily_pv.h5 路径
+        data_path: daily_pv.parquet（或历史 daily_pv.h5）路径
         start/end: 可选回测窗口（YYYY-MM-DD）；给定时只在该窗口内计算 IC
 
     Returns dict with: ic, rank_ic, icir, rank_icir (or empty dict on failure)
     """
+    import shutil
     import tempfile
     import subprocess
     import sys
@@ -130,52 +131,60 @@ def compute_factor_ic(
     if not factor_code or not Path(data_path).exists():
         return {}
 
+    is_parquet = str(data_path).endswith(".parquet")
+
     # Create a temporary script that executes the factor code and computes IC
     script = f"""
 import pandas as pd
 import numpy as np
-import sys, os, tempfile, traceback
-
-os.chdir(tempfile.gettempdir())
-
-# 清理上一因子残留的结果文件，避免误读陈旧 result.h5
-for _f in list(os.listdir('.')):
-    if _f.endswith('.h5') and _f != 'daily_pv.h5':
-        try:
-            os.remove(_f)
-        except OSError:
-            pass
+import sys, os, traceback
 
 try:
     # Execute factor code（用 repr 内联，避免多行代码缩进破坏 try 结构）
     exec({factor_code!r}, globals())
 
-    # 若因子代码未自执行（无 __main__ 守卫）或未产出 result.h5，则显式调用 calculate_*()
-    _has_result = any(f.endswith('.h5') and 'result' in f.lower() for f in os.listdir('.'))
+    # 若因子代码未自执行（无 __main__ 守卫）或未产出 result.parquet/result.h5，则显式调用 calculate_*()
+    _has_result = any(
+        (f.endswith('.parquet') or f.endswith('.h5')) and 'result' in f.lower()
+        for f in os.listdir('.')
+    )
     if not _has_result:
         _fns = [v for k, v in globals().items() if k.startswith('calculate_') and callable(v)]
         if _fns:
             _res = _fns[0]()
-            if _res is not None and hasattr(_res, 'to_hdf'):
-                _res.to_hdf('result.h5', key='data', mode='w')
+            if _res is not None and hasattr(_res, 'to_parquet'):
+                _res.to_parquet('result.parquet', index=True)
 
-    # Find the result H5 file
-    result_files = [f for f in os.listdir('.') if f.endswith('.h5') and 'result' in f.lower()]
+    # 优先读取 result.parquet，兼容历史 result.h5
+    result_files = [
+        f for f in sorted(os.listdir('.'))
+        if f.endswith('.parquet') and 'result' in f.lower()
+    ]
     if not result_files:
-        # Try to find any .h5 file that's not the input
-        result_files = [f for f in os.listdir('.') if f.endswith('.h5') and f != 'daily_pv.h5']
+        result_files = [
+            f for f in sorted(os.listdir('.'))
+            if f.endswith('.h5') and 'result' in f.lower()
+        ]
+    if not result_files:
+        result_files = [
+            f for f in sorted(os.listdir('.'))
+            if (f.endswith('.parquet') and f != 'daily_pv.parquet')
+            or (f.endswith('.h5') and f != 'daily_pv.h5')
+        ]
 
     if not result_files:
         print("NO_RESULT_FILE")
         sys.exit(1)
 
-    factor_df = pd.read_hdf(result_files[0])
+    _rf = result_files[0]
+    factor_df = pd.read_parquet(_rf) if _rf.endswith('.parquet') else pd.read_hdf(_rf)
     if factor_df.empty:
         print("EMPTY_FACTOR")
         sys.exit(1)
 
     # Load price data for returns
-    price_df = pd.read_hdf("{data_path}")
+    _dp = {str(data_path)!r}
+    price_df = pd.read_parquet(_dp) if _dp.endswith('.parquet') else pd.read_hdf(_dp)
     # 可选：切片到回测窗口（end=最新交易日，start=end-N年）
     _start = {start!r}
     _end = {end!r}
@@ -298,24 +307,23 @@ except Exception as e:
 """
 
     try:
-        with tempfile.NamedTemporaryFile(mode='w', suffix='.py', delete=False, dir='/tmp') as f:
-            f.write(script)
-            script_path = f.name
+        with tempfile.TemporaryDirectory(prefix="qm_ic_") as workdir:
+            work_path = Path(workdir)
+            script_path = work_path / "_eval_ic.py"
+            script_path.write_text(script, encoding="utf-8")
 
-        # Copy data file to /tmp for the script (factor code expects 'daily_pv.h5')
-        import shutil
-        tmp_data = '/tmp/daily_pv.h5'
-        if not os.path.exists(tmp_data):
-            shutil.copy2(data_path, tmp_data)
-        elif os.path.getmtime(data_path) > os.path.getmtime(tmp_data):
-            shutil.copy2(data_path, tmp_data)
+            # 独立工作目录中硬链/软链输入面板（避免多任务并发污染 /tmp）
+            target_name = "daily_pv.parquet" if is_parquet else "daily_pv.h5"
+            link_target = work_path / target_name
+            try:
+                os.symlink(os.path.abspath(data_path), link_target)
+            except OSError:
+                shutil.copy2(data_path, link_target)
 
-        result = subprocess.run(
-            [sys.executable, script_path],
-            capture_output=True, text=True, timeout=120, cwd='/tmp'
-        )
-
-        os.unlink(script_path)
+            result = subprocess.run(
+                [sys.executable, str(script_path)],
+                capture_output=True, text=True, timeout=120, cwd=workdir
+            )
 
         output = result.stdout + result.stderr
         metrics = {}
@@ -407,20 +415,28 @@ def main():
 
         # Persist 因子 + 回填 IC —— 必须在同一事件循环内完成，
         # 否则跨 asyncio.run 复用 DB engine 会报 "attached to a different loop"。
-        # 数据路径优先本次任务实际生成的 daily_pv.h5（A股由 _ensure_data_file 生成）。
+        # 数据路径优先本次任务实际生成的 daily_pv.parquet（A股由 _ensure_data_file 生成）。
         market_data_paths = {
-            "crypto": "/app/db/crypto_data/5min_pv.h5",
-            "hong_kong": "/app/db/hk_data/daily_pv.h5",
-            "us_stock": "/app/db/us_data/daily_pv.h5",
-            "futures": "/app/db/futures_data/daily_pv.h5",
+            "crypto": "/app/db/crypto_data/5min_pv.parquet",
+            "hong_kong": "/app/db/hk_data/daily_pv.parquet",
+            "us_stock": "/app/db/us_data/daily_pv.parquet",
+            "futures": "/app/db/futures_data/daily_pv.parquet",
         }
-        local_h5 = Path(log_dir) / "git_ignore_folder" / "factor_implementation_source_data" / "daily_pv.h5"
-        if local_h5.exists():
-            data_path = str(local_h5)
+        local_panel = (
+            Path(log_dir)
+            / "git_ignore_folder"
+            / "factor_implementation_source_data"
+            / "daily_pv.parquet"
+        )
+        shared_panel = Path("/data/quantdb/.panel_cache/daily_pv_all.parquet")
+        if local_panel.exists():
+            data_path = str(local_panel)
+        elif args.market == "a_share" and shared_panel.exists():
+            data_path = str(shared_panel)
         else:
             data_path = market_data_paths.get(
                 args.market,
-                "/app/alphaagent/scenarios/qlib/experiment/factor_data_template/daily_pv_all.h5",
+                "/app/alphaagent/scenarios/qlib/experiment/factor_data_template/daily_pv_all.parquet",
             )
         logger.info("IC data path resolved: %s (exists=%s)", data_path, Path(data_path).exists())
 
@@ -476,7 +492,7 @@ def main():
                             metadata.update({
                                 "icir": metrics.get("icir", 0),
                                 "rank_icir": metrics.get("rank_icir", 0),
-                                "data_source": "task_h5",
+                                "data_source": "task_parquet",
                             })
                             logger.info(
                                 "  %s: IC=%.4f, RankIC=%.4f, ICIR=%.4f",

@@ -110,7 +110,7 @@ class FactorFBWorkspace(FBWorkspace):
         if call_factor_py is True:
             4. execute the code
         else:
-            4. generate a script from template to import the factor.py dump get the factor value to result.h5
+            4. generate a script from template to import the factor.py dump get the factor value to result.parquet
         5. read the factor value from the output file in the workspace path folder
         returns the execution feedback as a string and the factor value as a pandas dataframe
 
@@ -185,13 +185,13 @@ class FactorFBWorkspace(FBWorkspace):
                 else:
                     execution_error = CustomRuntimeError(execution_feedback)
 
-            workspace_output_file_path = self.workspace_path / "result.h5"
+            workspace_output_file_path = self.workspace_path / "result.parquet"
             if workspace_output_file_path.exists() and execution_success:
                 try:
-                    executed_factor_value_dataframe = pd.read_hdf(workspace_output_file_path)
+                    executed_factor_value_dataframe = pd.read_parquet(workspace_output_file_path)
                     execution_feedback += self.FB_OUTPUT_FILE_FOUND
                 except Exception as e:
-                    execution_feedback += f"Error found when reading hdf file: {e}"[:1000]
+                    execution_feedback += f"Error found when reading parquet file: {e}"[:1000]
                     executed_factor_value_dataframe = None
             else:
                 execution_feedback += self.FB_OUTPUT_FILE_NOT_FOUND

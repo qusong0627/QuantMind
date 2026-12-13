@@ -44,8 +44,8 @@ def split_chinese_name(description: str | None) -> tuple[str | None, str]:
         return None, text
     return name, text[match.end() :].lstrip()
 
-# QuantDB 富化列白名单（仅 A 股）：{源列名: 输出列名}，输出列在 h5 中加 "$" 前缀。
-# 这些列会随 daily_pv.h5 一起提供给 RD-Agent，LLM 可直接在因子表达式中引用
+# QuantDB 富化列白名单（仅 A 股）：{源列名: 输出列名}，输出列在 parquet 面板中加 "$" 前缀。
+# 这些列会随 daily_pv.parquet 一起提供给 RD-Agent，LLM 可直接在因子表达式中引用
 # （$<输出列名>），使因子能用上 QuantDB 的预计算技术指标/估值/资金流/筹码等富数据。
 _ENRICH_FEATURES_DAILY: dict[str, str] = {
     "rsi_14": "rsi_14",
@@ -251,13 +251,13 @@ class RDLoopWrapper:
             for k, v in env.items():
                 os.environ[k] = v
 
-            # 确保 daily_pv.h5 数据文件可用
+            # 确保 daily_pv.parquet 数据文件可用
             self._ensure_data_file(task_log_dir)
 
             # RD-Agent workspace / 数据目录对齐：设绝对路径 env 变量 + 切 cwd。
             # RD-Agent 的 FACTOR_COSTEER_SETTINGS.data_folder 与 workspace_path 默认用
             # Path.cwd() 相对解析（import 时冻结），必须显式指到 task_log_dir，
-            # 否则因子执行时找不到 daily_pv.h5（默认 workspace 在 /tmp/git_ignore_folder/...）。
+            # 否则因子执行时找不到 daily_pv.parquet（默认 workspace 在 /tmp/git_ignore_folder/...）。
             if task_log_dir:
                 os.environ["WORKSPACE_PATH"] = task_log_dir
                 os.environ["FACTOR_CoSTEER_data_folder"] = os.path.join(
@@ -325,11 +325,11 @@ class RDLoopWrapper:
         logger.info("[%s] Cancellation requested", self.market)
 
     def _ensure_data_file(self, task_log_dir: str = ""):
-        """确保 daily_pv.h5 数据文件和 Qlib 数据目录在 RD-Agent 期望的位置可用
+        """确保 daily_pv.parquet 数据文件和 Qlib 数据目录在 RD-Agent 期望的位置可用
 
         RD-Agent 的 subprocess 以 task_log_dir 为 cwd 运行，
         FACTOR_COSTEER_SETTINGS.data_folder (git_ignore_folder/factor_implementation_source_data)
-        相对于 cwd 解析。需要在 task_log_dir 下创建该目录并复制数据文件。
+        相对于 cwd 解析。需要在 task_log_dir 下创建该目录并链接/复制数据文件。
 
         同时确保对应的 Qlib provider_uri 目录可用。
         """
@@ -338,26 +338,26 @@ class RDLoopWrapper:
         # 根据市场选择数据源
         market_data_map = {
             "crypto": {
-                "source_all": "/app/db/crypto_data/5min_pv.h5",
-                "source_debug": "/app/db/crypto_data/5min_pv.h5",
+                "source_all": "/app/db/crypto_data/5min_pv.parquet",
+                "source_debug": "/app/db/crypto_data/5min_pv.parquet",
                 "qlib_source": "/app/db/qlib_data/crypto_data",
                 "qlib_target_name": "crypto_data",
             },
             "hong_kong": {
-                "source_all": "/app/db/hk_data/daily_pv.h5",
-                "source_debug": "/app/db/hk_data/daily_pv.h5",
+                "source_all": "/app/db/hk_data/daily_pv.parquet",
+                "source_debug": "/app/db/hk_data/daily_pv.parquet",
                 "qlib_source": "/app/db/qlib_data/hk_data",
                 "qlib_target_name": "hk_data",
             },
             "us_stock": {
-                "source_all": "/app/db/us_data/daily_pv.h5",
-                "source_debug": "/app/db/us_data/daily_pv.h5",
+                "source_all": "/app/db/us_data/daily_pv.parquet",
+                "source_debug": "/app/db/us_data/daily_pv.parquet",
                 "qlib_source": "/app/db/qlib_data/us_data",
                 "qlib_target_name": "us_data",
             },
             "futures": {
-                "source_all": "/app/db/futures_data/daily_pv.h5",
-                "source_debug": "/app/db/futures_data/daily_pv.h5",
+                "source_all": "/app/db/futures_data/daily_pv.parquet",
+                "source_debug": "/app/db/futures_data/daily_pv.parquet",
                 "qlib_source": "/data/quantfutures/.qlib_cache/futures_data",
                 "qlib_target_name": "futures_data",
             },
@@ -365,8 +365,8 @@ class RDLoopWrapper:
 
         # 默认 A 股
         market_cfg = market_data_map.get(self.market, {
-            "source_all": "/app/alphaagent/scenarios/qlib/experiment/factor_data_template/daily_pv_all.h5",
-            "source_debug": "/app/alphaagent/scenarios/qlib/experiment/factor_data_template/daily_pv_debug.h5",
+            "source_all": "/app/alphaagent/scenarios/qlib/experiment/factor_data_template/daily_pv_all.parquet",
+            "source_debug": "/app/alphaagent/scenarios/qlib/experiment/factor_data_template/daily_pv_debug.parquet",
             "qlib_source": "/data/qlib/cn_data",
             "qlib_target_name": "cn_data",
         })
@@ -378,36 +378,36 @@ class RDLoopWrapper:
         base_dir = task_log_dir if task_log_dir else os.getcwd()
 
         # RD-Agent data folders (relative to subprocess cwd)
-        target_all = os.path.join(base_dir, "git_ignore_folder/factor_implementation_source_data/daily_pv.h5")
-        target_debug = os.path.join(base_dir, "git_ignore_folder/factor_implementation_source_data_debug/daily_pv.h5")
+        target_all = os.path.join(base_dir, "git_ignore_folder/factor_implementation_source_data/daily_pv.parquet")
+        target_debug = os.path.join(base_dir, "git_ignore_folder/factor_implementation_source_data_debug/daily_pv.parquet")
 
-        # A 股：优先从 QuantDB parquet 生成 .h5，失败则 fallback 到预生成文件
+        # A 股：优先从 QuantDB parquet 生成共享 parquet 面板，失败则 fallback 到预生成文件
         if self.market == "a_share":
             quantdb_dir = self._resolve_quantdb_dir()
-            h5_generated = False
+            panel_generated = False
             if quantdb_dir:
-                ok_all = self._generate_h5_from_parquet(quantdb_dir, target_all, debug=False)
-                ok_debug = self._generate_h5_from_parquet(quantdb_dir, target_debug, debug=True)
-                h5_generated = ok_all and ok_debug
-            if not h5_generated:
-                logger.warning("[%s] H5 generation failed or QuantDB dir missing, falling back to copy", self.market)
-                self._copy_h5_source(source_all, target_all, source_debug, target_debug)
+                ok_all = self._generate_panel_from_parquet(quantdb_dir, target_all, debug=False)
+                ok_debug = self._generate_panel_from_parquet(quantdb_dir, target_debug, debug=True)
+                panel_generated = ok_all and ok_debug
+            if not panel_generated:
+                logger.warning("[%s] Panel generation failed or QuantDB dir missing, falling back to copy", self.market)
+                self._copy_panel_source(source_all, target_all, source_debug, target_debug)
         elif self.market == "futures":
             # 期货：从 QuantFutures parquet 生成（无预生成文件，fut_ 前缀 instrument）
             futures_dir = self._resolve_market_data_dir("/data/quantfutures")
-            h5_generated = False
+            panel_generated = False
             if futures_dir.is_dir():
-                ok_all = self._generate_futures_h5(futures_dir, target_all, debug=False)
-                ok_debug = self._generate_futures_h5(futures_dir, target_debug, debug=True)
-                h5_generated = ok_all and ok_debug
-            if not h5_generated:
+                ok_all = self._generate_futures_panel(futures_dir, target_all, debug=False)
+                ok_debug = self._generate_futures_panel(futures_dir, target_debug, debug=True)
+                panel_generated = ok_all and ok_debug
+            if not panel_generated:
                 logger.warning(
-                    "[%s] Futures h5 generation failed or QuantFutures dir missing, falling back to copy",
+                    "[%s] Futures panel generation failed or QuantFutures dir missing, falling back to copy",
                     self.market,
                 )
-                self._copy_h5_source(source_all, target_all, source_debug, target_debug)
+                self._copy_panel_source(source_all, target_all, source_debug, target_debug)
         else:
-            self._copy_h5_source(source_all, target_all, source_debug, target_debug)
+            self._copy_panel_source(source_all, target_all, source_debug, target_debug)
 
         # Ensure Qlib provider_uri data is available at ~/.qlib/qlib_data/<market>
         qlib_source = market_cfg["qlib_source"]
@@ -480,20 +480,30 @@ class RDLoopWrapper:
         else:
             self._base_features_path = None
 
-    def _copy_h5_source(self, source_all, target_all, source_debug, target_debug):
-        """从预生成的 h5 文件复制。"""
+    def _copy_panel_source(self, source_all, target_all, source_debug, target_debug):
+        """从预生成的 parquet（或历史遗留 h5 自动转 parquet）复制到任务目录。"""
         for target, source in [(target_all, source_all), (target_debug, source_debug)]:
-            if not os.path.exists(source):
+            actual_source = source
+            if not os.path.exists(actual_source) and source.endswith(".parquet"):
+                legacy_h5 = source[:-8] + ".h5"
+                if os.path.exists(legacy_h5):
+                    actual_source = legacy_h5
+            if not os.path.exists(actual_source):
                 logger.warning("[%s] Source data file not found: %s", self.market, source)
                 continue
             target_dir = os.path.dirname(target)
             os.makedirs(target_dir, exist_ok=True)
-            if not os.path.exists(target) or os.path.getmtime(source) > os.path.getmtime(target):
+            if not os.path.exists(target) or os.path.getmtime(actual_source) > os.path.getmtime(target):
                 try:
-                    shutil.copy2(source, target)
-                    logger.info("[%s] Copied data file: %s -> %s", self.market, source, target)
+                    if actual_source.endswith(".h5") and target.endswith(".parquet"):
+                        df_legacy = pd.read_hdf(actual_source)
+                        df_legacy.to_parquet(target, index=True)
+                        logger.info("[%s] Converted legacy h5 to parquet: %s -> %s", self.market, actual_source, target)
+                    else:
+                        shutil.copy2(actual_source, target)
+                        logger.info("[%s] Copied data file: %s -> %s", self.market, actual_source, target)
                 except Exception as e:
-                    logger.warning("[%s] Failed to copy data file to %s: %s", self.market, target, e)
+                    logger.warning("[%s] Failed to prepare data file %s: %s", self.market, target, e)
 
     @staticmethod
     def _resolve_quantdb_dir() -> str | None:
@@ -529,31 +539,30 @@ class RDLoopWrapper:
         project_data = Path(__file__).resolve().parents[4] / "data" / Path(container_path).name
         return project_data
 
-    def _generate_h5_from_parquet(self, quantdb_dir: str, output_path: str, *, debug: bool = False) -> bool:
-        """从 QuantDB parquet 生成 RD-Agent 期望的 daily_pv.h5 文件。
+    def _generate_panel_from_parquet(self, quantdb_dir: str, output_path: str, *, debug: bool = False) -> bool:
+        """从 QuantDB parquet 生成 RD-Agent 期望的 daily_pv.parquet 面板文件。
 
-        H5 格式:
-        - Key: "data"
+        Parquet 格式:
         - Index: MultiIndex [datetime, instrument]
         - Columns: ["$open", "$high", "$low", "$close", "$volume", "$amount",
           "$factor", <QuantDB 富化列 ...>]
         - instrument 格式: Qlib 格式 sh600036
 
-        生成的富化文件先写入共享缓存 ``<quantdb_dir>/.h5_cache/``（按最新分区
-        自动失效），再硬链/软链到任务目录，避免每个挖掘任务重复生成 GB 级文件。
+        生成的富化面板先写入共享缓存 ``<quantdb_dir>/.panel_cache/``（按最新分区
+        自动失效），再硬链/软链到任务目录，避免每个挖掘任务重复生成。
 
         Returns:
-            True if h5 file was generated/already current, False on failure.
+            True if parquet panel was generated/already current, False on failure.
         """
-        cache_dir = os.path.join(quantdb_dir, ".h5_cache")
+        cache_dir = os.path.join(quantdb_dir, ".panel_cache")
         cache_path = os.path.join(
-            cache_dir, "daily_pv_debug.h5" if debug else "daily_pv_all.h5"
+            cache_dir, "daily_pv_debug.parquet" if debug else "daily_pv_all.parquet"
         )
 
         # 共享缓存命中：直接链接到任务目录（避免重复生成）
-        if os.path.exists(cache_path) and self._h5_cache_fresh(quantdb_dir, cache_path):
-            logger.info("[%s] h5 cache hit: %s", self.market, cache_path)
-            self._link_h5(cache_path, output_path)
+        if os.path.exists(cache_path) and self._panel_cache_fresh(quantdb_dir, cache_path):
+            logger.info("[%s] panel cache hit: %s", self.market, cache_path)
+            self._link_panel(cache_path, output_path)
             return True
 
         os.makedirs(cache_dir, exist_ok=True)
@@ -569,15 +578,15 @@ class RDLoopWrapper:
                 lock_fh = None
 
             # 持锁后二次校验，避免并发任务重复全量重建
-            if os.path.exists(cache_path) and self._h5_cache_fresh(quantdb_dir, cache_path):
-                logger.info("[%s] h5 cache hit after lock: %s", self.market, cache_path)
-                self._link_h5(cache_path, output_path)
+            if os.path.exists(cache_path) and self._panel_cache_fresh(quantdb_dir, cache_path):
+                logger.info("[%s] panel cache hit after lock: %s", self.market, cache_path)
+                self._link_panel(cache_path, output_path)
                 return True
 
             from backend.services.engine.data_platform.quantdb_hub import QuantDBDataHub
             hub = QuantDBDataHub(quantdb_dir)
             if not hub.available:
-                logger.error("[%s] QuantDBDataHub not available for h5 generation", self.market)
+                logger.error("[%s] QuantDBDataHub not available for panel generation", self.market)
                 return self._use_stale_cache(cache_path, output_path)
 
             # 获取股票列表
@@ -669,18 +678,18 @@ class RDLoopWrapper:
 
             os.makedirs(cache_dir, exist_ok=True)
             tmp_path = f"{cache_path}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
-            combined.to_hdf(tmp_path, key="data", mode="w")
+            combined.to_parquet(tmp_path, index=True)
             os.replace(tmp_path, cache_path)
             tmp_path = None
-            self._link_h5(cache_path, output_path)
+            self._link_panel(cache_path, output_path)
             logger.info(
-                "[%s] Generated enriched h5 from parquet: %s (%d rows, %d cols)",
+                "[%s] Generated enriched panel from parquet: %s (%d rows, %d cols)",
                 self.market, cache_path, len(combined), combined.shape[1],
             )
             return True
 
         except Exception as exc:
-            logger.error("[%s] Failed to generate h5 from parquet: %s", self.market, exc)
+            logger.error("[%s] Failed to generate panel from parquet: %s", self.market, exc)
             return self._use_stale_cache(cache_path, output_path)
         finally:
             if tmp_path and os.path.exists(tmp_path):
@@ -748,8 +757,8 @@ class RDLoopWrapper:
         except OSError:
             return 0.0
 
-    def _h5_cache_fresh(self, quantdb_dir: str, cache_path: str) -> bool:
-        """判断共享缓存是否仍是最新（K 线/features_daily/l1 最新分区均不晚于缓存）。"""
+    def _panel_cache_fresh(self, quantdb_dir: str, cache_path: str) -> bool:
+        """判断共享面板缓存是否仍是最新（K 线/features_daily/l1 最新分区均不晚于缓存）。"""
         try:
             cache_mtime = os.path.getmtime(cache_path)
         except OSError:
@@ -763,8 +772,8 @@ class RDLoopWrapper:
         return latest > 0 and cache_mtime >= latest
 
     @staticmethod
-    def _link_h5(src: str, dst: str) -> None:
-        """把共享缓存的 h5 链接（优先硬链）到任务目录，失败则复制。"""
+    def _link_panel(src: str, dst: str) -> None:
+        """把共享缓存的 parquet 面板链接（优先硬链）到任务目录，失败则复制。"""
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         try:
             if os.path.islink(dst) or os.path.exists(dst):
@@ -783,13 +792,13 @@ class RDLoopWrapper:
                 continue
             except Exception:
                 continue
-        logger.warning("[RDLoopWrapper] Failed to link/copy h5 %s -> %s", src, dst)
+        logger.warning("[RDLoopWrapper] Failed to link/copy panel %s -> %s", src, dst)
 
     def _use_stale_cache(self, cache_path: str, output_path: str) -> bool:
         """生成失败时回退到已有（可能过期）缓存，尽量不阻断任务。"""
         if os.path.exists(cache_path):
-            logger.warning("[%s] Reusing stale h5 cache: %s", self.market, cache_path)
-            self._link_h5(cache_path, output_path)
+            logger.warning("[%s] Reusing stale panel cache: %s", self.market, cache_path)
+            self._link_panel(cache_path, output_path)
             return True
         return False
 
@@ -802,10 +811,10 @@ class RDLoopWrapper:
             return f"{exchange.lower()}{code}"
         return s.lower()
 
-    def _generate_futures_h5(
+    def _generate_futures_panel(
         self, futures_dir: Path | str, output_path: str, *, debug: bool = False
     ) -> bool:
-        """从 QuantFutures parquet 生成 RD-Agent 的 daily_pv.h5。
+        """从 QuantFutures parquet 生成 RD-Agent 的 daily_pv.parquet。
 
         与 A 股版区别:
         - instrument 用 fut_ 前缀（对齐 QlibDataBuilder._MARKET_QLIB_PREFIX）
@@ -816,14 +825,14 @@ class RDLoopWrapper:
 
         if os.path.exists(output_path):
             try:
-                h5_mtime = os.path.getmtime(output_path)
+                panel_mtime = os.path.getmtime(output_path)
                 kline_dir = Path(futures_dir) / "1_kline_data" / "daily_forward"
                 if kline_dir.is_dir():
                     partitions = sorted(d for d in os.listdir(kline_dir) if d.startswith("dt="))
                     if partitions:
                         latest_parquet = kline_dir / partitions[-1] / "data.parquet"
-                        if os.path.exists(latest_parquet) and os.path.getmtime(latest_parquet) > h5_mtime:
-                            logger.info("[%s] Parquet newer than h5, regenerating: %s", self.market, output_path)
+                        if os.path.exists(latest_parquet) and os.path.getmtime(latest_parquet) > panel_mtime:
+                            logger.info("[%s] Parquet newer than panel, regenerating: %s", self.market, output_path)
                         else:
                             return True
                     else:
@@ -840,7 +849,7 @@ class RDLoopWrapper:
 
             hub = QuantFuturesDataHub(Path(futures_dir))
             if not hub.available:
-                logger.error("[%s] QuantFuturesDataHub not available for h5 generation", self.market)
+                logger.error("[%s] QuantFuturesDataHub not available for panel generation", self.market)
                 return False
 
             # 期货无 instrument_detail parquet，从 daily_forward 分区推导 symbol 列表
@@ -869,7 +878,7 @@ class RDLoopWrapper:
 
             # 行情起点对齐 Qlib 因子训练窗口（2016 起量价完整）
             df = hub.fetch_daily_kline_batch(
-                symbol_list, date(2016, 1, 1), date(2026, 12, 31), adjust="qfq"
+                symbol_list, date(2016, 1, 1), date.today(), adjust="qfq"
             )
             if df is None or df.empty:
                 logger.error("[%s] No futures K-line data read", self.market)
@@ -906,15 +915,15 @@ class RDLoopWrapper:
             combined = combined.sort_index()
 
             os.makedirs(os.path.dirname(output_path), exist_ok=True)
-            combined.to_hdf(output_path, key="data", mode="w")
+            combined.to_parquet(output_path, index=True)
             logger.info(
-                "[%s] Generated futures h5 from parquet: %s (%d rows, %d symbols)",
+                "[%s] Generated futures panel from parquet: %s (%d rows, %d symbols)",
                 self.market, output_path, len(combined), len(symbol_list),
             )
             return True
 
         except Exception as exc:
-            logger.error("[%s] Failed to generate futures h5 from parquet: %s", self.market, exc)
+            logger.error("[%s] Failed to generate futures panel from parquet: %s", self.market, exc)
             return False
 
     @property
