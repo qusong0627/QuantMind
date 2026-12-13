@@ -43,6 +43,10 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--loop-n", type=int, default=int(os.getenv("RD_AGENT_LOOP_N", "3")))
     p.add_argument("--task-id", default=os.getenv("RD_AGENT_TASK_ID") or f"task_{uuid.uuid4().hex[:12]}")
     p.add_argument("--user-id", default=os.getenv("RD_AGENT_USER_ID", "system"))
+    p.add_argument(
+        "--tenant-id",
+        default=os.getenv("QM_FACTOR_TENANT_ID") or os.getenv("RD_AGENT_TENANT_ID") or "default",
+    )
     p.add_argument("--provider-uri", default=os.getenv("QLIB_PROVIDER_URI", "/data/qlib/cn_data"))
     p.add_argument("--log-dir", default=os.getenv("RD_AGENT_LOG_DIR", "/tmp/rdagent_logs"))
     p.add_argument("--dry-run", action="store_true", help="只校验环境，不真正调用 rdagent")
@@ -59,7 +63,12 @@ def configure_qlib_env(args: argparse.Namespace) -> None:
     Path(args.log_dir).mkdir(parents=True, exist_ok=True)
 
 
-async def persist_factors(task_id: str, user_id: str, factors: list[dict]) -> int:
+async def persist_factors(
+    task_id: str,
+    user_id: str,
+    factors: list[dict],
+    tenant_id: str | None = None,
+) -> int:
     """把候选因子写入 rd_agent_factors 表"""
     # 延迟导入，避免脚本独立运行时强制依赖 quantmind backend
     try:
@@ -75,6 +84,9 @@ async def persist_factors(task_id: str, user_id: str, factors: list[dict]) -> in
         return 0
 
     persistence = RDAgentFactorPersistence()
+    effective_tenant_id = (
+        (tenant_id or os.getenv("QM_FACTOR_TENANT_ID") or "").strip() or "default"
+    )
     saved = 0
     for f in factors:
         try:
@@ -83,6 +95,7 @@ async def persist_factors(task_id: str, user_id: str, factors: list[dict]) -> in
                 factor_name=f.get("factor_name") or f["factor_id"],
                 factor_code=f.get("factor_code", ""),
                 user_id=user_id,
+                tenant_id=effective_tenant_id,
                 metadata={
                     "task_id": task_id,
                     "loop_iteration": f.get("loop_iteration"),
@@ -190,7 +203,9 @@ async def main_async() -> int:
     factors = discover_factors_from_logs(args.log_dir, args.task_id)
     logger.info("从 %s 扫描到 %d 个候选因子", args.log_dir, len(factors))
 
-    saved = await persist_factors(args.task_id, args.user_id, factors)
+    saved = await persist_factors(
+        args.task_id, args.user_id, factors, tenant_id=args.tenant_id
+    )
     logger.info("写入 rd_agent_factors %d 条 (task_id=%s)", saved, args.task_id)
 
     # 标准输出 JSON 供 launcher 解析

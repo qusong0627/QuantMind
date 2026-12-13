@@ -58,11 +58,16 @@ async def persist_factors(factors: list[dict], task_id: str, user_id: str, marke
             if f.get("feedback"):
                 metadata["feedback"] = f["feedback"][:2000]
 
+            effective_tenant_id = (
+                (f.get("tenant_id") or os.getenv("QM_FACTOR_TENANT_ID") or "").strip()
+                or "default"
+            )
             await persistence.save_factor(
                 factor_id=factor_id,
                 factor_name=f["name"],
                 factor_code=f.get("code", ""),
                 user_id=user_id,
+                tenant_id=effective_tenant_id,
                 metadata=metadata,
                 market=market,
                 universe=universe,
@@ -332,12 +337,17 @@ def main():
     parser = argparse.ArgumentParser(description="QuantMind RD-Agent Multi-Market Runner")
     parser.add_argument("--task-id", required=True)
     parser.add_argument("--user-id", required=True)
+    parser.add_argument("--tenant-id", default="")
     parser.add_argument("--market", default="a_share", help="Market: a_share, crypto, hong_kong, us_stock, futures")
     parser.add_argument("--universe", default="csi300", help="Stock universe: csi300, csi500, csi1000, sse50, gem, star, csi800, all_a")
     parser.add_argument("--loop-n", type=int, default=5)
     parser.add_argument("--log-dir", default="")
     parser.add_argument("--direction", default="")
     args = parser.parse_args()
+    effective_tenant_id = (
+        (args.tenant_id or os.getenv("QM_FACTOR_TENANT_ID") or "").strip()
+        or "default"
+    )
 
     log_dir = args.log_dir or os.getenv("LOG_TRACE_PATH", "/tmp/rd_agent_logs")
     log_dir = str(Path(log_dir).resolve())
@@ -473,6 +483,7 @@ def main():
                         factor_name=f["name"],
                         factor_code=f.get("code", ""),
                         user_id=args.user_id,
+                        tenant_id=effective_tenant_id,
                         metadata=metadata,
                         market=args.market,
                         universe=args.universe,
@@ -492,6 +503,10 @@ def main():
 
         count = asyncio.run(_persist_and_metrics())
         logger.info("Persisted %d factors to database", count)
+        if factors and count == 0:
+            raise RuntimeError(
+                f"Discovered {len(factors)} factors but failed to persist any to database"
+            )
 
         # Write result JSON for launcher to read
         result_file = Path(log_dir) / "result.json"

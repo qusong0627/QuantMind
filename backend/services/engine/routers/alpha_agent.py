@@ -292,6 +292,7 @@ async def start_evolution(
     try:
         task_id = await launcher.start_evolution(
             auth_user_id,
+            tenant_id=auth_tenant_id,
             market=market,
             universe=universe,
             loop_n=loop_n,

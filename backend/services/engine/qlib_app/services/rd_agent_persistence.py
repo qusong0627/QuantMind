@@ -171,7 +171,7 @@ class RDAgentFactorPersistence:
                     "factor_name": factor_name,
                     "factor_code": factor_code,
                     "user_id": user_id,
-                    "tenant_id": tenant_id or "",
+                    "tenant_id": (tenant_id or "").strip() or "default",
                     "metadata_json": meta_json,
                     "market": market,
                     "universe": universe,

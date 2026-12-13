@@ -253,6 +253,7 @@ class AlphaAgentLauncher:
         self,
         user_id: str,
         *,
+        tenant_id: str | None = None,
         market: str = "a_share",
         universe: str = "csi300",
         loop_n: int = 5,
@@ -272,9 +273,11 @@ class AlphaAgentLauncher:
         assert_factor_mining_hardware()
 
         task_id = uuid.uuid4().hex[:16]
+        effective_tenant_id = (tenant_id or "").strip() or "default"
         task = EvolutionTask(
-            task_id=task_id, user_id=user_id, market=market,
-            universe=universe, loop_n=loop_n, data_source=data_source or "",
+            task_id=task_id, user_id=user_id, tenant_id=effective_tenant_id,
+            market=market, universe=universe, loop_n=loop_n,
+            data_source=data_source or "",
         )
         self._tasks[task_id] = task
 
@@ -887,8 +890,9 @@ class AlphaAgentLauncher:
             llm_overrides=llm_overrides,
         )
         # 本地执行路径：RD-Agent 子进程回调引擎沙箱控制面用的任务身份。
+        effective_tenant_id = (task.tenant_id or "").strip() or "default"
         env["QM_FACTOR_TASK_ID"] = task.task_id
-        env["QM_FACTOR_TENANT_ID"] = task.tenant_id
+        env["QM_FACTOR_TENANT_ID"] = effective_tenant_id
         env["QM_FACTOR_USER_ID"] = task.user_id
 
         # RD-Agent runner for all markets
@@ -900,6 +904,7 @@ class AlphaAgentLauncher:
             runner_script,
             "--task-id", task.task_id,
             "--user-id", task.user_id,
+            "--tenant-id", effective_tenant_id,
             "--loop-n", str(loop_n),
             "--log-dir", str(task_log_dir),
             "--direction", direction,

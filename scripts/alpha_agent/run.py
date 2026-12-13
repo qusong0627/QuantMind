@@ -190,11 +190,16 @@ async def persist_factors(factors: list[dict], task_id: str) -> int:
             if f.get("feedback"):
                 metadata["feedback"] = f["feedback"][:2000]
 
+            effective_tenant_id = (
+                (f.get("tenant_id") or os.getenv("QM_FACTOR_TENANT_ID") or "").strip()
+                or "default"
+            )
             await persistence.save_factor(
                 factor_id=factor_id,
                 factor_name=f["name"],
                 factor_code=f.get("code", ""),
                 user_id=f.get("user_id", "alpha_agent"),
+                tenant_id=effective_tenant_id,
                 metadata=metadata,
             )
             count += 1
@@ -214,6 +219,7 @@ def main():
     parser = argparse.ArgumentParser(description="QuantMind AlphaAgent Runner")
     parser.add_argument("--task-id", required=True, help="Task ID for tracking")
     parser.add_argument("--user-id", required=True, help="User ID")
+    parser.add_argument("--tenant-id", default="", help="Tenant ID")
     parser.add_argument("--seed", default="", help="Path to seed/factor data template")
     parser.add_argument("--loop-n", type=int, default=3, help="Number of evolution loops")
     parser.add_argument("--provider-uri", default="", help="Qlib data provider URI")
@@ -258,9 +264,14 @@ def main():
             logger.info("  因子 %d: %s (表达式: %s)", i, f["name"],
                          f.get("formulation", "N/A")[:80] if f.get("formulation") else "无")
 
-        # Add user_id to factor data
+        # Add user_id / tenant_id to factor data
+        effective_tenant_id = (
+            (args.tenant_id or os.getenv("QM_FACTOR_TENANT_ID") or "").strip()
+            or "default"
+        )
         for f in factors:
             f["user_id"] = args.user_id
+            f["tenant_id"] = effective_tenant_id
 
         # Persist factors (sync wrapper for async)
         import asyncio
