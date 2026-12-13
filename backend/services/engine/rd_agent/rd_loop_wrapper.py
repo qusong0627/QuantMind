@@ -26,6 +26,24 @@ from .market_adapters.base import MarketAdapter
 
 logger = logging.getLogger(__name__)
 
+# LLM 在 description 开头标注的中文名：【中文名：5日反转】正文…
+_CHINESE_NAME_RE = re.compile(r"^【中文名[:：]\s*([^】\n]{1,20}?)】\s*")
+
+
+def split_chinese_name(description: str | None) -> tuple[str | None, str]:
+    """从 description 前缀解析中文名 → (中文名|None, 去前缀正文)。
+
+    解析失败（无前缀、无汉字、超长）一律回退 (None, 原文)，调用方用英文 key。
+    """
+    text = description or ""
+    match = _CHINESE_NAME_RE.match(text.strip())
+    if not match:
+        return None, text
+    name = match.group(1).strip()
+    if not name or not any("\u4e00" <= ch <= "\u9fff" for ch in name):
+        return None, text
+    return name, text[match.end() :].lstrip()
+
 # QuantDB 富化列白名单（仅 A 股）：{源列名: 输出列名}，输出列在 h5 中加 "$" 前缀。
 # 这些列会随 daily_pv.h5 一起提供给 RD-Agent，LLM 可直接在因子表达式中引用
 # （$<输出列名>），使因子能用上 QuantDB 的预计算技术指标/估值/资金流/筹码等富数据。
@@ -134,8 +152,13 @@ class RDLoopWrapper:
             "\n\n====== 语言要求 / Language Requirement ======\n"
             "所有因子的 description 字段必须使用中文撰写。"
             "hypothesis 和 reason 也请用中文。\n"
+            "每个因子的 description 必须以【中文名：XXX】开头，XXX 为该因子的中文名称"
+            "（4-12字，如“5日反转”“20日动量”，只用中文与数字，不加英文），之后再写中文描述正文。\n"
             "All factor descriptions MUST be written in Chinese (中文). "
             "Hypothesis and reason should also be in Chinese.\n"
+            "Each factor's description MUST start with 【中文名：XXX】 where XXX is a concise "
+            "Chinese name (4-12 characters, Chinese/numbers only) for the factor, "
+            "followed by the Chinese description.\n"
         )
         direction = getattr(self, "_direction", "")
         if direction:
@@ -994,10 +1017,16 @@ class RDLoopWrapper:
         factors: list[dict] = []
         for name, code in sorted(factor_code.items()):
             meta = factor_meta.get(name, {})
+            # 中文名优先展示：description 前缀【中文名：XXX】→ factor_name；
+            # 英文 key 保留为 code_name（落库 ID 与 coder 映射仍用它，保证稳定）。
+            chinese_name, clean_description = split_chinese_name(
+                meta.get("description", "")
+            )
             factors.append({
-                "name": meta.get("name", name),
+                "name": chinese_name or meta.get("name", name),
+                "code_name": name,
                 "formulation": meta.get("formulation", ""),
-                "description": meta.get("description", ""),
+                "description": clean_description,
                 "category": meta.get("category", ""),
                 "code": code,
                 "market": self.market,

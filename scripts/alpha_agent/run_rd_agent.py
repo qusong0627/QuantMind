@@ -42,7 +42,8 @@ async def persist_factors(factors: list[dict], task_id: str, user_id: str, marke
     count = 0
     for f in factors:
         try:
-            raw_id = f"{task_id}:{f['name']}"
+            # factor_id 用英文 code_name，保证稳定；factor_name 展示中文名
+            raw_id = f"{task_id}:{f.get('code_name', f['name'])}"
             factor_id = hashlib.md5(raw_id.encode()).hexdigest()
 
             metadata = {
@@ -51,6 +52,8 @@ async def persist_factors(factors: list[dict], task_id: str, user_id: str, marke
                 "task_id": task_id,
                 "category": f.get("category", market),
             }
+            if f.get("code_name"):
+                metadata["code_name"] = f["code_name"]
             if f.get("formulation"):
                 metadata["formulation"] = f["formulation"]
             if f.get("description"):
@@ -440,13 +443,18 @@ def main():
             saved = 0
             for f in factors:
                 try:
-                    fid = hashlib.md5(f"{args.task_id}:{f['name']}".encode()).hexdigest()
+                    # factor_id 用英文 code_name，保证稳定；factor_name 展示中文名
+                    fid = hashlib.md5(
+                        f"{args.task_id}:{f.get('code_name', f['name'])}".encode()
+                    ).hexdigest()
                     metadata: dict = {
                         "source": "rd_agent",
                         "market": args.market,
                         "task_id": args.task_id,
                         "category": f.get("category", args.market),
                     }
+                    if f.get("code_name"):
+                        metadata["code_name"] = f["code_name"]
                     if f.get("formulation"):
                         metadata["formulation"] = f["formulation"]
                     if f.get("description"):
