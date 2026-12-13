@@ -470,6 +470,23 @@ class RDAgentFactorPersistence:
             )
             return lifecycle
 
+    @staticmethod
+    def _normalize_factor_row(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        raw_meta = item.pop("metadata_json", None)
+        if isinstance(raw_meta, dict):
+            item["metadata"] = raw_meta
+        elif isinstance(raw_meta, str):
+            try:
+                item["metadata"] = json.loads(raw_meta)
+            except Exception:
+                item["metadata"] = {}
+        else:
+            item["metadata"] = {}
+        if item.get("factor_revision_no") is not None:
+            item["factor_revision_no"] = int(item["factor_revision_no"])
+        return item
+
     async def list_factors(
         self,
         user_id: str | None = None,
@@ -478,10 +495,14 @@ class RDAgentFactorPersistence:
         universe: str | None = None,
         limit: int = 50,
         task_id: str | None = None,
+        tenant_id: str | None = None,
     ) -> list[dict[str, Any]]:
-        """列出因子（支持按状态、用户、市场、宇宙、来源任务过滤）"""
+        """列出因子（支持按租户、状态、用户、市场、宇宙、来源任务过滤）"""
         conditions = []
         params: dict[str, Any] = {"limit": limit}
+        if tenant_id:
+            conditions.append("tenant_id = :tenant_id")
+            params["tenant_id"] = tenant_id
         if user_id:
             conditions.append("user_id = :user_id")
             params["user_id"] = user_id
@@ -503,7 +524,7 @@ class RDAgentFactorPersistence:
             rows = await session.execute(
                 text(f"""
                     SELECT factor_id, factor_name, factor_code, status, ic_value, sharpe_ratio,
-                           annual_return, max_drawdown, rank_ic, user_id, market, universe,
+                           annual_return, max_drawdown, rank_ic, user_id, tenant_id, market, universe,
                            factor_formulation, data_source, date_range, metadata_json, created_at, updated_at
                     FROM rd_agent_factors
                     WHERE {where}
@@ -512,51 +533,96 @@ class RDAgentFactorPersistence:
                     """),
                 params,
             )
-            data = rows.mappings().all()
-            results = []
-            for r in data:
-                item = dict(r)
-                raw_meta = item.pop("metadata_json", None)
-                if isinstance(raw_meta, dict):
-                    item["metadata"] = raw_meta
-                elif isinstance(raw_meta, str):
-                    try:
-                        item["metadata"] = json.loads(raw_meta)
-                    except Exception:
-                        item["metadata"] = {}
-                else:
-                    item["metadata"] = {}
-                results.append(item)
-            return results
+            return [self._normalize_factor_row(r) for r in rows.mappings().all()]
 
-    async def get_factor(self, factor_id: str) -> dict[str, Any] | None:
-        """获取单个因子详情"""
+    async def get_factor(
+        self,
+        factor_id: str,
+        *,
+        tenant_id: str | None = None,
+        user_id: str | None = None,
+        include_archived: bool = True,
+    ) -> dict[str, Any] | None:
+        """获取单个因子详情（附带当前不可变源码修订号 factor_revision_no）"""
+        conditions = ["factor.factor_id = :factor_id"]
+        params: dict[str, Any] = {"factor_id": factor_id}
+        if tenant_id is not None:
+            conditions.append("factor.tenant_id = :tenant_id")
+            params["tenant_id"] = tenant_id
+        if user_id is not None:
+            conditions.append("factor.user_id = :user_id")
+            params["user_id"] = user_id
+        if not include_archived:
+            conditions.append("factor.archived_at IS NULL")
+        where = " AND ".join(conditions)
         async with get_session(read_only=True) as session:
             row = await session.execute(
-                text("""
-                    SELECT factor_id, factor_name, factor_code, status, ic_value, sharpe_ratio,
-                           annual_return, max_drawdown, rank_ic, user_id, market, universe,
-                           factor_formulation, data_source, date_range, metadata_json, created_at, updated_at
-                    FROM rd_agent_factors
-                    WHERE factor_id = :factor_id
+                text(f"""
+                    SELECT factor.factor_id, factor.factor_name, factor.factor_code, factor.status,
+                           factor.ic_value, factor.sharpe_ratio, factor.annual_return,
+                           factor.max_drawdown, factor.rank_ic, factor.user_id, factor.tenant_id,
+                           factor.market, factor.universe, factor.factor_formulation,
+                           factor.data_source, factor.date_range, factor.metadata_json,
+                           factor.archived_at, factor.archive_reason,
+                           factor.created_at, factor.updated_at,
+                           (SELECT MAX(revision.revision_no)
+                            FROM rd_agent_factor_revisions AS revision
+                            WHERE revision.tenant_id = factor.tenant_id
+                              AND revision.user_id = factor.user_id
+                              AND revision.factor_id = factor.factor_id) AS factor_revision_no
+                    FROM rd_agent_factors AS factor
+                    WHERE {where}
                     """),
-                {"factor_id": factor_id},
+                params,
             )
             r = row.mappings().first()
             if not r:
                 return None
-            item = dict(r)
-            raw_meta = item.pop("metadata_json", None)
-            if isinstance(raw_meta, dict):
-                item["metadata"] = raw_meta
-            elif isinstance(raw_meta, str):
-                try:
-                    item["metadata"] = json.loads(raw_meta)
-                except Exception:
-                    item["metadata"] = {}
-            else:
-                item["metadata"] = {}
-            return item
+            return self._normalize_factor_row(r)
+
+    async def get_factors_by_ids(
+        self,
+        factor_ids: list[str] | tuple[str, ...],
+        *,
+        tenant_id: str | None = None,
+        user_id: str | None = None,
+        include_archived: bool = False,
+    ) -> list[dict[str, Any]]:
+        """按 ID 批量查询因子详情（附带当前源码修订号 factor_revision_no）"""
+        ids = [str(fid).strip() for fid in factor_ids if isinstance(fid, str) and fid.strip()]
+        if not ids:
+            return []
+        owner = OwnerScope(tenant_id, user_id) if (tenant_id is not None or user_id is not None) else None
+        conditions = ["factor.factor_id = ANY(:factor_ids)"]
+        params: dict[str, Any] = {"factor_ids": list(dict.fromkeys(ids))}
+        if owner is not None:
+            conditions.append("factor.tenant_id = :tenant_id")
+            conditions.append("factor.user_id = :user_id")
+            params.update(owner.sql_params())
+        if not include_archived:
+            conditions.append("factor.archived_at IS NULL")
+        where = " AND ".join(conditions)
+        async with get_session(read_only=True) as session:
+            rows = await session.execute(
+                text(f"""
+                    SELECT factor.factor_id, factor.factor_name, factor.factor_code, factor.status,
+                           factor.ic_value, factor.sharpe_ratio, factor.annual_return,
+                           factor.max_drawdown, factor.rank_ic, factor.user_id, factor.tenant_id,
+                           factor.market, factor.universe, factor.factor_formulation,
+                           factor.data_source, factor.date_range, factor.metadata_json,
+                           factor.archived_at, factor.archive_reason,
+                           factor.created_at, factor.updated_at,
+                           (SELECT MAX(revision.revision_no)
+                            FROM rd_agent_factor_revisions AS revision
+                            WHERE revision.tenant_id = factor.tenant_id
+                              AND revision.user_id = factor.user_id
+                              AND revision.factor_id = factor.factor_id) AS factor_revision_no
+                    FROM rd_agent_factors AS factor
+                    WHERE {where}
+                    """),
+                params,
+            )
+            return [self._normalize_factor_row(r) for r in rows.mappings().all()]
 
     async def update_factor_metrics(
         self,
