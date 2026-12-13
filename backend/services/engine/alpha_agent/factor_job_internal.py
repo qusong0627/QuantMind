@@ -52,7 +52,16 @@ async def run_claimed_factor_job(
 
     generation = int(payload.execution_generation)
     kind = str(job["kind"])
-    req_snapshot = job.get("request_snapshot") or {}
+    raw_snapshot = job.get("request_snapshot") or {}
+    if isinstance(raw_snapshot, str):
+        import json
+
+        raw_snapshot = json.loads(raw_snapshot)
+    req_snapshot = (
+        raw_snapshot["request"]
+        if isinstance(raw_snapshot, dict) and isinstance(raw_snapshot.get("request"), dict)
+        else raw_snapshot
+    )
     budget = get_budget()
     lifecycle: dict[str, Any] = {"cleanup_confirmed": True, "intent_recorded": False}
     loop = asyncio.get_running_loop()
