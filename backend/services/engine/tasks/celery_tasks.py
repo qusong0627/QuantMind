@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import logging
 import os
 from datetime import datetime, timedelta, timezone
@@ -22,7 +21,16 @@ _INFERENCE_LOCK_TTL_SEC = 1800  # 30 分钟
 
 
 def _run_async(coro: Any) -> Any:
-    return asyncio.run(coro)
+    """在进程级共享事件循环上执行协程。
+
+    禁止在 Celery worker 里用 ``asyncio.run``：它每次新建并关闭一个 loop，
+    而 asyncpg 连接池绑定在创建它的 loop 上，跨 loop 复用会抛
+    ``got Future attached to a different loop``，并且池里残留的旧连接会让
+    该进程后续任务（包括回测）全部持续失败。
+    """
+    from backend.shared.persistent_event_loop import run as _run_on_shared_loop
+
+    return _run_on_shared_loop(coro, timeout=None)
 
 
 def _try_acquire_strategy_lock(strategy_id: str, trade_date: str, owner: str) -> bool:
@@ -704,14 +712,7 @@ def get_data_status_task(market: str = "a_share") -> dict[str, Any]:
         user_id="admin",
         trade_date=trade_date,
     )
-    try:
-        result = asyncio.run(coro)
-    except RuntimeError:
-        loop = asyncio.new_event_loop()
-        try:
-            result = loop.run_until_complete(coro)
-        finally:
-            loop.close()
+    result = _run_async(coro)
 
     try:
         redis = get_redis_sentinel_client()
@@ -730,12 +731,10 @@ def get_data_status_task(market: str = "a_share") -> dict[str, Any]:
 def warmup_stock_latest_cache_task():
     """Celery 任务：预热 stock_daily_latest 表的 Redis 缓存。"""
     from backend.shared.market_data.stock_daily_latest_cache import stock_latest_cache
-    import asyncio
 
     logger.info("[CacheWarmup] 正在启动 stock_daily_latest 缓存预热...")
     try:
-        # 由于当前环境可能在同步的 Celery worker 中运行，使用 asyncio.run 或直接调用
-        count = asyncio.run(stock_latest_cache.warmup_cache())
+        count = _run_async(stock_latest_cache.warmup_cache())
         logger.info(f"[CacheWarmup] 预热完成，共缓存 {count} 只股票行情。")
         return {"status": "success", "count": count}
     except Exception as e:
@@ -1351,11 +1350,7 @@ def backfill_inference_quality(
                 "samples": results[:5],
             }
 
-        loop = asyncio.new_event_loop()
-        try:
-            return asyncio.run(_scan_and_backfill())
-        finally:
-            loop.close()
+        return _run_async(_scan_and_backfill())
     except Exception as e:
         logger.exception("[QualityBackfill] 失败: %s", e)
         return {"status": "failed", "error": str(e)}

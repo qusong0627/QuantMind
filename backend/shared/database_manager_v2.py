@@ -3,6 +3,7 @@
 支持主从读写分离、连接池、健康检查
 """
 
+import asyncio
 import logging
 import os
 import urllib.parse
@@ -114,6 +115,59 @@ class DatabaseManager:
         self._master_session_factory: async_sessionmaker | None = None
         self._slave_session_factories: list[async_sessionmaker] = []
         self._initialized = False
+        # 连接池绑定的事件循环。asyncpg 的连接只能在其创建时的 loop 上使用，
+        # 换 loop（asyncio.run / 任务自己的持久 loop / fork 继承）必须重建池。
+        self._bound_loop: asyncio.AbstractEventLoop | None = None
+
+    @staticmethod
+    def _running_loop() -> asyncio.AbstractEventLoop | None:
+        try:
+            return asyncio.get_running_loop()
+        except RuntimeError:
+            return None
+
+    def _all_engines(self) -> list[AsyncEngine]:
+        engines = [self._master_engine, *self._slave_engines]
+        return [engine for engine in engines if engine is not None]
+
+    async def _ensure_current_loop_pools(self) -> None:
+        """确保连接池属于当前事件循环，否则丢弃旧池并重建。
+
+        Celery worker 同一个进程里存在多个 sync→async 入口：回测用自己的持久
+        loop，alpha 因子任务用 ``persistent_event_loop`` 的 pump loop，还有
+        ``asyncio.run`` 的临时 loop，以及 fork 后被继承的父进程连接池。
+        池一旦绑定在别的 loop 上，复用会抛
+        ``RuntimeError: ... got Future attached to a different loop``，
+        且池内残留连接会让该进程后续所有任务持续失败（回测表现为秒失败）。
+        这里只丢弃旧池（``close=False``，不触碰旧 loop 的连接），在当前 loop
+        重建，让混用自动自愈。
+        """
+        if not self._initialized:
+            return
+        loop = self._running_loop()
+        if loop is not None and loop is self._bound_loop:
+            return
+
+        logger.warning(
+            "Database pool bound to a different event loop "
+            "(bound=%s current=%s), rebuilding pools",
+            id(self._bound_loop) if self._bound_loop is not None else None,
+            id(loop) if loop is not None else None,
+        )
+        for engine in self._all_engines():
+            try:
+                await engine.dispose(close=False)
+            except Exception as exc:  # pragma: no cover - 旧 loop 已关闭时的兜底
+                logger.debug("Dispose stale database engine failed: %s", exc)
+
+        self._master_engine = None
+        self._master_session_factory = None
+        self._slave_engines = []
+        self._slave_session_factories = []
+        self._current_slave_index = 0
+        self._bound_loop = None
+        self._initialized = False
+        await self.initialize()
 
     async def initialize(self):
         """初始化数据库连接池"""
@@ -177,6 +231,7 @@ class DatabaseManager:
                 logger.error(f"Failed to initialize slave database {idx}: {e}")
 
         self._initialized = True
+        self._bound_loop = self._running_loop()
         logger.info("Database connection pools initialized: " f"1 master, {len(self._slave_engines)} slaves")
 
         # 执行健康检查
@@ -200,6 +255,7 @@ class DatabaseManager:
     @asynccontextmanager
     async def get_master_session(self) -> AsyncGenerator[AsyncSession, None]:
         """获取主库会话 (用于写操作)"""
+        await self._ensure_current_loop_pools()
         if not self._initialized:
             await self.initialize()
 
@@ -217,6 +273,7 @@ class DatabaseManager:
     @asynccontextmanager
     async def get_slave_session(self) -> AsyncGenerator[AsyncSession, None]:
         """获取从库会话 (用于读操作，轮询负载均衡)"""
+        await self._ensure_current_loop_pools()
         if not self._initialized:
             await self.initialize()
 
@@ -330,6 +387,7 @@ class DatabaseManager:
             logger.info(f"Slave database {idx} connections closed")
 
         self._initialized = False
+        self._bound_loop = None
         logger.info("All database connections closed")
 
 
