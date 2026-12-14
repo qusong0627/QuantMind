@@ -481,6 +481,17 @@ class StrategyStorageService:
                 template = get_template_by_id(real_template_id)
 
                 if template:
+                    from backend.shared.strategy_config_parser import (
+                        extract_strategy_config_kwargs,
+                    )
+
+                    tpl_params: dict[str, Any] = {
+                        "strategy_type": real_template_id,
+                        "signal": "<PRED>",
+                    }
+                    tpl_params.update(
+                        extract_strategy_config_kwargs(template.code or "")
+                    )
                     return {
                         "id": strategy_id,
                         "user_id": "system",
@@ -488,11 +499,7 @@ class StrategyStorageService:
                         "description": template.description,
                         "code": template.code,
                         "is_verified": True,
-                        "parameters": {
-                            "strategy_type": real_template_id,
-                            "topk": 50,
-                            "signal": "<PRED>",
-                        },
+                        "parameters": tpl_params,
                         "tags": ["system", "template"],
                         "is_favorite": False,
                     }

@@ -59,17 +59,21 @@ def _storage_service():
 
 
 def _template_metadata(t) -> dict[str, Any]:
+    from backend.shared.strategy_config_parser import extract_strategy_config_kwargs
+
+    code_kwargs = extract_strategy_config_kwargs(getattr(t, "code", "") or "")
+    params: dict[str, Any] = {
+        "strategy_type": t.id,
+        "signal": "<PRED>",
+        "sort": int(getattr(t, "sort", 100) or 100),
+    }
+    params.update(code_kwargs)
     return {
         "description": t.description,
         "tags": [t.category, t.difficulty, "SystemSync", f"template:{t.id}"],
         "status": "ACTIVE",
         "is_verified": True,
-        "parameters": {
-            "strategy_type": t.id,
-            "topk": 50,
-            "signal": "<PRED>",
-            "sort": int(getattr(t, "sort", 100) or 100),
-        },
+        "parameters": params,
     }
 
 

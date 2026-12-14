@@ -394,52 +394,11 @@ class StrategyUpdateRequest(BaseModel):
     parameters: dict[str, Any] | None = Field(None, description="策略参数")
 
 
-_STRATEGY_CODE_KWARG_KEYS = (
-    "topk",
-    "n_drop",
-    "rebalance_days",
-    "weight_mode",
-    "min_score",
-    "max_position_pct",
-    "lot_size",
-)
-
-
 def _extract_strategy_config_kwargs(code_str: Any) -> dict[str, Any]:
-    """从策略代码 STRATEGY_CONFIG.kwargs 提取选股参数。
+    """从策略代码提取选股与股票池参数（复用公共 AST 解析器，支持顶层常量与 ctx.stock_pool）。"""
+    from backend.shared.strategy_config_parser import extract_strategy_config_kwargs
 
-    与 simulation engine 侧解析口径一致（AST 字面量解析）。
-    解析失败返回 {}，调用方回退旧 parameters，不抛错。
-    """
-    import ast
-
-    if not code_str or not str(code_str).strip():
-        return {}
-    try:
-        tree = ast.parse(str(code_str))
-    except Exception:
-        return {}
-    for node in tree.body:
-        if not isinstance(node, (ast.Assign, ast.AnnAssign)):
-            continue
-        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-        if not any(
-            isinstance(t, ast.Name) and t.id == "STRATEGY_CONFIG" for t in targets
-        ):
-            continue
-        try:
-            cfg = ast.literal_eval(node.value)
-        except Exception:
-            return {}
-        if not isinstance(cfg, dict):
-            return {}
-        kwargs = cfg.get("kwargs") if isinstance(cfg.get("kwargs"), dict) else {}
-        merged = {**kwargs}
-        for key in _STRATEGY_CODE_KWARG_KEYS:
-            if key in cfg and key not in merged:
-                merged[key] = cfg[key]
-        return {k: merged[k] for k in _STRATEGY_CODE_KWARG_KEYS if k in merged}
-    return {}
+    return extract_strategy_config_kwargs(str(code_str or ""))
 
 
 class StrategyListItem(BaseModel):
@@ -1102,19 +1061,35 @@ async def update_strategy(
             if body.description is not None
             else existing.get("description", "")
         )
+        from backend.shared.strategy_config_parser import strip_system_sync_tag
+
         new_tags = body.tags if body.tags is not None else existing.get("tags", [])
+        # 用户显式修改策略内容（代码/参数/名称）后，自动剥离 SystemSync 标签，
+        # 避免下次 GET /api/v1/strategies 触发模板自动同步把用户改动重置回默认 topk=50。
+        if (
+            body.code is not None
+            or body.parameters is not None
+            or body.name is not None
+        ):
+            new_tags = strip_system_sync_tag(new_tags)
+
+        existing_params = dict(existing.get("parameters", {}) or {})
         if body.parameters is not None:
-            new_parameters = dict(body.parameters)
-            # 显式 parameters 优先，但 code 里新增的 kwarg 键做缺失回填
+            new_parameters = {**existing_params, **dict(body.parameters)}
+            # 同时传了新代码时，以新代码里的 STRATEGY_CONFIG / ctx.stock_pool 同步覆盖，
+            # 防止前端携带旧 parameters（如残留 topk=50）屏蔽代码修改。
             if body.code is not None:
-                for k, v in _extract_strategy_config_kwargs(body.code).items():
-                    new_parameters.setdefault(k, v)
+                code_kwargs = _extract_strategy_config_kwargs(new_code)
+                if code_kwargs:
+                    new_parameters.update(code_kwargs)
         else:
-            new_parameters = dict(existing.get("parameters", {}) or {})
+            new_parameters = existing_params
             # code 更新但没带 parameters 时，用新代码 STRATEGY_CONFIG 覆盖旧值，
             # 否则 DB 里陈旧 topk=50 会一直屏蔽代码修改（模拟盘表现为改完仍跑50只）
             if body.code is not None:
-                new_parameters.update(_extract_strategy_config_kwargs(new_code))
+                code_kwargs = _extract_strategy_config_kwargs(new_code)
+                if code_kwargs:
+                    new_parameters.update(code_kwargs)
 
         result = await svc.save(
             user_id=user_id,

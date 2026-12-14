@@ -131,12 +131,21 @@ async def _resolve_strategy_detail(*, strategy_id: str, user_id: str) -> dict:
     strategy = await storage_svc.get(strategy_id=int(strategy_id), user_id=user_id)
     if not strategy:
         raise HTTPException(status_code=404, detail="用户策略不存在")
+    from backend.shared.strategy_config_parser import resolve_strategy_pool_ref
+
+    live_cfg = dict(strategy.get("live_trade_config") or _default_live_trade_config())
+    if not live_cfg.get("pool_id"):
+        strategy_pool = resolve_strategy_pool_ref(
+            code_str=strategy.get("code") or "",
+            parameters=strategy.get("parameters") if isinstance(strategy.get("parameters"), dict) else None,
+        )
+        if strategy_pool:
+            live_cfg["pool_id"] = strategy_pool
     return {
         "strategy_name": strategy.get("name") or f"strategy_{strategy_id}",
         "execution_config": strategy.get("execution_config")
         or _default_execution_config(),
-        "live_trade_config": strategy.get("live_trade_config")
-        or _default_live_trade_config(),
+        "live_trade_config": live_cfg,
         "live_config_tips": strategy.get("live_config_tips") or [],
         "source": "user_strategy",
         "code": strategy.get("code") or "",
@@ -374,10 +383,16 @@ async def start_trading(
                 f.write(code_str or f"# strategy_ref={strategy_id}\n")
 
         # 策略代码优先：STRATEGY_CONFIG kwargs 写了交易频率/时点/风控则覆盖前端传入；
-        # 代码没写才由前端补充。生效配置以本次快照为准并持久化。
+        # 代码没写才由前端补充。股票池在前端未显式指定时回填策略代码里的 pool_id/stock_pool。
         code_overrides: dict = {}
         try:
             _code_exec_over, _code_live_over = _extract_code_trade_overrides(code_str)
+            if not (live_config or {}).get("pool_id"):
+                from backend.shared.strategy_config_parser import resolve_strategy_pool_ref
+
+                _code_pool = resolve_strategy_pool_ref(code_str=code_str)
+                if _code_pool:
+                    _code_live_over = {**_code_live_over, "pool_id": _code_pool}
             if _code_exec_over:
                 exec_config = _normalize_execution_config(_code_exec_over, exec_config)
                 ExecutionConfigSchema.model_validate(exec_config)

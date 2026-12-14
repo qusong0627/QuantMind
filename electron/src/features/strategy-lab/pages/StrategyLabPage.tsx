@@ -81,12 +81,14 @@ const StrategyLabPage: React.FC = () => {
       return;
     }
     const name = currentStrategyName || `策略_${new Date().toISOString().slice(0, 10)}`;
+    const poolRef = stockPool?.ref?.trim() || null;
+    const poolParams = { pool_id: poolRef, stock_pool: poolRef };
     try {
       if (currentStrategyId) {
-        await strategyLabService.updateStrategy(currentStrategyId, { code, name });
+        await strategyLabService.updateStrategy(currentStrategyId, { code, name, parameters: poolParams });
         message.success(`策略 "${name}" 已更新`);
       } else {
-        const { id } = await strategyLabService.saveStrategy(name, code);
+        const { id } = await strategyLabService.saveStrategy(name, code, '', [], poolParams);
         setCurrentStrategyId(id);
         setCurrentStrategyName(name);
         message.success(`策略 "${name}" 已保存`);
@@ -94,7 +96,7 @@ const StrategyLabPage: React.FC = () => {
     } catch (err: any) {
       message.error(err?.message || '保存失败');
     }
-  }, [code, currentStrategyId, currentStrategyName]);
+  }, [code, currentStrategyId, currentStrategyName, stockPool]);
 
   const stopPolling = useCallback(() => {
     if (cancelPollRef.current) {

@@ -58,32 +58,10 @@ from backend.shared.strategy_storage import get_strategy_storage_service
 
 logger = logging.getLogger(__name__)
 
-_STRATEGY_KWARG_KEYS = (
-    "topk",
-    "n_drop",
-    "rebalance_days",
-    "weight_mode",
-    "min_score",
-    "max_position_pct",
-    "lot_size",
-    "custom_weights",
-    "enable_min_score",
-    "renormalize_weights",
-    "deterministic_buy_order",
-    "force_exit_on_limit_down",
-    # 动态仓位 / 动态股票池（动态仓位TOPK、动态股票池TOPK）
-    "dynamic_exposure",
-    "score_threshold",
-    "pos_up",
-    "pos_down",
-    "target_exposure",
-    "defensive_universe",
-    "defensive_market",
-    # 快速崩盘过滤（动态风控 TOPK）
-    "crash_filter",
-    "crash_exposure",
-    "crash_ret10",
-    "crash_ret5",
+from backend.shared.strategy_config_parser import (
+    STRATEGY_KWARG_KEYS as _STRATEGY_KWARG_KEYS,
+    extract_strategy_config_kwargs as _extract_strategy_config_kwargs,
+    normalize_pool_ref as _normalize_pool_ref,
 )
 
 
@@ -94,47 +72,6 @@ def _to_bool(value: Any, default: bool) -> bool:
     if value is None:
         return default
     return str(value).strip().lower() in {"1", "true", "yes", "y", "on"}
-
-
-def _extract_strategy_config_kwargs(code_str: str) -> dict[str, Any]:
-    """从策略代码 STRATEGY_CONFIG.kwargs 提取选股参数（topk/n_drop 等）。
-
-    除白名单键外，``f_`` 前缀的基本面约束与 ``exclude_st`` 开关一并透出，
-    由下游 FundamentalAligner / ST 名单执行（与实盘 manual_execution 同口径）。
-    """
-    import ast
-
-    if not code_str or not str(code_str).strip():
-        return {}
-    try:
-        tree = ast.parse(code_str)
-    except Exception:
-        return {}
-    for node in tree.body:
-        if not isinstance(node, (ast.Assign, ast.AnnAssign)):
-            continue
-        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-        if not any(isinstance(t, ast.Name) and t.id == "STRATEGY_CONFIG" for t in targets):
-            continue
-        try:
-            cfg = ast.literal_eval(node.value)
-        except Exception:
-            return {}
-        if not isinstance(cfg, dict):
-            return {}
-        kwargs = cfg.get("kwargs") if isinstance(cfg.get("kwargs"), dict) else {}
-        merged = {**kwargs}
-        for key in _STRATEGY_KWARG_KEYS:
-            if key in cfg and key not in merged:
-                merged[key] = cfg[key]
-        return {
-            key: merged[key]
-            for key in merged
-            if key in _STRATEGY_KWARG_KEYS
-            or key == "exclude_st"
-            or (isinstance(key, str) and key.startswith("f_"))
-        }
-    return {}
 
 
 @dataclass
@@ -380,14 +317,30 @@ class SimulationEngine:
                     len(signals),
                 )
 
-                # 1.6 全局股票池过滤（P3）：严格语义，池为空或零命中即终止本轮，
+                # 1.6 加载策略配置（前置到股票池过滤之前，使策略代码/parameters 自带的
+                # stock_pool/pool_id 也能在模拟盘生效）
+                strategy_config = await self._load_strategy_config(
+                    db=db,
+                    strategy_id=strategy_id,
+                    user_id=uid,
+                    params_override=params_override,
+                    market=market,
+                )
+
+                # 1.7 全局股票池过滤（P3）：严格语义，池为空或零命中即终止本轮，
                 # 绝不放行全市场信号（否则模拟盘会买进池外标的）。
+                # 优先级：调用方 pool_id > params_override.pool_id/stock_pool > 策略自带 pool_id
                 override_pool = (
-                    params_override.get("pool_id")
+                    (params_override.get("pool_id") or params_override.get("stock_pool"))
                     if isinstance(params_override, dict)
                     else None
                 )
-                effective_pool_id = pool_id or override_pool
+                strategy_pool = getattr(strategy_config, "pool_id", None)
+                effective_pool_id = (
+                    _normalize_pool_ref(pool_id)
+                    or _normalize_pool_ref(override_pool)
+                    or _normalize_pool_ref(strategy_pool)
+                )
                 if effective_pool_id:
                     from backend.shared.stock_pool.filters import (
                         filter_signals_by_pool,
@@ -428,15 +381,6 @@ class SimulationEngine:
                         outcome.dropped,
                         outcome.pool_checksum,
                     )
-
-                # 2. 加载策略配置
-                strategy_config = await self._load_strategy_config(
-                    db=db,
-                    strategy_id=strategy_id,
-                    user_id=uid,
-                    params_override=params_override,
-                    market=market,
-                )
 
                 # 3. 获取当前账户状态（按市场隔离）
                 self._ensure_redis()
@@ -792,8 +736,9 @@ class SimulationEngine:
         lot_size 默认值按市场规则（CN 100 股整手，其余 1）；显式传入的
         策略参数仍优先。
 
-        参数优先级：params_override > strategies.parameters >
-        STRATEGY_CONFIG.kwargs（策略代码）> StrategyConfig 默认值。
+        参数优先级：params_override > STRATEGY_CONFIG.kwargs（策略代码）>
+        strategies.parameters > StrategyConfig 默认值。
+        （以策略代码为真源，避免存量 DB parameters 里残留的 topk=50 屏蔽代码修改。）
         """
         rules = rules_for(market)
         default_lot = rules.lot_size
@@ -820,15 +765,15 @@ class SimulationEngine:
                     str(strategy.get("code") or "")
                 )
                 params = dict(strategy.get("parameters", {}) or {})
-                # 代码里写的 topk/n_drop 补进 parameters（parameters 显式值优先）
+                # 策略代码里的 STRATEGY_CONFIG / ctx.stock_pool 优先于 DB parameters，
+                # 防止历史残留的 parameters.topk=50 覆盖用户在代码中修改的参数。
                 for key in _STRATEGY_KWARG_KEYS:
-                    if key not in params and key in code_kwargs:
+                    if key in code_kwargs:
                         params[key] = code_kwargs[key]
-                # f_ 基本面约束与 exclude_st 开关同样透出（parameters 显式值优先）
+                # f_ 基本面约束与 exclude_st 开关同样以策略代码优先
                 for key, value in code_kwargs.items():
-                    if key not in params and (
-                        key == "exclude_st"
-                        or (isinstance(key, str) and key.startswith("f_"))
+                    if key == "exclude_st" or (
+                        isinstance(key, str) and key.startswith("f_")
                     ):
                         params[key] = value
                 try:
@@ -840,6 +785,9 @@ class SimulationEngine:
                         params.get("weight_mode"),
                     )
                     _weight_mode = WeightMode.EQUAL
+                resolved_pool_id = _normalize_pool_ref(
+                    params.get("pool_id")
+                ) or _normalize_pool_ref(params.get("stock_pool"))
                 config = StrategyConfig(
                     topk=int(params.get("topk", 10)),
                     weight_mode=_weight_mode,
@@ -862,7 +810,7 @@ class SimulationEngine:
                     ),
                     # f_ 基本面约束（去前缀）+ ST 开关：调仓前由
                     # _apply_universe_filters 经 FundamentalAligner / ST 名单执行。
-                    # 优先级 params_override > parameters > 代码 kwargs（沿用上文）。
+                    # 优先级 params_override > 代码 kwargs > parameters（沿用上文）。
                     fundamental_constraints={
                         key[2:]: value
                         for key, value in params.items()
@@ -871,6 +819,7 @@ class SimulationEngine:
                         and value is not None
                     },
                     exclude_st=_to_bool(params.get("exclude_st", True), True),
+                    pool_id=resolved_pool_id,
                 )
         except Exception as e:
             logger.warning("SimulationEngine: 加载策略配置失败 %s, 使用默认配置", e)
@@ -907,11 +856,17 @@ class SimulationEngine:
                     config.fundamental_constraints[key[2:]] = value
             if params_override.get("exclude_st") is not None:
                 config.exclude_st = _to_bool(params_override["exclude_st"], True)
+            override_pool = _normalize_pool_ref(
+                params_override.get("pool_id")
+            ) or _normalize_pool_ref(params_override.get("stock_pool"))
+            if override_pool is not None:
+                config.pool_id = override_pool
             logger.info(
-                "SimulationEngine: 应用参数覆盖, topk=%d n_drop=%d weight_mode=%s",
+                "SimulationEngine: 应用参数覆盖, topk=%d n_drop=%d weight_mode=%s pool_id=%s",
                 config.topk,
                 config.n_drop,
                 config.weight_mode.value,
+                config.pool_id,
             )
 
         # 动态仓位 / 动态股票池：params_override 优先，其次策略参数/代码 kwargs。

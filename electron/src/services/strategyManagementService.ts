@@ -210,6 +210,7 @@ class StrategyManagementService {
   async saveStrategy(strategy: Omit<StrategyFile, 'id' | 'created_at' | 'updated_at'> & { parameters?: any }): Promise<StrategyFile> {
     try {
       // payload 格式与后端 SaveStrategyRequest 对齐
+      const codeKwargs = this.extractKwargsFromCode(String(strategy.code || ''));
       const payload = {
         name: strategy.name,
         description: strategy.description || '',
@@ -217,7 +218,7 @@ class StrategyManagementService {
         category: 'manual_created',
         author: '用户',
         tags: strategy.tags || [],
-        parameters: strategy.parameters || {},
+        parameters: { ...(strategy.parameters || {}), ...codeKwargs },
       };
       const response = await this.client.post('/api/v1/strategies', payload);
       // 后端返回 { strategy_id, message, cos_url, ... }，构造 StrategyFile 返回
@@ -284,26 +285,40 @@ class StrategyManagementService {
    * 仅解析字面量 kwargs，失败返回 {} 不阻断保存。
    */
   private extractKwargsFromCode(code: string): Record<string, any> {
-    if (!code || !code.includes('STRATEGY_CONFIG')) return {};
+    if (!code) return {};
     const out: Record<string, any> = {};
-    const intKeys = ['topk', 'n_drop', 'rebalance_days', 'lot_size'];
-    const floatKeys = ['min_score', 'max_position_pct'];
-    for (const key of intKeys) {
-      const m = code.match(new RegExp(`["']${key}["']\\s*:\\s*(\\d+)`));
-      if (m) {
-        const v = parseInt(m[1], 10);
-        if (Number.isFinite(v)) out[key] = v;
+    if (code.includes('STRATEGY_CONFIG')) {
+      const intKeys = ['topk', 'n_drop', 'rebalance_days', 'lot_size'];
+      const floatKeys = ['min_score', 'max_position_pct'];
+      for (const key of intKeys) {
+        const m = code.match(new RegExp(`["']${key}["']\\s*:\\s*(\\d+)`));
+        if (m) {
+          const v = parseInt(m[1], 10);
+          if (Number.isFinite(v)) out[key] = v;
+        }
+      }
+      for (const key of floatKeys) {
+        const m = code.match(new RegExp(`["']${key}["']\\s*:\\s*(\\d+(?:\\.\\d+)?)`));
+        if (m) {
+          const v = parseFloat(m[1]);
+          if (Number.isFinite(v)) out[key] = v;
+        }
+      }
+      const wm = code.match(/["']weight_mode["']\s*:\s*["']([^"']+)["']/);
+      if (wm && wm[1]) out.weight_mode = wm[1];
+      const poolMatch = code.match(/["'](?:pool_id|stock_pool)["']\s*:\s*["']([^"']+)["']/);
+      if (poolMatch && poolMatch[1] && !['all', 'none', 'null'].includes(poolMatch[1].trim().toLowerCase())) {
+        out.pool_id = poolMatch[1].trim();
+        out.stock_pool = poolMatch[1].trim();
       }
     }
-    for (const key of floatKeys) {
-      const m = code.match(new RegExp(`["']${key}["']\\s*:\\s*(\\d+(?:\\.\\d+)?)`));
-      if (m) {
-        const v = parseFloat(m[1]);
-        if (Number.isFinite(v)) out[key] = v;
+    if (!out.pool_id) {
+      const ctxPool = code.match(/\.\s*stock_pool\s*=\s*["']([^"']+)["']/);
+      if (ctxPool && ctxPool[1] && !['all', 'none', 'null'].includes(ctxPool[1].trim().toLowerCase())) {
+        out.pool_id = ctxPool[1].trim();
+        out.stock_pool = ctxPool[1].trim();
       }
     }
-    const wm = code.match(/["']weight_mode["']\s*:\s*["']([^"']+)["']/);
-    if (wm && wm[1]) out.weight_mode = wm[1];
     return out;
   }
 

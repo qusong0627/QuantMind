@@ -159,11 +159,17 @@ export const strategyLabService = {
   },
 
   /** Save a new strategy. @deprecated 使用 strategyManagementService.saveStrategy() */
-  async saveStrategy(name: string, code: string, description = '', tags: string[] = []): Promise<{
+  async saveStrategy(
+    name: string,
+    code: string,
+    description = '',
+    tags: string[] = [],
+    parameters: Record<string, any> = {},
+  ): Promise<{
     id: string; name: string;
   }> {
     const { strategyManagementService } = await import('../../../services/strategyManagementService');
-    const data: any = await (strategyManagementService as any).saveStrategy({ name, code, description, tags, category: 'strategy_lab', parameters: {} });
+    const data: any = await (strategyManagementService as any).saveStrategy({ name, code, description, tags, category: 'strategy_lab', parameters });
     return {
       id: String(data?.strategy_id ?? data?.id ?? ''),
       name: data?.name ?? name,
@@ -171,7 +177,10 @@ export const strategyLabService = {
   },
 
   /** Update an existing strategy. @deprecated 使用 strategyManagementService */
-  async updateStrategy(strategyId: string, updates: { name?: string; code?: string; description?: string }): Promise<void> {
+  async updateStrategy(
+    strategyId: string,
+    updates: { name?: string; code?: string; description?: string; parameters?: Record<string, any> },
+  ): Promise<void> {
     const { strategyManagementService } = await import('../../../services/strategyManagementService');
     if ((strategyManagementService as any).updateStrategy) {
       await (strategyManagementService as any).updateStrategy(strategyId, updates);

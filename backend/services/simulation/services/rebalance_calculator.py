@@ -138,6 +138,8 @@ class StrategyConfig:
     fundamental_constraints: dict[str, Any] = field(default_factory=dict)
     # 是否剔除 ST 标的（仅 CN；ST 名单来自本地 instrument_detail 快照）。
     exclude_st: bool = True
+    # 策略自带的全局股票池引用（如 "pool:csi1000"）；启动向导未显式指定时生效。
+    pool_id: str | None = None
 
 
 @dataclass

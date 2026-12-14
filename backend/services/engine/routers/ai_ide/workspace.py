@@ -190,6 +190,17 @@ async def save_content(request: Request, file_id: str, item: SaveRequest):
         if not existing:
              raise HTTPException(status_code=404, detail="Strategy not found")
 
+        from backend.shared.strategy_config_parser import (
+            extract_strategy_config_kwargs,
+            strip_system_sync_tag,
+        )
+
+        new_parameters = dict(existing.get("parameters") or {})
+        code_kwargs = extract_strategy_config_kwargs(item.content)
+        if code_kwargs:
+            new_parameters.update(code_kwargs)
+        new_tags = strip_system_sync_tag(existing.get("tags"))
+
         await svc.save(
             user_id=user_id,
             strategy_id=sid,
@@ -197,8 +208,8 @@ async def save_content(request: Request, file_id: str, item: SaveRequest):
             code=item.content,
             metadata={
                 "description": existing.get("description"),
-                "tags": existing.get("tags"),
-                "parameters": existing.get("parameters"),
+                "tags": new_tags,
+                "parameters": new_parameters,
                 "is_verified": existing.get("is_verified", False)
             }
         )

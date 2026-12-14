@@ -269,12 +269,12 @@ async def test_job_status_matches_cycle_outcome(result):
 
 
 @pytest.mark.asyncio
-async def test_oss_parameter_precedence_preserves_code_fallback():
+async def test_oss_parameter_precedence_prefers_code_over_stale_parameters():
     storage = MagicMock()
     storage.get = AsyncMock(
         return_value={
-            "parameters": {"topk": 30},
-            "code": "STRATEGY_CONFIG = {'kwargs': {'topk': 50, 'n_drop': 10, 'rebalance_days': 3}}",
+            "parameters": {"topk": 50, "min_score": 0.2},
+            "code": "STRATEGY_CONFIG = {'kwargs': {'topk': 15, 'n_drop': 5, 'rebalance_days': 3}}",
         }
     )
     with patch(
@@ -286,7 +286,12 @@ async def test_oss_parameter_precedence_preserves_code_fallback():
         overridden = await engine._load_strategy_config(
             None, "12", "10000001", params_override={"topk": 20, "n_drop": 0}
         )
-    assert (config.topk, config.n_drop, config.rebalance_days) == (30, 10, 3)
+    assert (config.topk, config.n_drop, config.rebalance_days, config.min_score) == (
+        15,
+        5,
+        3,
+        0.2,
+    )
     assert (overridden.topk, overridden.n_drop, overridden.rebalance_days) == (20, 0, 3)
 
 
