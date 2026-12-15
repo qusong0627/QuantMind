@@ -1,7 +1,6 @@
 import secrets
 import string
 from datetime import datetime
-from typing import List, Optional, Tuple
 
 from passlib.context import CryptContext
 from sqlalchemy import select
@@ -19,6 +18,22 @@ from backend.services.api.user_app.schemas.api_key import (
 
 # Reuse the same pwd_context if possible, or create a specific one
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+# 默认接入凭证权限：兼容交易连接与 OpenAPI SDK 只读（news / inference / paper）
+DEFAULT_KEY_PERMISSIONS: tuple[str, ...] = (
+    "trade.read",
+    "trade.write",
+    "news.read",
+    "inference.read",
+    "paper.read",
+)
+_MCP_ONLY_SCOPES = frozenset({"quant.read", "task.run"})
+
+
+def is_mcp_only_key(permissions: list[str] | None) -> bool:
+    """判断是否为纯 MCP Key（仅含 quant.read / task.run），避免被 /api-keys/init 当作默认 SDK 凭证返回。"""
+    perms = {str(p) for p in (permissions or []) if p}
+    return bool(perms) and perms <= _MCP_ONLY_SCOPES
 
 
 class ApiKeyService:
@@ -139,7 +154,11 @@ class ApiKeyService:
         return key
 
     async def bootstrap_default_key(self, user_id: str, tenant_id: str) -> ApiKeyBootstrapResponse:
-        existing = await self.get_user_keys(user_id=user_id, tenant_id=tenant_id)
+        existing = [
+            k
+            for k in await self.get_user_keys(user_id=user_id, tenant_id=tenant_id)
+            if not is_mcp_only_key(k.permissions)
+        ]
         if existing:
             latest = existing[0]
             return ApiKeyBootstrapResponse(
@@ -153,7 +172,7 @@ class ApiKeyService:
             tenant_id=tenant_id,
             data=ApiKeyCreate(
                 name="交易系统默认Key",
-                permissions=["trade.read", "trade.write"],
+                permissions=list(DEFAULT_KEY_PERMISSIONS),
             ),
         )
         return ApiKeyBootstrapResponse(

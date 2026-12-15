@@ -48,6 +48,9 @@ SCOPE_TASK_RUN = "task.run"
 OPENAPI_SCOPES = frozenset({SCOPE_NEWS_READ, SCOPE_INFERENCE_READ, SCOPE_PAPER_READ})
 MCP_SCOPES = frozenset({SCOPE_QUANT_READ, SCOPE_TASK_RUN})
 ALL_SCOPES = OPENAPI_SCOPES | MCP_SCOPES
+# 历史 `/api-keys/init` 默认写入的旧交易标签（无任何 OpenAPI/MCP scope）：
+# 存量默认 Key 仅含这两项时按老 Key 兼容授予 OPENAPI_SCOPES，避免按指南接入 SDK 时 403。
+LEGACY_TRADE_SCOPES = frozenset({"trade.read", "trade.write"})
 
 
 def _utcnow() -> datetime:
@@ -63,15 +66,18 @@ def _is_expired(expires_at: datetime | None) -> bool:
 
 
 def resolve_effective_scopes(permissions) -> frozenset:
-    """permissions 为空（老 Key 未填）只给原有 OpenAPI 读权限；
-    显式填写则按交集强制执行。
+    """permissions 为空（老 Key 未填）或仅含历史默认 trade.* 标签时，
+    授予原有 OpenAPI 读权限；显式填写其他权限则按交集强制执行。
 
     MCP 的 quant.read / task.run 必须显式写入 permissions，避免存量 Key
     在升级后自动获得算力任务权限。
     """
     if not permissions:
         return OPENAPI_SCOPES
-    return frozenset(str(p) for p in permissions) & ALL_SCOPES
+    raw = frozenset(str(p) for p in permissions if p)
+    if not raw or raw <= LEGACY_TRADE_SCOPES:
+        return OPENAPI_SCOPES
+    return raw & ALL_SCOPES
 
 
 def issue_openapi_token(*, user_id: str, tenant_id: str, access_key: str, scopes) -> tuple[str, int]:
@@ -136,7 +142,7 @@ async def get_openapi_user(
         "username": "openapi",
         "email": "",
         "access_key": str(payload["ak"]),
-        "scopes": list(payload.get("scopes") or []),
+        "scopes": sorted(resolve_effective_scopes(key.permissions)),
     }
 
 

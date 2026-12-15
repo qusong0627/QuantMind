@@ -9,7 +9,11 @@ from backend.services.api.user_app.schemas.api_key import (
     ApiKeyRotateSecretResponse,
     ApiKeyUpdate,
 )
-from backend.services.api.user_app.services.api_key_service import ApiKeyService
+from backend.services.api.user_app.services.api_key_service import (
+    DEFAULT_KEY_PERMISSIONS,
+    ApiKeyService,
+    is_mcp_only_key,
+)
 from backend.shared.database_manager_v2 import get_session
 
 router = APIRouter(prefix="/api-keys", tags=["API Keys"])
@@ -78,16 +82,20 @@ async def init_default_api_key(current_user: dict = Depends(get_current_user)):
 
     async with get_session(read_only=False) as session:
         service = ApiKeyService(session)
-        # 1. 查询是否已存在
-        existing_keys = await service.get_user_keys(user_id=user_id, tenant_id=tenant_id)
+        # 1. 查询是否已存在（跳过纯 MCP Key，避免 MCP Key 顶掉 SDK/交易接入凭证）
+        existing_keys = [
+            k
+            for k in await service.get_user_keys(user_id=user_id, tenant_id=tenant_id)
+            if not is_mcp_only_key(k.permissions)
+        ]
         if existing_keys:
             # 已存在，返回最晚创建的一条（access_key 可展示，secret 不再返回）
             return existing_keys[0]
 
-        # 2. 不存在，自动生成默认 Key
+        # 2. 不存在，自动生成默认 Key（含 OpenAPI 只读权限 news/inference/paper）
         create_data = ApiKeyCreate(
             name="交易系统默认Key",
-            permissions=["trade.read", "trade.write"],
+            permissions=list(DEFAULT_KEY_PERMISSIONS),
         )
         created = await service.create_api_key(user_id=user_id, tenant_id=tenant_id, data=create_data)
         # 返回 ApiKeyInfo（不含 secret_key 明文，前端只需显示 access_key）
