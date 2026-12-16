@@ -262,6 +262,11 @@ class AlphaAgentLauncher:
         direction: str | None = None,
         data_source: str | None = None,
         llm_overrides: dict[str, str] | None = None,
+        mining_start: str | None = None,
+        mining_end: str | None = None,
+        valid_start: str | None = None,
+        valid_end: str | None = None,
+        datasets: list[str] | None = None,
     ) -> str:
         """Start a factor evolution task. Returns task_id.
 
@@ -278,6 +283,11 @@ class AlphaAgentLauncher:
             task_id=task_id, user_id=user_id, tenant_id=effective_tenant_id,
             market=market, universe=universe, loop_n=loop_n,
             data_source=data_source or "",
+            mining_start=mining_start,
+            mining_end=mining_end,
+            valid_start=valid_start,
+            valid_end=valid_end,
+            datasets=tuple(datasets or ()),
         )
         self._tasks[task_id] = task
 
@@ -825,6 +835,7 @@ class AlphaAgentLauncher:
             "CHAT_STREAM": "false",
             # 回测数据从 2016 年开始 (默认 2008 太慢)
             "QLIB_FACTOR_TRAIN_START": os.getenv("QLIB_FACTOR_TRAIN_START", "2016-01-01"),
+            "QLIB_FACTOR_TRAIN_END": os.getenv("QLIB_FACTOR_TRAIN_END", "2020-12-31"),
             "QLIB_FACTOR_VALID_START": os.getenv("QLIB_FACTOR_VALID_START", "2021-01-01"),
             "QLIB_FACTOR_VALID_END": os.getenv("QLIB_FACTOR_VALID_END", "2022-12-31"),
             "QLIB_FACTOR_TEST_START": os.getenv("QLIB_FACTOR_TEST_START", "2023-01-01"),
@@ -832,6 +843,19 @@ class AlphaAgentLauncher:
             # 因子处理并行数
             "MULTI_PROC_N": os.getenv("MULTI_PROC_N", "4"),
         }
+        from backend.services.engine.alpha_agent.mining_windows import (
+            build_mining_window_env,
+        )
+
+        env.update(
+            build_mining_window_env(
+                task.mining_start, task.mining_end, task.valid_start, task.valid_end
+            )
+        )
+        if task.universe_symbols is not None:
+            env["QM_MINING_SYMBOLS"] = json.dumps(task.universe_symbols)
+        if task.datasets:
+            env["QM_MINING_DATASETS"] = json.dumps(task.datasets)
         # 市场适配器环境变量（QLIB_PROVIDER_URI / CHAT_STREAM / CHAT_MAX_TOKENS 等）。
         # 必须在 LLM 覆盖之前应用，见上方优先级说明。
         try:

@@ -11,13 +11,14 @@ import sys
 import uuid
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from backend.services.engine.alpha_agent.api_models import MiningSubmitRequest
 from backend.services.engine.alpha_agent.hw_lock import HardwareLockError
 from backend.services.engine.alpha_agent.launcher import get_launcher
 from backend.services.engine.auth_context import (
@@ -28,6 +29,9 @@ from backend.services.engine.qlib_app.services.rd_agent_persistence import (
     RDAgentFactorPersistence,
 )
 from backend.shared.stock_pool.builtins import BUILTIN_POOLS
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 logger = logging.getLogger(__name__)
 
@@ -237,6 +241,7 @@ async def start_evolution(
     directions: list[str] = Query(default=[], description="L1 因子类别方向列表（多选）"),
     direction_mode: str = Query("selected", description="类别选择模式: selected=取第一条, random=随机一条"),
     data_source: str = Query("", description="数据源: qlib_bin, parquet, pg (留空使用默认)"),
+    payload: MiningSubmitRequest | None = None,
 ):
     """启动因子演化任务"""
     auth_user_id, auth_tenant_id = get_authenticated_identity(request)
@@ -245,6 +250,25 @@ async def start_evolution(
         auth_tenant_id=auth_tenant_id,
         provided_user_id=user_id,
     )
+
+    # Web 客户端使用 JSON，MCP 和旧客户端继续使用查询参数。
+    options = {}
+    if payload is not None:
+        if payload.algorithm == "statistical":
+            raise HTTPException(422, "当前演化入口仅支持 RD-Agent，未启动大模型任务")
+        values = payload.model_dump(exclude_none=True)
+        market = values.get("market", market)
+        universe = values.get("universe", universe)
+        loop_n = values.get("loop_n", loop_n)
+        direction = values.get("direction", direction)
+        directions = values.get("directions", directions)
+        direction_mode = values.get("direction_mode", direction_mode)
+        data_source = values.get("data_source", data_source)
+        options = {
+            key: values[key]
+            for key in ("mining_start", "mining_end", "valid_start", "valid_end", "datasets")
+            if key in values
+        }
 
     # Validate market
     try:
@@ -258,7 +282,9 @@ async def start_evolution(
         ) from e
 
     # Validate universe（内置指数 + 全局自定义股票池）
-    if market == "a_share" and not _universe_is_valid(universe):
+    if market == "a_share" and not _universe_is_valid(
+        universe, tenant_id=auth_tenant_id, user_id=auth_user_id
+    ):
         raise HTTPException(
             status_code=400,
             detail=(
@@ -317,6 +343,7 @@ async def start_evolution(
             direction=direction or None,
             data_source=data_source or None,
             llm_overrides=llm_config.llm_env_overrides(),
+            **options,
         )
     except HardwareLockError as exc:
         raise HTTPException(status_code=412, detail=str(exc)) from exc
@@ -1114,7 +1141,6 @@ async def preview_mining(request: Request, payload: dict):
         AlgorithmError,
         resolve_algorithm,
     )
-    from backend.services.engine.alpha_agent.api_models import MiningSubmitRequest
     from backend.services.engine.alpha_agent.mining_windows import (
         build_mining_window_env,
     )
@@ -2540,8 +2566,8 @@ async def _backtest_via_qlib(
         raise RuntimeError("因子计算无输出，请检查 calculate_* 函数或 Factor 类")
 
     # 准备收益率（次日收益，Qlib index=(instrument, datetime)，level=0 是股码）
-    close = df["$close"]
-    fwd_ret = close.groupby(level=0).pct_change().shift(-1)
+    close = df["$close"].sort_index()
+    fwd_ret = close.groupby(level=0).shift(-1) / close - 1
 
     # 对齐 (datetime, instrument) MultiIndex
     common_idx = factor_series.index.intersection(fwd_ret.index)
@@ -3162,7 +3188,8 @@ try:
         close = price_df['$close']
     else:
         close = price_df.iloc[:, 0]
-    returns = close.groupby(level=1).pct_change().shift(-1)
+    close = close.sort_index()
+    returns = close.groupby(level=1).shift(-1) / close - 1
     # 因子结果 → 对齐 (datetime, instrument)
     # factor_df 已是 MultiIndex(datetime,instrument) 单列 → 直接用；
     # 若单 index 则 stack 成 MultiIndex

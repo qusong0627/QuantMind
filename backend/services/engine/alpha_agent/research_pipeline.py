@@ -495,6 +495,7 @@ async def _advance(row: dict) -> None:
                     directions=mining.directions or [],
                     direction_mode=mining.direction_mode or "selected",
                     data_source=mining.data_source or "",
+                    payload=mining,
                 )
             snapshot["mining_id"] = response["data"]["task_id"]
         await store.save(row, stage="mining")

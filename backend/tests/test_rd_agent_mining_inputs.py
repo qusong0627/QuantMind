@@ -1,0 +1,261 @@
+"""RD-Agent 挖掘回归。无需连接 LLM、数据库或市场数据服务。"""
+
+import importlib.util
+import os
+import sys
+from datetime import date
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import numpy as np
+import pandas as pd
+import pytest
+import yaml
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+from jinja2 import Template
+
+from backend.services.engine.alpha_agent.launcher import (
+    AlphaAgentLauncher,
+    EvolutionTask,
+)
+from backend.services.engine.alpha_agent.mining_windows import ic_window_from_env
+from backend.services.engine.rd_agent.mining_inputs import (
+    configure_rdagent,
+    resolve_symbols,
+    scope_panel,
+)
+from scripts.alpha_agent.run_rd_agent import compute_factor_ic
+
+RD = Path(__file__).resolve().parents[2] / "rd-agent/rdagent"
+EXPERIMENT = RD / "scenarios/qlib/experiment"
+
+
+@pytest.fixture(autouse=True)
+def isolated_env(monkeypatch):
+    for key in list(os.environ):
+        if key.startswith(("QLIB_FACTOR_", "QM_MINING_", "QM_VALIDATION_", "QM_QLIB_")):
+            monkeypatch.delenv(key)
+
+
+def load_module(path, name, monkeypatch):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, name, module)
+    spec.loader.exec_module(module)
+    return module
+
+
+def panel():
+    rng = np.random.default_rng(2026)
+    returns = rng.uniform(-0.04, 0.04, (20, 10))
+    close = np.vstack([np.ones(10), np.cumprod(1 + returns, axis=0)])
+    index = pd.MultiIndex.from_product(
+        [pd.date_range("2024-01-01", periods=21), [f"sh60000{i}" for i in range(10)]],
+        names=["datetime", "instrument"],
+    )
+    return pd.DataFrame(
+        {
+            "$close": close.ravel(),
+            "$turn_5": 1.0,
+            "$rsi_14": 2.0,
+            "signal": np.r_[returns.ravel(), np.zeros(10)],
+        },
+        index=index,
+    )
+
+
+class Workspace:
+    def inject_code_from_folder(self, folder):
+        self.file_dict = {
+            p.name: p.read_text(encoding="utf8") for p in folder.glob("*.yaml")
+        }
+
+    def inject_files(self, **files):
+        self.file_dict.update(files)
+
+
+def test_installed_rd_intro_and_templates(tmp_path, monkeypatch):
+    debug = tmp_path / "debug"
+    debug.mkdir()
+    panel().to_parquet(debug / "daily_pv.parquet")
+    (debug / "refs.md").write_text("sample notes")
+    cfg = SimpleNamespace(data_folder=tmp_path, data_folder_debug=debug)
+    monkeypatch.setitem(
+        sys.modules,
+        "rdagent.components.coder.factor_coder.config",
+        SimpleNamespace(FACTOR_COSTEER_SETTINGS=cfg),
+    )
+    monkeypatch.setitem(
+        sys.modules, "rdagent.utils.env", SimpleNamespace(QTDockerEnv=None)
+    )
+    utils = load_module(EXPERIMENT / "utils.py", "experiment_utils", monkeypatch)
+    configure_rdagent(utils, Workspace, "all_a")
+    configure_rdagent(utils, Workspace, ["sh600000"])
+    intro = utils.get_data_folder_intro(variable_mapping={"daily_pv": ["$close"]})
+    assert "sample notes" in intro and "$close" in intro and "$rsi_14" not in intro
+    assert "pd.read_parquet('daily_pv.parquet')" in intro
+    assert "datetime, instrument" in intro
+
+    task = EvolutionTask(
+        "id",
+        "user",
+        universe="csi500",
+        mining_start="2022-01-01",
+        mining_end="2023-12-31",
+        valid_start="2024-01-01",
+        valid_end="2024-12-31",
+    )
+    env = AlphaAgentLauncher._build_subprocess_env(
+        task=task, task_log_dir=tmp_path, provider_uri="unused"
+    )
+    assert ic_window_from_env(env) == ("2024-01-01", "2024-12-31", "validation")
+    for k, v in env.items():
+        if k.startswith("QLIB_FACTOR_"):
+            monkeypatch.setenv(k, v)
+    for name in (
+        "rdagent.core.conf",
+        "rdagent.components.workflow.conf",
+        "rdagent.app.qlib_rd_loop.conf",
+    ):
+        mod = load_module(
+            RD.parent / (name.replace(".", "/") + ".py"), name, monkeypatch
+        )
+    settings = mod.FactorBasePropSetting().model_dump()
+    workspace = Workspace()
+    workspace.inject_code_from_folder(EXPERIMENT / "factor_template")
+    assert len(workspace.file_dict) == 3
+    for template in workspace.file_dict.values():
+        rendered = Template(template).render(
+            **settings, feature_names=[], feature_expressions=[]
+        )
+        data = yaml.safe_load(rendered)
+        assert data["data_handler_config"]["instruments"] == ["sh600000"]
+        segments = data["task"]["dataset"]["kwargs"]["segments"]
+        assert str(segments["train"][0]) == "2022-01-01"
+        assert segments["train"][1] < segments["valid"][0]
+        assert str(segments["valid"][1]) == "2023-12-31"
+        assert list(map(str, segments["test"])) == ["2024-01-01", "2024-12-31"]
+
+
+def test_default_and_test_windows(tmp_path):
+    task = EvolutionTask("id", "user")
+
+    def env():
+        return AlphaAgentLauncher._build_subprocess_env(
+            task=task, task_log_dir=tmp_path, provider_uri="unused"
+        )
+
+    config = env()
+    assert (
+        config["QLIB_FACTOR_TRAIN_START"]
+        < config["QLIB_FACTOR_TRAIN_END"]
+        < config["QLIB_FACTOR_VALID_START"]
+    )
+    assert ic_window_from_env(config) is None
+    task.mining_start, task.mining_end = "2022-01-01", "2024-01-31"
+    config = env()
+    assert config["QLIB_FACTOR_VALID_END"] < config["QLIB_FACTOR_TEST_START"]
+    assert ic_window_from_env(config) == (
+        config["QLIB_FACTOR_TEST_START"],
+        task.mining_end,
+        "mining_test",
+    )
+
+
+def test_cache_must_cover_training_start(tmp_path, monkeypatch):
+    from backend.services.engine.rd_agent.rd_loop_wrapper import RDLoopWrapper
+
+    wrapper = RDLoopWrapper()
+    monkeypatch.setattr(wrapper, "_latest_partition_mtime", lambda *_: 1)
+    source = tmp_path / "cache.parquet"
+    df = panel()
+    df.to_parquet(source)
+    assert not wrapper._panel_cache_fresh(str(tmp_path), str(source), date(2016, 1, 1))
+    df.attrs["mining_start"] = "2016-01-01"
+    df.to_parquet(source)
+    assert wrapper._panel_cache_fresh(str(tmp_path), str(source), date(2016, 1, 1))
+    assert not wrapper._panel_cache_fresh(str(tmp_path), str(source), date(2014, 1, 1))
+
+
+def test_scoped_panels_do_not_overwrite_cache(tmp_path, monkeypatch):
+    source = tmp_path / "cache.parquet"
+    full, debug = tmp_path / "full.parquet", tmp_path / "debug.parquet"
+    df = panel()
+    df.to_parquet(source)
+    os.link(source, full)
+    os.link(source, debug)
+    monkeypatch.setenv("QM_MINING_SYMBOLS", '["600003.SH", "SH600005"]')
+    monkeypatch.setenv("QM_MINING_DATASETS", '["l1_factors"]')
+    monkeypatch.setenv("QM_MINING_WINDOW_START", "2024-01-04")
+    monkeypatch.setenv("QLIB_FACTOR_TEST_END", "2024-01-10")
+    expected = ["sh600003", "sh600005"]
+    assert scope_panel(full, debug, "csi500") == expected
+    for p in (full, debug):
+        subset = pd.read_parquet(p)
+        assert subset.index.unique("instrument").tolist() == expected
+        assert len(subset) == 14
+        assert "$turn_5" in subset and "$rsi_14" not in subset
+    pd.testing.assert_frame_equal(pd.read_parquet(source), df)
+    monkeypatch.setenv("QM_MINING_SYMBOLS", "[]")
+    with pytest.raises(ValueError):
+        resolve_symbols("csi500")
+
+
+@pytest.mark.parametrize("kind", ["parquet", "h5"])
+def test_forward_ic_is_grouped_by_instrument(tmp_path, kind):
+    path = tmp_path / "daily_pv.parquet"
+    panel().sample(frac=1, random_state=1).to_parquet(path)
+    code = "import pandas as pd\nf = pd.read_parquet('daily_pv.parquet')[['signal']]\n"
+    code += (
+        "f.to_parquet('result.parquet')"
+        if kind == "parquet"
+        else "f.to_hdf('result.h5', key='data')"
+    )
+    metrics = compute_factor_ic(code, str(path), "2024-01-02", "2024-01-20")
+    assert metrics["ic"] == metrics["rank_ic"] == 1
+
+
+@pytest.mark.asyncio
+async def test_web_and_legacy_requests(monkeypatch):
+    from backend.services.engine.routers import alpha_agent as api
+
+    app = FastAPI()
+    app.include_router(api.router)
+    launcher = SimpleNamespace(
+        count_running=lambda: {"by_user": {}, "global": 0},
+        start_evolution=AsyncMock(return_value="task"),
+    )
+    monkeypatch.setattr(api, "get_authenticated_identity", lambda _: ("user", "tenant"))
+    monkeypatch.setattr(api, "get_launcher", lambda: launcher)
+    llm = SimpleNamespace(model="test", llm_env_overrides=lambda: {})
+    monkeypatch.setattr(
+        api, "_resolve_effective_llm_config", AsyncMock(return_value=(llm, "test"))
+    )
+    url = "/api/v1/alpha-agent/evolve"
+    body = {
+        "algorithm": "rdagent",
+        "universe": "csi500",
+        "loop_n": 2,
+        "direction": "test",
+        "mining_start": "2022-01-01",
+        "mining_end": "2023-12-31",
+        "valid_start": "2024-01-01",
+        "valid_end": "2024-12-31",
+    }
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        assert (await client.post(url, json=body)).status_code == 200
+        assert all(
+            launcher.start_evolution.call_args.kwargs[k] == v
+            for k, v in body.items()
+            if k != "algorithm"
+        )
+        assert (
+            await client.post(url, params={"universe": "csi800"})
+        ).status_code == 200
+        assert launcher.start_evolution.call_args.kwargs["universe"] == "csi800"
+        invalid = await client.post(url, json={**body, "valid_end": "2023-12-30"})
+        assert invalid.status_code == 422

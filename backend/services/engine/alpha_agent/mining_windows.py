@@ -42,8 +42,11 @@ def build_mining_window_env(
         valid_cut = mining_s + timedelta(days=round(span_days * 0.85))
         test = (valid_cut, mining_e)
 
-    train = (mining_s, train_cut)
-    valid = (train_cut, valid_cut)
+    # Qlib 的日期切片两端均含，切分日不能同时落入两个区间。
+    train = (mining_s, train_cut - timedelta(days=1))
+    valid = (train_cut, valid_cut if validation else valid_cut - timedelta(days=1))
+    if train[1] < train[0] or valid[1] < valid[0]:
+        raise ValueError("挖掘区间过短，无法划分独立的训练、验证和测试区间")
     env = {
         "QM_MINING_WINDOW_START": mining_s.isoformat(),
         "QM_MINING_WINDOW_END": mining_e.isoformat(),

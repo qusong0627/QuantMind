@@ -206,7 +206,8 @@ try:
         close = price_df.iloc[:, 0]
 
     # Compute forward returns
-    returns = close.groupby(level=1).pct_change().shift(-1)
+    close = close.sort_index()
+    returns = close.groupby(level=1).shift(-1) / close - 1
 
     # Align factor and returns
     # 因子结果为 MultiIndex(datetime, instrument) + 单列：直接取首列，
@@ -326,6 +327,9 @@ except Exception as e:
             )
 
         output = result.stdout + result.stderr
+        if result.returncode:
+            logger.warning("IC computation failed: %s", output[-1000:])
+            return {}
         metrics = {}
         for line in output.strip().split('\n'):
             if line.startswith('IC='):
@@ -388,6 +392,9 @@ def main():
 
     try:
         os.environ["LOG_TRACE_PATH"] = log_dir
+        os.environ["QLIB_FACTOR_UNIVERSE"] = args.universe
+        os.environ["QM_FACTOR_USER_ID"] = args.user_id
+        os.environ["QM_FACTOR_TENANT_ID"] = effective_tenant_id
 
         from backend.services.engine.rd_agent.rd_loop_wrapper import RDLoopWrapper
 
@@ -415,33 +422,26 @@ def main():
 
         # Persist 因子 + 回填 IC —— 必须在同一事件循环内完成，
         # 否则跨 asyncio.run 复用 DB engine 会报 "attached to a different loop"。
-        # 数据路径优先本次任务实际生成的 daily_pv.parquet（A股由 _ensure_data_file 生成）。
-        market_data_paths = {
-            "crypto": "/app/db/crypto_data/5min_pv.parquet",
-            "hong_kong": "/app/db/hk_data/daily_pv.parquet",
-            "us_stock": "/app/db/us_data/daily_pv.parquet",
-            "futures": "/app/db/futures_data/daily_pv.parquet",
-        }
+        # 任务面板已按股票池和日期裁剪，不允许 IC 回退到全市场共享缓存。
         local_panel = (
             Path(log_dir)
             / "git_ignore_folder"
             / "factor_implementation_source_data"
             / "daily_pv.parquet"
         )
-        shared_panel = Path("/data/quantdb/.panel_cache/daily_pv_all.parquet")
-        if local_panel.exists():
-            data_path = str(local_panel)
-        elif args.market == "a_share" and shared_panel.exists():
-            data_path = str(shared_panel)
-        else:
-            data_path = market_data_paths.get(
-                args.market,
-                "/app/alphaagent/scenarios/qlib/experiment/factor_data_template/daily_pv_all.parquet",
-            )
+        if not local_panel.is_file():
+            raise FileNotFoundError(f"IC 任务面板缺失: {local_panel}")
+        data_path = str(local_panel)
         logger.info("IC data path resolved: %s (exists=%s)", data_path, Path(data_path).exists())
 
         # 回测窗口默认近一年（仅 A 股；其他市场数据日历不同，保持全样本）
-        if args.market == "a_share":
+        from backend.services.engine.alpha_agent.mining_windows import ic_window_from_env
+
+        window = ic_window_from_env(os.environ)
+        if window:
+            ic_start, ic_end, source = window
+            logger.info("IC window (%s): %s ~ %s", source, ic_start, ic_end)
+        elif args.market == "a_share":
             ic_start, ic_end = _near_one_year_window()
             logger.info("IC window (recent 1y): %s ~ %s", ic_start, ic_end)
         else:
