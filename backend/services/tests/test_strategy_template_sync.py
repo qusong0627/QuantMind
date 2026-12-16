@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from backend.shared.strategy_template_sync import (
+    _template_metadata,
     existing_template_markers,
     sync_builtin_templates,
 )
@@ -197,3 +198,33 @@ async def test_perform_sync_keeps_referenced_stale_copy(monkeypatch):
     count = await sync_builtin_templates("00000001")
 
     assert count == 0
+
+
+def test_template_metadata_merges_json_params_execution_and_live_defaults():
+    tpl = SimpleNamespace(
+        id="standard_topk",
+        name="默认 Top-K 选股策略",
+        description="desc",
+        category="basic",
+        difficulty="beginner",
+        sort=1,
+        params=[
+            SimpleNamespace(name="topk", default=10),
+            SimpleNamespace(name="rebalance_days", default=5),
+            SimpleNamespace(name="n_drop", default=0),
+            SimpleNamespace(name="stop_loss", default=-0.10),
+        ],
+        execution_defaults={"max_buy_drop": -0.03, "stop_loss": -0.08},
+        live_defaults={"rebalance_days": 5, "sell_first": True},
+        code='STRATEGY_CONFIG = {"kwargs": {"topk": 12, "n_drop": 0}}',
+    )
+
+    meta = _template_metadata(tpl)
+
+    # 代码 kwargs 优先覆盖同名 param，同时保留仅在 JSON params 中声明的默认参数
+    assert meta["parameters"]["topk"] == 12
+    assert meta["parameters"]["n_drop"] == 0
+    assert meta["parameters"]["rebalance_days"] == 5
+    assert meta["parameters"]["stop_loss"] == -0.10
+    assert meta["execution_config"] == {"max_buy_drop": -0.03, "stop_loss": -0.08}
+    assert meta["config"]["live_defaults"] == {"rebalance_days": 5, "sell_first": True}

@@ -16,9 +16,13 @@ import sys
 
 
 def _build_metadata(template) -> dict:
+    from backend.shared.strategy_config_parser import extract_strategy_config_kwargs
+
     params = {p.name: p.default for p in (template.params or [])}
     parameters = {"strategy_type": template.id, "signal": "<PRED>", **params}
+    parameters.update(extract_strategy_config_kwargs(getattr(template, "code", "") or ""))
     tags = ["demo", "template", str(template.category or "basic"), f"template:{template.id}"]
+    exec_defaults = dict(template.execution_defaults or {})
     return {
         "description": template.description or template.name,
         "strategy_type": "CUSTOM",
@@ -26,10 +30,10 @@ def _build_metadata(template) -> dict:
         "parameters": parameters,
         "config": {
             "difficulty": template.difficulty,
-            "execution_defaults": dict(template.execution_defaults or {}),
+            "execution_defaults": exec_defaults,
             "live_defaults": dict(template.live_defaults or {}),
         },
-        "execution_config": {"max_buy_drop": -0.03},
+        "execution_config": exec_defaults or {"max_buy_drop": -0.03},
         "tags": tags,
     }
 

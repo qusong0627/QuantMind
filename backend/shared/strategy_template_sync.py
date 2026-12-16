@@ -61,20 +61,42 @@ def _storage_service():
 def _template_metadata(t) -> dict[str, Any]:
     from backend.shared.strategy_config_parser import extract_strategy_config_kwargs
 
-    code_kwargs = extract_strategy_config_kwargs(getattr(t, "code", "") or "")
     params: dict[str, Any] = {
         "strategy_type": t.id,
         "signal": "<PRED>",
         "sort": int(getattr(t, "sort", 100) or 100),
     }
+    for p in getattr(t, "params", None) or []:
+        if isinstance(p, dict):
+            name, default = p.get("name"), p.get("default")
+        else:
+            name, default = getattr(p, "name", None), getattr(p, "default", None)
+        if name and default is not None:
+            params[str(name)] = default
+
+    code_kwargs = extract_strategy_config_kwargs(getattr(t, "code", "") or "")
     params.update(code_kwargs)
-    return {
+
+    metadata: dict[str, Any] = {
         "description": t.description,
         "tags": [t.category, t.difficulty, "SystemSync", f"template:{t.id}"],
         "status": "ACTIVE",
         "is_verified": True,
         "parameters": params,
     }
+    exec_defaults = getattr(t, "execution_defaults", None)
+    if isinstance(exec_defaults, dict) and exec_defaults:
+        metadata["execution_config"] = dict(exec_defaults)
+    live_defaults = getattr(t, "live_defaults", None)
+    if isinstance(live_defaults, dict) and live_defaults:
+        metadata["config"] = {
+            "difficulty": getattr(t, "difficulty", ""),
+            "execution_defaults": dict(exec_defaults)
+            if isinstance(exec_defaults, dict)
+            else {},
+            "live_defaults": dict(live_defaults),
+        }
+    return metadata
 
 
 async def _has_references(strategy_id: str) -> bool:

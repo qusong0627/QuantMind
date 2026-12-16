@@ -489,9 +489,15 @@ class StrategyStorageService:
                         "strategy_type": real_template_id,
                         "signal": "<PRED>",
                     }
+                    for p in getattr(template, "params", None) or []:
+                        p_name = p.get("name") if isinstance(p, dict) else getattr(p, "name", None)
+                        p_default = p.get("default") if isinstance(p, dict) else getattr(p, "default", None)
+                        if p_name and p_default is not None:
+                            tpl_params[str(p_name)] = p_default
                     tpl_params.update(
                         extract_strategy_config_kwargs(template.code or "")
                     )
+                    exec_defaults = getattr(template, "execution_defaults", None)
                     return {
                         "id": strategy_id,
                         "user_id": "system",
@@ -500,6 +506,9 @@ class StrategyStorageService:
                         "code": template.code,
                         "is_verified": True,
                         "parameters": tpl_params,
+                        "execution_config": dict(exec_defaults)
+                        if isinstance(exec_defaults, dict) and exec_defaults
+                        else {"max_buy_drop": -0.03},
                         "tags": ["system", "template"],
                         "is_favorite": False,
                     }

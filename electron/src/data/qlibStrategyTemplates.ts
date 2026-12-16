@@ -57,6 +57,7 @@ STRATEGY_CONFIG = {
 `,
     params: [
       { name: 'topk', description: '持仓股票总数', default: 10, min: 5, max: 100 },
+      { name: 'rebalance_days', description: '调仓周期（交易日）', default: 5, min: 1, max: 60 },
       { name: 'n_drop', description: '每期最大替换数（0 表示不设限制）', default: 0, min: 0, max: 100 }
     ]
   },
@@ -76,8 +77,8 @@ STRATEGY_CONFIG = {
         "signal": "<PRED>",
         "topk": 10,
         "n_drop": 0,
-        "stop_loss": -0.08,
-        "take_profit": 0.15,
+        "stop_loss": -0.10,
+        "take_profit": 0.20,
     }
 }
 `,

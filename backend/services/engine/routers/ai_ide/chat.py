@@ -121,9 +121,9 @@ def get_strategy_config():
         "module_path": "backend.services.engine.qlib_app.utils.extended_strategies",
         "kwargs": {
             "signal": "<PRED>",  # 使用平台默认模型预测
-            "topk": 50,          # 持仓股票数量
-            "n_drop": 5,         # 每次调仓剔除数量
-            "rebalance_days": 3, # 调仓周期（天）
+            "topk": 10,          # 持仓股票数量
+            "n_drop": 0,         # 每次调仓最大替换数量（0 表示不设限制）
+            "rebalance_days": 5, # 调仓周期（交易日）
             "account_stop_loss": 0.1,  # 账户级止损（10%）
             "max_leverage": 1.0,       # 最大杠杆
             "only_tradable": True,     # 剔除停牌/涨跌停
@@ -145,7 +145,7 @@ def get_strategy_config():
 - 参数：max_weight(0.05), min_score(0.0)
 
 **6. RedisStopLossStrategy** - 止损止盈策略
-- 参数：stop_loss(-0.08), take_profit(0.15)
+- 参数：stop_loss(-0.10), take_profit(0.20)
 - 持仓成本追踪，触发阈值强制卖出
 
 ### 策略开发规范：

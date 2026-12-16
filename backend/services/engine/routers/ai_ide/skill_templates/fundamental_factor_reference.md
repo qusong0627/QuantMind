@@ -22,9 +22,9 @@
 ```python
 "kwargs": {
     "signal": "<PRED>",
-    "topk": 50,
-    "n_drop": 5,
-    "rebalance_days": 3,
+    "topk": 10,
+    "n_drop": 0,
+    "rebalance_days": 5,
     "only_tradable": True,
     "f_is_st_not": 1,
     "f_total_mv_min": 1e9,

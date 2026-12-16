@@ -170,7 +170,7 @@ def get_strategy_config():
     return {{
         "class": "YourStrategyClass",
         "module_path": "__main__",
-        "kwargs": {{"signal": "<PRED>", "topk": 50, "n_drop": 5}}
+        "kwargs": {{"signal": "<PRED>", "topk": 10, "n_drop": 0}}
     }}
 STRATEGY_CONFIG = get_strategy_config()
 ```
