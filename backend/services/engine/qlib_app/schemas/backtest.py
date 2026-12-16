@@ -59,8 +59,8 @@ class QlibStrategyParams(BaseModel):
     max_short_exposure: float = Field(1.0, description="最大空头敞口", ge=0.0, le=3.0)
     max_leverage: float = Field(1.0, description="最大总杠杆", ge=0.0, le=5.0)
     account_stop_loss: float = Field(
-        0.2,
-        description="账户爆仓止损线(净值低于初始资金该比例时强制平仓并停止交易)",
+        0.0,
+        description="账户爆仓止损线(0.0表示默认关闭；大于0时，净值低于初始资金对应回撤比例强制平仓并停止交易)",
         ge=0.0,
         le=0.8,
     )
