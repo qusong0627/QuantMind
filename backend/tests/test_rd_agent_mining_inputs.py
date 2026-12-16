@@ -396,6 +396,10 @@ def test_quarterly_panel_keeps_late_columns_and_index(tmp_path, monkeypatch):
     start, end = date(2023, 12, 29), date(2024, 1, 4)
     wrapper._write_panel_chunks(full, None, [], start, end, False)
     assert ranges == [(start, date(2023, 12, 31)), (date(2024, 1, 1), end)]
+    import pyarrow.parquet as pq
+
+    metadata = pq.read_metadata(full)
+    assert metadata.row_group(0).column(0).compression == "ZSTD"
     df = pd.read_parquet(full)
     assert len(df) == 6 and df.index.is_monotonic_increasing
     assert df["$rsi_14"].iloc[:3].isna().all()

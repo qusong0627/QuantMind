@@ -89,7 +89,12 @@ def write_scoped_panel(source, target, filters, excluded=()):
             selected.update(dict.fromkeys(frame.index.unique("instrument")))
             table = pa.Table.from_pandas(frame, preserve_index=True)
             if writer is None:
-                writer = pq.ParquetWriter(target, table.schema)
+                writer = pq.ParquetWriter(
+                    target,
+                    table.schema,
+                    compression="zstd",
+                    use_dictionary=["instrument", "datetime"],
+                )
             writer.write_table(table)
     finally:
         if writer is not None:

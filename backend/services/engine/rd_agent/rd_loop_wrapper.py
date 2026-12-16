@@ -697,7 +697,14 @@ class RDLoopWrapper:
                     frame.attrs["mining_start"] = start.isoformat()
                     table = pa.Table.from_pandas(frame, preserve_index=True)
                     if writer is None:
-                        writer = pq.ParquetWriter(target, table.schema)
+                        # 全市场十年浮点特征基数高，禁用其字典编码，避免触及
+                        # public_factor_panel_input 的 2 GiB 文件大小限制。
+                        writer = pq.ParquetWriter(
+                            target,
+                            table.schema,
+                            compression="zstd",
+                            use_dictionary=["instrument", "datetime"],
+                        )
                     writer.write_table(table)
                     del frame, table
             finally:
