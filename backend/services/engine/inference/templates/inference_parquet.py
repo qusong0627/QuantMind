@@ -226,14 +226,52 @@ def _load_pytorch_model(model_path: Path, meta: dict):
     return ("torch", model)
 
 
+_NON_MODEL_FILENAMES = {
+    "pred.pkl",
+    "pred_test.pkl",
+    "pred_val.pkl",
+    "vol_model.txt",
+    "feature_importance.txt",
+    "requirements.txt",
+}
+
+_STANDARD_MODEL_FILENAMES = (
+    "model.xgb",
+    "model.lgb",
+    "model.cbm",
+    "model.pth",
+    "model.pt",
+    "model.pkl",
+    "model.txt",
+    "model.bin",
+    "model_xgb.xgb",
+    "model_lgb.lgb",
+    "model_cbm.cbm",
+    "model_lin.pkl",
+    "meta_model.pkl",
+)
+
+
 def load_model(model_dir: Path, meta: dict):
     model_file = meta.get("model_file", "")
     model_path = model_dir / model_file if model_file else None
 
-    # 如果 metadata 没指定，按扩展名搜索
+    # 1. 若 metadata 未指定或文件不存在，优先匹配标准主模型文件名（避免误选 pred.pkl / vol_model.txt）
     if not model_path or not model_path.exists():
-        for ext in ("*.xgb", "*.lgb", "*.cbm", "*.pkl", "*.pth", "*.pt", "*.txt", "*.bin"):
-            candidates = list(model_dir.glob(ext))
+        for name in _STANDARD_MODEL_FILENAMES:
+            cand = model_dir / name
+            if cand.is_file():
+                model_path = cand
+                break
+
+    # 2. 兜底按扩展名搜索（排除已知非主权重文件，且 .pth/.pt 优先于通用 .pkl）
+    if not model_path or not model_path.exists():
+        for ext in ("*.xgb", "*.lgb", "*.cbm", "*.pth", "*.pt", "*.pkl", "*.txt", "*.bin"):
+            candidates = [
+                p
+                for p in sorted(model_dir.glob(ext))
+                if p.is_file() and p.name.lower() not in _NON_MODEL_FILENAMES
+            ]
             if candidates:
                 model_path = candidates[0]
                 break
@@ -241,6 +279,8 @@ def load_model(model_dir: Path, meta: dict):
             logger.error("未找到模型文件: %s", model_dir)
             sys.exit(1)
         logger.warning("使用候选模型文件: %s", model_path.name)
+    elif not model_file:
+        logger.info("自动匹配标准模型文件: %s", model_path.name)
 
     suffix = model_path.suffix.lower()
     logger.info("加载模型: %s (格式=%s)", model_path.name, suffix)
