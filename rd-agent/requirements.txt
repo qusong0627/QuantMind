@@ -28,8 +28,6 @@ pymupdf  # Extract shotsreens from pdf
 pypdf
 azure-ai-formrecognizer
 
-# factor implementations
-tables
 
 # CI Fix Tool
 tree-sitter-python

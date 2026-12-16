@@ -366,6 +366,7 @@ services:
       - ./logs:/app/logs
       # 后端代码 (外挂载解决热更新问题)
       - ./backend:/app/backend
+      - ./rd-agent/rdagent:/app/rdagent:ro
       # 内置文档（供管理后台「打开部署指南」等渲染 /static/docs 使用）
       - ./docs:/app/docs:ro
       - ./config:/app/config
@@ -565,6 +566,7 @@ services:
       - ./logs:/app/logs
       # 后端代码
       - ./backend:/app/backend
+      - ./rd-agent/rdagent:/app/rdagent:ro
       - ./config:/app/config
       - ./scripts:/app/scripts
       # 策略模板
@@ -638,6 +640,7 @@ services:
       - SIGNAL_STORAGE_JANITOR_ENABLED=${SIGNAL_STORAGE_JANITOR_ENABLED:-true}
     volumes:
       - ./backend:/app/backend
+      - ./rd-agent/rdagent:/app/rdagent:ro
       - ./config:/app/config
       - ./scripts:/app/scripts
       - ./logs:/app/logs

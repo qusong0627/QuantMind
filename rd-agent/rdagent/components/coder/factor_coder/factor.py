@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import subprocess
 import uuid
 from pathlib import Path
@@ -99,7 +100,7 @@ class FactorFBWorkspace(FBWorkspace):
     def hash_func(self, data_type: str = "Debug") -> str:
         return (
             md5_hash(data_type + self.file_dict["factor.py"])
-            if ("factor.py" in self.file_dict and not self.raise_exception)
+            if ("factor.py" in self.file_dict and not self.raise_exception and self.target_task.version != 1)
             else None
         )
 
@@ -113,7 +114,7 @@ class FactorFBWorkspace(FBWorkspace):
         if call_factor_py is True:
             4. execute the code
         else:
-            4. generate a script from template to import the factor.py dump get the factor value to result.h5
+            4. generate a script from template to import the factor.py dump get the factor value to result.parquet
         5. read the factor value from the output file in the workspace path folder
         returns the execution feedback as a string and the factor value as a pandas dataframe
 
@@ -129,6 +130,16 @@ class FactorFBWorkspace(FBWorkspace):
                 raise CodeFormatError(self.FB_CODE_NOT_SET)
             else:
                 return self.FB_CODE_NOT_SET, None
+        # Generated factors must use the same file contract as the Qlib scenario.
+        if self.target_task.version == 1 and re.search(
+            r"\b(?:read_hdf|to_hdf|HDFStore|h5py)\b|\.h(?:5|df5?)\b|(?:from|import)\s+tables\b",
+            self.file_dict["factor.py"],
+            re.IGNORECASE,
+        ):
+            feedback = "Use pd.read_parquet('daily_pv.parquet') and DataFrame.to_parquet('result.parquet')."
+            if self.raise_exception:
+                raise CodeFormatError(feedback)
+            return feedback, None
         with FileLock(self.workspace_path / "execution.lock"):
             if self.target_task.version == 1:
                 source_data_path = (
@@ -149,6 +160,9 @@ class FactorFBWorkspace(FBWorkspace):
 
             self.link_all_files_in_folder_to_workspace(source_data_path, self.workspace_path)
 
+            # A second attempt may run in the same workspace.
+            workspace_output_file_path = self.workspace_path / "result.parquet"
+            workspace_output_file_path.unlink(missing_ok=True)
             execution_feedback = self.FB_EXECUTION_SUCCEEDED
             execution_success = False
             execution_error = None
@@ -191,13 +205,12 @@ class FactorFBWorkspace(FBWorkspace):
                 else:
                     execution_error = CustomRuntimeError(execution_feedback)
 
-            workspace_output_file_path = self.workspace_path / "result.h5"
             if workspace_output_file_path.exists() and execution_success:
                 try:
-                    executed_factor_value_dataframe = pd.read_hdf(workspace_output_file_path)
+                    executed_factor_value_dataframe = pd.read_parquet(workspace_output_file_path)
                     execution_feedback += self.FB_OUTPUT_FILE_FOUND
                 except Exception as e:
-                    execution_feedback += f"Error found when reading hdf file: {e}"[:1000]
+                    execution_feedback += f"Error found when reading Parquet file: {e}"[:1000]
                     executed_factor_value_dataframe = None
             else:
                 execution_feedback += self.FB_OUTPUT_FILE_NOT_FOUND

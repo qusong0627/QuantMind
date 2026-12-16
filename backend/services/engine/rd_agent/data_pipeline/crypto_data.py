@@ -1,10 +1,10 @@
-"""加密货币数据管线 — Binance 公开 API 下载 → H5 → Qlib 格式
+"""加密货币数据管线 — Binance 公开 API 下载 → Parquet → Qlib 格式
 
 使用 data-api.binance.vision（无需翻墙）下载数据。
 支持两种时间粒度:
 - 日线 (1d): 用于 RD-Agent 因子挖掘, 2010 年至今
 - 5分钟 (5m): 用于短线分析, 最近 90 天
-生成 RD-Agent 兼容的 daily_pv.h5（$前缀列名）和 Qlib bin 格式。
+生成 RD-Agent 兼容的 daily_pv.parquet（$前缀列名）和 Qlib bin 格式。
 """
 
 from __future__ import annotations
@@ -132,11 +132,11 @@ def download_all_crypto(
     output_dir: str = "/app/db/crypto_data",
     interval: str = "1d",
 ) -> str:
-    """下载所有交易对数据并保存为 H5
+    """下载所有交易对数据并保存为 Parquet
 
     Args:
         interval: K线周期, "1d" (日线) 或 "5m" (5分钟)
-    Returns: H5 文件路径
+    Returns: Parquet 文件路径
     """
     symbols = symbols or DEFAULT_SYMBOLS
     output_path = Path(output_dir)
@@ -145,10 +145,10 @@ def download_all_crypto(
     # 5min 数据使用单独的子目录
     if interval == "5m":
         csv_dir = output_path / "csv_5m"
-        h5_name = "5min_pv.h5"
+        parquet_name = "5min_pv.parquet"
     else:
         csv_dir = output_path / "csv"
-        h5_name = "daily_pv.h5"
+        parquet_name = "daily_pv.parquet"
     csv_dir.mkdir(exist_ok=True)
 
     logger.info("Downloading %d crypto symbols (%s) from Binance...", len(symbols), interval)
@@ -176,7 +176,7 @@ def download_all_crypto(
     if not all_dfs:
         raise RuntimeError("No data downloaded")
 
-    # 合并为 H5（使用 $ 前缀列名，与 RD-Agent daily_pv.h5 兼容）
+    # 合并为 Parquet（使用 $ 前缀列名，与 RD-Agent daily_pv.parquet 兼容）
     combined = pd.concat(all_dfs, ignore_index=True)
     combined["factor"] = 1.0
     combined = combined.rename(columns={
@@ -191,19 +191,19 @@ def download_all_crypto(
     combined = combined.set_index(["datetime", "instrument"])
     combined = combined.sort_index()
 
-    h5_path = output_path / h5_name
-    combined.to_hdf(str(h5_path), key="data", mode="w")
-    logger.info("Saved H5: %s (%d rows, %d symbols)", h5_path, len(combined), len(all_dfs))
+    parquet_path = output_path / parquet_name
+    combined.to_parquet(str(parquet_path))
+    logger.info("Saved Parquet: %s (%d rows, %d symbols)", parquet_path, len(combined), len(all_dfs))
 
-    return str(h5_path)
+    return str(parquet_path)
 
 
-def convert_h5_to_qlib_format(
-    h5_path: str,
+def convert_parquet_to_qlib_format(
+    parquet_path: str,
     output_dir: str = "/app/db/qlib_data/crypto_data",
     freq: str = "day",
 ) -> str:
-    """将 H5 转换为 Qlib 原生 bin 格式
+    """将 Parquet 转换为 Qlib 原生 bin 格式
 
     Args:
         freq: "day" 或 "5min"
@@ -211,7 +211,7 @@ def convert_h5_to_qlib_format(
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=True)
 
-    df = pd.read_hdf(h5_path, key="data")
+    df = pd.read_parquet(parquet_path)
 
     cal_dir = output / "calendars"
     feat_dir = output / "features"

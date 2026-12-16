@@ -1,4 +1,4 @@
-"""港股数据管线 — yfinance 下载 → H5 → Qlib 格式
+"""港股数据管线 — yfinance 下载 → Parquet → Qlib 格式
 
 恒生指数 + 恒生科技指数成分股，约 82 只股票。
 """
@@ -242,7 +242,7 @@ def download_all_hk(
     end_date: str | None = None,
     output_dir: str = "/app/db/hk_data",
 ) -> str:
-    """下载所有港股数据并保存为 H5"""
+    """下载所有港股数据并保存为 Parquet"""
     symbols = symbols or HK_SYMBOLS
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
@@ -270,22 +270,22 @@ def download_all_hk(
     df = df.set_index(["datetime", "instrument"])
     df = df.sort_index()
 
-    h5_path = output_path / "daily_pv.h5"
-    df.to_hdf(str(h5_path), key="data", mode="w")
-    logger.info("Saved H5: %s (%d rows, %d symbols)", h5_path, len(df), df.index.get_level_values("instrument").nunique())
+    parquet_path = output_path / "daily_pv.parquet"
+    df.to_parquet(str(parquet_path))
+    logger.info("Saved Parquet: %s (%d rows, %d symbols)", parquet_path, len(df), df.index.get_level_values("instrument").nunique())
 
-    return str(h5_path)
+    return str(parquet_path)
 
 
-def convert_h5_to_qlib_format(
-    h5_path: str,
+def convert_parquet_to_qlib_format(
+    parquet_path: str,
     output_dir: str = "/app/db/qlib_data/hk_data",
 ) -> str:
-    """将 H5 转换为 Qlib 原生 bin 格式"""
+    """将 Parquet 转换为 Qlib 原生 bin 格式"""
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=True)
 
-    df = pd.read_hdf(h5_path, key="data")
+    df = pd.read_parquet(parquet_path)
 
     cal_dir = output / "calendars"
     feat_dir = output / "features"

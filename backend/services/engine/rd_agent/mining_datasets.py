@@ -1,10 +1,6 @@
 """挖掘数据集注册表（单源，叶子模块：只依赖标准库）。
 
-背景：H5 时代挖掘数据面（``rd_loop_wrapper._generate_h5_from_parquet``，已退役）
-把 QuantDB 的预计算列并入 daily_pv.h5 供 LLM 因子表达式直接引用（``$<输出列名>``）。
-2026-10 之前这份白名单写死在 ``rd_loop_wrapper``（three 组：features_daily /
-l1_factors / l2_factors），任务无法选择；现在数据集选择要能**真正控制喂给
-LLM 的特征**（移植 P1），因此把映射抽到本模块做单源：
+QuantDB 预计算列映射供以下模块共用：
 
 - 提示面（``market_adapters/a_share.py`` 的 ``_l2_referenceable_columns`` 等）
 - 数据面（因子代码经 ``quantdb_data.daily(数据集, [列])`` 按需读取）
@@ -262,7 +258,7 @@ _L2_SKIP_COLUMNS: frozenset[str] = frozenset(
 def l2_factor_columns(quantdb_dir: str) -> list[str]:
     """读 l2_factors 最新分区 schema，返回可引用的真因子列（字母序）。
 
-    H5 退役前与挖掘数据面共用单源；现为提示面（``a_share``）与按需读取
+    提示面（``a_share``）与按需读取
     （``quantdb_data.daily('l2_factors', [...])``）的列清单单源。按字母序而非
     文件列序——parquet 物理列序随日漂移（历史教训），依赖文件序会在某天静默换序。
     目录缺失/分区不可读返回 []（调用方降级为不接 L2，不拦挖掘）。

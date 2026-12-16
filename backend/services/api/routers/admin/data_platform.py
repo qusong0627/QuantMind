@@ -35,9 +35,9 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
-# Alpha Agent 市场 → H5 数据文件路径（仅 crypto 5min 仍用 H5）
-_ALPHA_AGENT_H5_MAP: dict[str, str] = {
-    "crypto": "/app/db/crypto_data/5min_pv.h5",
+# Alpha Agent 市场 → Parquet 数据文件路径（仅 crypto 5min 仍用 Parquet）
+_ALPHA_AGENT_PANEL_MAP: dict[str, str] = {
+    "crypto": "/app/db/crypto_data/5min_pv.parquet",
 }
 
 
@@ -939,8 +939,8 @@ async def list_alpha_agent_markets(current_user: dict = Depends(require_admin)):
         from pathlib import Path
         from backend.services.engine.rd_agent.market_adapters import list_markets, get_adapter
 
-        # 市场 → H5 数据文件路径（仅 crypto 5min 用）
-        h5_map = _ALPHA_AGENT_H5_MAP
+        # 市场 → Parquet 数据文件路径（仅 crypto 5min 用）
+        panel_map = _ALPHA_AGENT_PANEL_MAP
 
         markets = list_markets()
         for m in markets:
@@ -954,29 +954,29 @@ async def list_alpha_agent_markets(current_user: dict = Depends(require_admin)):
             # parquet 单源市场（A股/期货/港股/美股）：数据统一从本地 Quant parquet 读取，
             # 不依赖 PostgreSQL。
             if mid in ("a_share", "futures", "hong_kong", "us_stock"):
-                m["h5_info"] = _market_local_stats(mid)
-                m["data_source"] = "parquet" if m["h5_info"] else None
+                m["panel_info"] = _market_local_stats(mid)
+                m["data_source"] = "parquet" if m["panel_info"] else None
             else:
-                # crypto 5min：仍用 H5 管线（无 5min parquet）
-                h5_path = h5_map.get(mid)
-                if h5_path and Path(h5_path).exists():
+                # crypto 5min：读取本地 5 分钟面板
+                panel_path = panel_map.get(mid)
+                if panel_path and Path(panel_path).exists():
                     try:
                         import pandas as pd
-                        df = pd.read_hdf(h5_path, key="data")
+                        df = pd.read_parquet(panel_path, columns=[])
                         dates = df.index.get_level_values("datetime")
                         instruments = df.index.get_level_values("instrument")
-                        m["h5_info"] = {
+                        m["panel_info"] = {
                             "rows": len(df),
                             "symbols": int(instruments.nunique()),
                             "start_date": str(dates.min().date()),
                             "end_date": str(dates.max().date()),
-                            "file_size_mb": round(Path(h5_path).stat().st_size / 1024 / 1024, 1),
+                            "file_size_mb": round(Path(panel_path).stat().st_size / 1024 / 1024, 1),
                         }
-                        m["data_source"] = "h5"
+                        m["data_source"] = "parquet"
                     except Exception:
-                        m["h5_info"] = None
+                        m["panel_info"] = None
                 else:
-                    m["h5_info"] = None
+                    m["panel_info"] = None
 
             # 读取 Qlib 目录详情（路径统一由市场适配器解析，消除硬编码漂移）
             qlib_dir = None

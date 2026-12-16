@@ -86,7 +86,7 @@ export interface FactorJob {
     universe?: string;
     start_date?: string;
     end_date?: string;
-    data_source?: 'qlib_bin' | 'h5';
+    data_source?: 'qlib_bin' | 'parquet';
     cost_model?: FactorCostModelSnapshot;
     validation_context?: {
       kind: 'out_of_sample_validation';

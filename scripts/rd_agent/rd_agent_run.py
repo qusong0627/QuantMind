@@ -174,6 +174,18 @@ async def main_async() -> int:
         logger.error("seed 文件不存在: %s", seed_path)
         return 2
 
+    from backend.services.engine.rd_agent.rd_loop_wrapper import RDLoopWrapper
+
+    wrapper = RDLoopWrapper("a_share")
+    from tempfile import mkdtemp
+
+    task_dir = Path(mkdtemp(prefix="factor_", dir=args.log_dir)).resolve()
+    os.environ["WORKSPACE_PATH"] = str(task_dir)
+    wrapper._ensure_data_file(str(task_dir))
+    for suffix in ("", "_debug"):
+        os.environ["FACTOR_CoSTEER_data_folder" + suffix] = str(
+            task_dir / "git_ignore_folder" / ("factor_implementation_source_data" + suffix)
+        )
     # 调用 rdagent
     try:
         from rdagent.app.qlib_rd_loop.factor import main as rdagent_main

@@ -22,4 +22,4 @@ RUN python -m pip install -e .
 
 RUN pip install catboost
 RUN pip install xgboost
-RUN pip install tables
+RUN pip install pyarrow

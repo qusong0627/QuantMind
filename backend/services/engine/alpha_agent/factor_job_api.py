@@ -98,7 +98,7 @@ class FactorBacktestSubmitRequest(BaseModel):
     universe: str | None = Field(default=None, min_length=1, max_length=128)
     start_date: str | None = None
     end_date: str | None = None
-    data_source: Literal["qlib_bin"] = "qlib_bin"
+    data_source: Literal["qlib_bin", "parquet"] = "qlib_bin"
 
 
 class FactorBatchSubmitRequest(BaseModel):
@@ -109,7 +109,7 @@ class FactorBatchSubmitRequest(BaseModel):
     universe: str = Field(default="csi300", min_length=1, max_length=128)
     start_date: str | None = None
     end_date: str | None = None
-    data_source: Literal["qlib_bin"] = "qlib_bin"
+    data_source: Literal["qlib_bin", "parquet"] = "qlib_bin"
 
 
 class FactorMaterializeRequest(BaseModel):

@@ -80,13 +80,13 @@ def read_outputs(client, image: str, volume_name: str) -> dict[str, bytes]:
 from pathlib import Path
 files = {}
 total = 0
-for name in ('result.json', 'status.json', 'events.jsonl', 'complete.json', 'session_state.bin', 'factor_series.bin', 'factor_values.parquet', 'result.parquet', 'qlib_res.csv', 'ret.csv', 'execution.log'):
+for name in ('result.json', 'status.json', 'events.jsonl', 'complete.json', 'session_state.bin', 'factor_values.parquet', 'result.parquet', 'qlib_res.csv', 'ret.csv', 'execution.log'):
     path = Path('/output') / name
     if path.is_symlink():
         raise ValueError('Symlink output is forbidden')
     if not path.is_file():
         continue
-    limit = 48 * 1024 * 1024 if name in ('factor_values.parquet', 'result.parquet', 'ret.csv') else (8 * 1024 * 1024 if name in ('session_state.bin', 'factor_series.bin') else 4 * 1024 * 1024)
+    limit = 48 * 1024 * 1024 if name in ('factor_values.parquet', 'result.parquet', 'ret.csv') else (8 * 1024 * 1024 if name in ('session_state.bin',) else 4 * 1024 * 1024)
     if path.stat().st_size > limit:
         raise ValueError('Output file exceeds limit')
     with path.open('rb') as stream:
@@ -228,9 +228,12 @@ def run_container(
                 resolve_datasets(quantdb_datasets)
             )
         if sandbox_mode == "factor":
+            from backend.services.engine.alpha_agent.factor_source import parquet_factor_source
+
+            request_payload["code"] = parquet_factor_source(request_payload["code"])
             request_payload.pop("tenant_id", None)
             request_payload.pop("user_id", None)
-            request_payload["factor_input_path"] = "/input/factor_input.pkl"
+            request_payload["factor_input_path"] = "/input/factor_input.parquet"
             request_payload["factor_result_mode"] = factor_result_mode
             request_payload["factor_include_series"] = bool(
                 payload.get("_factor_include_series")
@@ -289,7 +292,7 @@ def run_container(
                 if input_path.stat().st_size > 32 * 1024 * 1024:
                     raise ValueError("Factor input exceeds the 32 MiB limit")
                 mounts[host_bind(input_path)] = {
-                    "bind": "/input/factor_input.pkl",
+                    "bind": "/input/factor_input.parquet",
                     "mode": "ro",
                 }
             if factor_data_path:
@@ -940,13 +943,11 @@ def run_factor_metrics(
     owner = user_scoped_dir(root, tenant_id, user_id)
     owner.mkdir(parents=True, exist_ok=True)
     run_id = uuid.uuid4().hex
-    staged = owner / f"factor-input-{run_id}.pkl"
+    staged = owner / f"factor-input-{run_id}.parquet"
     try:
         if not isinstance(code, str) or len(code.encode("utf-8")) > 256 * 1024:
             raise ValueError("Factor source exceeds the 256 KiB limit")
-        # Pickle is only used for this trusted-side-generated frame; the file is
-        # mounted read-only and never accepted from a client upload.
-        frame.to_pickle(staged, protocol=4)
+        frame.to_parquet(staged, index=True)
         if staged.stat().st_size > 32 * 1024 * 1024:
             raise ValueError("Factor input exceeds the 32 MiB limit")
         rc, outputs, logs = run_container(
@@ -999,11 +1000,11 @@ def run_factor_series(
     owner = user_scoped_dir(root, tenant_id, user_id)
     owner.mkdir(parents=True, exist_ok=True)
     run_id = uuid.uuid4().hex
-    staged = owner / f"factor-input-{run_id}.pkl"
+    staged = owner / f"factor-input-{run_id}.parquet"
     try:
         if not isinstance(code, str) or len(code.encode("utf-8")) > 256 * 1024:
             raise ValueError("Factor source exceeds the 256 KiB limit")
-        frame.to_pickle(staged, protocol=4)
+        frame.to_parquet(staged, index=True)
         if staged.stat().st_size > 32 * 1024 * 1024:
             raise ValueError("Factor input exceeds the 32 MiB limit")
         payload = {
@@ -1024,13 +1025,16 @@ def run_factor_series(
             if observed_cancel is not None:
                 run_options["cancel_event"] = observed_cancel
             rc, outputs, logs = run_container(payload, timeout_sec=300, **run_options)
-        raw = outputs.get("factor_series.bin")
+        raw = outputs.get("factor_values.parquet")
         if rc != 0 or raw is None:
             raise RuntimeError(f"Isolated factor evaluation failed: {logs[-1024:]}")
-        if len(raw) != len(frame) * 8:
+        from io import BytesIO
+        import pandas as pd
+
+        values = pd.read_parquet(BytesIO(raw))
+        if values.shape != (len(frame), 1):
             raise ValueError("Sandbox factor series shape does not match input")
-        values = np.frombuffer(raw, dtype="<f8")
-        return values.astype(np.float64, copy=False)
+        return values.iloc[:, 0].to_numpy(dtype=np.float64)
     finally:
         staged.unlink(missing_ok=True)
         try:

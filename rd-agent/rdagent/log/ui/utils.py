@@ -1088,7 +1088,7 @@ def timeline_figure(times_dict: dict[int, dict[str, dict[Literal["start_time", "
 
 def compare(
     exp_list: list[str] = typer.Option(..., "--exp-list", help="List of experiment names.", show_default=False),
-    output: str = typer.Option("merge_base_df.h5", help="Output summary file name."),
+    output: str = typer.Option("merge_base_df.parquet", help="Output summary file name."),
     hours: int | None = typer.Option(None, help="if None, use summary.pkl, else summary_{hours}h.pkl"),
     select_best: bool = typer.Option(False, help="Select best experiment for each competition."),
 ):
@@ -1118,7 +1118,7 @@ def compare(
     typer.secho(f"Summary keys: {list(summary.keys())}", fg=typer.colors.CYAN)
     typer.secho("Summary DataFrame:", fg=typer.colors.MAGENTA)
     typer.secho(str(base_df), fg=typer.colors.YELLOW)
-    base_df.to_hdf(output, "data")
+    base_df.to_parquet(output)
     typer.secho(f"Summary saved to {output}", fg=typer.colors.GREEN)
 
 

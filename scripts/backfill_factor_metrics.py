@@ -1,6 +1,6 @@
 """补跑因子 IC 指标 v2 — 使用真实日收益率 (pct_change)
 
-注意: daily_pv.h5 中的 $return 不是日收益率，需要用 $close.pct_change() 计算。
+注意: daily_pv.parquet 中的 $return 不是日收益率，需要用 $close.pct_change() 计算。
 """
 
 import asyncio
@@ -18,21 +18,22 @@ import pandas as pd
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
-DATA_PATH = "/app/alphaagent/scenarios/qlib/experiment/factor_data_template/daily_pv_all.h5"
+DATA_PATH = "/data/quantdb/.panel_cache/daily_pv_all.parquet"
 
 
 def run_factor_code(factor_code: str) -> pd.Series | None:
-    """Execute factor code in a temp dir with daily_pv.h5 symlinked."""
+    """Execute factor code in a temp dir with daily_pv.parquet symlinked."""
     work_dir = tempfile.mkdtemp(prefix="factor_eval_")
     try:
-        os.symlink(DATA_PATH, os.path.join(work_dir, "daily_pv.h5"))
-        debug_src = "/app/alphaagent/scenarios/qlib/experiment/factor_data_template/daily_pv_debug.h5"
+        os.symlink(DATA_PATH, os.path.join(work_dir, "daily_pv.parquet"))
+        debug_src = "/data/quantdb/.panel_cache/daily_pv_debug.parquet"
         if os.path.exists(debug_src):
-            os.symlink(debug_src, os.path.join(work_dir, "daily_pv_debug.h5"))
+            os.symlink(debug_src, os.path.join(work_dir, "daily_pv_debug.parquet"))
 
         code_path = os.path.join(work_dir, "run.py")
         with open(code_path, "w") as f:
-            f.write(factor_code)
+            from backend.services.engine.alpha_agent.factor_source import parquet_factor_source
+            f.write(parquet_factor_source(factor_code))
 
         r = subprocess.run(
             [sys.executable, code_path],
@@ -40,16 +41,12 @@ def run_factor_code(factor_code: str) -> pd.Series | None:
             cwd=work_dir,
         )
 
-        result_h5 = os.path.join(work_dir, "result.h5")
-        if os.path.exists(result_h5):
-            fv = pd.read_hdf(result_h5)
-            if isinstance(fv, pd.DataFrame):
-                fv = fv.iloc[:, 0]
-            return fv
-
-        result_csv = os.path.join(work_dir, "result.csv")
-        if os.path.exists(result_csv):
-            fv = pd.read_csv(result_csv, index_col=0)
+        if r.returncode:
+            logger.warning("Factor execution failed (exit=%d)", r.returncode)
+            return None
+        result_parquet = os.path.join(work_dir, "result.parquet")
+        if os.path.exists(result_parquet):
+            fv = pd.read_parquet(result_parquet)
             if isinstance(fv, pd.DataFrame):
                 fv = fv.iloc[:, 0]
             return fv
@@ -142,7 +139,7 @@ async def main():
     with_code = [f for f in factors if f.get("factor_code") and len(f["factor_code"].strip()) > 30]
     logger.info("Total: %d, with code: %d", len(factors), len(with_code))
 
-    market_data = pd.read_hdf(DATA_PATH)
+    market_data = pd.read_parquet(DATA_PATH)
     market_data = market_data.loc[market_data.index.get_level_values("datetime") >= "2020-01-01"]
     logger.info("Market data loaded: %s rows", len(market_data))
 

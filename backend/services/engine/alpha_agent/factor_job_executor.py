@@ -212,7 +212,7 @@ def execute_factor_backtest(
         raise ValueError("Factor code snapshot fingerprint does not match")
     if not isinstance(universe, str) or not universe.strip():
         raise ValueError("Factor backtest requires an A-share universe")
-    if data_source not in {"qlib_bin", "panel"}:
+    if data_source not in {"qlib_bin", "parquet", "panel"}:
         raise ValueError("Unsupported A-share factor backtest data source")
 
     start = _request_date(request.get("start_date"), "start_date")
@@ -285,8 +285,10 @@ def execute_factor_backtest(
         raise ValueError(
             "Factor code must define a Factor class or calculate_* function"
         )
+    if kind == "factor_class" and alpha_router._panel_only_fields_in(factor_code):
+        data_source = "parquet"
     if kind == "functional":
-        data_source = "panel"
+        data_source = "parquet"
         data_path = alpha_router._resolve_factor_panel_path_for_market(
             "a_share", factor_code=factor_code, datasets=request.get("datasets")
         )
@@ -294,7 +296,11 @@ def execute_factor_backtest(
             raise RuntimeError("A-share functional factor panel data is unavailable")
         resolved_universe_symbols = request.get("universe_symbols")
         if resolved_universe_symbols is None and universe and universe != "all_a":
-            resolved_universe_symbols = _resolve_builtin_universe_qlib_symbols(universe)
+            from backend.services.engine.rd_agent.mining_inputs import resolve_symbols
+
+            resolved_universe_symbols = resolve_symbols(
+                universe, user_id=user_id, tenant_id=tenant_id
+            )
         progress({"stage": "factor_eval", "progress_pct": 45})
         from backend.services.engine.strategy_lab.runner.container_runner import (
             run_functional_factor_metrics,
@@ -347,8 +353,9 @@ def execute_factor_backtest(
         run_factor_series,
     )
 
-    provider_uri = resolve_qlib_provider_uri("CN")
-    qlib.init(provider_uri=provider_uri, region="cn")
+    if data_source == "qlib_bin" or contract is not None:
+        provider_uri = resolve_qlib_provider_uri("CN")
+        qlib.init(provider_uri=provider_uri, region="cn")
     frozen_symbols = request.get("universe_symbols")
     if frozen_symbols is not None:
         if (
@@ -364,12 +371,12 @@ def execute_factor_backtest(
         if len(normalized) != len(set(normalized)):
             raise ValueError("Frozen A-share universe contains duplicate symbols")
         instruments = normalized
-    else:
+    elif data_source == "qlib_bin":
         instruments = alpha_router._resolve_instruments_for_universe(
             "CN", universe, tenant_id=tenant_id, user_id=user_id
         )
-    if not instruments:
-        raise RuntimeError("A-share universe resolved to no instruments")
+        if not instruments:
+            raise RuntimeError("A-share universe resolved to no instruments")
     progress({"stage": "load_data", "progress_pct": 15})
     fetch_start = start
     if contract is not None:
@@ -396,13 +403,16 @@ def execute_factor_backtest(
     qlib_fields = ["$open", "$high", "$low", "$close", "$volume", "$factor"]
     if is_factorminer or contract is not None or "quantdb_data" in factor_code:
         qlib_fields.append("$amount")
-    frame = D.features(
-        instruments,
-        qlib_fields,
-        start_time=fetch_start,
-        end_time=end,
-        freq="day",
-    )
+    if data_source in {"panel", "parquet"}:
+        data_source = "parquet"
+        frame = alpha_router._load_backtest_panel(
+            "a_share", universe, fetch_start, end, user_id, tenant_id,
+            frozen_symbols=normalized if frozen_symbols is not None else None,
+        )
+    else:
+        frame = D.features(
+            instruments, qlib_fields, start_time=fetch_start, end_time=end, freq="day"
+        )
     if frame is None or frame.empty:
         raise RuntimeError("Qlib returned no data for the requested A-share window")
     if contract is not None:
@@ -515,7 +525,7 @@ def execute_factor_backtest(
         "factor_revision_no": factor_revision_no,
         "panel_input_evidence": evidence,
         "universe": universe,
-        "data_source": "qlib_bin",
+        "data_source": data_source,
         "start_date": start,
         "end_date": end,
         "metrics": {

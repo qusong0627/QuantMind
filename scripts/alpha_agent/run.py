@@ -290,22 +290,22 @@ def main():
 
 
 def _setup_factor_data(seed_path: str, log_dir: str) -> None:
-    """Set up factor data files so AlphaAgent's factor code can find daily_pv.h5."""
+    """Set up factor data files so AlphaAgent's factor code can find daily_pv.parquet."""
     work_dir = Path(log_dir)
     data_dir = work_dir / "git_ignore_folder" / "factor_implementation_source_data"
     data_dir.mkdir(parents=True, exist_ok=True)
 
-    target = data_dir / "daily_pv.h5"
+    target = data_dir / "daily_pv.parquet"
     if target.exists():
-        logger.info("daily_pv.h5 already exists at %s", target)
+        logger.info("daily_pv.parquet already exists at %s", target)
         return
 
     # Try to copy from seed path
     if seed_path:
         seed = Path(seed_path)
         for candidate in [
-            seed / "daily_pv_all.h5",
-            seed / "daily_pv.h5",
+            seed / "daily_pv_all.parquet",
+            seed / "daily_pv.parquet",
         ]:
             if candidate.exists():
                 import shutil
@@ -316,8 +316,9 @@ def _setup_factor_data(seed_path: str, log_dir: str) -> None:
     # Fallback: try standard locations
     project = Path(_project_root)
     for candidate in [
-        project / "alphaagent" / "scenarios" / "qlib" / "experiment" / "factor_data_template" / "daily_pv_all.h5",
-        project / "rd-agent" / "rdagent" / "scenarios" / "qlib" / "experiment" / "factor_data_template" / "daily_pv_all.h5",
+        Path("/data/quantdb/.panel_cache/daily_pv_all.parquet"),
+        project / "alphaagent" / "scenarios" / "qlib" / "experiment" / "factor_data_template" / "daily_pv_all.parquet",
+        project / "rd-agent" / "rdagent" / "scenarios" / "qlib" / "experiment" / "factor_data_template" / "daily_pv_all.parquet",
     ]:
         if candidate.exists():
             import shutil
@@ -325,7 +326,7 @@ def _setup_factor_data(seed_path: str, log_dir: str) -> None:
             logger.info("Copied %s → %s", candidate, target)
             return
 
-    logger.warning("daily_pv.h5 not found — factor execution may fail")
+    logger.warning("daily_pv.parquet not found — factor execution may fail")
 
 
 def _run_factor_mining(*, loop_n: int, direction: str = "") -> None:

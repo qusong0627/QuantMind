@@ -118,7 +118,7 @@ def compute_factor_ic(
 
     Args:
         factor_code: 因子源码（含 calculate_*）
-        data_path: daily_pv.parquet（或历史 daily_pv.h5）路径
+        data_path: daily_pv.parquet路径
         start/end: 可选回测窗口（YYYY-MM-DD）；给定时只在该窗口内计算 IC
 
     Returns dict with: ic, rank_ic, icir, rank_icir (or empty dict on failure)
@@ -131,7 +131,11 @@ def compute_factor_ic(
     if not factor_code or not Path(data_path).exists():
         return {}
 
-    is_parquet = str(data_path).endswith(".parquet")
+    from backend.services.engine.alpha_agent.factor_source import parquet_factor_source
+
+    if Path(data_path).suffix != ".parquet":
+        raise ValueError("IC 评估只接受 Parquet 面板")
+    factor_code = parquet_factor_source(factor_code)
 
     # Create a temporary script that executes the factor code and computes IC
     script = f"""
@@ -143,48 +147,22 @@ try:
     # Execute factor code（用 repr 内联，避免多行代码缩进破坏 try 结构）
     exec({factor_code!r}, globals())
 
-    # 若因子代码未自执行（无 __main__ 守卫）或未产出 result.parquet/result.h5，则显式调用 calculate_*()
-    _has_result = any(
-        (f.endswith('.parquet') or f.endswith('.h5')) and 'result' in f.lower()
-        for f in os.listdir('.')
-    )
-    if not _has_result:
+    if not os.path.isfile('result.parquet'):
         _fns = [v for k, v in globals().items() if k.startswith('calculate_') and callable(v)]
         if _fns:
             _res = _fns[0]()
-            if _res is not None and hasattr(_res, 'to_parquet'):
-                _res.to_parquet('result.parquet', index=True)
+            if isinstance(_res, (pd.Series, pd.DataFrame)):
+                pd.DataFrame(_res).to_parquet('result.parquet', index=True)
 
-    # 优先读取 result.parquet，兼容历史 result.h5
-    result_files = [
-        f for f in sorted(os.listdir('.'))
-        if f.endswith('.parquet') and 'result' in f.lower()
-    ]
-    if not result_files:
-        result_files = [
-            f for f in sorted(os.listdir('.'))
-            if f.endswith('.h5') and 'result' in f.lower()
-        ]
-    if not result_files:
-        result_files = [
-            f for f in sorted(os.listdir('.'))
-            if (f.endswith('.parquet') and f != 'daily_pv.parquet')
-            or (f.endswith('.h5') and f != 'daily_pv.h5')
-        ]
-
-    if not result_files:
-        print("NO_RESULT_FILE")
-        sys.exit(1)
-
-    _rf = result_files[0]
-    factor_df = pd.read_parquet(_rf) if _rf.endswith('.parquet') else pd.read_hdf(_rf)
+    factor_df = pd.read_parquet('result.parquet')
     if factor_df.empty:
         print("EMPTY_FACTOR")
         sys.exit(1)
 
     # Load price data for returns
-    _dp = {str(data_path)!r}
-    price_df = pd.read_parquet(_dp) if _dp.endswith('.parquet') else pd.read_hdf(_dp)
+    import pyarrow.parquet as pq
+    fields = pq.read_schema('daily_pv.parquet').names
+    price_df = pd.read_parquet('daily_pv.parquet', columns=[c for c in ('$close', 'close') if c in fields])
     # 可选：切片到回测窗口（end=最新交易日，start=end-N年）
     _start = {start!r}
     _end = {end!r}
@@ -203,7 +181,7 @@ try:
     elif '$close' in price_df.columns.get_level_values(0):
         close = price_df['$close']
     else:
-        close = price_df.iloc[:, 0]
+        raise ValueError('Panel missing close price')
 
     # Compute forward returns
     close = close.sort_index()
@@ -222,7 +200,7 @@ try:
     factor_values.index.names = ['datetime', 'instrument']
     returns.index.names = ['datetime', 'instrument']
 
-    # 统一 instrument 大小写：因子代码可能假设大写（SH600036），而 daily_pv.h5 用小写
+    # 统一 instrument 大小写：因子代码可能假设大写（SH600036），而 daily_pv.parquet 用小写
     # （sh600036），不统一会导致对齐交集为空、IC 无法计算。
     def _upper_instrument(_s):
         _names = list(_s.index.names)
@@ -314,8 +292,7 @@ except Exception as e:
             script_path.write_text(script, encoding="utf-8")
 
             # 独立工作目录中硬链/软链输入面板（避免多任务并发污染 /tmp）
-            target_name = "daily_pv.parquet" if is_parquet else "daily_pv.h5"
-            link_target = work_path / target_name
+            link_target = work_path / "daily_pv.parquet"
             try:
                 os.symlink(os.path.abspath(data_path), link_target)
             except OSError:

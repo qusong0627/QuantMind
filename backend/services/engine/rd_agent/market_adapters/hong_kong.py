@@ -67,7 +67,7 @@ class HongKongAdapter(MarketAdapter):
 
     def get_qlib_provider_uri(self) -> str:
         # 优先 QuantHK parquet 派生的 Qlib 缓存（与 QlibDataBuilder.for_market("HK") 输出一致），
-        # 回退到旧 H5 管线路径（兼容）
+        # 回退到本地 Qlib 数据目录
         from backend.services.engine.data_platform.quanthk_hub import (
             _resolve_quanthk_data_dir,
         )

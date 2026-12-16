@@ -1,6 +1,8 @@
 """RD-Agent 挖掘回归。无需连接 LLM、数据库或市场数据服务。"""
 
 import importlib.util
+import json
+from io import BytesIO
 import os
 import sys
 from datetime import date
@@ -91,8 +93,8 @@ def test_installed_rd_intro_and_templates(tmp_path, monkeypatch):
         sys.modules, "rdagent.utils.env", SimpleNamespace(QTDockerEnv=None)
     )
     utils = load_module(EXPERIMENT / "utils.py", "experiment_utils", monkeypatch)
-    configure_rdagent(utils, Workspace, "all_a")
-    configure_rdagent(utils, Workspace, ["sh600000"])
+    configure_rdagent(Workspace, "all_a")
+    configure_rdagent(Workspace, ["sh600000"])
     intro = utils.get_data_folder_intro(variable_mapping={"daily_pv": ["$close"]})
     assert "sample notes" in intro and "$close" in intro and "$rsi_14" not in intro
     assert "pd.read_parquet('daily_pv.parquet')" in intro
@@ -259,3 +261,144 @@ async def test_web_and_legacy_requests(monkeypatch):
         assert launcher.start_evolution.call_args.kwargs["universe"] == "csi800"
         invalid = await client.post(url, json={**body, "valid_end": "2023-12-30"})
         assert invalid.status_code == 422
+
+
+LEGACY_CODE = """
+from __future__ import annotations
+import pandas as pd
+def calculate_signal(src="daily_pv.h5", dest="result.h5"):
+    df = pd.read_hdf(src, key='data')
+    df['signal'].to_hdf(dest, key='data', mode='w')
+if __name__ == "__main__":
+    calculate_signal()
+"""
+NATIVE_CODE = """
+import pandas as pd
+def calculate_signal():
+    return pd.read_parquet("daily_pv.parquet")["signal"]
+"""
+CLASS_CODE = """
+class SignalFactor:
+    name = "signal"
+    def compute(self, df):
+        return df["signal"]
+"""
+
+
+@pytest.fixture
+def no_legacy_io(tmp_path, monkeypatch):
+    guard = tmp_path / "sitecustomize.py"
+    guard.write_text(
+        "import sys\nsys.modules['tables'] = None\nsys.modules['h5py'] = None\n"
+        "import pandas as pd\n"
+        "def fail(*a, **kw): raise AssertionError('legacy IO')\n"
+        "pd.read_hdf = pd.Series.to_hdf = pd.DataFrame.to_hdf = fail\n"
+    )
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    monkeypatch.setenv("STRATEGY_LAB_TEMP_DIR", str(tmp_path))
+    monkeypatch.setenv("STRATEGY_LAB_LOCAL_FALLBACK", "1")
+    path = tmp_path / "panel.parquet"
+    panel().to_parquet(path)
+    return path
+
+
+def test_legacy_source_is_migrated_before_execution(no_legacy_io):
+    from backend.services.engine.alpha_agent.factor_source import parquet_factor_source
+
+    converted = parquet_factor_source(LEGACY_CODE)
+    assert "hdf" not in converted and ".h5" not in converted
+    assert parquet_factor_source(converted) == converted
+    assert parquet_factor_source(NATIVE_CODE) == NATIVE_CODE
+    with pytest.raises(ValueError):
+        parquet_factor_source("x.to_hdf('result.h5', key='data', append=True)")
+    assert compute_factor_ic(LEGACY_CODE, str(no_legacy_io))["ic"] == 1.0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("code", [LEGACY_CODE, NATIVE_CODE, CLASS_CODE])
+async def test_router_parquet_roundtrip(no_legacy_io, code, monkeypatch):
+    from backend.services.engine.routers import alpha_agent as api
+
+    monkeypatch.setitem(api._PANEL_PATH_CANDIDATES, "a_share", [str(no_legacy_io)])
+    save = AsyncMock()
+    monkeypatch.setattr(api.persistence, "update_factor_metrics", save)
+    monkeypatch.setattr(
+        api, "_default_backtest_window", lambda _: ("2024-01-01", "2024-01-21")
+    )
+    await api._run_factor_backtest(
+        "factor", code, universe="all_a", data_source="parquet"
+    )
+    kwargs = save.call_args.kwargs
+    assert kwargs["status"] == "completed", kwargs
+    assert kwargs["metadata"]["data_source"] == "parquet"
+    assert kwargs["ic_value"] == pytest.approx(1.0)
+
+
+def test_strategy_lab_series_and_metrics(no_legacy_io):
+    from backend.services.engine.strategy_lab.runner.local_factor_runner import (
+        run_local_factor_sandbox,
+    )
+    from backend.services.engine.strategy_lab.runner.container_runner import (
+        run_factor_series,
+    )
+
+    df = panel()
+    values = run_factor_series(CLASS_CODE, df, tenant_id="t1", user_id="u1")
+    np.testing.assert_equal(values, df["signal"].values)
+    payload = {
+        "run_id": "test",
+        "code": LEGACY_CODE,
+        "_factor_data_path": str(no_legacy_io),
+    }
+    rc, outputs, logs = run_local_factor_sandbox(payload)
+    assert rc == 0, logs
+    assert json.loads(outputs["result.json"])["metrics"]["ic"] == 1
+    payload.update(
+        _factor_result_mode="functional_values",
+        end_date="2024-01-10",
+        _factor_universe_symbols=["sh600001"],
+    )
+    rc, outputs, logs = run_local_factor_sandbox(payload)
+    assert rc == 0, logs
+    assert pd.read_parquet(BytesIO(outputs["factor_values.parquet"])).shape == (10, 1)
+
+
+def test_vendored_parquet_contract():
+    code = (RD / "components/coder/factor_coder/factor.py").read_text(encoding="utf-8")
+    prompts = (EXPERIMENT / "prompts.yaml").read_text(encoding="utf-8")
+    for source in (code, prompts):
+        assert "result.parquet" in source
+        assert (
+            ".read_hdf(" not in source
+            and ".to_hdf(" not in source
+            and ".h5" not in source
+        )
+    assert 'pd.read_parquet("daily_pv.parquet")' in prompts
+
+
+def test_quarterly_panel_keeps_late_columns_and_index(tmp_path, monkeypatch):
+    from backend.services.engine.rd_agent.rd_loop_wrapper import RDLoopWrapper
+
+    wrapper = RDLoopWrapper()
+    ranges = []
+
+    def chunk(hub, symbols, start, end, debug):
+        ranges.append((start, end))
+        df = panel().iloc[:3].copy()
+        df.index = pd.MultiIndex.from_product(
+            [[pd.Timestamp(start)], ["sh600001", "sh600002", "sh600003"]],
+            names=["datetime", "instrument"],
+        )
+        return df.drop(columns="$rsi_14") if start.year == 2023 else df
+
+    monkeypatch.setattr(wrapper, "_panel_chunk", chunk)
+    full = tmp_path / "full.parquet"
+    start, end = date(2023, 12, 29), date(2024, 1, 4)
+    wrapper._write_panel_chunks(full, None, [], start, end, False)
+    assert ranges == [(start, date(2023, 12, 31)), (date(2024, 1, 1), end)]
+    df = pd.read_parquet(full)
+    assert len(df) == 6 and df.index.is_monotonic_increasing
+    assert df["$rsi_14"].iloc[:3].isna().all()
+    assert df["$rsi_14"].iloc[3:].notna().all()
+    monkeypatch.setattr(wrapper, "_latest_partition_mtime", lambda *_: 1)
+    assert wrapper._panel_cache_fresh(str(tmp_path), str(full), start)

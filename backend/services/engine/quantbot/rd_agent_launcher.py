@@ -17,7 +17,6 @@ import json
 import logging
 import os
 import re
-import shutil
 import subprocess
 import tempfile
 import time
@@ -148,17 +147,6 @@ class RDAgentLauncher:
     DOCKER_NETWORK = os.getenv("RD_AGENT_DOCKER_NETWORK", "quantmind_quantmind-net")
     HOST_PROJECT_PATH = os.getenv("HOST_PROJECT_PATH", "/opt/quantmind")
     QLIB_PROVIDER_URI = os.getenv("QLIB_PROVIDER_URI", "/data/qlib/cn_data")
-
-    # RD-Agent 因子数据模板路径（daily_pv_all.h5 / daily_pv_debug.h5 所在目录）
-    _FACTOR_DATA_TEMPLATE_DIR = (
-        Path(HOST_PROJECT_PATH)
-        / "rd-agent"
-        / "rdagent"
-        / "scenarios"
-        / "qlib"
-        / "experiment"
-        / "factor_data_template"
-    )
 
     def __init__(self):
         self.task_store = QuantBotTaskStore()
@@ -320,34 +308,19 @@ class RDAgentLauncher:
             seed_host: {"bind": seed_mount, "mode": "ro"},
         }
 
-        # daily_pv.h5 已在镜像构建时预置到 git_ignore_folder/factor_implementation_source_data/
-        # 如果镜像没有预置数据（旧镜像），从宿主机挂载并复制
-        template_dir = self._FACTOR_DATA_TEMPLATE_DIR
-        if template_dir.exists():
-            volumes[str(template_dir / "daily_pv_all.h5")] = {
-                "bind": "/app/rdagent_factor_data_fallback/daily_pv.h5", "mode": "ro",
-            }
-
-        # 确保数据文件在因子执行工作目录下
-        data_setup_cmd = (
-            "if [ ! -f git_ignore_folder/factor_implementation_source_data/daily_pv.h5 ]; then "
-            "  mkdir -p git_ignore_folder/factor_implementation_source_data; "
-            "  if [ -f /app/rdagent_factor_data_fallback/daily_pv.h5 ]; then "
-            "    cp /app/rdagent_factor_data_fallback/daily_pv.h5 "
-            "       git_ignore_folder/factor_implementation_source_data/daily_pv.h5; "
-            "  fi; "
-            "fi; "
-        )
-
+        volumes[f"{host}/rd-agent/rdagent"] = {"bind": "/app/rdagent", "mode": "ro"}
+        volumes[f"{host}/data/quantdb"] = {"bind": "/data/quantdb", "mode": "ro"}
+        volumes[f"{host}/data/quantdb/.panel_cache"] = {
+            "bind": "/data/quantdb/.panel_cache", "mode": "rw",
+        }
+        volumes[f"{host}/data/qlib"] = {"bind": "/data/qlib", "mode": "ro"}
         cmd = [
-            "sh", "-c",
-            data_setup_cmd
-            + "python /app/scripts/rd_agent/rd_agent_run.py "
-            + f"--task-id '{task_id}' "
-            + f"--user-id '{user_id}' "
-            + f"--seed '{seed_mount}' "
-            + f"--loop-n {loop_n} "
-            + f"--provider-uri '{self.QLIB_PROVIDER_URI}'",
+            "python", "/app/scripts/rd_agent/rd_agent_run.py",
+            "--task-id", task_id,
+            "--user-id", user_id,
+            "--seed", seed_mount,
+            "--loop-n", str(loop_n),
+            "--provider-uri", self.QLIB_PROVIDER_URI,
         ]
 
         loop = asyncio.get_running_loop()
@@ -465,14 +438,6 @@ class RDAgentLauncher:
             alt = Path(__file__).resolve().parents[4] / "scripts/rd_agent/rd_agent_run.py"
             wrapper = str(alt) if alt.exists() else wrapper
 
-        # 确保因子数据文件在工作目录下可达
-        data_dir = Path("/tmp/git_ignore_folder/factor_implementation_source_data")
-        data_dir.mkdir(parents=True, exist_ok=True)
-        dst = data_dir / "daily_pv.h5"
-        src = self._FACTOR_DATA_TEMPLATE_DIR / "daily_pv_all.h5"
-        if src.exists() and not dst.exists():
-            shutil.copy(str(src), str(dst))
-
         cmd = [
             "python", wrapper,
             "--task-id", task_id,
@@ -485,7 +450,6 @@ class RDAgentLauncher:
         env = os.environ.copy()
         env["PYTHONPATH"] = env.get("PYTHONPATH", "/app")
         env.setdefault("QLIB_PROVIDER_URI", self.QLIB_PROVIDER_URI)
-        env["FACTOR_CoSTEER_data_folder"] = "/tmp/git_ignore_folder/factor_implementation_source_data"
 
         proc = await asyncio.create_subprocess_exec(
             *cmd,

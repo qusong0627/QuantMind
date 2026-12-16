@@ -65,7 +65,6 @@ anthropic==0.15.0
 astor==0.8.1
 pyarrow>=15.0.0
 pyahocorasick
-tables>=3.8.0
 
 # 海外券商实盘接入（富途/老虎）
 # 老虎 PyPI 最高 3.7.1（曾误写 >=7.0.0 导致镜像构建失败），生产实测 3.7.1

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-从 PostgreSQL stock_daily_latest_hk 表重建 H5 文件和 Qlib bin 格式。
+从 PostgreSQL stock_daily_latest_hk 表重建 Parquet 文件和 Qlib bin 格式。
 
 用法:
-    python backend/scripts/rebuild_hk_h5.py [--qlib]
+    python backend/scripts/rebuild_hk_parquet.py [--qlib]
     --qlib: 同时生成 Qlib bin 格式
 """
 
@@ -30,7 +30,7 @@ elif Path("/app/db").is_dir():
 else:
     PROJECT_ROOT = _script_root
 
-H5_PATH = PROJECT_ROOT / "db" / "hk_data" / "daily_pv.h5"
+PARQUET_PATH = PROJECT_ROOT / "db" / "hk_data" / "daily_pv.parquet"
 QLIB_DIR = PROJECT_ROOT / "db" / "qlib_data" / "hk_data"
 
 
@@ -86,10 +86,10 @@ def load_from_db(engine) -> pd.DataFrame:
     return df
 
 
-def convert_to_h5_format(df: pd.DataFrame) -> pd.DataFrame:
-    """转换为 RD-Agent 兼容的 H5 格式 (MultiIndex: datetime, instrument; $前缀列名)。"""
+def convert_to_parquet_format(df: pd.DataFrame) -> pd.DataFrame:
+    """转换为 RD-Agent 兼容的 Parquet 格式 (MultiIndex: datetime, instrument; $前缀列名)。"""
     # symbol (5-digit) -> instrument (4-digit, no leading zero for display)
-    # H5 uses 4-digit format: 0001, 0700, 9988
+    # Parquet uses 4-digit format: 0001, 0700, 9988
     df = df.copy()
     df["instrument"] = df["symbol"].str.lstrip("0").str.zfill(4)
     df["datetime"] = pd.to_datetime(df["trade_date"])
@@ -106,40 +106,40 @@ def convert_to_h5_format(df: pd.DataFrame) -> pd.DataFrame:
     for old, new in col_map.items():
         df[new] = df[old]
 
-    h5_cols = ["datetime", "instrument", "$open", "$high", "$low", "$close", "$volume", "$factor"]
-    result = df[h5_cols].copy()
+    parquet_cols = ["datetime", "instrument", "$open", "$high", "$low", "$close", "$volume", "$factor"]
+    result = df[parquet_cols].copy()
     result = result.set_index(["datetime", "instrument"])
     result = result.sort_index()
 
     return result
 
 
-def save_h5(df: pd.DataFrame, path: Path):
-    """保存为 H5 文件。"""
+def save_parquet(df: pd.DataFrame, path: Path):
+    """保存为 Parquet 文件。"""
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         path.unlink()
 
-    log.info("Writing H5: %s", path)
+    log.info("Writing Parquet: %s", path)
     t0 = time.time()
-    df.to_hdf(str(path), key="data", mode="w")
+    df.to_parquet(str(path))
     elapsed = time.time() - t0
 
     symbols = df.index.get_level_values("instrument").nunique()
     dates = df.index.get_level_values("datetime")
     log.info(
-        "H5 saved: %d rows, %d symbols, %s ~ %s (%.1fMB, %.1fs)",
+        "Parquet saved: %d rows, %d symbols, %s ~ %s (%.1fMB, %.1fs)",
         len(df), symbols, dates.min().date(), dates.max().date(),
         path.stat().st_size / 1024 / 1024, elapsed,
     )
 
 
-def convert_to_qlib(h5_path: Path, output_dir: Path):
-    """将 H5 转换为 Qlib bin 格式。"""
+def convert_to_qlib(parquet_path: Path, output_dir: Path):
+    """将 Parquet 转换为 Qlib bin 格式。"""
     log.info("Converting to Qlib format: %s", output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    df = pd.read_hdf(str(h5_path), key="data")
+    df = pd.read_parquet(str(parquet_path))
 
     cal_dir = output_dir / "calendars"
     feat_dir = output_dir / "features"
@@ -189,7 +189,7 @@ def convert_to_qlib(h5_path: Path, output_dir: Path):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Rebuild HK H5 from PostgreSQL")
+    parser = argparse.ArgumentParser(description="Rebuild HK Parquet from PostgreSQL")
     parser.add_argument("--qlib", action="store_true", help="Also generate Qlib bin format")
     args = parser.parse_args()
 
@@ -199,15 +199,15 @@ def main():
     df = load_from_db(engine)
     log.info("DB data: %d rows, %d symbols", len(df), df["symbol"].nunique())
 
-    # Convert to H5 format
-    h5_df = convert_to_h5_format(df)
+    # Convert to Parquet format
+    parquet_df = convert_to_parquet_format(df)
 
-    # Save H5
-    save_h5(h5_df, H5_PATH)
+    # Save Parquet
+    save_parquet(parquet_df, PARQUET_PATH)
 
     # Optionally convert to Qlib
     if args.qlib:
-        convert_to_qlib(H5_PATH, QLIB_DIR)
+        convert_to_qlib(PARQUET_PATH, QLIB_DIR)
 
     log.info("=== Done ===")
 

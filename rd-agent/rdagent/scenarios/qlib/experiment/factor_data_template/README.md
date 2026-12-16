@@ -1,16 +1,15 @@
 # How to read files.
-For example, if you want to read `filename.h5`
+For example, if you want to read `filename.parquet`
 ```Python
 import pandas as pd
-df = pd.read_hdf("filename.h5", key="data")
+df = pd.read_parquet("filename.parquet")
 ```
-NOTE: **key is always "data" for all hdf5 files **.
 
 # Here is a short description about the data
 
 | Filename       | Description                                                      |
 | -------------- | -----------------------------------------------------------------|
-| "daily_pv.h5"  | Adjusted daily price and volume data.                            |
+| "daily_pv.parquet"  | Adjusted daily price and volume data.                            |
 
 
 # For different data, We have some basic knowledge for them

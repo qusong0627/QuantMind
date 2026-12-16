@@ -571,7 +571,7 @@ async def update_feature_parquet(
 
 @router.post(
     "/update-market-features",
-    summary="更新非 A 股市场的特征快照（从 H5 数据计算 OHLCV 特征）",
+    summary="更新非 A 股市场的特征快照（从 Parquet 数据计算 OHLCV 特征）",
 )
 async def update_market_features(
     market: str = Query(..., description="市场: crypto, hong_kong, us_stock"),
@@ -579,7 +579,7 @@ async def update_market_features(
     current_user: dict = Depends(require_admin),
 ):
     """
-    运行 update_market_features.py 脚本，从 H5 文件读取 OHLCV 数据，
+    运行 update_market_features.py 脚本，从 Parquet 文件读取 OHLCV 数据，
     计算 134 维模型特征，保存到 market-specific parquet。
     """
     _ = current_user

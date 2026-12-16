@@ -18,7 +18,7 @@ backend/services/engine/rd_agent/
 │   ├── hong_kong.py               # 港股适配器（预留）
 │   └── us_stock.py                # 美股适配器（预留）
 └── data_pipeline/                 # 数据管线
-    └── crypto_data.py             # 加密货币数据下载 (Binance API → H5 → Qlib)
+    └── crypto_data.py             # 加密货币数据下载 (Binance API → Parquet → Qlib)
 ```
 
 ## 数据流
@@ -136,14 +136,14 @@ from . import a_share, crypto, hong_kong, us_stock, new_market  # noqa
 ```python
 from backend.services.engine.rd_agent.data_pipeline.crypto_data import (
     download_all_crypto,
-    convert_h5_to_qlib_format,
+    convert_parquet_to_qlib_format,
 )
 
-# 下载 Binance K线数据 → H5
-h5_path = download_all_crypto(start_date="2024-01-01")
+# 下载 Binance K线数据 → Parquet
+parquet_path = download_all_crypto(start_date="2024-01-01")
 
-# H5 → Qlib bin 格式
-convert_h5_to_qlib_format(h5_path)
+# Parquet → Qlib bin 格式
+convert_parquet_to_qlib_format(parquet_path)
 ```
 
 默认交易对 (35 个): BTCUSDT, ETHUSDT, BNBUSDT, SOLUSDT, XRPUSDT, DOGEUSDT, ...

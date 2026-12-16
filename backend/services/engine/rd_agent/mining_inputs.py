@@ -8,12 +8,13 @@ import re
 from pathlib import Path
 
 import pandas as pd
-import pyarrow.parquet as pq
 
 from backend.shared.stock_utils import StockCodeUtil
 
 
-def resolve_symbols(universe: str) -> list[str] | None:
+def resolve_symbols(
+    universe: str, *, user_id: str | None = None, tenant_id: str | None = None
+) -> list[str] | None:
     """优先使用任务快照。解析失败不能将用户选定的池扩大为全市场。"""
     from backend.shared.stock_pool.builtins import get_builtin
 
@@ -37,8 +38,8 @@ def resolve_symbols(universe: str) -> list[str] | None:
         )
         snapshot = resolve_pool_sync(
             ref,
-            tenant_id=os.getenv("QM_FACTOR_TENANT_ID"),
-            user_id=os.getenv("QM_FACTOR_USER_ID"),
+            tenant_id=tenant_id or os.getenv("QM_FACTOR_TENANT_ID"),
+            user_id=user_id or os.getenv("QM_FACTOR_USER_ID"),
             market="CN",
             strict=True,
         )
@@ -63,6 +64,39 @@ def _replace_panel(frame: pd.DataFrame, target: Path) -> None:
         os.replace(tmp, target)
     finally:
         tmp.unlink(missing_ok=True)
+
+
+def write_scoped_panel(source, target, filters, excluded=()):
+    """按批筛选 Parquet 行情，保留双层索引、日期顺序和预热数据。"""
+    import pyarrow as pa
+    import pyarrow.dataset as ds
+    import pyarrow.parquet as pq
+
+    dataset = ds.dataset(str(source), format="parquet")
+    scanner = dataset.scanner(
+        filter=pq.filters_to_expression(filters) if filters else None,
+        batch_size=65536,
+        batch_readahead=1,
+        use_threads=False,
+    )
+    selected = {}
+    writer = None
+    try:
+        for batch in scanner.to_batches():
+            if not batch.num_rows:
+                continue
+            frame = batch.to_pandas().drop(columns=list(excluded), errors="ignore")
+            selected.update(dict.fromkeys(frame.index.unique("instrument")))
+            table = pa.Table.from_pandas(frame, preserve_index=True)
+            if writer is None:
+                writer = pq.ParquetWriter(target, table.schema)
+            writer.write_table(table)
+    finally:
+        if writer is not None:
+            writer.close()
+    if not selected:
+        raise ValueError("所选股票池在指定区间内无可用行情")
+    return list(selected)
 
 
 def scope_panel(full: Path, debug: Path, universe: str) -> str | list[str]:
@@ -91,53 +125,21 @@ def scope_panel(full: Path, debug: Path, universe: str) -> str | list[str]:
     if not filters and not excluded and debug.is_file():
         return "all_a"
 
-    frame = pd.read_parquet(full, engine="pyarrow", filters=filters or None)
-    if frame.empty:
-        raise ValueError(f"股票池 {universe} 在挖掘区间内无可用行情")
-    instruments = frame.index.get_level_values("instrument")
-    selected = instruments.unique()
-    if excluded:
-        frame = frame.drop(columns=list(excluded), errors="ignore")
-    if filters or excluded:
-        _replace_panel(frame, full)
-    # 不能直接过滤共享的前 50 只，非全市场股票池可能与该样本没有交集。
-    _replace_panel(frame[instruments.isin(selected[:50])], debug)
+    tmp = full.with_suffix(".parquet.tmp")
+    try:
+        selected = write_scoped_panel(full, tmp, filters, excluded)
+        os.replace(tmp, full)
+    finally:
+        tmp.unlink(missing_ok=True)
+    # 不能直接过滤共享调试样本，所选股票池可能与该样本没有交集。
+    _replace_panel(
+        pd.read_parquet(full, filters=[("instrument", "in", selected[:50])]), debug
+    )
     return sorted(StockCodeUtil.to_qlib(s) for s in selected) if symbols else "all_a"
 
 
-def describe_panel(path: Path, variable_list=None) -> str:
-    """只读 Parquet 元数据，避免在创建 Scenario 时重复加载整张面板。"""
-    schema = pq.read_schema(path)
-    columns = {
-        f.name: str(f.type) for f in schema if f.name not in ("datetime", "instrument")
-    }
-    if not {"datetime", "instrument"}.issubset(schema.names) or not columns:
-        raise ValueError(f"因子面板缺少双层索引或数据列: {path.name}")
-    fields = ", ".join(
-        f"{c}: {columns[c]}" for c in variable_list or columns if c in columns
-    )
-    return (
-        f"# {path.name}\n\n## File Type\nParquet\n\n"
-        f"Read with pd.read_parquet('{path.name}'). "
-        "The index is a MultiIndex (datetime, instrument). "
-        "Keep the original index and column names including the $ prefix.\n"
-        f"## Columns\n{fields}\n"
-    )
-
-
-def configure_rdagent(utils, workspace_cls, market: str | list[str] | None) -> None:
-    """兼容已安装的 RD-Agent，只改本任务进程和工作区副本，不写 site-packages。"""
-    if not getattr(utils.get_file_desc, "_qm_parquet", False):
-        original_desc = utils.get_file_desc
-
-        def describe(p, variable_list=None):
-            if Path(p).suffix == ".parquet":
-                return describe_panel(Path(p), variable_list)
-            return original_desc(p, variable_list or [])
-
-        describe._qm_parquet = True
-        utils.get_file_desc = describe
-
+def configure_rdagent(workspace_cls, market: str | list[str] | None) -> None:
+    """仅改本任务的工作区模板副本。"""
     workspace_cls._qm_market = market
     if getattr(workspace_cls.inject_code_from_folder, "_qm_scoped", False):
         return

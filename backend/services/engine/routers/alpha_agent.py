@@ -11,7 +11,7 @@ import sys
 import uuid
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Literal, Optional
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -125,7 +125,7 @@ def _resolve_custom_pool_instruments(
             return None
         if not snap.symbols:
             return []
-        return sorted({StockCodeUtil.to_prefix(s) for s in snap.symbols})
+        return sorted({StockCodeUtil.normalize(s) for s in snap.symbols})
     except Exception as e:
         logger.warning("custom pool %s resolve failed: %s", universe, e)
         return None
@@ -715,13 +715,9 @@ async def backtest_factor(
     start_date: str | None = None,
     end_date: str | None = None,
     universe: str | None = Query("csi300", description="回测股票池: csi300, csi500, csi1000, sse50, gem, star, csi800, all_a"),
-    data_source: str | None = Query("qlib_bin", description="回测数据源: qlib_bin(默认) | h5"),
+    data_source: Literal["qlib_bin", "parquet"] = "qlib_bin",
 ):
-    """对因子发起轻量验证（多市场 + 数据源可选）
-
-    data_source=qlib_bin (默认): 用 Qlib 二进制 (5 个市场均支持)；
-    data_source=h5: 走 RD-Agent daily_pv.h5（A股/港股/美股有预生成，期货从 parquet 自动生成，crypto 预生成）。
-    """
+    """使用 Qlib 或挖掘同源的 Parquet 面板验证因子。"""
     factor = await _require_owned_factor(factor_id, request, for_write=True)
 
     if not factor.get("factor_code"):
@@ -746,7 +742,8 @@ async def backtest_factor(
             factor_id,
             factor.get("factor_code") or "",
             market=market,
-            data_source=data_source or "qlib_bin",
+            data_source=data_source,
+            owner=get_authenticated_identity(request),
             start_date=start_date,
             end_date=end_date,
             universe=universe or "csi300",
@@ -2371,30 +2368,18 @@ def _resolve_instruments_for_universe(
     """返回 Qlib instruments 选择。
 
     A 股: Qlib 原生 (csi300/500/1000/800) 直接用 D.instruments(market=...)
-         或 QuantDB 取 (sse50/gem/star/all_a)
+         或按挖掘任务的股票池解析成分股
     其他市场: Qlib 原生 (csi300/500/...) 不存在 → 用 D.instruments(market="all")
     """
     from qlib.data import D
 
     if market_upper == "CN":
-        custom = _resolve_custom_pool_instruments(
-            universe, tenant_id=tenant_id, user_id=user_id
-        )
-        if custom is not None:
-            return custom
-        if universe in _QLIB_NATIVE_UNIVERSES:
+        if universe in _QLIB_NATIVE_UNIVERSES or universe == "all_a":
             return D.instruments(market=universe)
-        try:
-            from backend.services.engine.data_platform.quantdb_hub import QuantDBDataHub
-            from backend.shared.stock_utils import StockCodeUtil
-            hub = QuantDBDataHub.get_instance()
-            universe_df = hub.fetch_universe_stocks(universe or "csi300")
-            if universe_df is None or universe_df.empty:
-                raise RuntimeError(f"QuantDB returned no constituents for {universe}")
-            return sorted({StockCodeUtil.to_prefix(s) for s in universe_df["symbol"].tolist()[:500]})
-        except Exception as e:
-            logger.warning("QuantDB universe %s unavailable, falling back to csi300: %s", universe, e)
-            return D.instruments(market="csi300")
+        from backend.services.engine.rd_agent.mining_inputs import resolve_symbols
+
+        symbols = resolve_symbols(universe, user_id=user_id, tenant_id=tenant_id)
+        return symbols if symbols is not None else D.instruments(market="all_a")
     # 非 CN 市场：Qlib cache 的 instruments/all.txt 是全集，universe 仅作过滤
     # 这里简化: 直接 D.instruments(market="all")
     return D.instruments(market="all")
@@ -2429,13 +2414,14 @@ async def _run_factor_backtest(
     data_source: str = "qlib_bin",
     start_date: str | None = None,
     end_date: str | None = None,
-    universe: str | None = "csi300",
+    universe: str = "csi300",
+    owner: tuple[str, str] | None = None,
 ) -> None:
     """统一回测入口（多市场 + 数据源可选）。
 
     Args:
         market: 'a_share' | 'hong_kong' | 'us_stock' | 'crypto' | 'futures'
-        data_source: 'qlib_bin' (默认) | 'h5'
+        data_source: 'qlib_bin' (默认) | 'parquet'
     """
     market_upper = _MARKET_TO_QLIB.get(market, "CN")
     _default_start, _default_end = _default_backtest_window(market)
@@ -2447,44 +2433,25 @@ async def _run_factor_backtest(
         if kind == "unknown":
             raise RuntimeError("因子代码中未找到可调用的 Factor 类或 calculate_* 函数")
 
-        # H5 路径: 多市场 H5 不全，自动回退
-        if data_source == "h5":
-            h5_path = _resolve_factor_h5_path_for_market(market)
-            if not h5_path:
-                logger.warning(
-                    "[alpha-backtest] market=%s H5 不可用，自动回退到 Qlib 二进制",
-                    market,
-                )
-                data_source = "qlib_bin"
+        from backend.services.engine.alpha_agent.factor_source import parquet_factor_source
 
-        # 字段口径对齐：挖掘/IC 阶段用的是 39 字段的 daily_pv.h5，而 Qlib 二进制只有
-        # OHLCV+amount+factor。因子若引用了扩展字段（rsi_14/turn_5/netflow_* 等），
-        # 走 Qlib 必然 KeyError —— 这里自动切到 H5 数据源；没有 H5 就明确报错。
-        if data_source == "qlib_bin":
-            h5_only = _h5_only_fields_in(factor_code)
-            if h5_only:
-                h5_path = _resolve_factor_h5_path_for_market(market)
-                if h5_path:
-                    logger.info(
-                        "[alpha-backtest] %s 引用了 Qlib 二进制没有的字段 %s，"
-                        "自动切换到 H5 数据源（%s）",
-                        factor_id, h5_only, h5_path,
-                    )
-                    data_source = "h5"
-                else:
-                    raise RuntimeError(
-                        f"该因子引用了 Qlib 二进制数据源没有的字段 {h5_only}，"
-                        f"且市场 {market} 无可用 H5 数据文件；请改用含这些字段的数据源。"
-                    )
-
-        if data_source == "qlib_bin":
-            await _backtest_via_qlib(
-                factor_id, factor_code, kind, market, market_upper, universe, start, end
+        factor_code = parquet_factor_source(factor_code)
+        if _panel_only_fields_in(factor_code):
+            data_source = "parquet"
+        user_id, tenant_id = owner or (None, None)
+        if data_source == "parquet":
+            df = await asyncio.to_thread(
+                _load_backtest_panel, market, universe, start, end, user_id, tenant_id
+            )
+        elif data_source == "qlib_bin":
+            df = await asyncio.to_thread(
+                _load_backtest_qlib, market_upper, universe, start, end, user_id, tenant_id
             )
         else:
-            await _backtest_via_h5(
-                factor_id, factor_code, kind, universe, start, end, market=market
-            )
+            raise ValueError(f"不支持的回测数据源: {data_source}")
+        await _evaluate_backtest_frame(
+            factor_id, factor_code, kind, df, data_source, market, universe, start, end
+        )
     except FactorBacktestCancelled:
         logger.info("[alpha-backtest] %s cancelled by user", factor_id)
         try:
@@ -2516,52 +2483,49 @@ async def _run_factor_backtest(
         _backtest_cancelled.discard(factor_id)
 
 
-async def _backtest_via_qlib(
-    factor_id: str,
-    factor_code: str,
-    kind: str,
-    market: str,
-    market_upper: str,
-    universe: str,
-    start: str,
-    end: str,
-) -> None:
-    """Qlib 二进制回测（默认路径，所有 5 个市场支持）。"""
-    import numpy as np
-    import pandas as pd
+def _load_backtest_qlib(market_upper, universe, start, end, user_id, tenant_id):
     import qlib
     from qlib.data import D
     from backend.shared.qlib_paths import resolve_qlib_provider_uri
 
-    provider_uri = resolve_qlib_provider_uri(market_upper)
-    # 幂等 init：qlib.init 多次调用是安全的，第二次会快速返回
-    try:
-        qlib.init(provider_uri=provider_uri, region="cn" if market_upper in ("CN", "HK", "FUTURES", "CRYPTO") else "us")
-    except Exception as e:
-        logger.warning("qlib.init(%s) raised: %s", provider_uri, e)
-
-    instruments = _resolve_instruments_for_universe(market_upper, universe)
-    fields = ["$open", "$high", "$low", "$close", "$volume", "$factor"]
-    df = D.features(instruments, fields, start_time=start, end_time=end, freq="day")
-    if df.empty:
-        raise RuntimeError(f"Qlib 数据为空: market={market}, instruments={instruments}, provider_uri={provider_uri}")
-
-    logger.info(
-        "[alpha-backtest] %s market=%s universe=%s rows=%d cols=%s",
-        factor_id, market, universe, len(df), list(df.columns),
+    qlib.init(
+        provider_uri=resolve_qlib_provider_uri(market_upper),
+        region="us" if market_upper == "US" else "cn",
     )
+    instruments = _resolve_instruments_for_universe(
+        market_upper, universe, tenant_id=tenant_id, user_id=user_id
+    )
+    return D.features(instruments, sorted("$" + c for c in _QLIB_BINARY_FIELDS),
+                      start_time=start, end_time=end, freq="day")
 
+
+def _load_backtest_panel(market, universe, start, end, user_id, tenant_id, *, frozen_symbols=None):
+    import pandas as pd
+    from backend.services.engine.rd_agent.mining_inputs import resolve_symbols
+
+    path = _resolve_factor_panel_path_for_market(market)
+    if not path:
+        raise RuntimeError(f"{market} 缺少 Parquet 行情面板，请先同步市场数据")
+    filters = [("datetime", ">=", pd.Timestamp(start)), ("datetime", "<=", pd.Timestamp(end))]
+    if market == "a_share":
+        symbols = frozen_symbols or resolve_symbols(universe, user_id=user_id, tenant_id=tenant_id)
+        if symbols:
+            filters.append(("instrument", "in", symbols + [s.upper() for s in symbols]))
+    panel = pd.read_parquet(path, filters=filters)
+    return panel.reorder_levels(["instrument", "datetime"]).sort_index()
+
+
+async def _evaluate_backtest_frame(
+    factor_id, factor_code, kind, df, data_source, market, universe, start, end
+):
+    import numpy as np
+    import pandas as pd
+
+    if df.empty:
+        raise RuntimeError(f"{market} 股票池 {universe} 在回测区间没有数据")
     # 计算因子值（LLM 生成/用户提交的代码一律 subprocess 隔离执行，
     # 严禁在 engine 主进程 exec——主进程持有 DB 凭证与全部服务状态）
-    if kind == "functional":
-        # RD-Agent calculate_* 函数式：用 subprocess 跑（隔离 + 捕获 traceback）
-        factor_series = await _run_functional_factor_subprocess(
-            factor_id, factor_code, df
-        )
-    else:
-        # Qlib Factor 类：subprocess 逐股计算，主进程读结果 H5
-        factor_series = await _run_factor_class_subprocess(factor_id, factor_code, df)
-
+    factor_series = await _run_frame_factor_subprocess(factor_id, factor_code, kind, df)
     if factor_series is None or len(factor_series) == 0:
         raise RuntimeError("因子计算无输出，请检查 calculate_* 函数或 Factor 类")
 
@@ -2569,7 +2533,7 @@ async def _backtest_via_qlib(
     close = df["$close"].sort_index()
     fwd_ret = close.groupby(level=0).shift(-1) / close - 1
 
-    # 对齐 (datetime, instrument) MultiIndex
+    # 对齐 (instrument, datetime) MultiIndex
     common_idx = factor_series.index.intersection(fwd_ret.index)
     if len(common_idx) < 100:
         raise RuntimeError(f"因子与价格对齐后数据不足 (共 {len(common_idx)} 行)")
@@ -2620,7 +2584,7 @@ async def _backtest_via_qlib(
         universe=universe,
         date_range=f"{start}~{end}",
         metadata={
-            "data_source": "qlib_bin",
+            "data_source": data_source,
             "market": market,
             "icir": icir,
             "rank_icir": rank_icir,
@@ -2637,726 +2601,120 @@ async def _backtest_via_qlib(
     )
 
 
-async def _run_functional_factor_subprocess(
-    factor_id: str, factor_code: str, df: "pd.DataFrame"
-) -> "pd.Series | None":
-    """对 RD-Agent calculate_* 函数式因子：用 subprocess 跑（隔离错误），主进程读 result.h5。
-
-    准备 daily_pv.h5 在 /tmp（用现有 df 写入，比 337MB 模板小且数据新）。
-    """
-    import sys as _sys
+async def _run_frame_factor_subprocess(
+    factor_id: str, factor_code: str, kind: str, df: "pd.DataFrame"
+) -> "pd.Series":
+    """子进程内执行因子，文件统一按 (datetime, instrument) 排列。"""
     import shutil
-    import tempfile
-    from pathlib import Path
+    import pandas as pd
 
-    # 每次回测独立工作目录：并发回测互不覆盖（此前固定 /tmp/*.h5 会互相踩）
     workdir = _new_backtest_workspace(factor_id)
-    h5_path = str(workdir / "daily_pv.h5")
     try:
-        # 把 Qlib 拉的 df 写成 H5 给 subprocess 读。
-        # Qlib D.features() 的列名带 "$" 前缀 (如 $close, $volume)，
-        # 但 RD-Agent 因子代码通常用不带前缀的列名 (如 close, volume)。
-        # 同时写入两组列名，兼容两种命名约定。
-        df_out = df.copy()
-        for col in list(df_out.columns):
-            if col.startswith("$"):
-                plain = col[1:]
-                if plain not in df_out.columns:
-                    df_out[plain] = df_out[col]
-        df_out.to_hdf(h5_path, key="data", mode="w")
-    except Exception as e:
-        shutil.rmtree(workdir, ignore_errors=True)
-        raise RuntimeError(f"准备 daily_pv.h5 失败: {e}") from e
-
-    tb_path = workdir / "_bt_tb.txt"
-    out_path = workdir / "_bt_result.h5"
-
-    script = f"""
-import pandas as pd
-import numpy as np
-import sys, os, tempfile, traceback, shutil
-
-WORKDIR = {str(workdir)!r}
-os.chdir(WORKDIR)  # 因子代码用相对路径读 daily_pv.h5 / 写 result.h5
-TB = os.path.join(WORKDIR, "_bt_tb.txt")
-OUT = os.path.join(WORKDIR, "_bt_result.h5")
-try:
-    _factor_ns = {{}}
-    exec({repr(factor_code)}, _factor_ns)
-    _calc_fns = [v for k, v in _factor_ns.items() if k.startswith("calculate_") and callable(v)]
-    if not _calc_fns:
-        print("NO_CALC_FN"); sys.exit(1)
-    _result = _calc_fns[0]()
-    # 优先用返回值（DataFrame），否则看 result.h5
-    if _result is not None and hasattr(_result, 'to_hdf'):
-        _result.to_hdf(OUT, key='data', mode='w')
-    elif os.path.exists(os.path.join(WORKDIR, 'result.h5')):
-        shutil.move(os.path.join(WORKDIR, 'result.h5'), OUT)
-    else:
-        # 兜底: 只在本工作目录内找 .h5（排除输入 daily_pv.h5），不再扫描整个 /tmp
-        for f in os.listdir(WORKDIR):
-            if f.endswith('.h5') and f != 'daily_pv.h5' and not f.startswith('_bt'):
-                shutil.move(os.path.join(WORKDIR, f), OUT)
-                break
-        else:
-            print("NO_RESULT_FILE"); sys.exit(1)
-    print("FACTOR_DONE")
-except Exception as e:
-    with open(TB, "w") as f:
-        traceback.print_exc(file=f)
-    print(f"ERROR: {{e}}")
-    sys.exit(1)
-"""
-    try:
-        returncode, stdout, stderr = await _run_subprocess_tracked(
-            factor_id, [_sys.executable, "-c", script], timeout=600
+        frame = df.reorder_levels(["datetime", "instrument"]).sort_index()
+        for col in list(frame):
+            if col.startswith("$") and col[1:] not in frame:
+                frame[col[1:]] = frame[col]
+        await asyncio.to_thread(frame.to_parquet, workdir / "daily_pv.parquet", index=True)
+        (workdir / "factor.py").write_text(factor_code, encoding="utf-8")
+        worker = workdir / "evaluate.py"
+        worker.write_text(_FACTOR_EVALUATOR, encoding="utf-8")
+        rc, stdout, stderr = await _run_subprocess_tracked(
+            factor_id, [sys.executable, str(worker), kind], timeout=600
         )
-        if returncode != 0:
-            tb = tb_path.read_text() if tb_path.exists() else ""
-            out = stdout + "\n" + stderr
-            raise RuntimeError(
-                f"因子执行失败 (exit={returncode}): {out[-300:]}\n{tb[-1000:]}"
-            )
-
-        # 读 result.h5
-        try:
-            import pandas as _pd
-            result_df = _pd.read_hdf(out_path)
-        except Exception as e:
-            raise RuntimeError(f"读取 result.h5 失败: {e}") from e
-
-        # 转成 MultiIndex(datetime, instrument) 的 Series
-        if isinstance(result_df.index, _pd.MultiIndex) and result_df.index.nlevels >= 2:
-            s = result_df.iloc[:, 0]
-        else:
-            s = result_df.stack()
-        s.index.names = ["instrument", "datetime"]
-        return s
+        if rc != 0:
+            raise RuntimeError(f"因子执行失败 (exit={rc}): {(stdout + stderr)[-1000:]}")
+        result = pd.read_parquet(workdir / "result.parquet")
+        if result.empty or result.index.nlevels != 2 or len(result.columns) != 1:
+            raise ValueError("因子输出应为带 datetime、instrument 索引的单列数据")
+        if result.index.names != ["instrument", "datetime"]:
+            result.index.names = ["datetime", "instrument"]
+            result = result.swaplevel()
+        series = result.iloc[:, 0]
+        if not series.index.equals(df.index):
+            # 历史因子会更改股票代码大小写，按原面板的实际拼写对齐。
+            names = df.index.get_level_values("instrument").unique()
+            actual = {str(name).lower(): name for name in names}
+            series = series.rename(index=lambda x: actual.get(str(x).lower(), x), level="instrument")
+        return series.sort_index()
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
 
 
-async def _run_factor_class_subprocess(
-    factor_id: str, factor_code: str, df: "pd.DataFrame"
-) -> "pd.Series | None":
-    """Qlib Factor 类因子：subprocess 隔离执行（逐股调用），主进程只读结果 H5。
-
-    因子代码由 LLM 生成或用户提交，绝不能在 engine 主进程 exec。
-    每次运行用独立的临时文件，避免并发回测相互覆盖。
-    """
-    import uuid
-
-    run_id = uuid.uuid4().hex[:8]
-    input_path = f"/tmp/_factor_input_{run_id}.h5"
-    out_path = f"/tmp/_factor_result_{run_id}.h5"
-    tb_path = f"/tmp/_factor_tb_{run_id}.txt"
-    Path(tb_path).unlink(missing_ok=True)
-    Path(out_path).unlink(missing_ok=True)
-
-    try:
-        import pandas as _pd
-        df.to_hdf(input_path, key="data", mode="w")
-    except Exception as e:
-        raise RuntimeError(f"准备因子输入数据失败: {e}") from e
-
-    script = f"""
-import pandas as pd
+_FACTOR_EVALUATOR = r"""
+import os
+import sys
+from pathlib import Path
 import numpy as np
-import sys, os, traceback
+import pandas as pd
 
-try:
-    _factor_ns = {{}}
-    exec({repr(factor_code)}, _factor_ns)
-    _factor_cls = None
-    for _v in _factor_ns.values():
-        if isinstance(_v, type) and _v.__module__ == "builtins":
-            if getattr(_v, "name", None) or _v.__name__.lower().endswith("factor"):
-                _factor_cls = _v
-                break
-    if _factor_cls is None:
-        print("NO_FACTOR_CLASS"); sys.exit(1)
-    _df = pd.read_hdf({input_path!r})
-    _factor_inst = _factor_cls()
-    _pieces = []
-    for _code, _sub in _df.groupby(level=0):
-        if len(_sub) < 30:
-            continue
-        try:
-            _fv = _factor_inst(_sub.copy())
-            _fv_col = _fv.iloc[:, 0] if hasattr(_fv, "iloc") else pd.Series(_fv)
-            _pieces.append(pd.Series(_fv_col.values, index=_sub.index, name="f"))
-        except Exception:
-            continue
-    if not _pieces:
-        print("NO_PIECES"); sys.exit(1)
-    pd.concat(_pieces).to_hdf({out_path!r}, key="data", mode="w")
-    print("FACTOR_DONE")
-except Exception:
-    with open({tb_path!r}, "w") as _f:
-        traceback.print_exc(file=_f)
-    sys.exit(1)
+os.chdir(Path(__file__).parent)
+ns = {"__name__": "__main__", "pd": pd, "np": np}
+exec(compile(Path("factor.py").read_text(encoding="utf-8"), "factor.py", "exec"), ns)
+if sys.argv[1] == "functional":
+    if not Path("result.parquet").is_file():
+        calc = next(fn for k, fn in ns.items() if k.startswith("calculate_") and callable(fn))
+        result = calc()
+        if isinstance(result, (pd.DataFrame, pd.Series)):
+            pd.DataFrame(result).to_parquet("result.parquet", index=True)
+else:
+    cls = next(v for v in ns.values() if isinstance(v, type) and v.__module__ == "__main__"
+               and (getattr(v, "name", None) or v.__name__.lower().endswith("factor")))
+    obj = cls()
+    func = getattr(obj, "compute", None) or getattr(obj, "calculate", None) or obj
+    frame = pd.read_parquet("daily_pv.parquet").swaplevel().sort_index()
+    pieces = []
+    for _, sub in frame.groupby(level="instrument"):
+        values = func(sub.copy())
+        if isinstance(values, pd.DataFrame):
+            values = values.iloc[:, 0]
+        pieces.append(pd.Series(np.asarray(values), index=sub.index, name="factor"))
+    pd.concat(pieces).swaplevel().sort_index().to_frame().to_parquet("result.parquet")
 """
-    returncode, stdout, stderr = await _run_subprocess_tracked(
-        factor_id, [sys.executable, "-c", script], timeout=600
-    )
-    if returncode != 0:
-        tb = Path(tb_path).read_text() if Path(tb_path).exists() else ""
-        raise RuntimeError(
-            f"因子执行失败 (exit={returncode}): {((stdout or '') + stderr)[-300:]}\n{tb[-1000:]}"
-        )
-
-    try:
-        import pandas as _pd
-        result_df = _pd.read_hdf(out_path)
-    except Exception as e:
-        raise RuntimeError(f"读取因子结果失败: {e}") from e
-
-    if isinstance(result_df, _pd.Series):
-        s = result_df
-    elif isinstance(result_df.index, _pd.MultiIndex) and result_df.index.nlevels >= 2:
-        s = result_df.iloc[:, 0]
-    else:
-        s = result_df.stack()
-    s.index.names = ["instrument", "datetime"]
-    return s
 
 
-async def _backtest_via_h5(
-    factor_id: str,
-    factor_code: str,
-    kind: str,
-    universe: str,
-    start: str,
-    end: str,
-    market: str = "a_share",
-) -> None:
-    """H5 路径（含挖掘同源的扩展字段；仅 A 股 / 美股 / 港股有预生成数据）。"""
-    h5_path = _resolve_factor_h5_path(universe, market)
-    if not Path(h5_path).exists():
-        raise RuntimeError(f"H5 数据文件不存在: {h5_path}，请改用 data_source=qlib_bin")
-    # 数据复制到隔离工作目录的动作在 _backtest_functional_factor 内完成
-    await _backtest_functional_factor(
-        factor_id, factor_code, start, end, universe, market=market
-    )
-
-
-# 各市场的 H5 数据文件候选（按优先级）。A 股首个候选必须与因子挖掘/IC 阶段同源，
-# 否则回测会因字段缺失（rsi_14/turn_5/netflow_* 等）而失败。
-_H5_PATH_CANDIDATES: dict[str, list[str]] = {
-    "a_share": [
-        "/data/quantdb/.h5_cache/daily_pv_all.h5",
-        "/app/alphaagent/scenarios/qlib/experiment/factor_data_template/daily_pv_all.h5",
-        "/app/db/cn_data/daily_pv.h5",
-    ],
-    "us_stock": ["/app/db/us_data/daily_pv.h5"],
-    "hong_kong": ["/app/db/hk_data/daily_pv.h5"],
-    "crypto": ["/app/db/crypto_data/5min_pv.h5"],
-    "futures": [],  # H5 未生成
+_PANEL_PATH_CANDIDATES = {
+    "a_share": (
+        "/data/quantdb/.panel_cache/daily_pv_all.parquet",
+        "/data/mining_cache/panels/daily_pv_all.parquet",
+        "/app/alphaagent/scenarios/qlib/experiment/factor_data_template/daily_pv_all.parquet",
+        "/app/db/cn_data/daily_pv.parquet",
+    ),
+    "us_stock": ("/app/db/us_data/daily_pv.parquet",),
+    "hong_kong": ("/app/db/hk_data/daily_pv.parquet",),
+    "crypto": ("/app/db/crypto_data/5min_pv.parquet",),
+    "futures": ("/app/db/futures_data/daily_pv.parquet",),
 }
 
 
-def _resolve_factor_h5_path_for_market(market: str) -> str | None:
-    """按市场找 H5 文件；不存在返回 None。"""
-    for p in _H5_PATH_CANDIDATES.get(market, []):
-        if Path(p).exists():
-            return p
-    return None
-
-
 def _resolve_factor_panel_path_for_market(
-    market: str,
-    *,
-    factor_code: str | None = None,
-    datasets: object = None,
+    market: str, *, factor_code: str | None = None, datasets: object = None
 ) -> str | None:
-    """解析函数式因子回测可用的公共 Parquet 面板路径（按市场隔离 + 文件锁防并发覆写）。
+    """仅从指定市场的公共 Parquet 文件取数。首次回测可由 QuantDB 构建面板。"""
+    import tempfile
 
-    优先复用白名单目录下已有的 parquet；若仅存在 H5 缓存则按需原子转换为
-    `/data/quantdb/.panel_cache/<market>.parquet` 供沙箱只读挂载。
-    """
-    del factor_code, datasets
-    safe_market = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in (market or "a_share"))
-    filename = "daily_pv_all.parquet" if safe_market == "a_share" else f"daily_pv_{safe_market}.parquet"
-    parquet_candidates = [
-        Path("/data/quantdb/.panel_cache") / filename,
-        Path("/data/mining_cache/panels") / filename,
-    ]
-    if safe_market == "a_share":
-        parquet_candidates.extend(
-            [
-                Path("/app/alphaagent/scenarios/qlib/experiment/factor_data_template/daily_pv_all.parquet"),
-                Path("/app/db/cn_data/daily_pv.parquet"),
-            ]
-        )
-    h5_path_str = _resolve_factor_h5_path_for_market(market)
-    h5_mtime = Path(h5_path_str).stat().st_mtime if h5_path_str else 0.0
-    for candidate in parquet_candidates:
-        if candidate.is_file() and candidate.stat().st_mtime >= h5_mtime:
-            return str(candidate)
-    if not h5_path_str:
+    candidates = _PANEL_PATH_CANDIDATES.get(market)
+    if not candidates:
         return None
-    target = Path("/data/quantdb/.panel_cache") / filename
-    lock_fh = None
-    tmp: Path | None = None
-    try:
-        import uuid
-        import pandas as pd
-
-        target.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            import fcntl
-
-            lock_fh = open(str(target) + ".lock", "w")
-            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
-        except ImportError:
-            lock_fh = None
-
-        if target.is_file() and target.stat().st_mtime >= h5_mtime:
-            return str(target)
-
-        tmp = target.with_name(f"{target.stem}.{os.getpid()}.{uuid.uuid4().hex[:8]}.parquet.tmp")
-        df = pd.read_hdf(h5_path_str)
-        df.to_parquet(tmp)
-        os.replace(tmp, target)
-        tmp = None
-        return str(target)
-    except Exception as exc:
-        logger.warning("Failed to build parquet panel cache from %s: %s", h5_path_str, exc)
-        return None
-    finally:
-        if tmp is not None and tmp.exists():
-            try:
-                tmp.unlink()
-            except OSError:
-                pass
-        if lock_fh is not None:
-            try:
-                import fcntl
-
-                fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
-            except Exception:
-                pass
-            try:
-                lock_fh.close()
-            except Exception:
-                pass
-
-
-async def _run_lightweight_backtest(
-    factor_id: str,
-    factor_code: str,
-    start_date: str | None,
-    end_date: str | None,
-    universe: str | None = "csi300",
-) -> None:
-    """轻量回测（支持多股票池）"""
-    try:
-        import numpy as np
-        import pandas as pd
-        from qlib.data import D
-
-        # 因子识别：优先 Qlib Factor 类；否则 RD-Agent 函数式（calculate_* 返回 DataFrame）。
-        # AST 预检，不执行代码。
-        kind = _detect_factor_kind(factor_code)
-        if kind == "functional":
-            await _backtest_functional_factor(factor_id, factor_code, start_date, end_date, universe)
-            return
-        if kind != "factor_class":
-            raise RuntimeError("因子代码中未找到可调用的 Factor 类")
-
-        _default_start, _default_end = _default_backtest_window("a_share")
-        end = end_date or _default_end
-        start = start_date or _default_start
-
-        # Universes with a native Qlib instruments file can be passed straight through;
-        # the rest (sse50, gem, star, all_a) are resolved from QuantDB index weights.
-        QLIB_NATIVE_MARKETS = ("csi300", "csi500", "csi1000", "csi800")
-        if universe in QLIB_NATIVE_MARKETS:
-            instruments = D.instruments(market=universe)
-        else:
-            from backend.shared.stock_utils import StockCodeUtil
-
-            try:
-                from backend.services.engine.data_platform.quantdb_hub import QuantDBDataHub
-                hub = QuantDBDataHub.get_instance()
-                universe_df = hub.fetch_universe_stocks(universe or "csi300")
-                if universe_df.empty:
-                    raise RuntimeError(f"QuantDB returned no constituents for {universe}")
-                # Qlib instrument files use prefix format (SZ000001), not suffix (000001.SZ)
-                instruments = sorted(
-                    {StockCodeUtil.to_prefix(s) for s in universe_df["symbol"].tolist()[:500]}
-                )
-            except Exception as e:
-                logger.warning(
-                    "QuantDB universe %s unavailable, falling back to csi300: %s", universe, e
-                )
-                instruments = D.instruments(market="csi300")
-
-        fields = ["$open", "$high", "$low", "$close", "$volume", "$factor"]
-        df = D.features(instruments, fields, start_time=start, end_time=end, freq="day")
-        if df.empty:
-            raise RuntimeError("Qlib 数据为空，请检查 QLIB_PROVIDER_URI")
-
-        # 因子计算在 subprocess 内逐股执行，主进程只读结果序列
-        factor_series = await _run_factor_class_subprocess(factor_id, factor_code, df)
-        if factor_series is None or len(factor_series) == 0:
-            raise RuntimeError("因子计算无输出，请检查 Factor 类实现")
-
-        sample_codes = df.index.get_level_values(0).unique()[:50]
-        ic_list: list[float] = []
-        rank_ic_list: list[float] = []
-        ret_list: list[float] = []
-        equity_curve: list[float] = [1.0]
-
-        for code in sample_codes:
-            sub = df.xs(code, level=0).copy()
-            if len(sub) < 30:
-                continue
-            try:
-                fv_col = factor_series.xs(code, level=0)
-            except KeyError:
-                continue
-            if not isinstance(fv_col, pd.Series) or fv_col.dropna().empty:
-                continue
-            fwd_ret = sub["$close"].pct_change(5).shift(-5)
-            paired = pd.concat([fv_col, fwd_ret], axis=1).dropna()
-            if len(paired) < 10:
-                continue
-            # Pearson IC
-            ic = paired.iloc[:, 0].corr(paired.iloc[:, 1])
-            if np.isfinite(ic):
-                ic_list.append(float(ic))
-            # Spearman Rank IC
-            try:
-                from scipy.stats import spearmanr
-                rank_ic, _ = spearmanr(paired.iloc[:, 0], paired.iloc[:, 1])
-                if np.isfinite(rank_ic):
-                    rank_ic_list.append(float(rank_ic))
-            except Exception:
-                pass
-            # Long portfolio return (top 30%)
-            cutoff = fv_col.quantile(0.7)
-            longs = fwd_ret[fv_col >= cutoff].dropna()
-            if len(longs) > 0:
-                ret_list.append(float(longs.mean()))
-                equity_curve.append(equity_curve[-1] * (1 + longs.mean()))
-
-        if not ic_list:
-            raise RuntimeError("所有股票都无法计算 IC，因子可能与数据列不匹配")
-
-        ic_mean = float(np.mean(ic_list))
-        rank_ic_mean = float(np.mean(rank_ic_list)) if rank_ic_list else None
-        sharpe = (
-            float(np.mean(ret_list) / (np.std(ret_list) + 1e-8) * np.sqrt(252))
-            if ret_list else None
+    if market != "a_share":
+        filename = f"daily_pv_{market}.parquet"
+        candidates = (
+            f"/data/quantdb/.panel_cache/{filename}",
+            f"/data/mining_cache/panels/{filename}",
+            *candidates,
         )
-        annual_return = float(np.mean(ret_list) * 252) if ret_list else None
+    for candidate in candidates:
+        if Path(candidate).is_file():
+            return candidate
+    if market == "a_share":
+        from backend.services.engine.rd_agent.rd_loop_wrapper import RDLoopWrapper
 
-        # Max drawdown from equity curve
-        max_drawdown = None
-        if len(equity_curve) > 1:
-            peak = equity_curve[0]
-            max_dd = 0.0
-            for val in equity_curve[1:]:
-                if val > peak:
-                    peak = val
-                dd = (peak - val) / peak if peak > 0 else 0
-                if dd > max_dd:
-                    max_dd = dd
-            max_drawdown = float(max_dd)
-
-        await persistence.update_factor_metrics(
-            factor_id,
-            status="completed",
-            ic_value=ic_mean,
-            sharpe_ratio=sharpe,
-            annual_return=annual_return,
-            max_drawdown=max_drawdown,
-            rank_ic=rank_ic_mean,
-            universe=universe,
-            date_range=f"{start}~{end}",
-        )
-        logger.info(
-            "[alpha-backtest] %s done ic=%.4f rank_ic=%s sharpe=%s max_dd=%s universe=%s",
-            factor_id, ic_mean,
-            f"{rank_ic_mean:.4f}" if rank_ic_mean is not None else "N/A",
-            f"{sharpe:.3f}" if sharpe is not None else "N/A",
-            f"{max_drawdown:.3f}" if max_drawdown is not None else "N/A",
-            universe,
-        )
-
-    except FactorBacktestCancelled:
-        logger.info("[alpha-backtest] %s cancelled by user", factor_id)
-        try:
-            await persistence.update_factor_metrics(
-                factor_id,
-                status="cancelled",
-                metadata={"backtest_error": "cancelled_by_user"},
-            )
-        except Exception:
-            pass
-    except Exception as exc:
-        logger.exception("[alpha-backtest] %s failed", factor_id)
-        try:
-            await persistence.update_factor_metrics(
-                factor_id,
-                status="failed",
-                metadata={"backtest_error": str(exc)[:500]},
-            )
-        except Exception:
-            pass
-    finally:
-        _running_backtests.discard(factor_id)
-        _backtest_cancelled.discard(factor_id)
-
-
-async def _backtest_functional_factor(
-    factor_id: str,
-    factor_code: str,
-    start_date: str | None,
-    end_date: str | None,
-    universe: str | None = "csi300",
-    market: str = "a_share",
-) -> None:
-    """回测 RD-Agent 函数式因子（calculate_* 返回 DataFrame，读 daily_pv.h5）。
-
-    与 run_rd_agent.py.compute_factor_ic 同一套逻辑：subprocess 执行因子代码
-    写 result.h5，再与价格数据对齐算 IC/RankIC/ICIR。
-    数据文件必须与挖掘/IC 阶段同源（含 rsi_14/turn_5 等扩展字段）。
-    """
-    workdir = None
-    try:
-        import sys as _sys
-        from pathlib import Path
-
-        _default_start, _default_end = _default_backtest_window("a_share")
-        start = start_date or _default_start
-        end = end_date or _default_end
-
-        # 市场 → H5 数据文件（须与挖掘同源；见 _resolve_factor_h5_path_for_market）
-        data_path = _resolve_factor_h5_path(universe, market)
-        # 每次回测独立工作目录：因子代码用相对路径 daily_pv.h5 读、写 result.h5，
-        # 并发回测互不覆盖（此前固定 /tmp 会互相踩，导致状态横跳）
-        import shutil
-        workdir = _new_backtest_workspace(factor_id)
-        try:
-            if Path(data_path).exists():
-                shutil.copy2(data_path, workdir / "daily_pv.h5")
-        except Exception as e:
-            raise RuntimeError(f"准备回测数据 {data_path} 失败: {e}") from e
-
-        script = f"""
-import pandas as pd
-import numpy as np
-import sys, os, tempfile, traceback
-
-WORKDIR = {str(workdir)!r}
-os.chdir(WORKDIR)  # 因子代码用相对路径读 daily_pv.h5 / 写 result.h5
-try:
-    # 用 exec 定义因子函数（__name__ != __main__，不触发 main 块），再调用 calculate_* 执行
-    _factor_ns = {{}}
-    exec({repr(factor_code)}, _factor_ns)
-    _calc_fns = [v for k, v in _factor_ns.items() if k.startswith("calculate_") and callable(v)]
-    if not _calc_fns:
-        print("NO_CALC_FN"); sys.exit(1)
-    _calc_fns[0]()
-    # 只在本工作目录内找结果文件（不再扫描 /tmp，避免并发时读到别人的结果）
-    result_files = [f for f in os.listdir(WORKDIR) if f.endswith('.h5') and 'result' in f.lower()]
-    if not result_files:
-        result_files = [f for f in os.listdir(WORKDIR) if f.endswith('.h5') and f != 'daily_pv.h5']
-    if not result_files:
-        print("NO_RESULT_FILE"); sys.exit(1)
-    factor_df = pd.read_hdf(os.path.join(WORKDIR, result_files[0]))
-    if factor_df.empty:
-        print("EMPTY_FACTOR"); sys.exit(1)
-    price_df = pd.read_hdf(os.path.join(WORKDIR, 'daily_pv.h5'))
-    # 切片到回测窗口（默认近一年，由调用方解析）
-    _start = {start!r}
-    _end = {end!r}
-    if _start or _end:
-        _di = price_df.index.get_level_values(0)
-        if _start:
-            price_df = price_df[_di >= pd.Timestamp(_start)]
-            _di = price_df.index.get_level_values(0)
-        if _end:
-            price_df = price_df[_di <= pd.Timestamp(_end)]
-        if price_df.empty:
-            print("EMPTY_WINDOW"); sys.exit(1)
-    if 'close' in price_df.columns.get_level_values(0):
-        close = price_df['close']
-    elif '$close' in price_df.columns.get_level_values(0):
-        close = price_df['$close']
-    else:
-        close = price_df.iloc[:, 0]
-    close = close.sort_index()
-    returns = close.groupby(level=1).shift(-1) / close - 1
-    # 因子结果 → 对齐 (datetime, instrument)
-    # factor_df 已是 MultiIndex(datetime,instrument) 单列 → 直接用；
-    # 若单 index 则 stack 成 MultiIndex
-    if isinstance(factor_df.index, pd.MultiIndex) and factor_df.index.nlevels >= 2:
-        factor_values = factor_df.iloc[:, 0]
-    else:
-        factor_values = factor_df.stack()
-    # 统一 index 名（若已有正确的 MultiIndex 则跳过，避免 "Length of names" 报错）
-    try:
-        factor_values.index.names = ['datetime', 'instrument']
-    except Exception:
-        pass
-    returns.index.names = ['datetime', 'instrument']
-    # 统一 instrument 大小写：因子代码可能输出大写（SH600036），而 daily_pv.h5 用小写
-    # （sh600036）；不统一会导致交集为空。与挖掘阶段 compute_factor_ic 同口径。
-    def _upper_instrument(_s):
-        _names = list(_s.index.names)
-        if 'instrument' in _names:
-            _lvl = _names.index('instrument')
-            _lvs = _s.index.levels[_lvl]
-            if _lvs.dtype == object:
-                _s.index = _s.index.set_levels(_lvs.str.upper(), level=_lvl)
-        return _s
-
-    factor_values = _upper_instrument(factor_values)
-    returns = _upper_instrument(returns)
-    common_idx = factor_values.index.intersection(returns.index)
-    if len(common_idx) < 100:
-        print("INSUFFICIENT_DATA"); sys.exit(1)
-    f = factor_values.loc[common_idx]; r = returns.loc[common_idx]
-    mask = np.isfinite(f) & np.isfinite(r)
-    f = f[mask]; r = r[mask]
-    if len(f) < 100:
-        print("INSUFFICIENT_CLEAN_DATA"); sys.exit(1)
-    # 日度 Spearman（秩的 Pearson，向量化；口径与挖掘阶段 compute_factor_ic 完全一致）
-    df_ic = pd.DataFrame({{'f': f.values, 'r': r.values}})
-    df_ic['dt'] = f.index.get_level_values(0)
-    df_ic = df_ic[np.isfinite(df_ic['f']) & np.isfinite(df_ic['r'])]
-    g = df_ic.groupby('dt')
-    df_ic['fr'] = g['f'].rank(method='average')
-    df_ic['rr'] = g['r'].rank(method='average')
-    g = df_ic.groupby('dt')
-    _means = g[['fr', 'rr']].transform('mean')
-    df_ic['fc'] = df_ic['fr'] - _means['fr']
-    df_ic['rc'] = df_ic['rr'] - _means['rr']
-    df_ic['fcr'] = df_ic['fc'] * df_ic['rc']
-    df_ic['fc2'] = df_ic['fc'] ** 2
-    df_ic['rc2'] = df_ic['rc'] ** 2
-    _sums = g[['fcr', 'fc2', 'rc2']].transform('sum')
-    _counts = g['fcr'].transform('count')
-    _n = (_counts - 1).clip(lower=1)
-    _cov = _sums['fcr'] / _n
-    _var_f = _sums['fc2'] / _n
-    _var_r = _sums['rc2'] / _n
-    _denom = np.sqrt(_var_f * _var_r)
-    df_ic['corr'] = np.where(_denom > 1e-12, _cov / np.where(_denom > 1e-12, _denom, 1.0), np.nan)
-    ic_by_day = g['corr'].first().dropna()
-    ic_by_day = ic_by_day[np.isfinite(ic_by_day)]
-    if len(ic_by_day) == 0:
-        print("NO_IC_VALUES"); sys.exit(1)
-    ic = float(ic_by_day.mean())
-    rank_ic = float(ic_by_day.median())
-    _std = float(ic_by_day.std(ddof=1)) if len(ic_by_day) > 1 else 0.0
-    icir = ic / (_std + 1e-8)
-    rank_icir = rank_ic / (_std + 1e-8)
-    print("IC=%s" % ic); print("RANK_IC=%s" % rank_ic)
-    print("ICIR=%s" % icir); print("RANK_ICIR=%s" % rank_icir)
-    print("OBSERVATIONS=%s" % len(f))
-    # 组合指标（与 Qlib 路径同口径：做多因子前 30% 的等权日收益）
-    _pair = pd.DataFrame({{'f': f.values, 'r': r.values}})
-    _pair['dt'] = f.index.get_level_values(0)
-    _pair = _pair[np.isfinite(_pair['f']) & np.isfinite(_pair['r'])]
-    _pair['fr'] = _pair.groupby('dt')['f'].rank(pct=True)
-    _longs = _pair[_pair['fr'] >= 0.7].groupby('dt')['r'].mean().dropna()
-    if len(_longs) > 1:
-        _ann = float(_longs.mean() * 252)
-        _sharpe = float(_longs.mean() / (_longs.std(ddof=1) + 1e-8) * np.sqrt(252))
-        _cum = (1 + _longs).cumprod()
-        _peak = _cum.cummax()
-        _dd = (_peak - _cum) / _peak
-        _mdd = float(_dd.max()) if len(_dd) else None
-        print("ANN_RET=%s" % _ann); print("SHARPE=%s" % _sharpe); print("MAX_DD=%s" % _mdd)
-except Exception as e:
-    print(f"ERROR: {{e}}")
-    traceback.print_exc()
-    sys.exit(1)
-"""
-        # subprocess 执行（登记句柄，支持 cancel kill；to_thread 避免阻塞事件循环）
-        returncode, stdout, stderr = await _run_subprocess_tracked(
-            factor_id, [_sys.executable, "-c", script], timeout=600
-        )
-        # 合并 stdout + stderr（因子脚本异常用 stderr 输出 traceback）
-        out = stdout + "\n" + stderr
-
-        def _metric(name: str) -> float | None:
-            """从子进程输出解析 NAME=<float> 指标（缺失或非法返回 None）。"""
-            prefix = f"{name}="
-            for line in out.splitlines():
-                if line.startswith(prefix):
-                    try:
-                        value = float(line.split("=", 1)[1])
-                    except Exception:
-                        return None
-                    return value if value == value else None  # 过滤 NaN
-            return None
-
-        ic_mean = _metric("IC")
-        rank_ic_mean = _metric("RANK_IC")
-        icir = _metric("ICIR")
-        rank_icir = _metric("RANK_ICIR")
-        ann_ret = _metric("ANN_RET")
-        sharpe = _metric("SHARPE")
-        max_dd = _metric("MAX_DD")
-
-        if ic_mean is None:
-            raise RuntimeError(f"因子回测失败: {out[-500:]}")
-
-        await persistence.update_factor_metrics(
-            factor_id,
-            status="completed",
-            ic_value=ic_mean,
-            rank_ic=rank_ic_mean,
-            icir=icir,
-            rank_icir=rank_icir,
-            sharpe_ratio=sharpe,
-            annual_return=ann_ret,
-            max_drawdown=max_dd,
-            universe=universe,
-            date_range=f"{start}~{end}",
-            metadata={"data_source": "h5"},
-        )
-        logger.info(
-            "[alpha-backtest-fn] %s done ic=%.4f rank_ic=%s icir=%s sharpe=%s ann_ret=%s max_dd=%s",
-            factor_id, ic_mean,
-            f"{rank_ic_mean:.4f}" if rank_ic_mean is not None else "N/A",
-            f"{icir:.4f}" if icir is not None else "N/A",
-            f"{sharpe:.4f}" if sharpe is not None else "N/A",
-            f"{ann_ret:.4f}" if ann_ret is not None else "N/A",
-            f"{max_dd:.4f}" if max_dd is not None else "N/A",
-        )
-    except FactorBacktestCancelled:
-        logger.info("[alpha-backtest-fn] %s cancelled by user", factor_id)
-        try:
-            await persistence.update_factor_metrics(
-                factor_id,
-                status="cancelled",
-                metadata={"backtest_error": "cancelled_by_user"},
-            )
-        except Exception:
-            pass
-    except Exception as exc:
-        logger.exception("[alpha-backtest-fn] %s failed", factor_id)
-        try:
-            await persistence.update_factor_metrics(
-                factor_id,
-                status="failed",
-                metadata={"backtest_error": str(exc)[:500]},
-            )
-        except Exception:
-            pass
-    finally:
-        if workdir is not None:
-            import shutil as _shutil
-
-            _shutil.rmtree(workdir, ignore_errors=True)
-        _running_backtests.discard(factor_id)
-        _backtest_cancelled.discard(factor_id)
+        root = RDLoopWrapper._resolve_quantdb_dir()
+        if root:
+            with tempfile.TemporaryDirectory(prefix="qm_panel_") as tmp:
+                target = str(Path(tmp) / "daily_pv.parquet")
+                if RDLoopWrapper()._generate_panel_from_parquet(root, target):
+                    return str(Path(root) / ".panel_cache" / "daily_pv_all.parquet")
+    return None
 
 
 # Qlib 二进制数据集（db/qlib_data/features/<symbol>/*.day.bin）实际可提供的字段。
@@ -3365,9 +2723,9 @@ _QLIB_BINARY_FIELDS = frozenset(
     {"open", "high", "low", "close", "volume", "amount", "factor"}
 )
 
-# 仅存在于 daily_pv.h5（与因子挖掘/IC 阶段同源的富数据，共 39 字段）的扩展字段。
-# 因子若引用其中任意字段，走 Qlib 二进制回测必然 KeyError，必须改用 H5 数据源。
-_H5_ONLY_FIELDS = frozenset(
+# 仅存在于 daily_pv.parquet（与因子挖掘/IC 阶段同源的富数据，共 39 字段）的扩展字段。
+# 因子若引用其中任意字段，走 Qlib 二进制回测必然 KeyError，必须改用 Parquet 数据源。
+_PANEL_ONLY_FIELDS = frozenset(
     {
         "rsi_14", "macd_hist", "atr_14", "beta_20", "pe_ttm", "pb", "ps_ttm",
         "div_yield", "total_mv", "float_mv", "np_ttm", "turn_5", "turn_20",
@@ -3380,20 +2738,14 @@ _H5_ONLY_FIELDS = frozenset(
 
 
 def _new_backtest_workspace(factor_id: str) -> Path:
-    """为单次回测创建隔离工作目录。
-
-    此前回测固定使用 /tmp/daily_pv.h5、/tmp/_bt_result.h5，且 subprocess chdir 到 /tmp、
-    再用 os.listdir('.') 扫描 result 文件；并发回测会互相覆盖输入、并读到**别人**的结果文件，
-    表现为同一因子状态在 completed/failed/backtesting 之间反复横跳。
-    改为每次回测一个独立目录（参考 _run_factor_class_subprocess 的 run_id 做法）。
-    """
+    """每次回测独立存放输入与输出文件。"""
     import tempfile
 
     safe = "".join(c for c in factor_id if c.isalnum() or c in "-_")[:32] or "factor"
     return Path(tempfile.mkdtemp(prefix=f"bt_{safe}_"))
 
 
-def _h5_only_fields_in(factor_code: str) -> list[str]:
+def _panel_only_fields_in(factor_code: str) -> list[str]:
     """找出因子代码引用的、Qlib 二进制数据集没有的字段。
 
     用于两件事：① 回测时自动选择能提供这些字段的数据源；② 都不可用时给出明确报错，
@@ -3403,24 +2755,9 @@ def _h5_only_fields_in(factor_code: str) -> list[str]:
 
     return sorted(
         name
-        for name in _H5_ONLY_FIELDS
+        for name in _PANEL_ONLY_FIELDS
         if re.search(rf"(?<![A-Za-z0-9_$])\$?{name}(?![A-Za-z0-9_])", factor_code)
     )
-
-
-def _resolve_factor_h5_path(universe: str = "csi300", market: str = "a_share") -> str:
-    """解析因子回测用的 H5 数据文件路径。
-
-    必须与因子挖掘/IC 阶段同一份（含 rsi_14/turn_5/netflow_* 等扩展字段），
-    否则因子代码读不到字段，回测必然失败。
-    """
-    resolved = _resolve_factor_h5_path_for_market(market)
-    if resolved:
-        return resolved
-    base = "/app/alphaagent/scenarios/qlib/experiment/factor_data_template/daily_pv_all.h5"
-    if Path(base).exists():
-        return base
-    return "/tmp/daily_pv.h5"
 
 
 async def _startup_recover_stuck_factors() -> None:

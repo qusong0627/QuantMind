@@ -30,7 +30,7 @@ qlib_factor_background: |-
 qlib_factor_interface: |-
   Your python code should follow the interface to better interact with the user's system.
   Your python code should contain the following part: the import part, the function part, and the main part. You should write a main function name: "calculate_{function_name}" and call this function in "if __name__ == __main__" part. Don't write any try-except block in your python code. The user will catch the exception message and provide the feedback to you.
-  User will write your python code into a python file and execute the file directly with "python {your_file_name}.py". You should calculate the factor values and save the result into a HDF5(H5) file named "result.h5" in the same directory as your python file. The result file is a HDF5(H5) file containing a pandas dataframe. The index of the dataframe is the "datetime" and "instrument", and the single column name is the factor name,and the value is the factor value. The result file should be saved in the same directory as your python file.
+  The script is executed directly with Python. Read the input with pd.read_parquet("daily_pv.parquet"). Keep the original (datetime, instrument) MultiIndex and instrument case. Save a one-column DataFrame named after the factor with result.to_parquet("result.parquet", index=True) in the working directory. Convert a Series with .to_frame(name=factor_name) before saving.
 
 qlib_factor_strategy: |-
   Ensure that for every step of data processing, the data format (including indexes) is clearly explained through comments.
@@ -83,7 +83,7 @@ qlib_factor_output_format: |-
   dtypes: float64(1)
   memory usage: <ignore>
   Notice: The non-null count is OK to be different to the total number of entries since some instruments may not have the factor value on some days.
-  One possible format of `result.h5` may be like following:
+  One possible format of `result.parquet` may be like following:
   datetime    instrument
   2020-01-02  SZ000001     -0.001796
               SZ000166      0.005780

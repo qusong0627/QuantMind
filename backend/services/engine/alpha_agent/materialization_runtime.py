@@ -538,7 +538,10 @@ def evaluate_functional_materialization(
             if sl.empty:
                 continue
             # The worker treats level 0 as the date. Chunks are already in that order.
-            fd, path = tempfile.mkstemp(suffix=".parquet")
+            # 与 public_factor_panel_input 的公共面板根目录保持一致。
+            panel_dir = "/data/mining_cache/panels"
+            os.makedirs(panel_dir, exist_ok=True)
+            fd, path = tempfile.mkstemp(suffix=".parquet", dir=panel_dir)
             os.close(fd)
             try:
                 sl.to_parquet(path, index=True)

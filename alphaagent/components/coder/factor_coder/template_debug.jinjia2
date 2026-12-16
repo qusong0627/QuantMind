@@ -8,7 +8,7 @@ from alphaagent.components.coder.factor_coder.function_lib import *
 def calculate_factor(expr: str, name: str):
     # Stock DataFrame
     # df.columns: ['$open', '$close', '$high', '$low', '$volume', '$amount', '$turn', '$pettm', '$pbmrq']
-    df = pd.read_hdf('/home/tangziyi/RD-Agent/alphaagent/scenarios/qlib/experiment/factor_data_template/daily_pv_all.h5', key='data')
+    df = pd.read_parquet('daily_pv.parquet')
     
     print('expr: ', expr)
     expr = parse_symbol(expr, df.columns)
@@ -27,9 +27,9 @@ def calculate_factor(expr: str, name: str):
     print(type(result))
     print(result.shape)
 
-    if os.path.exists('result.h5'):
-        os.remove('result.h5')
-    result.to_hdf('result.h5', key='data')
+    if os.path.exists('result.parquet'):
+        os.remove('result.parquet')
+    result.to_frame(name=name).to_parquet('result.parquet')
 
 if __name__ == '__main__':
     # Input factor expression. Do NOT use the variable format like "df['$xxx']" in factor expressions. Instead, you should use "$xxx". 

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -21,7 +20,6 @@ from typing import Any
 _FACTOR_WORKER_SCRIPT = r'''
 import json
 import os
-import shutil
 import sys
 from pathlib import Path
 
@@ -38,7 +36,7 @@ code = req["code"]
 run_id = req["run_id"]
 
 if mode == "series":
-    frame = pd.read_pickle(req["factor_input_path"])
+    frame = pd.read_parquet(req["factor_input_path"])
     ns = {"pd": pd, "np": np}
     exec(compile(code, "<factor>", "exec"), ns)
     factor_cls = None
@@ -60,7 +58,7 @@ if mode == "series":
     arr = np.asarray(res, dtype="<f8")
     if len(arr) != len(frame):
         arr = np.asarray(pd.Series(res).reindex(frame.index), dtype="<f8")
-    (out_dir / "factor_series.bin").write_bytes(arr.tobytes())
+    pd.DataFrame({"factor": arr}).to_parquet(out_dir / "factor_values.parquet", index=False)
     sys.exit(0)
 
 # functional_metrics / functional_values
@@ -69,54 +67,35 @@ workdir.mkdir(parents=True, exist_ok=True)
 os.chdir(str(workdir))
 
 parquet_path = req.get("factor_data_path")
-h5_fallback = req.get("factor_h5_path")
-needs_legacy_h5 = ("read_hdf" in code) or (".h5" in code)
-if parquet_path and Path(parquet_path).is_file():
-    try:
-        os.symlink(parquet_path, workdir / "daily_pv.parquet")
-    except OSError:
-        shutil.copy2(parquet_path, workdir / "daily_pv.parquet")
-if needs_legacy_h5:
-    if h5_fallback and Path(h5_fallback).is_file():
-        try:
-            os.symlink(h5_fallback, workdir / "daily_pv.h5")
-        except OSError:
-            shutil.copy2(h5_fallback, workdir / "daily_pv.h5")
-    elif parquet_path and Path(parquet_path).is_file() and not (workdir / "daily_pv.h5").exists():
-        df_tmp = pd.read_parquet(parquet_path)
-        df_tmp.to_hdf(str(workdir / "daily_pv.h5"), key="data", mode="w")
+if not parquet_path or not Path(parquet_path).is_file() or Path(parquet_path).suffix != ".parquet":
+    raise FileNotFoundError("Missing Parquet factor panel")
+filters = []
+if req.get("universe_symbols"):
+    symbols = req["universe_symbols"]
+    filters.append(("instrument", "in", symbols + [s.upper() for s in symbols]))
+if req.get("end_date"):
+    filters.append(("datetime", "<=", pd.Timestamp(req["end_date"])))
+# 写入任务私有副本，防止执行代码修改公共缓存；保留起始日期前的滚动预热数据。
+from backend.services.engine.rd_agent.mining_inputs import write_scoped_panel
+import pyarrow.parquet as pq
+private_panel = workdir / "daily_pv.parquet"
+write_scoped_panel(parquet_path, private_panel, filters)
+columns = pq.read_schema(private_panel).names
+price_df = pd.read_parquet(private_panel, columns=[c for c in ("$close", "close", "Close") if c in columns])
 
 ns = {"__name__": "__main__", "pd": pd, "np": np}
 exec(compile(code, "<factor>", "exec"), ns)
 
+result_path = workdir / "result.parquet"
 factor_df = None
-if (workdir / "result.parquet").is_file():
-    factor_df = pd.read_parquet(str(workdir / "result.parquet"))
-elif (workdir / "result.h5").is_file():
-    factor_df = pd.read_hdf(str(workdir / "result.h5"))
-else:
-    calc_fns = [
-        v for k, v in ns.items()
-        if callable(v) and k.startswith("calculate")
-    ]
-    if calc_fns:
-        try:
-            res = calc_fns[0]()
-            if isinstance(res, (pd.DataFrame, pd.Series)):
-                factor_df = res
-        except TypeError:
-            pass
-    if factor_df is None:
-        for f in sorted(workdir.iterdir()):
-            if f.suffix == ".parquet" and f.name != "daily_pv.parquet":
-                factor_df = pd.read_parquet(str(f))
-                break
-            if f.suffix == ".h5" and f.name != "daily_pv.h5":
-                factor_df = pd.read_hdf(str(f))
-                break
-
-if factor_df is None:
-    raise RuntimeError("Factor code produced no result.parquet/result.h5 or DataFrame output")
+if not result_path.exists():
+    calc = next((v for k, v in ns.items() if callable(v) and k.startswith("calculate")), None)
+    if calc is not None:
+        factor_df = calc()
+if result_path.is_file():
+    factor_df = pd.read_parquet(result_path)
+if not isinstance(factor_df, (pd.Series, pd.DataFrame)):
+    raise RuntimeError("Factor must produce result.parquet or return a DataFrame or Series")
 if isinstance(factor_df, pd.DataFrame):
     factor_s = factor_df.iloc[:, 0]
 else:
@@ -155,12 +134,6 @@ if mode == "functional_values":
     out_df.to_parquet(out_dir / "factor_values.parquet")
     sys.exit(0)
 
-# Load prices to compute forward returns and metrics
-if parquet_path and Path(parquet_path).is_file():
-    price_df = pd.read_parquet(parquet_path)
-else:
-    price_df = pd.read_hdf(str(workdir / "daily_pv.h5"))
-
 close_col = next((c for c in ("$close", "close", "Close") if c in price_df.columns), None)
 if close_col is None:
     raise RuntimeError("Panel data missing close price column")
@@ -179,7 +152,7 @@ close_s = pd.Series(
     index=pd.MultiIndex.from_arrays([p_dt, p_inst], names=["datetime", "instrument"]),
 )
 close_s = close_s[~close_s.index.duplicated(keep="last")].sort_index()
-fwd_ret = close_s.groupby(level=1).pct_change().groupby(level=1).shift(-1)
+fwd_ret = close_s.groupby(level=1).shift(-1) / close_s - 1
 
 common = factor_s.index.intersection(fwd_ret.index)
 f_vals = factor_s.loc[common]
@@ -285,18 +258,17 @@ def run_local_factor_sandbox(
     cancel_event: threading.Event | None = None,
 ) -> tuple[int, dict[str, bytes], str]:
     """使用独立临时目录和子进程执行单次因子评估，返回 (rc, outputs, logs)。"""
-    from backend.services.engine.routers import alpha_agent as alpha_router
+    from backend.services.engine.alpha_agent.factor_source import parquet_factor_source
 
     req = {
         "run_id": payload["run_id"],
-        "code": payload["code"],
+        "code": parquet_factor_source(payload["code"]),
         "factor_result_mode": payload.get("_factor_result_mode", "functional_metrics"),
         "factor_include_series": bool(payload.get("_factor_include_series")),
         "factor_series_max_points": payload.get("_factor_series_max_points", 750),
         "factor_cost_rate": payload.get("_factor_cost_rate"),
         "factor_input_path": payload.get("_factor_input_path"),
         "factor_data_path": payload.get("_factor_data_path"),
-        "factor_h5_path": alpha_router._resolve_factor_h5_path_for_market("a_share"),
         "start_date": payload.get("start_date"),
         "end_date": payload.get("end_date"),
         "universe_symbols": payload.get("_factor_universe_symbols"),
@@ -311,6 +283,9 @@ def run_local_factor_sandbox(
         script_file.write_text(_FACTOR_WORKER_SCRIPT, encoding="utf-8")
 
         env = os.environ.copy()
+        env["PYTHONPATH"] = os.pathsep.join(
+            (str(Path(__file__).resolve().parents[5]), env.get("PYTHONPATH", ""))
+        )
         env["PYTHONUNBUFFERED"] = "1"
         env["OMP_NUM_THREADS"] = "1"
         env["MKL_NUM_THREADS"] = "1"
@@ -339,7 +314,7 @@ def run_local_factor_sandbox(
         logs = proc.stdout.read() if proc.stdout else ""
         outputs: dict[str, bytes] = {}
         if out_dir.is_dir():
-            for name in ("result.json", "factor_series.bin", "factor_values.parquet"):
+            for name in ("result.json", "factor_values.parquet"):
                 p = out_dir / name
                 if p.is_file():
                     outputs[name] = p.read_bytes()

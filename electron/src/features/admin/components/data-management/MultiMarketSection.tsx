@@ -143,7 +143,7 @@ const MultiMarketDetail: React.FC<MultiMarketDetailProps> = ({
         color: '#6366f1',
         gradient: 'from-indigo-500 to-indigo-500',
     };
-    const h5 = m.h5_info;
+    const panel = m.panel_info;
     const qlib = m.qlib_info;
 
     return (
@@ -192,14 +192,14 @@ const MultiMarketDetail: React.FC<MultiMarketDetailProps> = ({
             </div>
 
             {/* 数据详情网格 */}
-            {h5 ? (
+            {panel ? (
                 <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
                     {[
-                        { label: '标的数量', value: `${h5.symbols} 只`, color: 'text-indigo-600' },
-                        { label: '数据行数', value: h5.rows.toLocaleString(), color: 'text-slate-800' },
-                        { label: '起始日期', value: h5.start_date, color: 'text-slate-600' },
-                        { label: '截止日期', value: h5.end_date, color: 'text-emerald-600' },
-                        { label: '文件大小', value: `${h5.file_size_mb} MB`, color: 'text-amber-600' },
+                        { label: '标的数量', value: `${panel.symbols} 只`, color: 'text-indigo-600' },
+                        { label: '数据行数', value: panel.rows.toLocaleString(), color: 'text-slate-800' },
+                        { label: '起始日期', value: panel.start_date, color: 'text-slate-600' },
+                        { label: '截止日期', value: panel.end_date, color: 'text-emerald-600' },
+                        { label: '文件大小', value: `${panel.file_size_mb} MB`, color: 'text-amber-600' },
                     ].map((item, i) => (
                         <div
                             key={i}

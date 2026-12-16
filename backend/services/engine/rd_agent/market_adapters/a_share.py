@@ -101,7 +101,7 @@ class AShareAdapter(MarketAdapter):
         参考已有因子作为构建基础。
 
         L2 高频因子（资金流/微观结构/已实现波动率）在 QuantDB 已预计算为日频值，
-        RD-Agent coder 可读取 daily_pv.h5 中已接入的 QuantDB 预计算列，因此这里
+        RD-Agent coder 可读取 daily_pv.parquet 中已接入的 QuantDB 预计算列，因此这里
         同时给出「可直接引用」的列清单（$<列名>）与需要自行用 Qlib 表达式实现的
         近似模板，供 LLM 在微观结构/资金流概念空间里挖掘并改造因子。
 
@@ -144,7 +144,7 @@ class AShareAdapter(MarketAdapter):
             l2_expr = self._l2_factor_expressions()
             factors.update(l2_expr)
 
-            # QuantDB 已接入 daily_pv.h5 的预计算列：可在因子表达式中直接引用
+            # QuantDB 已接入 daily_pv.parquet 的预计算列：可在因子表达式中直接引用
             for out_col, desc in self._usable_quantdb_columns().items():
                 factors[out_col] = (
                     f"${out_col}（QuantDB 预计算列，可直接在表达式中引用；{desc}）"
@@ -163,7 +163,7 @@ class AShareAdapter(MarketAdapter):
                 if formula:
                     parts.append(f"公式: {formula}")
                 factors[feat_key] = (
-                    " | ".join(parts) + "（QuantDB 其余预计算列未接入 h5，仅供参考实现思路）"
+                    " | ".join(parts) + "（QuantDB 其余预计算列未接入面板，仅供参考实现思路）"
                 )
 
             if not factors:
@@ -228,7 +228,7 @@ class AShareAdapter(MarketAdapter):
 
     @staticmethod
     def _usable_quantdb_columns() -> dict[str, str]:
-        """已接入 daily_pv.h5 的 QuantDB 预计算列（输出列名 -> 简述）。
+        """已接入 daily_pv.parquet 的 QuantDB 预计算列（输出列名 -> 简述）。
 
         与 rd_loop_wrapper._ENRICH_* 白名单保持一致，避免提示与数据漂移。
         """

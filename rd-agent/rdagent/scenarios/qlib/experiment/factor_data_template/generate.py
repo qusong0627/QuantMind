@@ -8,7 +8,7 @@ instruments = D.instruments()
 fields = ["$open", "$close", "$high", "$low", "$volume", "$factor"]
 data = D.features(instruments, fields, freq="day").swaplevel().sort_index().loc["2008-12-29":].sort_index()
 
-data.to_hdf("./daily_pv_all.h5", key="data")
+data.to_parquet("./daily_pv_all.parquet")
 
 
 fields = ["$open", "$close", "$high", "$low", "$volume", "$factor"]
@@ -24,4 +24,4 @@ data = (
     .sort_index()
 )
 
-data.to_hdf("./daily_pv_debug.h5", key="data")
+data.to_parquet("./daily_pv_debug.parquet")

@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -41,11 +42,6 @@ class GenericDataHandler(DataHandler):
             return pd.read_pickle(path)
         elif suffix == ".parquet":
             return pd.read_parquet(path)
-        elif suffix in [".h5", ".hdf", ".hdf5"]:
-            # Note: for HDF, you need a 'key' in read_hdf. If you expect a single key,
-            # you might do: pd.read_hdf(path, key='df') or something similar.
-            # Adjust as needed based on your HDF structure.
-            return pd.read_hdf(path, key="data")
         elif suffix == ".jsonl":
             # Read JSON Lines file
             return pd.read_json(path, lines=True)
@@ -72,9 +68,6 @@ class GenericDataHandler(DataHandler):
             df.to_pickle(path)
         elif suffix == ".parquet":
             df.to_parquet(path, index=True)
-        elif suffix in [".h5", ".hdf", ".hdf5"]:
-            # Similarly, you need a key for HDF.
-            df.to_hdf(path, key="data", mode="w")
         elif suffix == ".jsonl":
             # Save DataFrame to JSON Lines file
             df.to_json(path, orient="records", lines=True)
@@ -310,7 +303,7 @@ class DataSampler:
         self.data_folder = data_folder
         self.sample_folder = sample_folder
         self.data_reducer = reducer
-        self.included_extensions = {".csv", ".pkl", ".parquet", ".h5", ".hdf", ".hdf5", ".jsonl", ".bson"}
+        self.included_extensions = {".csv", ".pkl", ".parquet", ".jsonl", ".bson"}
         self.data_handler = GenericDataHandler()
 
     def sample(self) -> None:
@@ -612,7 +605,7 @@ def create_debug_data(
     """
     Reads the original data file, creates a reduced sample,
     and renames/moves files for easier debugging.
-    Automatically detects file type (csv, pkl, parquet, hdf, etc.).
+    Automatically detects file type (csv, pkl, parquet, etc.).
     """
     if sample_path is None:
         sample_path = Path(dataset_path) / "sample"

@@ -432,8 +432,8 @@ const MaintenancePanel: React.FC<MaintenancePanelProps> = ({
                                 <div className="flex items-center gap-2">
                                     <CheckCircleFilled className="text-emerald-500" />
                                     <Text className="text-xs text-emerald-700 font-bold">
-                                        数据已就绪: {currentMarket.h5_info?.symbols}只,{' '}
-                                        {currentMarket.h5_info?.rows?.toLocaleString()}行
+                                        数据已就绪: {currentMarket.panel_info?.symbols}只,{' '}
+                                        {currentMarket.panel_info?.rows?.toLocaleString()}行
                                     </Text>
                                 </div>
                             </div>
