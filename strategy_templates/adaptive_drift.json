@@ -1,21 +1,28 @@
 {
   "id": "adaptive_drift",
   "name": "自适应动态调仓策略 (Concept Drift)",
-  "description": "模型信号 Top-K 选股，宽选股宽度与灵活换手，应对风格漂移。",
+  "description": "模型信号 Top-K 选股，灵活调整持仓，应对风格漂移。",
   "category": "basic",
   "difficulty": "intermediate",
   "params": [
     {
       "name": "topk",
       "description": "基准选股数量",
-      "default": 50,
+      "default": 10,
       "min": 10,
+      "max": 100
+    },
+    {
+      "name": "n_drop",
+      "description": "每期最大替换数（0 = 只替换跌出 TOPK 的持仓，数量不限）",
+      "default": 0,
+      "min": 0,
       "max": 100
     }
   ],
   "execution_defaults": {},
   "live_defaults": {
-    "rebalance_days": 3
+    "rebalance_days": 5
   },
   "live_config_tips": [],
   "dir": "通用策略",

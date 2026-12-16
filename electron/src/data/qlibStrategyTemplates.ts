@@ -44,19 +44,20 @@ export const QLIB_STRATEGY_TEMPLATES: StrategyTemplate[] = [
     difficulty: 'beginner',
     code: `"""
 默认 Top-K 选股策略 (Standard Top-K Strategy)
-[Native] 核心逻辑：Top-K 选股 + 零换手强制约束
+[Native] 核心逻辑：Top-K 选股 + 默认不限制每期换仓数量
 """
 STRATEGY_CONFIG = {
     "class": "RedisTopkStrategy",
     "kwargs": {
         "signal": "<PRED>",
-        "topk": 50,
-        "n_drop": 10,
+        "topk": 10,
+        "n_drop": 0,
     }
 }
 `,
     params: [
-      { name: 'topk', description: '持仓股票总数', default: 50, min: 5, max: 100 }
+      { name: 'topk', description: '持仓股票总数', default: 10, min: 5, max: 100 },
+      { name: 'n_drop', description: '每期最大替换数（0 表示不设限制）', default: 0, min: 0, max: 100 }
     ]
   },
   {
@@ -73,15 +74,16 @@ STRATEGY_CONFIG = {
     "class": "RedisStopLossStrategy",
     "kwargs": {
         "signal": "<PRED>",
-        "topk": 30,
-        "n_drop": 6,
+        "topk": 10,
+        "n_drop": 0,
         "stop_loss": -0.08,
         "take_profit": 0.15,
     }
 }
 `,
     params: [
-      { name: 'topk', description: '选股数量', default: 30, min: 5, max: 100 },
+      { name: 'topk', description: '选股数量', default: 10, min: 5, max: 100 },
+      { name: 'n_drop', description: '每期最大替换数（0 表示不设限制）', default: 0, min: 0, max: 100 },
       { name: 'stop_loss', description: '止损阈值 (如 -0.10 = -10%)', default: -0.10, min: -0.3, max: -0.01 },
       { name: 'take_profit', description: '止盈阈值 (如 0.20 = +20%)', default: 0.20, min: 0.05, max: 0.5 }
     ]
@@ -100,14 +102,14 @@ STRATEGY_CONFIG = {
     "class": "RedisWeightStrategy",
     "kwargs": {
         "signal": "<PRED>",
-        "topk": 50,
+        "topk": 10,
         "min_score": 0.0,
         "max_weight": 0.05,
     }
 }
 `,
     params: [
-      { name: 'topk', description: '参与权重的标的数量', default: 50, min: 10, max: 200 },
+      { name: 'topk', description: '参与权重的标的数量', default: 10, min: 10, max: 200 },
       { name: 'max_weight', description: '单票持仓上限 (0~1)', default: 0.05, min: 0.01, max: 0.2 }
     ]
   }

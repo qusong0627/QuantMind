@@ -4,14 +4,14 @@ from contextlib import contextmanager
 
 import pandas as pd
 from qlib.backtest.decision import Order, OrderDir
-from qlib.contrib.strategy.signal_strategy import (
-    TopkDropoutStrategy,
-    WeightStrategyBase,
-)
+from qlib.contrib.strategy.signal_strategy import WeightStrategyBase
 
 import redis
 
 from backend.shared.fundamental_aligner import fundamental_aligner
+from backend.services.engine.qlib_app.utils.topk_rotation import (
+    RankedTopkStrategy as TopkDropoutStrategy,
+)
 from backend.services.engine.qlib_app.utils.structured_logger import StructuredTaskLogger
 
 logger = logging.getLogger(__name__)

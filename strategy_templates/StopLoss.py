@@ -6,8 +6,8 @@ STRATEGY_CONFIG = {
     "class": "RedisStopLossStrategy",
     "kwargs": {
         "signal": "<PRED>",
-        "topk": 30,
-        "n_drop": 6,
+        "topk": 10,
+        "n_drop": 0,
         "stop_loss": -0.10,
         "take_profit": 0.20,
     }

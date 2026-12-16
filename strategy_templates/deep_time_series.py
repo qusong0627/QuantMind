@@ -6,7 +6,7 @@ STRATEGY_CONFIG = {
     "class": "RedisRecordingStrategy",
     "kwargs": {
         "signal": "<PRED>",
-        "topk": 30,
-        "n_drop": 6,
+        "topk": 10,
+        "n_drop": 0,
     }
 }

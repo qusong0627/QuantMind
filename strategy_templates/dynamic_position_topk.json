@@ -2,28 +2,28 @@
   "id": "dynamic_position_topk",
   "sort": 20,
   "name": "动态仓位TOPK策略",
-  "description": "标准 Top-K 选股 + 调仓日全市场预测均分动态仓位：均分 ≥ 0 时满仓，均分 < 0 时五成仓。严格按目标仓位执行，超配会卖出降仓。默认每 3 个交易日调仓一次。",
+  "description": "标准 Top-K 选股 + 调仓日全市场预测均分动态仓位：均分 ≥ 0 时满仓，均分 < 0 时五成仓。严格按目标仓位执行，超配会卖出降仓。默认每 5 个交易日调仓一次。",
   "category": "advanced",
   "difficulty": "intermediate",
   "params": [
     {
       "name": "topk",
       "description": "持仓股票数量",
-      "default": 50,
+      "default": 10,
       "min": 5,
       "max": 200
     },
     {
       "name": "n_drop",
-      "description": "每期最大替换数量（0 = 不主动换仓）",
-      "default": 10,
+      "description": "每期最大替换数（0 = 只替换跌出 TOPK 的持仓，数量不限）",
+      "default": 0,
       "min": 0,
       "max": 200
     },
     {
       "name": "rebalance_days",
-      "description": "调仓周期（交易日），默认 3",
-      "default": 3,
+      "description": "调仓周期（交易日），默认 5",
+      "default": 5,
       "min": 1,
       "max": 60
     }
@@ -33,7 +33,7 @@
     "stop_loss": -0.08
   },
   "live_defaults": {
-    "rebalance_days": 3,
+    "rebalance_days": 5,
     "schedule_type": "interval",
     "trade_weekdays": [],
     "enabled_sessions": [

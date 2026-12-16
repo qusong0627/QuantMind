@@ -50,6 +50,12 @@ class StrategyAdapter:
             "RedisRecordingStrategy",
         ):
             kwargs = self._adapt_topk_dropout(kwargs, context)
+            # 专家模式/优化器直接引用 Qlib 类时也走平台的零值轮动规则。
+            if strategy_class == "TopkDropoutStrategy" and kwargs.get("n_drop") == 0:
+                config["class"] = "RedisTopkStrategy"
+                config["module_path"] = (
+                    "backend.services.engine.qlib_app.utils.extended_strategies"
+                )
         elif strategy_class in (
             "RedisWeightStrategy",
             "SimpleWeightStrategy",

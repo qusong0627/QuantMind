@@ -89,8 +89,8 @@ export const BACKTEST_CONFIG = {
       TOPK_DROPOUT: {
         name: 'TopkDropoutStrategy',
         params: {
-          topk: { default: 50, min: 10, max: 200 },
-          n_drop: { default: 10, min: 1, max: 20 },
+          topk: { default: 10, min: 10, max: 200 },
+          n_drop: { default: 0, min: 0, max: 20 },
           drop_thresh: { default: 0.5, min: 0, max: 1 },
           buy_cost: { default: 0.00026, min: 0, max: 0.01 },  // 买入费率
           sell_cost: { default: 0.00076, min: 0, max: 0.01 }, // 卖出费率

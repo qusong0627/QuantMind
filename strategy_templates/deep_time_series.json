@@ -1,28 +1,28 @@
 {
   "id": "deep_time_series",
   "name": "深度学习时序策略 (GRU/LSTM)",
-  "description": "用 GRU/LSTM 等深度时序模型（按历史特征序列预测未来收益打分）驱动的 TopK-Dropout 选股：按预测分取前 topk 只、每期替换 n_drop 只、每 rebalance_days 个交易日调仓。需先训练或指定对应的深度学习时序模型（pred.pkl）。",
+  "description": "用 GRU/LSTM 等深度时序模型（按历史特征序列预测未来收益打分）驱动的 TopK-Dropout 选股：按预测分取前 topk 只、由 n_drop 控制每期最大替换数（0 表示不设限制）、每 rebalance_days 个交易日调仓。需先训练或指定对应的深度学习时序模型（pred.pkl）。",
   "category": "basic",
   "difficulty": "advanced",
   "params": [
     {
       "name": "topk",
       "description": "选股数量",
-      "default": 30,
+      "default": 10,
       "min": 5,
       "max": 100
     },
     {
       "name": "n_drop",
-      "description": "最大调仓数",
-      "default": 6,
-      "min": 1,
+      "description": "每期最大替换数（0 = 只替换跌出 TOPK 的持仓，数量不限）",
+      "default": 0,
+      "min": 0,
       "max": 10
     }
   ],
   "execution_defaults": {},
   "live_defaults": {
-    "rebalance_days": 3
+    "rebalance_days": 5
   },
   "live_config_tips": [
     "该策略依赖深度学习时序模型的预测分（pred.pkl），请先训练或选择对应模型，否则无有效信号。"

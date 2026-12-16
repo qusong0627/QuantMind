@@ -1,5 +1,6 @@
 import { QlibStrategyParams, QlibStrategyType } from '../../types/backtest/qlib';
 import { StrategyTemplate, QLIB_STRATEGY_TEMPLATES } from '../../data/qlibStrategyTemplates';
+import { DEFAULT_REBALANCE_DAYS } from './rebalance';
 
 const COMMON_PARAM_KEYS = [
   'signal',
@@ -64,12 +65,6 @@ export function shouldShowNDrop(code: string | undefined, strategyType: string):
   return true;
 }
 
-const resolveNDropByTopk = (topk: unknown): number | undefined => {
-  const parsedTopk = Number(topk);
-  if (!Number.isFinite(parsedTopk) || parsedTopk <= 0) return undefined;
-  return Math.max(1, Math.round(parsedTopk * 0.2));
-};
-
 const shouldAutoPopulateNDrop = (strategyType: string, template: StrategyTemplate): boolean => {
   if (strategyType === 'long_short_topk') return false;
   const paramNames = new Set(template.params.map((p) => p.name));
@@ -79,7 +74,7 @@ const shouldAutoPopulateNDrop = (strategyType: string, template: StrategyTemplat
   // 例如：alpha_cross_section / score_weighted。
   if (paramNames.has('max_weight')) return false;
 
-  // TopK 轮动类模板即使未显式声明 n_drop，也沿用 20% 默认调仓比例。
+  // TopK 轮动类模板即使未显式声明 n_drop，也默认不限制换仓数量。
   return paramNames.has('topk');
 };
 
@@ -87,18 +82,22 @@ const shouldAutoPopulateNDrop = (strategyType: string, template: StrategyTemplat
 // 基础兜底默认参数（当模板元数据不可用时使用）
 // -----------------------------------------------------------------------
 
+const baseParams = { topk: 10, signal: '<PRED>', rebalance_days: DEFAULT_REBALANCE_DAYS, enable_short_selling: false };
+const rotationParams = { ...baseParams, n_drop: 0 };
+const weightParams = { ...baseParams, min_score: 0.0, max_weight: 0.05 };
+
 const HARDCODED_FALLBACK_PARAMS: Record<string, QlibStrategyParams> = {
-  standard_topk: { topk: 50, n_drop: 10, signal: '<PRED>', rebalance_days: 3, enable_short_selling: false },
-  alpha_cross_section: { topk: 50, signal: '<PRED>', min_score: 0.0, max_weight: 0.05, rebalance_days: 3, enable_short_selling: false },
-  long_short_topk: { topk: 50, short_topk: 50, signal: '<PRED>', rebalance_days: 3, min_score: 0.0, max_weight: 0.05, long_exposure: 1.0, short_exposure: 1.0, enable_short_selling: true },
-  momentum: { topk: 30, n_drop: 6, signal: '<PRED>', rebalance_days: 3, momentum_period: 20, momentum_weight: 0.3, enable_short_selling: false },
-  StopLoss: { topk: 30, n_drop: 6, signal: '<PRED>', rebalance_days: 3, stop_loss: -0.10, take_profit: 0.20, enable_short_selling: false },
-  adaptive_drift: { topk: 50, n_drop: 10, signal: '<PRED>', rebalance_days: 3, dynamic_position: true, enable_short_selling: false },
-  score_weighted: { topk: 50, signal: '<PRED>', min_score: 0.0, max_weight: 0.05, rebalance_days: 3, enable_short_selling: false },
-  deep_time_series: { topk: 30, n_drop: 6, signal: '<PRED>', rebalance_days: 3, enable_short_selling: false },
-  TopkDropout: { topk: 50, n_drop: 10, signal: '<PRED>', rebalance_days: 3, enable_short_selling: false },
-  WeightStrategy: { topk: 50, signal: '<PRED>', min_score: 0.0, max_weight: 0.05, rebalance_days: 3, enable_short_selling: false },
-  CustomStrategy: { topk: 50, n_drop: 10, signal: '<PRED>', rebalance_days: 3, enable_short_selling: false },
+  standard_topk: rotationParams,
+  alpha_cross_section: weightParams,
+  long_short_topk: { ...weightParams, short_topk: 50, long_exposure: 1.0, short_exposure: 1.0, enable_short_selling: true },
+  momentum: { ...rotationParams, momentum_period: 20, momentum_weight: 0.3 },
+  StopLoss: { ...rotationParams, stop_loss: -0.10, take_profit: 0.20 },
+  adaptive_drift: { ...rotationParams, dynamic_position: true },
+  score_weighted: weightParams,
+  deep_time_series: rotationParams,
+  TopkDropout: rotationParams,
+  WeightStrategy: weightParams,
+  CustomStrategy: rotationParams,
 };
 
 // -----------------------------------------------------------------------
@@ -134,7 +133,7 @@ export function getDefaultStrategyParams(
   if (template) {
     const defaults: QlibStrategyParams = {
       signal: '<PRED>',
-      rebalance_days: 3,
+      rebalance_days: DEFAULT_REBALANCE_DAYS,
       enable_short_selling: strategyType === 'long_short_topk',
     };
 
@@ -149,15 +148,8 @@ export function getDefaultStrategyParams(
       }
     }
 
-    // 统一模板默认调仓比例为 20%（n_drop = topk * 20%，四舍五入且至少为 1）。
-    // 仅当模板 JSON 未显式声明 n_drop 默认值时才推导；已声明的（如低换手模板
-    // n_drop=6）必须尊重模板原值——后端模板模式下 UI 值会直接生效。
-    const declaresNDrop = template.params.some(p => p.name === 'n_drop' && typeof p.default === 'number');
-    if (shouldAutoPopulateNDrop(strategyType, template) && !declaresNDrop) {
-      const computedNDrop = resolveNDropByTopk(defaults.topk);
-      if (computedNDrop !== undefined) {
-        defaults.n_drop = computedNDrop;
-      }
+    if (shouldAutoPopulateNDrop(strategyType, template)) {
+      defaults.n_drop ??= rotationParams.n_drop;
     }
 
     // 容错：后端模板元数据缺失多空敞口字段时，保持中性默认值，

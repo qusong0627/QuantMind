@@ -49,7 +49,7 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
 
   // 渲染通用的 TopK 滑块
   const renderTopK = (label = "持仓股票总数", min = 5, max = 100) => {
-    const topk = params.topk !== undefined && params.topk !== null ? params.topk : 0;
+    const topk = params.topk ?? 10;
     return (
       <div>
         <div className="flex items-center justify-between mb-2.5">
@@ -106,16 +106,16 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
 
   // 渲染调仓数量滑块
   const renderNDrop = () => {
-    const nDrop = params.n_drop !== undefined && params.n_drop !== null ? params.n_drop : 5;
+    const nDrop = params.n_drop ?? 0;
     return (
       <div>
         <div className="flex items-center justify-between mb-2.5">
           <label className="flex items-center gap-2 text-sm text-slate-700">
-            每日最大调仓数 (n_drop)
+            每期最大调仓数 (n_drop)
             <HelpCircle className="h-4 w-4 text-slate-400 cursor-help" />
           </label>
           <span className="text-sm font-mono text-slate-800 px-2 py-0.5 bg-slate-100 rounded-lg">
-            {nDrop === 0 ? "不设限制 (0 => TOPK)" : nDrop}
+            {nDrop === 0 ? "0（只换出榜股）" : nDrop}
           </span>
         </div>
         <input
@@ -129,7 +129,7 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
         />
         {nDrop === 0 && (
           <div className="mt-1 text-[10px] text-indigo-500 italic">
-            * 设置为 0 表示只要股票跌出前 N 名即立即卖出，不设对冲限制。
+            * 设为 0 时，调仓日保留仍在 TOPK 的股票，只替换跌出的股票。止损和风控规则仍生效。
           </div>
         )}
       </div>

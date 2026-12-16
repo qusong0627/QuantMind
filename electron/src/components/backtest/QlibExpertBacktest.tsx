@@ -641,7 +641,7 @@ Qlib 引擎会优先解析 STRATEGY_CONFIG 或 get_strategy_config()。
 - 初始资金：专家模式 UI 默认 100 万；若走后端接口，请显式传入 initial_capital。
 - 基准指数：默认 000300.SH。
 - 成交价格：后端默认 close；若要降低前视偏差，建议显式切换为 open。
-- 交易参数：topk=50、n_drop=5、rebalance_days=3 是常见默认值，代码中显式写出即以代码为准。
+- 交易参数：topk=10、n_drop=0、rebalance_days=5 是常见默认值，代码中显式写出即以代码为准。
 - 回测日期：如需固定区间，在代码中二选一写出（写出即覆盖 UI 日期）：
     BACKTEST_CONFIG = {"start_date": "2024-01-01", "end_date": "2024-12-31"}
   或：
@@ -663,9 +663,9 @@ def get_strategy_config():
         "module_path": "backend.services.engine.qlib_app.utils.extended_strategies",
         "kwargs": {
             "signal": "<PRED>",
-            "topk": 50,
-            "n_drop": 5,
-            "rebalance_days": 3,
+            "topk": 10,
+            "n_drop": 0,
+            "rebalance_days": 5,
             "max_leverage": 1.0,
             "account_stop_loss": 0.1,
             "only_tradable": True,

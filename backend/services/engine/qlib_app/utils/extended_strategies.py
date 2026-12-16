@@ -10,7 +10,9 @@ import pandas as pd
 from qlib.backtest.decision import Order, OrderDir, TradeDecisionWO
 
 # Import base strategies
-from qlib.contrib.strategy.signal_strategy import TopkDropoutStrategy, WeightStrategyBase
+from qlib.contrib.strategy.signal_strategy import WeightStrategyBase
+
+from backend.services.engine.qlib_app.utils.topk_rotation import RankedTopkStrategy
 
 # 引入数据接口
 from backend.services.engine.qlib_app.utils.qlib_utils import D
@@ -208,7 +210,7 @@ def get_margin_eligible_set(trade_date: pd.Timestamp, pool_name: str | None = No
     return eligible
 
 
-class RedisTopkStrategy(DynamicRiskMixin, TopkDropoutStrategy, RedisLoggerMixin):
+class RedisTopkStrategy(DynamicRiskMixin, RankedTopkStrategy, RedisLoggerMixin):
     """
     Simple TopK Strategy
     """
@@ -794,7 +796,7 @@ class RedisLongShortTopkStrategy(DynamicRiskMixin, WeightStrategyBase, RedisLogg
         self.log_executed_trades(execute_result)
 
 
-class RedisSectorRotationStrategy(DynamicRiskMixin, TopkDropoutStrategy, RedisLoggerMixin):
+class RedisSectorRotationStrategy(DynamicRiskMixin, RankedTopkStrategy, RedisLoggerMixin):
     """
     行业轮动策略 (Sector Rotation)
     逻辑：
@@ -854,30 +856,7 @@ class RedisSectorRotationStrategy(DynamicRiskMixin, TopkDropoutStrategy, RedisLo
             ).info("account_stop_loss", "Account stop-loss triggered. Liquidating.")
             return self._liquidate_all()
 
-        # 获取父类计算出的原始信号（通常是模型预测分）
-        # TopkDropoutStrategy 不直接暴露 score，它是在 generate_trade_decision 内部获取 signal 的。
-        # 因此我们需要 Hook 这里的逻辑，或者在获取 signal 后进行过滤。
-        # 但 Qlib 的 TopkDropoutStrategy 逻辑比较紧凑，重写 generate_trade_decision 比较复杂。
-        # 替代方案：我们可以重写 `get_candidate_inf` 或者在 `super().generate_trade_decision` 之后修改结果。
-        # 但修改结果（Order 列表）很难，因为我们要修改的是"选股范围"。
-
-        # 最佳切入点是 `get_pred_score` 如果父类有的话，或者利用 Python 的动态特性临时修改 signal。
-        # 这里我们选择重写核心逻辑的一个简化版本：在每一步开始前，动态修改 self.signal (如果它是 dataframe)。
-        # 但 self.signal 可能是 Dataset 对象，很难修改。
-
-        # 妥协方案：完全重写 generate_trade_decision 中涉及信号获取的部分逻辑太重。
-        # 我们采用 "后处理" 模式：
-        # 1. 让父类生成 TopK 决策 (假设 topk 设置得稍大一点，比如 2*topk)。
-        # 2. 我们检查这些决策涉及的股票，剔除不在强势行业的。
-        # 3. 如果剔除后数量不足，这可能会导致仓位不足。
-
-        # 更稳健的方案：在这一步动态计算行业动量，并生成一个 Mask。
-        # 但由于无法轻易注入 Mask 到父类逻辑，我们这里实现一个简化的"动量因子加成"逻辑是不太行的。
-
-        # 最终决定：我们不复用 TopkDropoutStrategy 的决策逻辑，而是自己实现一个简单的 SectorFilter 逻辑，
-        # 然后手动构造 TradeDecision。这实际上把 TopkDropout 退化为了 SectorStrategy。
-
-        return self._safe_generate_trade_decision(execute_result)
+        return super().generate_trade_decision(execute_result)
 
     def _get_sector_momentum(self, trade_date) -> list[str]:
         """计算强势行业列表"""
@@ -901,7 +880,7 @@ class RedisSectorRotationStrategy(DynamicRiskMixin, TopkDropoutStrategy, RedisLo
             return None
 
 
-class RedisStopLossStrategy(DynamicRiskMixin, TopkDropoutStrategy, RedisLoggerMixin):
+class RedisStopLossStrategy(DynamicRiskMixin, RankedTopkStrategy, RedisLoggerMixin):
     """
     止损止盈策略 (Stop Loss / Take Profit)
     逻辑：
@@ -916,6 +895,7 @@ class RedisStopLossStrategy(DynamicRiskMixin, TopkDropoutStrategy, RedisLoggerMi
     def __init__(self, *args, **kwargs):
         self.init_redis(kwargs)
         self.init_dynamic_risk(kwargs)
+        self.rebalance_days = int(kwargs.pop("rebalance_days", 1))
         self.stop_loss = float(kwargs.pop("stop_loss", -0.08))
         self.take_profit = float(kwargs.pop("take_profit", 0.15))
         self.holding_cost = {}
@@ -1053,8 +1033,12 @@ class RedisStopLossStrategy(DynamicRiskMixin, TopkDropoutStrategy, RedisLoggerMi
                     {"backtest_id": getattr(self, "backtest_id", None)},
                 ).warning("check_failed", "StopLoss check failed", error=e)
 
-        # 3. 生成常规决策
-        decision = super().generate_trade_decision(execute_result)
+        # 3. 选股只在调仓日执行，前面的止损止盈仍逐日检查。
+        decision = (
+            super().generate_trade_decision(execute_result)
+            if self._should_rebalance(self.rebalance_days)
+            else TradeDecisionWO([], self)
+        )
 
         # 4. 注入强制卖出单
         if force_sell_stocks:
@@ -1105,7 +1089,7 @@ class RedisStopLossStrategy(DynamicRiskMixin, TopkDropoutStrategy, RedisLoggerMi
 
             # 替换决策列表
             # TradeDecisionWO 只需要 list[Order]
-            decision = TradeDecisionWO(new_orders, decision.strategy)
+            decision = TradeDecisionWO(new_orders, self)
 
         return decision
 

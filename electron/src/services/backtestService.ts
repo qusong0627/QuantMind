@@ -16,6 +16,7 @@ import axios, { AxiosInstance } from 'axios';
 import { SERVICE_URLS } from '../config/services';
 import { authService } from '../features/auth/services/authService';
 import { normalizeSymbol, splitSuffixCode } from '../utils/portfolioUtils';
+import { DEFAULT_REBALANCE_DAYS } from '../shared/qlib/rebalance';
 
 // ============================================================================
 // 类型定义
@@ -757,6 +758,7 @@ class BacktestService {
       strategy_type: config.strategy_type || 'TopkDropout',
       strategy_params: {
         ...strategyParams,
+        rebalance_days: strategyParams.rebalance_days ?? DEFAULT_REBALANCE_DAYS,
         signal: strategyParams.signal || '<PRED>',
       },
       start_date: config.start_date,
@@ -999,8 +1001,9 @@ class BacktestService {
         base_request: {
           strategy_type: 'TopkDropout',
           strategy_params: {
-            topk: 50,
-            n_drop: 10,
+            topk: 10,
+            n_drop: 0,
+            rebalance_days: DEFAULT_REBALANCE_DAYS,
             signal: '<PRED>',
           },
           strategy_content: config.strategy_code,
@@ -1079,6 +1082,7 @@ class BacktestService {
       strategy_type: config.qlib_strategy_type,
       strategy_params: {
         ...config.qlib_strategy_params,
+        rebalance_days: config.qlib_strategy_params?.rebalance_days ?? DEFAULT_REBALANCE_DAYS,
         signal: '<PRED>',
       },
       start_date: config.start_date,

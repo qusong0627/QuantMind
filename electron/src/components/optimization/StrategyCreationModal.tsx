@@ -24,8 +24,8 @@ export const StrategyCreationModal: React.FC<Props> = ({ isOpen, onClose, bestPa
         const timestamp = new Date().toISOString().split('T')[0];
 
         if (strategyType === 'TopkDropout') {
-            const topk = bestParams.topk || 50;
-            const n_drop = bestParams.n_drop || 5;
+            const topk = bestParams.topk ?? 10;
+            const n_drop = bestParams.n_drop ?? 0;
 
             return `"""
 策略名称: ${name}
@@ -50,7 +50,7 @@ STRATEGY_CONFIG = {
 `;
         } else {
             // Weighted Strategy Template
-            const topk = bestParams.topk || 50;
+            const topk = bestParams.topk ?? 10;
             const min_score = bestParams.min_score || 0.0;
             const max_weight = bestParams.max_weight || 1.0;
 

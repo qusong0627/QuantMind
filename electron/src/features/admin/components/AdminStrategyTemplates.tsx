@@ -89,8 +89,8 @@ STRATEGY_CONFIG = {
     "class": "RedisTopkStrategy",
     "kwargs": {
         "signal": "<PRED>",
-        "topk": 50,
-        "n_drop": 10,
+        "topk": 10,
+        "n_drop": 0,
     }
 }
 `;

@@ -73,9 +73,11 @@ logger = logging.getLogger(__name__)
 def _resolve_n_drop(strategy_params: dict[str, Any]) -> int:
     """解析每期轮换数量。
 
-    优先按调仓比例 ``n_drop_ratio`` 折算（= round(topk × 比例)，至少 1 只），
+    显式 0 表示只换出榜股。其他情况按调仓比例 ``n_drop_ratio`` 折算，
     其次取显式 ``n_drop``；两者都缺省时默认 5 只。
     """
+    if strategy_params.get("n_drop") in (0, "0"):
+        return 0
     try:
         ratio = float(strategy_params.get("n_drop_ratio", 0) or 0)
     except (TypeError, ValueError):

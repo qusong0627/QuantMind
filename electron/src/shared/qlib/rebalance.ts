@@ -1,22 +1,22 @@
-export type RebalanceDays = 1 | 3 | 5;
+const REBALANCE_DAYS = [1, 3, 5, 10, 20] as const;
+export type RebalanceDays = typeof REBALANCE_DAYS[number];
 
-export const QLIB_REBALANCE_DAY_OPTIONS: Array<{ value: RebalanceDays; label: string; labelEn: string }> = [
-  { value: 1, label: '每1天', labelEn: '1 Day' },
-  { value: 3, label: '每3天', labelEn: '3 Days' },
-  { value: 5, label: '每5天', labelEn: '5 Days' },
-];
+export const DEFAULT_REBALANCE_DAYS = 5;
 
-export const QLIB_REBALANCE_DAY_LABEL: Record<RebalanceDays, string> = {
-  1: '每1天',
-  3: '每3天',
-  5: '每5天',
-};
+export const QLIB_REBALANCE_DAY_OPTIONS = REBALANCE_DAYS.map(value => ({
+  value,
+  label: `每${value}天`,
+  labelEn: value === 1 ? '1 Day' : `${value} Days`,
+}));
+
+export const QLIB_REBALANCE_DAY_LABEL = Object.fromEntries(
+  QLIB_REBALANCE_DAY_OPTIONS.map(({ value, label }) => [value, label]),
+) as Record<RebalanceDays, string>;
 
 export const resolveRebalanceDays = (params?: { rebalance_days?: number; rebalance_period?: string }): RebalanceDays => {
-  if (params?.rebalance_days === 1 || params?.rebalance_days === 3 || params?.rebalance_days === 5) {
-    return params.rebalance_days;
-  }
+  const days = REBALANCE_DAYS.find(value => value === params?.rebalance_days);
+  if (days !== undefined) return days;
   if (params?.rebalance_period === 'daily') return 1;
-  return 5;
+  return DEFAULT_REBALANCE_DAYS;
 };
 

@@ -6,8 +6,8 @@ STRATEGY_CONFIG = {
     "class": "RedisRecordingStrategy",
     "kwargs": {
         "signal": "<PRED>",
-        "topk": 30,
-        "n_drop": 5,
+        "topk": 10,
+        "n_drop": 0,
         "f_total_mv_min": 1e9,
         "f_total_mv_max": 5e10,
         "f_float_mv_min": 5e8,

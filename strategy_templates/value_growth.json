@@ -5,8 +5,8 @@
   "category": "basic",
   "difficulty": "intermediate",
   "params": [
-    {"name": "topk", "description": "目标持仓股票数", "default": 30, "min": 10, "max": 200},
-    {"name": "n_drop", "description": "每次调仓最大替换数", "default": 5, "min": 1, "max": 50},
+    {"name": "topk", "description": "目标持仓股票数", "default": 10, "min": 10, "max": 200},
+    {"name": "n_drop", "description": "每期最大替换数（0 = 只替换跌出 TOPK 的持仓，数量不限）", "default": 0, "min": 0, "max": 50},
     {"name": "f_pe_ttm_max", "description": "PE（TTM）上限", "default": 25, "min": 1, "max": 100},
     {"name": "f_pb_max", "description": "PB 上限", "default": 3.5, "min": 0.1, "max": 20},
     {"name": "f_ps_ttm_max", "description": "PS（TTM）上限", "default": 6, "min": 0.1, "max": 50},
@@ -18,7 +18,7 @@
   ],
   "execution_defaults": {},
   "live_defaults": {
-    "rebalance_days": 3
+    "rebalance_days": 5
   },
   "live_config_tips": [
     "筛选字段来自 features_daily；PE 为负或缺失的标的不会进入候选池。",

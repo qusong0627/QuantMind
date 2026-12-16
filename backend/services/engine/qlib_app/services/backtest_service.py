@@ -193,10 +193,13 @@ class QlibBacktestService(QlibBacktestServiceRuntimeMixin):
         if not is_fallback:
             return builder
 
-        if request.strategy_content and request.strategy_content.strip():
+        template = get_template_by_id(request.strategy_type) or get_template_by_id(normalized)
+        # 快速回测会同时提交模板 ID 和原文，仍应使用滑块参数。
+        # 用户编辑过的代码继续按自定义策略处理。
+        content = (request.strategy_content or "").strip()
+        if content and (not template or content != template.code.strip()):
             return StrategyFactory.get_builder("CustomStrategy")
 
-        template = get_template_by_id(request.strategy_type) or get_template_by_id(normalized)
         if template and getattr(template, "code", "").strip():
             request.strategy_content = template.code
             request.strategy_type = "CustomStrategy"

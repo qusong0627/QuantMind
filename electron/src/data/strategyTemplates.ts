@@ -1241,7 +1241,7 @@ def handle_data(context, data):
         codeTemplate: '',
         requiredParams: [],
         validation: { requiredParams: [], validationRules: [], dependencies: [] },
-        parameters: { topk: 50, n_drop: 10 }
+        parameters: { topk: 10, n_drop: 0 }
       },
       {
         type: 'RISK_CONTROL',
@@ -1266,8 +1266,8 @@ def handle_data(context, data):
       slippage: 0,
       strategyLength: 'short',
       backtestPeriod: '1年',
-      topk: 50,
-      n_drop: 10
+      topk: 10,
+      n_drop: 0
     } as Partial<any>,
 
     validationRules: [
@@ -1279,8 +1279,8 @@ def handle_data(context, data):
       },
       {
         field: 'n_drop',
-        rule: 'required|min:1|max:20',
-        message: '缓冲换仓数量必须在1-20之间（默认按 topk 的20%）'
+        rule: 'required|min:0|max:20',
+        message: '缓冲换仓数量必须在0-20之间（0 表示不设限制）'
       }
     ],
 

@@ -8,6 +8,7 @@ import axios, { AxiosInstance } from 'axios';
 import { SERVICE_URLS } from '../config/services';
 import { authService } from '../features/auth/services/authService';
 import { toQlibCode } from '../utils/portfolioUtils';
+import { DEFAULT_REBALANCE_DAYS } from '../shared/qlib/rebalance';
 
 /** 内置池关键词 / 全局池引用直接透传，不做代码转换 */
 const PASSTHROUGH_UNIVERSES = new Set(['all', 'all_a', 'csi300', 'csi500', 'csi800', 'csi1000', 'sse50', 'gem', 'star']);
@@ -200,8 +201,9 @@ class BacktestCenterService {
     return apiClient.post('/backtest', {
       strategy_type: 'TopkDropout',
       strategy_params: {
-        topk: 50,
-        n_drop: 10,
+        topk: 10,
+        n_drop: 0,
+        rebalance_days: config.strategy_params?.rebalance_days ?? DEFAULT_REBALANCE_DAYS,
         signal: '<PRED>',
       },
       strategy_content: config.strategy_code,
@@ -258,8 +260,9 @@ class BacktestCenterService {
     const base_request = {
       strategy_type: 'TopkDropout',
       strategy_params: {
-        topk: 50,
-        n_drop: 10,
+        topk: 10,
+        n_drop: 0,
+        rebalance_days: DEFAULT_REBALANCE_DAYS,
         signal: '<PRED>',
       },
       strategy_content: config.strategy_code,

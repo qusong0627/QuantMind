@@ -903,8 +903,8 @@ export const GridSearchPanel: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => handleApplyBestParams({
-                    topk: Number(selectedDetail.best_params?.topk || 50),
-                    n_drop: Number(selectedDetail.best_params?.n_drop || 5),
+                    topk: Number(selectedDetail.best_params?.topk ?? 10),
+                    n_drop: Number(selectedDetail.best_params?.n_drop ?? 0),
                   })}
                   className="w-full px-4 py-2 rounded-2xl bg-indigo-600 text-white hover:bg-indigo-700 transition-colors"
                 >

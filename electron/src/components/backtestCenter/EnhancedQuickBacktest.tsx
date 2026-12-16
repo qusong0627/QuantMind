@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import ReactECharts from 'echarts-for-react';
 import { useBacktestCenterStore } from '../../stores/backtestCenterStore';
+import { DEFAULT_REBALANCE_DAYS, QLIB_REBALANCE_DAY_OPTIONS } from '../../shared/qlib/rebalance';
 // backtestService will be loaded dynamically where needed
 import { useWebSocket } from '../../utils/websocket';
 import { strategyTemplates, getTemplateById } from '../../constants/strategyTemplates';
@@ -449,15 +450,15 @@ export const EnhancedQuickBacktest: React.FC = () => {
                 <div className="space-y-1">
                   <label className="text-sm font-medium text-slate-700">调仓周期</label>
                   <select
-                    value={backtestConfig.strategy_params?.rebalance_days || 5}
+                    value={backtestConfig.strategy_params?.rebalance_days ?? DEFAULT_REBALANCE_DAYS}
                     onChange={(e) => updateBacktestConfig({
                       strategy_params: { ...backtestConfig.strategy_params, rebalance_days: Number(e.target.value) }
                     })}
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
                   >
-                    <option value={1}>每1天 (1 Day)</option>
-                    <option value={3}>每3天 (3 Days)</option>
-                    <option value={5}>每5天 (5 Days)</option>
+                    {QLIB_REBALANCE_DAY_OPTIONS.map(({ value, label, labelEn }) => (
+                      <option key={value} value={value}>{label} ({labelEn})</option>
+                    ))}
                   </select>
                 </div>
               </div>

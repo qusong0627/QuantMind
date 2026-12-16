@@ -8,8 +8,15 @@
     {
       "name": "topk",
       "description": "选股数量",
-      "default": 30,
+      "default": 10,
       "min": 5,
+      "max": 100
+    },
+    {
+      "name": "n_drop",
+      "description": "每期最大替换数（0 = 只替换跌出 TOPK 的持仓，数量不限）",
+      "default": 0,
+      "min": 0,
       "max": 100
     },
     {
@@ -29,7 +36,7 @@
   ],
   "execution_defaults": {},
   "live_defaults": {
-    "rebalance_days": 3
+    "rebalance_days": 5
   },
   "live_config_tips": [],
   "dir": "通用策略",

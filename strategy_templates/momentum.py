@@ -7,8 +7,8 @@ STRATEGY_CONFIG = {
     "module_path": "backend.services.engine.qlib_app.utils.extended_strategies",
     "kwargs": {
         "signal": "<PRED>",
-        "topk": 30,
-        "n_drop": 6,
+        "topk": 10,
+        "n_drop": 0,
         "momentum_period": 20,
         "momentum_weight": 0.3,
     }

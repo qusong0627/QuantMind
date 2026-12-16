@@ -1,4 +1,5 @@
 import React from 'react';
+import { DEFAULT_REBALANCE_DAYS } from '../../../shared/qlib/rebalance';
 import type { ExecutionConfig, LiveTradeConfig, TradeWeekday, TradingSession } from '../../../types/liveTrading';
 import type { ValidationIssue } from '../utils/liveTradeConfigValidation';
 import {
@@ -118,7 +119,7 @@ const LiveTradeConfigForm: React.FC<Props> = ({
                 <div className="mb-0.5 text-[11px] text-slate-500">调仓周期</div>
                 <select
                   className={controlClassName}
-                  value={liveTradeConfig.rebalance_days || 3}
+                  value={liveTradeConfig.rebalance_days ?? DEFAULT_REBALANCE_DAYS}
                   onChange={(e) => updateLive({ rebalance_days: Number(e.target.value) as 1 | 3 | 5 | 10 | 20 })}
                 >
                   {[1, 3, 5, 10, 20].map((v) => (

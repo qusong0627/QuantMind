@@ -712,7 +712,7 @@ def test_crash_buy_dip_initializes_instruments_and_crash_dates(monkeypatch):
             idx = pd.MultiIndex.from_product(
                 [list(instruments), days], names=["instrument", "datetime"]
             )
-            if list(instruments) == ["SH000300"]:
+            if list(instruments) == ["sh000300"]:
                 return pd.DataFrame(
                     {
                         "$close": index_close,

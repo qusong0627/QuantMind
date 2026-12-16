@@ -8,7 +8,7 @@
     {
       "name": "topk",
       "description": "多头持仓股票数",
-      "default": 50,
+      "default": 10,
       "min": 10,
       "max": 200
     },

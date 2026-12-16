@@ -19,27 +19,16 @@ def build_default_qlib_strategy(params: dict[str, Any]) -> Any:
     try:
         topk = int(params.get("topk", 10))
         n_drop = int(params.get("n_drop", max(1, round(topk * 0.2))))
-        if strategy_type == "TopkDropout":
-            from qlib.contrib.strategy import TopkDropoutStrategy
-
-            return TopkDropoutStrategy(
-                topk=topk,
-                n_drop=n_drop,
-                # signal_source parameter removed as it's not standard Qlib TopkDropoutStrategy arg
-                # If needed, it should be passed via kwargs or config
-            )
-        elif strategy_type == "WeightStrategy":
+        if strategy_type == "WeightStrategy":
             from qlib.contrib.strategy import WeightStrategy
 
             return WeightStrategy()
-        else:
-            # Default fallback
-            from qlib.contrib.strategy import TopkDropoutStrategy
 
-            return TopkDropoutStrategy(
-                topk=topk,
-                n_drop=n_drop,
-            )
+        from backend.services.engine.qlib_app.utils.topk_rotation import (
+            RankedTopkStrategy,
+        )
+
+        return RankedTopkStrategy(topk=topk, n_drop=n_drop, signal=params.get("signal"))
 
     except ImportError as e:  # noqa: BLE001
         raise QlibNotAvailable(f"pyqlib 未安装或策略 {strategy_type} 无法加载") from e

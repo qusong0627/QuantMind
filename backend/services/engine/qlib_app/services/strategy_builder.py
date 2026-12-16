@@ -206,11 +206,7 @@ class TopkDropoutBuilder(StrategyBuilder):
             "kwargs": {
                 "signal": "<PRED>",
                 "topk": request.strategy_params.topk,
-                "n_drop": (
-                    request.strategy_params.n_drop
-                    if request.strategy_params.n_drop > 0
-                    else request.strategy_params.topk
-                ),
+                "n_drop": request.strategy_params.n_drop,
                 "rebalance_days": request.strategy_params.rebalance_days,
                 "account_stop_loss": request.strategy_params.account_stop_loss,
                 "max_leverage": request.strategy_params.max_leverage,
@@ -269,11 +265,7 @@ class SimpleTopkBuilder(StrategyBuilder):
             "kwargs": {
                 "signal": "<PRED>",
                 "topk": request.strategy_params.topk,
-                "n_drop": (
-                    request.strategy_params.n_drop
-                    if request.strategy_params.n_drop > 0
-                    else request.strategy_params.topk
-                ),
+                "n_drop": request.strategy_params.n_drop,
                 "rebalance_days": request.strategy_params.rebalance_days,
                 "account_stop_loss": request.strategy_params.account_stop_loss,
                 "max_leverage": request.strategy_params.max_leverage,
@@ -305,11 +297,7 @@ class DeepTimeSeriesBuilder(StrategyBuilder):
             "kwargs": {
                 "signal": "<PRED>",
                 "topk": request.strategy_params.topk,
-                "n_drop": (
-                    request.strategy_params.n_drop
-                    if request.strategy_params.n_drop > 0
-                    else request.strategy_params.topk
-                ),
+                "n_drop": request.strategy_params.n_drop,
                 "rebalance_days": request.strategy_params.rebalance_days,
                 "account_stop_loss": request.strategy_params.account_stop_loss,
                 "max_leverage": request.strategy_params.max_leverage,
@@ -340,11 +328,7 @@ class AdaptiveDriftBuilder(StrategyBuilder):
             "kwargs": {
                 "signal": "<PRED>",
                 "topk": request.strategy_params.topk,
-                "n_drop": (
-                    request.strategy_params.n_drop
-                    if request.strategy_params.n_drop > 0
-                    else request.strategy_params.topk
-                ),
+                "n_drop": request.strategy_params.n_drop,
                 "drop_thresh": 30,
                 "rebalance_days": request.strategy_params.rebalance_days,
                 "account_stop_loss": request.strategy_params.account_stop_loss,
@@ -464,9 +448,6 @@ class CustomStrategyBuilder(StrategyBuilder):
                                 key in explicit_params
                                 or (has_var_kwargs and key in force_passthrough_ui_params)
                             ):
-                                # 特殊处理：n_drop=0 表示不限调仓即全速调仓
-                                if key == "n_drop" and val == 0:
-                                    val = getattr(request.strategy_params, "topk", 50)
                                 logger.info(
                                     "merge_ui_param",
                                     "CustomStrategyBuilder merging UI param",
@@ -561,8 +542,6 @@ class CustomStrategyBuilder(StrategyBuilder):
                     val = getattr(sp, key, None)
                     if val is None:
                         continue
-                    if key == "n_drop" and val == 0:
-                        val = getattr(sp, "topk", None) or tmpl_kwargs.get("topk") or 50
                     if tmpl_kwargs.get(key) == val:
                         continue
                     logger.info(
@@ -850,6 +829,7 @@ class StopLossBuilder(StrategyBuilder):
                 "signal": "<PRED>",
                 "topk": request.strategy_params.topk,
                 "n_drop": request.strategy_params.n_drop,
+                "rebalance_days": request.strategy_params.rebalance_days,
                 "stop_loss": request.strategy_params.stop_loss,
                 "take_profit": request.strategy_params.take_profit,
                 "account_stop_loss": request.strategy_params.account_stop_loss,

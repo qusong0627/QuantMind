@@ -259,8 +259,8 @@ class TestTopkDropout:
         assert buy.symbol == "D"
         assert buy.quantity == 100  # 1000 / 10，未因释放资金口径漂移
 
-    def test_n_drop_zero_full_rebalance(self):
-        """n_drop=0 → 既有全量调仓行为：跌出 topk 的清仓，保留股也重新配权。"""
+    def test_n_drop_zero_only_changes_membership(self):
+        """n_drop=0 时只卖出榜的 C、买新入榜的 D，A 和 B 股数不变。"""
         calc = RebalanceCalculator()
         signals = [_sig("A", 0.9), _sig("B", 0.8), _sig("D", 0.7), _sig("C", 0.2)]
         strategy = StrategyConfig(topk=3, n_drop=0, max_position_pct=1.0)
@@ -271,7 +271,7 @@ class TestTopkDropout:
 
         sells, buys = _orders_by_side(orders)
         assert sells == ["C"]
-        assert buys == ["A", "B", "D"]  # 全量模式下保留股也补到目标权重
+        assert buys == ["D"]
 
     def test_n_drop_ge_topk_degenerates_to_full(self):
         """n_drop >= topk → 退化全量调仓。"""
@@ -300,6 +300,7 @@ class TestRebalanceCycle:
         assert _resolve_n_drop({"topk": 30, "n_drop_ratio": 0.2}) == 6
         assert _resolve_n_drop({"topk": 5, "n_drop_ratio": 0.1}) == 1  # 下限 1 只
         assert _resolve_n_drop({"topk": 30, "n_drop": 3}) == 3  # 无比例取显式值
+        assert _resolve_n_drop({"topk": 10, "n_drop": 0, "n_drop_ratio": 0.2}) == 0
         assert _resolve_n_drop({"topk": 30, "n_drop_ratio": 0, "n_drop": 4}) == 4
         assert _resolve_n_drop({}) == 5  # 都缺省默认 5 只
 

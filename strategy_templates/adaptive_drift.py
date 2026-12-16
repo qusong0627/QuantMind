@@ -1,12 +1,12 @@
 """
 自适应动态调仓策略 (Adaptive Concept Drift)
-[Native] 核心逻辑：模型信号 Top-K 选股（宽 topk + 高 n_drop，偏灵活换手）。
+[Native] 核心逻辑：模型信号 Top-K 选股（默认不限制每期换仓数量）。
 """
 STRATEGY_CONFIG = {
     "class": "RedisRecordingStrategy",
     "kwargs": {
         "signal": "<PRED>",
-        "topk": 50,
-        "n_drop": 10
+        "topk": 10,
+        "n_drop": 0
     }
 }

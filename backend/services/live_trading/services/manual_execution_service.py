@@ -173,6 +173,14 @@ _TOPK_STYLE_STRATEGIES = {
     "momentum",
     "adaptive_drift",
     "deep_time_series",
+    "stoploss",
+    "stop_loss",
+    "value_growth",
+    "dynamic_position_topk",
+    "dynamic_universe_topk",
+    "dynamic_risk_topk",
+    "aggressive_topk_strategy",
+    "simple_topk",
     "volatilityweighted",
     "score_weighted",
     "weightstrategy",
@@ -470,6 +478,8 @@ def _normalize_strategy_params(strategy: dict[str, Any] | None) -> dict[str, Any
 
 def _resolve_n_drop(strategy_params: dict[str, Any], topk: int) -> int:
     """兼容按比例保存的调仓限制，比例优先级与回放一致。"""
+    if strategy_params.get("n_drop") in (0, "0"):
+        return 0
     ratio = _to_float(strategy_params.get("n_drop_ratio"), 0.0)
     if ratio > 0:
         return max(1, round(topk * ratio))
@@ -799,6 +809,16 @@ def _build_execution_plan_from_signals(
     sequential_budget = buy_budget
 
     raw_buy_candidates = signal_plan["buy_candidates"]
+    if positions and signal_plan["n_drop"] == 0 and (
+        signal_plan["inferred"] or signal_plan["strategy_type"] in _TOPK_STYLE_STRATEGIES
+    ):
+        # 只有整笔退出才能释放名额，T+1 锁定及部分卖出仍占仓位。
+        exits = sum(order["quantity"] >= order["current_volume"] for order in sell_orders)
+        slots = max(0, signal_plan["topk"] - len(positions) + exits)
+        raw_buy_candidates = [
+            row for row in raw_buy_candidates
+            if str(row.get("symbol") or "").strip().upper() not in positions
+        ][:slots]
     if positions and signal_plan["n_drop"] > 0:
         # T+1 不可卖或缺价时没有实际卖单，不能仍按候选卖出数新增持仓。
         if (

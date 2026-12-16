@@ -6,7 +6,7 @@ STRATEGY_CONFIG = {
     "class": "RedisWeightStrategy",
     "kwargs": {
         "signal": "<PRED>",
-        "topk": 50,
+        "topk": 10,
         "min_score": 0.0,
         "max_weight": 0.05,
     }

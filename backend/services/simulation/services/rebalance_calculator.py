@@ -126,7 +126,7 @@ class StrategyConfig:
     # ── TopkDropout 增量调仓（与回测引擎 TopkDropoutStrategy 对齐） ──
     # 每期轮换数量：只剔除跌出 topk 且分数最低的 n_drop 只，只新增
     # 进入 topk 且分数最高的 n_drop 只，避免分数排名波动导致的每期全量轮换。
-    # 0 或 >= topk 时退化为每期全量调仓（既有行为）。
+    # 0 表示替换全部出榜股，仍在榜内的等权持仓保持原股数。
     n_drop: int = 0
     # 调仓周期（交易日）：仅当 day_index % rebalance_days == 0 时调仓，
     # 首日（day_index=0）必调仓建仓；1 = 每个交易日都调仓。
@@ -294,7 +294,12 @@ class RebalanceCalculator:
         for sig in ranked:
             if len(topk_signals) >= strategy.topk:
                 break
-            if self._is_tradable(sig, quotes):
+            held = account.positions.get(sig.symbol) or {}
+            if (
+                strategy.n_drop == 0
+                and strategy.weight_mode == WeightMode.EQUAL
+                and float(held.get("volume") or 0) > 0
+            ) or self._is_tradable(sig, quotes):
                 topk_signals.append(sig)
         if not topk_signals:
             logger.info("RebalanceCalculator: 无可交易标的，跳过调仓")
@@ -334,7 +339,7 @@ class RebalanceCalculator:
         if use_dropout_positions:
             # 增量模式：保留股不动（不重新配权），剔除股全卖，
             # 新增股用剔除腾出的资金均分 —— 与回测引擎 TopkDropout 一致，
-            # 轮换笔数被钉死在每期 ≤ 2×n_drop。
+            # n_drop=0 时替换数取决于实际出榜数。
             target_positions = self._calc_dropout_positions(
                 target_signals, quotes, account, strategy
             )
@@ -380,7 +385,8 @@ class RebalanceCalculator:
 
         返回 (目标信号列表, 是否启用增量模式)。
         规则：
-        - 无持仓（首日建仓）或关闭增量调仓（n_drop<=0 或 >=topk）→ (完整 topk, False)；
+        - 无持仓（首日建仓）或 n_drop >= topk → (完整 topk, False)；
+        - n_drop=0：目标为完整 topk，等权轮动保留交集原股数；
         - 有持仓：
           * 剔除：持仓中跌出 topk 的，按分数升序取最低的 n_drop 只卖出；
           * 新增：topk 中未持仓的，按分数降序取前 max(剔除数, 持仓缺口) 只买入。
@@ -399,6 +405,8 @@ class RebalanceCalculator:
             for sym, pos in account.positions.items()
             if int(float(pos.get("volume", 0) or 0)) > 0
         ]
+        if held_symbols and strategy.n_drop == 0:
+            return topk_signals, strategy.weight_mode == WeightMode.EQUAL
         if not held_symbols or not (0 < strategy.n_drop < strategy.topk):
             return topk_signals, False
 
@@ -486,11 +494,17 @@ class RebalanceCalculator:
                 continue
             sell_qty = self._clamp_sell_qty(pos, 0)
             quote = quotes.get(sym)
-            if sell_qty <= 0 or not quote or quote.current_price <= 0:
+            if (
+                sell_qty <= 0 or not quote or quote.current_price <= 0
+                or quote.is_suspended or quote.is_limit_down
+            ):
                 still_held += 1
                 continue
             freed_value += sell_qty * float(quote.current_price)
-            fundable += 1
+            if sell_qty < vol:
+                still_held += 1
+            else:
+                fundable += 1
 
         # 新增股：目标集里未持仓的（顺序已按分数降序）。
         # 名额 = 可释放标的数（等量轮换）+ 可用现金可承接只数（补仓缺口），

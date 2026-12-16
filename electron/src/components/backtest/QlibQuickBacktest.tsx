@@ -20,7 +20,7 @@ import { authService } from '../../features/auth/services/authService';
 import { QlibResultDisplay, ErrorLogModal } from './QlibResultComponents';
 import { useBacktestCenterStore } from '../../stores/backtestCenterStore';
 import { normalizeUserId } from '../../features/strategy-wizard/utils/userId';
-import { QLIB_REBALANCE_DAY_OPTIONS } from '../../shared/qlib/rebalance';
+import { DEFAULT_REBALANCE_DAYS, QLIB_REBALANCE_DAY_OPTIONS } from '../../shared/qlib/rebalance';
 import { getTemplateById } from '../../data/qlibStrategyTemplates';
 import { blendBacktestProgress, getBacktestStageMessage } from './progressUtils';
 import { getDefaultStrategyParams, sanitizeStrategyParams } from '../../shared/qlib/strategyParams';
@@ -360,7 +360,7 @@ export const QlibQuickBacktest: React.FC = () => {
     const topk = Number(strategyParams.topk ?? 0);
     const nDrop = Number(strategyParams.n_drop ?? 0);
     if (topk > 0 && nDrop > topk) {
-      setError('参数校验失败：每日最大调仓数 (n_drop) 不能大于持仓股票总数 (topk)。');
+      setError('参数校验失败：每期最大调仓数 (n_drop) 不能大于持仓股票总数 (topk)。');
       setProgress(0);
       setProgressMessage('参数校验未通过');
       return;
@@ -870,7 +870,7 @@ export const QlibQuickBacktest: React.FC = () => {
               <div>
                 <label className="block text-sm font-medium text-slate-600 mb-2">调仓周期 (Rebalance)</label>
                 <select
-                  value={strategyParams.rebalance_days || 3}
+                  value={strategyParams.rebalance_days ?? DEFAULT_REBALANCE_DAYS}
                   onChange={(e) => setStrategyParams({ ...strategyParams, rebalance_days: Number(e.target.value) })}
                   className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-indigo-500"
                 >

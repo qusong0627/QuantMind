@@ -106,6 +106,32 @@ def test_manual_topk_resolves_ratio_before_explicit_count():
     assert len(plan["sell_orders"]) == len(plan["buy_orders"]) == 10
 
 
+@pytest.mark.parametrize("explicit", [False, True])
+def test_zero_dropout_keeps_topk_and_reserves_locked_slot(explicit):
+    rows, account = _topk_rotation_case()
+    account["positions"][-1]["available_volume"] = 0
+    if explicit:
+        for row in rows[:50]:
+            row["signal_side"] = "BUY"
+    plan = _build_execution_plan_from_signals(
+        signal_rows=rows,
+        strategy_params={
+            "strategy_type": "dynamic_position_topk",
+            "topk": 50,
+            "n_drop": 0,
+            "n_drop_ratio": 0.2,
+        },
+        account_snapshot=account,
+    )
+    assert plan["summary"]["n_drop"] == 0
+    assert {o["symbol"] for o in plan["sell_orders"]} == {
+        pos["symbol"] for pos in account["positions"][6:-1]
+    }
+    assert {o["symbol"] for o in plan["buy_orders"]} == {
+        row["symbol"] for row in rows[6:49]
+    }
+
+
 def test_manual_topk_limits_explicit_sell_signals():
     rows, account = _topk_rotation_case()
     for row in rows[:50]:

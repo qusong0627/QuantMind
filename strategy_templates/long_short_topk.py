@@ -6,7 +6,7 @@ STRATEGY_CONFIG = {
     "class": "RedisLongShortTopkStrategy",
     "kwargs": {
         "signal": "<PRED>",
-        "topk": 50,
+        "topk": 10,
         "short_topk": 50,
         "min_score": 0.0,
         "max_weight": 0.05,

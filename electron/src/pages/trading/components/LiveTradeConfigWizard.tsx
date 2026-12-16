@@ -9,6 +9,7 @@ import type {
 } from '../../../types/liveTrading';
 import { validateLiveTradeConfig, syncSessionsToTimes } from '../utils/liveTradeConfigValidation';
 import LiveTradeConfigForm from './LiveTradeConfigForm';
+import { DEFAULT_REBALANCE_DAYS } from '../../../shared/qlib/rebalance';
 
 type Props = {
   open: boolean;
@@ -28,7 +29,7 @@ const DEFAULT_EXECUTION_CONFIG: ExecutionConfig = {
 };
 
 const DEFAULT_LIVE_TRADE_CONFIG: LiveTradeConfig = {
-  rebalance_days: 3,
+  rebalance_days: DEFAULT_REBALANCE_DAYS,
   schedule_type: 'interval',
   trade_weekdays: [],
   // 默认上午开盘附近：先卖后买
