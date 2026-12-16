@@ -7,6 +7,6 @@ STRATEGY_CONFIG = {
     "kwargs": {
         "signal": "<PRED>",
         "topk": 10,
-        "n_drop": 0,
+        "n_drop": 2,
     }
 }

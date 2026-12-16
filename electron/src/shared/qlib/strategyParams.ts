@@ -83,7 +83,7 @@ const shouldAutoPopulateNDrop = (strategyType: string, template: StrategyTemplat
 // -----------------------------------------------------------------------
 
 const baseParams = { topk: 10, signal: '<PRED>', rebalance_days: DEFAULT_REBALANCE_DAYS, enable_short_selling: false };
-const rotationParams = { ...baseParams, n_drop: 0 };
+const rotationParams = { ...baseParams, n_drop: 2 };
 const weightParams = { ...baseParams, min_score: 0.0, max_weight: 0.05 };
 
 const HARDCODED_FALLBACK_PARAMS: Record<string, QlibStrategyParams> = {

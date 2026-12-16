@@ -12,6 +12,6 @@ STRATEGY_CONFIG = {
         "max_weight": 0.05,
         "long_exposure": 1.0,
         "short_exposure": 1.0,
-        "rebalance_days": 5
+        "rebalance_days": 1
     }
 }

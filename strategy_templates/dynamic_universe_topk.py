@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 class DynamicUniverseTopkStrategy(RedisWeightStrategy):
     def __init__(self, *args, **kwargs):
         self.selection_topk = max(1, int(kwargs.pop("topk", 10)))
-        self.n_drop = max(0, int(kwargs.pop("n_drop", 0)))
+        self.n_drop = max(0, int(kwargs.pop("n_drop", 2)))
         if self.n_drop == 0:
             kwargs.setdefault("order_generator_cls_or_obj", RotationOrderGenerator)
         self.score_threshold = float(kwargs.pop("score_threshold", 0.0))
@@ -168,8 +168,8 @@ STRATEGY_CONFIG = {
     "kwargs": {
         "signal": "<PRED>",
         "topk": 10,
-        "n_drop": 0,
-        "rebalance_days": 5,
+        "n_drop": 2,
+        "rebalance_days": 1,
         "dynamic_exposure": True,
         "score_threshold": 0.0,
         "pos_up": 1.0,

@@ -16,14 +16,14 @@
     {
       "name": "rebalance_days",
       "description": "调仓周期（交易日），每 N 个交易日调仓一次",
-      "default": 5,
+      "default": 1,
       "min": 1,
       "max": 60
     },
     {
       "name": "n_drop",
       "description": "每期最大替换数（0 = 只替换跌出 TOPK 的持仓，数量不限）",
-      "default": 0,
+      "default": 2,
       "min": 0,
       "max": 200
     }
@@ -33,7 +33,7 @@
     "stop_loss": -0.08
   },
   "live_defaults": {
-    "rebalance_days": 5,
+    "rebalance_days": 1,
     "schedule_type": "interval",
     "trade_weekdays": [],
     "enabled_sessions": [
@@ -47,7 +47,7 @@
     "max_orders_per_cycle": 20
   },
   "live_config_tips": [
-    "默认 Top-K 建议每 5 个交易日调仓一次，降低无效换手。",
+    "默认 Top-K 采用每日平滑换仓（持仓 10 只，每日最多替换 2 只 / 20%），兼顾信号响应与换手控制。",
     "建议尾盘先卖后买，降低现金不足和冲击成本。"
   ],
   "dir": "通用策略",

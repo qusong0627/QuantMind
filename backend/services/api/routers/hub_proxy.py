@@ -357,130 +357,48 @@ async def publish_local_model(
         if isinstance(val, list) and len(val) > 0:
             factors_summary = val
             break
-    equity_curve = None
-    if isinstance(metrics_json, dict):
-        equity_curve = metrics_json.get("equity_curve") or metrics_json.get(
-            "equity_curve_data"
-        )
-    if equity_curve is None and isinstance(metadata_json, dict):
-        equity_curve = metadata_json.get("equity_curve") or metadata_json.get(
-            "equity_curve_data"
-        )
     psi_val = 0.0
     if isinstance(metrics_json, dict):
         raw_psi = metrics_json.get("psi")
         if isinstance(raw_psi, (int, float)):
             psi_val = float(raw_psi)
-    extra_metrics: Any = dict(metrics_json) if isinstance(metrics_json, dict) else {}
+
+    # 发布阶段不再读取用户本地回测数据（qlib_backtest_runs / metrics_json 里的回测字段），
+    # 广场回测指标与净值曲线统一由平台标准评估任务按统一口径计算并回写。
+    _BACKTEST_METRIC_KEYS = {
+        "sharpe",
+        "sharpe_ratio",
+        "annual_sharpe",
+        "annual_return",
+        "annualized_return",
+        "max_drawdown",
+        "calmar",
+        "calmar_ratio",
+        "volatility",
+        "annual_volatility",
+        "win_rate",
+        "winRate",
+        "profit_factor",
+        "total_trades",
+        "total_return",
+        "alpha",
+        "beta",
+        "information_ratio",
+        "benchmark_return",
+        "equity_curve",
+        "equity_curve_data",
+        "evaluation",
+        "standard_evaluation",
+    }
+    extra_metrics: dict[str, Any] = {}
+    if isinstance(metrics_json, dict):
+        for k, v in metrics_json.items():
+            if k not in _BACKTEST_METRIC_KEYS:
+                extra_metrics[k] = v
     # 精选训练元数据合并进 extra_metrics.train_meta（不影响顶层指标键，广场原样存储）
     _train_meta = _select_train_meta(metadata_json)
     if _train_meta:
-        if not isinstance(extra_metrics, dict):
-            extra_metrics = {}
         extra_metrics.setdefault("train_meta", _train_meta)
-
-    # 回测指标回填：训练阶段的 metrics 往往只有 IC，夏普/年化/回撤/Calmar/净值曲线需取最新一次已完成回测
-    # 若本模型无回测，则保留训练指标；若有则用回测覆盖（更贴近用户在“回测”页看到的收益）
-    backtest_equity: Any | None = None
-    try:
-        async with get_session(read_only=True) as session:
-            bt_row = (
-                (
-                    await session.execute(
-                        text(
-                            """
-                        SELECT result_json, result_file_path
-                        FROM qlib_backtest_runs
-                        WHERE user_id = :uid AND tenant_id = :tid
-                          AND config_json->>'model_id' = :mid
-                          AND status = 'completed'
-                        ORDER BY completed_at DESC NULLS LAST, created_at DESC
-                        LIMIT 1
-                        """
-                        ),
-                        {"uid": user_id, "tid": tenant_id, "mid": req.model_id},
-                    )
-                )
-                .mappings()
-                .first()
-            )
-            if bt_row:
-                bt_summary = bt_row.get("result_json") or {}
-                if isinstance(bt_summary, str):
-                    try:
-                        bt_summary = json.loads(bt_summary)
-                    except Exception:
-                        bt_summary = {}
-                if isinstance(bt_summary, dict):
-                    # 训练指标若为 0/缺失则用回测覆盖，显著提升卡片可读性
-                    if (
-                        isinstance(bt_summary.get("sharpe_ratio"), (int, float))
-                        and not req.sharpe_ratio
-                    ):
-                        req.sharpe_ratio = float(bt_summary["sharpe_ratio"])
-                    if (
-                        isinstance(bt_summary.get("annual_return"), (int, float))
-                        and not req.annual_return
-                    ):
-                        req.annual_return = float(bt_summary["annual_return"])
-                    if (
-                        isinstance(bt_summary.get("max_drawdown"), (int, float))
-                        and not req.max_drawdown
-                    ):
-                        # 库中 max_drawdown 为负（或正），统一取绝对值
-                        req.max_drawdown = abs(float(bt_summary["max_drawdown"]))
-                    if (
-                        isinstance(bt_summary.get("calmar_ratio"), (int, float))
-                        and not req.calmar_ratio
-                    ):
-                        req.calmar_ratio = float(bt_summary["calmar_ratio"])
-                    elif isinstance(
-                        bt_summary.get("annual_return"), (int, float)
-                    ) and isinstance(bt_summary.get("max_drawdown"), (int, float)):
-                        # 无 calmar 时由年化/回撤推导
-                        _dd = abs(float(bt_summary["max_drawdown"])) or 1e-9
-                        _calc = float(bt_summary["annual_return"]) / _dd if _dd else 0
-                        if not req.calmar_ratio and abs(_calc) < 1e6:
-                            req.calmar_ratio = float(_calc)
-                    # 额外可展示指标：波动率/胜率等写入 extra_metrics，供卡片“波动率/胜率”展示
-                    if not isinstance(extra_metrics, dict):
-                        extra_metrics = {}
-                    for _k in (
-                        "volatility",
-                        "win_rate",
-                        "profit_factor",
-                        "total_trades",
-                        "total_return",
-                    ):
-                        _v = bt_summary.get(_k)
-                        if isinstance(_v, (int, float)) and _v not in (None,):
-                            # 仅当 extra_metrics 尚无该键时回填，避免覆盖训练已有值
-                            if extra_metrics.get(_k) is None:
-                                extra_metrics[_k] = (
-                                    float(_v) if isinstance(_v, float) else _v
-                                )
-                # 净值曲线在本地大字段文件中
-                _bt_path = bt_row.get("result_file_path")
-                if _bt_path:
-                    try:
-                        p = Path(str(_bt_path))
-                        if p.is_file():
-                            _payload = json.loads(p.read_text(encoding="utf-8"))
-                            if isinstance(_payload, dict):
-                                _ec = _payload.get("equity_curve")
-                                if isinstance(_ec, list) and len(_ec) > 1:
-                                    backtest_equity = _ec
-                    except Exception as exc:  # noqa: BLE001
-                        logger.debug("读取回测净值曲线失败 %s: %s", req.model_id, exc)
-                # summary 中也可能直接含小份 equity_curve
-                if backtest_equity is None and isinstance(bt_summary, dict):
-                    _ec2 = bt_summary.get("equity_curve")
-                    if isinstance(_ec2, list) and len(_ec2) > 1:
-                        backtest_equity = _ec2
-                if backtest_equity is not None:
-                    equity_curve = backtest_equity
-    except Exception as exc:  # noqa: BLE001
-        logger.debug("回测回填跳过 %s: %s", req.model_id, exc)
 
     hub_headers = {"X-API-Key": api_key}
     timeout = httpx.Timeout(connect=5.0, read=120.0, write=180.0, pool=10.0)
@@ -504,7 +422,7 @@ async def publish_local_model(
 
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
-            # 2. 申请上传凭据
+            # 2. 申请上传凭据（回测指标置 0，待平台统一口径评估后回写）
             ticket_payload: dict[str, Any] = {
                 "name": req.name,
                 "description": req.description,
@@ -514,10 +432,10 @@ async def publish_local_model(
                 "target_mode": normalized_mode,
                 "test_ic": req.test_ic,
                 "rank_ic": req.rank_ic,
-                "sharpe_ratio": req.sharpe_ratio,
-                "annual_return": req.annual_return,
-                "max_drawdown": req.max_drawdown,
-                "calmar_ratio": req.calmar_ratio,
+                "sharpe_ratio": 0.0,
+                "annual_return": 0.0,
+                "max_drawdown": 0.0,
+                "calmar_ratio": 0.0,
                 "visibility": req.visibility,
                 "file_size_bytes": len(archive),
             }
@@ -525,8 +443,6 @@ async def publish_local_model(
                 ticket_payload["psi"] = psi_val
             if factors_summary is not None:
                 ticket_payload["factors_summary"] = factors_summary
-            if equity_curve is not None:
-                ticket_payload["equity_curve"] = equity_curve
             if extra_metrics:
                 ticket_payload["extra_metrics"] = extra_metrics
             ticket_resp = await client.post(

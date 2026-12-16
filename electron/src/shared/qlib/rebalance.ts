@@ -1,7 +1,7 @@
 const REBALANCE_DAYS = [1, 3, 5, 10, 20] as const;
 export type RebalanceDays = typeof REBALANCE_DAYS[number];
 
-export const DEFAULT_REBALANCE_DAYS = 5;
+export const DEFAULT_REBALANCE_DAYS = 1;
 
 export const QLIB_REBALANCE_DAY_OPTIONS = REBALANCE_DAYS.map(value => ({
   value,

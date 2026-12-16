@@ -22,7 +22,7 @@
   ],
   "execution_defaults": {},
   "live_defaults": {
-    "rebalance_days": 5
+    "rebalance_days": 1
   },
   "live_config_tips": [],
   "dir": "通用策略",

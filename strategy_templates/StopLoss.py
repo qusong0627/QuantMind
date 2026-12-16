@@ -7,7 +7,7 @@ STRATEGY_CONFIG = {
     "kwargs": {
         "signal": "<PRED>",
         "topk": 10,
-        "n_drop": 0,
+        "n_drop": 2,
         "stop_loss": -0.10,
         "take_profit": 0.20,
     }

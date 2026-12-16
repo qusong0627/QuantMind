@@ -15,14 +15,14 @@
     {
       "name": "n_drop",
       "description": "每期最大替换数（0 = 只替换跌出 TOPK 的持仓，数量不限）",
-      "default": 0,
+      "default": 2,
       "min": 0,
       "max": 100
     }
   ],
   "execution_defaults": {},
   "live_defaults": {
-    "rebalance_days": 5
+    "rebalance_days": 1
   },
   "live_config_tips": [],
   "dir": "通用策略",

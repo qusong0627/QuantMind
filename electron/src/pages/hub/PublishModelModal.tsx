@@ -67,15 +67,11 @@ export const PublishModelModal: React.FC<PublishModelModalProps> = ({
       }
 
       setPublishing(true);
-      const sharpe = resolveMetricNumber(metrics, ['sharpe', 'sharpe_ratio', 'annual_sharpe']) || 0;
       const testIC = resolveMetricNumber(metrics, ['test_ic', 'ic', 'ic_mean']) || 0;
       const rankIC = resolveMetricNumber(metrics, ['rank_ic', 'test_rank_ic']) || 0;
-      const annualReturn = resolveMetricNumber(metrics, ['annualized_return', 'annual_return']) || 0;
-      const maxDrawdown = resolveMetricNumber(metrics, ['max_drawdown']) || 0;
-      const calmar = resolveMetricNumber(metrics, ['calmar_ratio', 'calmar']) || 0;
 
-      // 由后端打包本地模型目录（tar.gz）并上传广场，前端只传元数据与 model_id
-      const result = await modelHubService.publishLocalModel({
+      // 由后端打包本地模型目录（tar.gz）并上传广场；回测指标统一由平台定期评估回写，不传用户本地回测数据
+      await modelHubService.publishLocalModel({
         model_id: currentModel.model_id,
         name: values.name,
         description: values.description,
@@ -85,10 +81,10 @@ export const PublishModelModal: React.FC<PublishModelModalProps> = ({
         target_mode: normalizeTargetMode(meta?.target_mode as string),
         test_ic: testIC,
         rank_ic: rankIC,
-        sharpe_ratio: sharpe,
-        annual_return: annualReturn,
-        max_drawdown: maxDrawdown,
-        calmar_ratio: calmar,
+        sharpe_ratio: 0,
+        annual_return: 0,
+        max_drawdown: 0,
+        calmar_ratio: 0,
         visibility: values.visibility || 'public',
       });
 
@@ -116,15 +112,16 @@ export const PublishModelModal: React.FC<PublishModelModalProps> = ({
       width={520}
       forceRender
       footer={[
-        <Button key="cancel" className="rounded-xl font-bold" onClick={onClose}>
+        <Button key="cancel" shape="round" className="!rounded-full font-bold" onClick={onClose}>
           取消
         </Button>,
         <Button
           key="submit"
           type="primary"
+          shape="round"
           icon={<Upload size={14} />}
           loading={publishing}
-          className="rounded-xl bg-indigo-600 font-bold"
+          className="!rounded-full bg-indigo-600 hover:bg-indigo-700 font-bold border-none"
           onClick={handlePublish}
         >
           确认发布上线
@@ -137,7 +134,7 @@ export const PublishModelModal: React.FC<PublishModelModalProps> = ({
           showIcon
           className="rounded-xl text-xs"
           message="共享模型提示"
-          description="发布后，模型元数据与回测指标将同步至社区广场，供其他量化开发者浏览与一键导入验证。"
+          description="发布后仅上传模型包与训练指标（IC 与特征元数据）；广场回测绩效与净值曲线将由平台按统一标准口径定期评估并展示。"
         />
 
         <Form form={form} layout="vertical">
@@ -166,10 +163,10 @@ export const PublishModelModal: React.FC<PublishModelModalProps> = ({
                 <span className="font-bold text-slate-700">{meta?.algorithm || meta?.model_type || 'CatBoost'}</span>
               </div>
               <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400 font-semibold">夏普比率 / 测试 IC:</span>
-                <span className="font-bold text-slate-700">
-                  {resolveMetricNumber(metrics, ['sharpe', 'sharpe_ratio'])?.toFixed(2) || '—'} /{' '}
-                  {resolveMetricNumber(metrics, ['test_ic', 'ic'])?.toFixed(3) || '—'}
+                <span className="text-slate-400 font-semibold">测试集 IC / Rank IC:</span>
+                <span className="font-bold text-slate-700 font-mono">
+                  {resolveMetricNumber(metrics, ['test_ic', 'ic'])?.toFixed(3) || '—'} /{' '}
+                  {resolveMetricNumber(metrics, ['rank_ic', 'test_rank_ic'])?.toFixed(3) || '—'}
                 </span>
               </div>
               <div className="flex items-center justify-between text-xs">

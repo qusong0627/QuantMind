@@ -7,7 +7,7 @@ STRATEGY_CONFIG = {
     "kwargs": {
         "signal": "<PRED>",
         "topk": 10,
-        "n_drop": 0,
+        "n_drop": 2,
         "f_total_mv_min": 1e9,
         "f_total_mv_max": 5e10,
         "f_float_mv_min": 5e8,
