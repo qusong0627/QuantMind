@@ -57,7 +57,7 @@ qm.paper.get_positions(market="CN")          # CN/HK/US/FUTURES/CRYPTO
 | inference | `list_batches(model_id, status, page, page_size)` | 批量推理历史 |
 | inference | `get_run(run_id)` | 批次明细 + items 信号 |
 | inference | `get_latest_signals(model_id)` | 当前信号列表（两次请求合并） |
-| inference | `get_daily_signals(date, model_id, run_id, page, page_size)` | 按数据日 T 读取每日历史信号截面 |
+| inference | `get_daily_signals(date, model_id, run_id, page, page_size)` | 按数据日 T 读取每日历史信号截面（优先 pred.parquet 全量历史，缺失回退批次表） |
 | inference | `get_stock_history(symbol, days, model_id, end_date)` | 个股历史分数 |
 | paper | `get_positions(market)` | 模拟盘账户 + 持仓 |
 

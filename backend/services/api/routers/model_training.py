@@ -4028,7 +4028,11 @@ async def get_daily_inference_signals(
     page_size: int = Query(200, ge=1, le=1000),
     current_user: dict[str, Any] = Depends(get_current_user),
 ):
-    """按数据日 T 读取某日全市场信号截面（engine_signal_scores）。
+    """按数据日 T 读取某日全市场信号截面。
+
+    主数据源为模型目录 pred.parquet（训练生成的全量历史分数，覆盖完整历史），
+    model_id 缺省取用户默认模型；无 pred.parquet / 该日无数据时回退
+    engine_signal_scores 批次。显式传 run_id 时直接读对应批次。
 
     engine_signal_scores.trade_date 是信号生效日（T+1），按数据日查询需通过
     qm_model_inference_runs.data_trade_date 定位批次；返回同时带生效日
@@ -4041,6 +4045,95 @@ async def get_daily_inference_signals(
         data_date = date.fromisoformat(str(date_str or "").strip()[:10])
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=400, detail="date 格式应为 YYYY-MM-DD") from exc
+
+    name_map: dict[str, str] = {}
+    try:
+        name_map = _load_quantdb_stock_names()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("按日期信号回填 QuantDB 股票简称失败: %s", exc)
+
+    # ── 主源：模型目录 pred.parquet 单日截面（覆盖全量历史，不受批次保留期限制）──
+    if not run_id:
+        selected_model: dict[str, Any] | None = None
+        try:
+            if model_id:
+                selected_model = await model_registry_service.get_model(
+                    tenant_id=tenant_id, user_id=user_id, model_id=model_id
+                )
+            else:
+                selected_model = await model_registry_service.get_default_model(
+                    tenant_id=tenant_id, user_id=user_id
+                )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("按日期信号解析模型失败: %s", exc)
+            selected_model = None
+        storage_path = str((selected_model or {}).get("storage_path") or "").strip()
+        if selected_model and storage_path:
+            pred_rows: list[dict[str, Any]] = []
+            try:
+                from backend.services.api.routers.research_service import (
+                    _read_model_pred_day,
+                )
+
+                pred_rows = await asyncio.to_thread(
+                    _read_model_pred_day, storage_path, data_date.isoformat()
+                )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(
+                    "按日期信号读取 pred.parquet 失败 model=%s date=%s: %s",
+                    selected_model.get("model_id"),
+                    data_date.isoformat(),
+                    exc,
+                )
+                pred_rows = []
+            if pred_rows:
+                total = len(pred_rows)
+                offset = (page - 1) * page_size
+                page_rows = pred_rows[offset : offset + page_size]
+                items: list[dict[str, Any]] = []
+                for idx, row in enumerate(page_rows):
+                    canonical = str(row.get("symbol") or "").strip()
+                    items.append(
+                        {
+                            "symbol": canonical,
+                            "stock_name": name_map.get(canonical, ""),
+                            "fusion_score": float(row.get("score")),
+                            "light_score": None,
+                            "tft_score": None,
+                            "score_rank": int(row.get("rank")),
+                            "signal_side": None,
+                            "expected_price": None,
+                            "quality": None,
+                            "created_at": None,
+                            "display_rank": offset + idx + 1,
+                            "source": "pred_parquet",
+                        }
+                    )
+                resolved_model_id = str(selected_model.get("model_id") or model_id or "")
+                prediction_date = ""
+                try:
+                    import exchange_calendars as xcals
+
+                    nxt = xcals.get_calendar("XSHG").next_session(data_date)
+                    prediction_date = (
+                        nxt.date().isoformat() if hasattr(nxt, "date") else str(nxt)[:10]
+                    )
+                except Exception:  # noqa: BLE001
+                    prediction_date = ""
+                data_date_str = data_date.isoformat()
+                return {
+                    "date": data_date_str,
+                    "data_trade_date": data_date_str,
+                    "prediction_trade_date": prediction_date,
+                    "run_id": f"pred_parquet_{resolved_model_id}",
+                    "model_id": resolved_model_id,
+                    "status": "completed",
+                    "source": "pred_parquet",
+                    "total": total,
+                    "page": page,
+                    "page_size": page_size,
+                    "items": items,
+                }
 
     async with get_session(read_only=True) as session:
         run = await _resolve_daily_signal_run(
@@ -4088,13 +4181,7 @@ async def get_daily_inference_signals(
             .all()
         )
 
-    name_map: dict[str, str] = {}
-    try:
-        name_map = _load_quantdb_stock_names()
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("按日期信号回填 QuantDB 股票简称失败: %s", exc)
-
-    items: list[dict[str, Any]] = []
+    items = []
     for idx, row in enumerate(rows):
         item = dict(row or {})
         raw_symbol = str(item.get("symbol") or "").strip()
@@ -4105,6 +4192,7 @@ async def get_daily_inference_signals(
         item["symbol"] = canonical
         item["stock_name"] = name_map.get(canonical, "")
         item["display_rank"] = offset + idx + 1
+        item["source"] = "engine_signal_scores"
         if item.get("created_at") is not None:
             item["created_at"] = item["created_at"].isoformat()
         items.append(item)
@@ -4117,6 +4205,7 @@ async def get_daily_inference_signals(
         "run_id": selected_run_id,
         "model_id": str(run.get("model_id") or ""),
         "status": str(run.get("status") or ""),
+        "source": "engine_signal_scores",
         "total": total,
         "page": page,
         "page_size": page_size,

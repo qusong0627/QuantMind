@@ -69,8 +69,10 @@ class InferenceResource:
         （对应 qm_model_inference_runs.data_trade_date，不是 T+1 生效日）。
 
         model_id 缺省按用户默认模型解析；run_id 可显式指定批次。
+        服务端优先读取模型目录 pred.parquet（全量历史，默认模型可回溯多年），
+        缺失时回退 engine_signal_scores 批次；响应 source 字段标识数据源。
         返回 {date, data_trade_date, prediction_trade_date, run_id,
-        model_id, status, total, page, page_size, items[]}，
+        model_id, status, source, total, page, page_size, items[]}，
         items 按 fusion_score 降序，symbol 已归一为后缀式并带 display_rank。"""
         return self._c._request(
             "GET",
