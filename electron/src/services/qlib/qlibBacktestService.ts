@@ -233,9 +233,14 @@ class QlibBacktestService {
   private baseUrl: string;
   private wsManagers: Map<string, WebSocketManager> = new Map();
 
+  private resolveBaseUrl(): string {
+    const engineBase = String(SERVICE_URLS.ENGINE_SERVICE || '').replace(/\/+$/, '');
+    return `${engineBase}/api/v1`;
+  }
+
   constructor() {
     // 使用统一配置的服务地址（重定向到 Strategy Service 8003）
-    this.baseUrl = `${SERVICE_URLS.ENGINE_SERVICE}/api/v1`;
+    this.baseUrl = this.resolveBaseUrl();
     this.client = axios.create({
       baseURL: this.baseUrl,
       timeout: 180000,
@@ -245,6 +250,12 @@ class QlibBacktestService {
     // 添加请求拦截器
     this.client.interceptors.request.use(
       (config) => {
+        const runtimeBaseUrl = this.resolveBaseUrl();
+        this.baseUrl = runtimeBaseUrl;
+        this.client.defaults.baseURL = runtimeBaseUrl;
+        if (!/^https?:\/\//i.test(String(config.url || ''))) {
+          config.baseURL = runtimeBaseUrl;
+        }
         console.log(`[API] ${config.method?.toUpperCase()} ${config.url}`);
         return config;
       },
@@ -592,8 +603,13 @@ class QlibBacktestService {
     }
 
     // 构建WebSocket URL
-    const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsBaseUrl = SERVICE_URLS.ENGINE_SERVICE.replace(/^http(s)?:\/\//, '');
+    const engineBase = String(SERVICE_URLS.ENGINE_SERVICE || '').replace(/\/+$/, '');
+    const wsProtocol = engineBase
+      ? (engineBase.startsWith('https') ? 'wss:' : 'ws:')
+      : (window.location.protocol === 'https:' ? 'wss:' : 'ws:');
+    const wsBaseUrl = engineBase
+      ? engineBase.replace(/^https?:\/\//, '')
+      : window.location.host;
     const wsUrl = `${wsProtocol}//${wsBaseUrl}/api/v1/ws/backtest/${backtestId}`;
 
     console.log('[QlibBacktest] Connecting to:', wsUrl);

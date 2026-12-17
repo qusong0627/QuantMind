@@ -607,14 +607,25 @@ class BacktestService {
     return trimmed;
   }
 
-  constructor() {
-    this.baseUrl = `${SERVICE_URLS.ENGINE_SERVICE}/api/v1/qlib`;
+  private resolveBaseUrl(): string {
+    const engineBase = String(SERVICE_URLS.ENGINE_SERVICE || '').replace(/\/+$/, '');
+    return `${engineBase}/api/v1/qlib`;
+  }
 
-    // 始终从运行时 QLIB 服务地址推导 WebSocket 基址，避免环境变量锁定 localhost
-    const qlibUrl = SERVICE_URLS.ENGINE_SERVICE;
-    const wsProtocol = qlibUrl.startsWith('https') ? 'wss' : 'ws';
-    const hostPath = qlibUrl.replace(/^https?:\/\//, '').replace(/\/+$/, '');
-    this.wsUrl = `${wsProtocol}://${hostPath}`;
+  private resolveWsBaseUrl(): string {
+    const engineBase = String(SERVICE_URLS.ENGINE_SERVICE || '').replace(/\/+$/, '');
+    if (engineBase) {
+      const wsProtocol = engineBase.startsWith('https') ? 'wss:' : 'ws:';
+      const hostPath = engineBase.replace(/^https?:\/\//, '');
+      return `${wsProtocol}//${hostPath}`;
+    }
+    const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${wsProtocol}//${window.location.host}`;
+  }
+
+  constructor() {
+    this.baseUrl = this.resolveBaseUrl();
+    this.wsUrl = this.resolveWsBaseUrl();
 
     // 创建 Axios 实例
     this.client = axios.create({
@@ -704,6 +715,14 @@ class BacktestService {
     );
 
     this.client.interceptors.request.use((config) => {
+      // 每次请求动态读取运行时服务器地址，避免 Electron 启动时固化默认/旧地址
+      const runtimeBaseUrl = this.resolveBaseUrl();
+      this.baseUrl = runtimeBaseUrl;
+      this.client.defaults.baseURL = runtimeBaseUrl;
+      if (!/^https?:\/\//i.test(String(config.url || ''))) {
+        config.baseURL = runtimeBaseUrl;
+      }
+
       const token = authService.getAccessToken();
       if (token) {
         config.headers.Authorization = `Bearer ${token}`;
@@ -1378,7 +1397,6 @@ class BacktestService {
     backtestId: string,
     callbacks: ProgressCallbacks
   ): WebSocket {
-    const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const token = authService.getAccessToken();
     const tenantId = authService.getTenantId() || 'default';
     const storedUser = authService.getStoredUser() as any;
@@ -1387,7 +1405,8 @@ class BacktestService {
     if (token) query.set('token', token);
     if (tenantId) query.set('tenant_id', tenantId);
     if (userId) query.set('user_id', userId);
-    const wsUrl = `${wsProtocol}//${this.wsUrl}/ws/backtest/${backtestId}?${query.toString()}`;
+    this.wsUrl = this.resolveWsBaseUrl();
+    const wsUrl = `${this.wsUrl}/ws/backtest/${backtestId}?${query.toString()}`;
 
     console.log('🔗 连接 WebSocket:', wsUrl);
 
