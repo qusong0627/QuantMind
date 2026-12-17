@@ -3756,15 +3756,24 @@ def _read_stock_pred_history(
     """
     import time as _time
 
-    cache_key = f"{storage_path}|{code6}|{cutoff.isoformat()}|{anchor.isoformat() if anchor else ''}"
-    hit = _PRED_HIST_CACHE.get(cache_key)
-    if hit and _time.time() - hit[0] < _PRED_HIST_TTL:
-        return hit[1]
-
     items: list[dict[str, Any]] = []
     parquet_file = next(
         (p for p in _resolve_pred_candidates(storage_path) if p.is_file()), None
     )
+    # 缓存键必须包含 pred.parquet mtime：每日推理合并会整文件重写同一路径，
+    # 仅按 storage_path 缓存会继续返回旧分数直到 TTL 过期。
+    try:
+        file_mtime_ns = parquet_file.stat().st_mtime_ns if parquet_file else 0
+    except OSError:
+        file_mtime_ns = 0
+    cache_key = (
+        f"{storage_path}|{file_mtime_ns}|{code6}|{cutoff.isoformat()}|"
+        f"{anchor.isoformat() if anchor else ''}"
+    )
+    hit = _PRED_HIST_CACHE.get(cache_key)
+    if hit and _time.time() - hit[0] < _PRED_HIST_TTL:
+        return hit[1]
+
     if parquet_file:
         try:
             import duckdb
@@ -4053,8 +4062,8 @@ async def get_daily_inference_signals(
         logger.warning("按日期信号回填 QuantDB 股票简称失败: %s", exc)
 
     # ── 主源：模型目录 pred.parquet 单日截面（覆盖全量历史，不受批次保留期限制）──
+    selected_model: dict[str, Any] | None = None
     if not run_id:
-        selected_model: dict[str, Any] | None = None
         try:
             if model_id:
                 selected_model = await model_registry_service.get_model(
@@ -4135,13 +4144,25 @@ async def get_daily_inference_signals(
                     "items": items,
                 }
 
+    # pred.parquet 缺失时回退 engine_signal_scores：已解析到默认模型时必须锁定该模型，
+    # 不能再退化成「当日任意模型批次」，否则切换默认模型后会读到其他模型的旧信号。
+    fallback_model_id = (
+        model_id
+        if model_id
+        else (
+            str(selected_model.get("model_id") or "")
+            if selected_model
+            else None
+        )
+    )
+
     async with get_session(read_only=True) as session:
         run = await _resolve_daily_signal_run(
             session,
             tenant_id=tenant_id,
             user_id=user_id,
             data_date=data_date,
-            model_id=model_id,
+            model_id=fallback_model_id,
             run_id=run_id,
         )
         selected_run_id = str(run.get("run_id") or "")

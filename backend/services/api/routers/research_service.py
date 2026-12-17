@@ -1370,10 +1370,10 @@ def _read_model_pred_day(storage_path: str, trade_date: str) -> list[dict[str, A
     if parquet_file is None:
         return []
     try:
-        mtime = parquet_file.stat().st_mtime
+        mtime_ns = parquet_file.stat().st_mtime_ns
     except OSError:
-        mtime = 0.0
-    cache_key = f"{parquet_file}|{int(mtime)}|{trade_date}"
+        mtime_ns = 0
+    cache_key = f"{parquet_file}|{mtime_ns}|{trade_date}"
     hit = _PRED_DAY_CACHE.get(cache_key)
     if hit and _time.time() - hit[0] < _PRED_DAY_CACHE_TTL:
         return hit[1]
