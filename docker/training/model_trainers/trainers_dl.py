@@ -747,7 +747,8 @@ def _predict_dl(
 
     # 预测
     if is_ts:
-        step_len = dl_metadata.get("dl_params", {}).get("dl_step_len", 20)
+        _dl_p = dl_metadata.get("dl_params") or {}
+        step_len = int(_dl_p.get("dl_step_len", _dl_p.get("step_len", 20)))
         # 复用训练集标准化统计量（推理输入必须与训练同分布）
         feat_norm = None
         _fn = dl_metadata.get("feat_norm")
@@ -874,7 +875,8 @@ def _predict_nativetft(
     hidden_dim = int(model_arch.get("hidden_dim", 64))
     num_heads = int(model_arch.get("num_heads", 4))
     dropout = float(model_arch.get("dropout", 0.1))
-    step_len = int(dl_metadata.get("dl_params", {}).get("dl_step_len", 20))
+    _dl_p = dl_metadata.get("dl_params") or {}
+    step_len = int(_dl_p.get("dl_step_len", _dl_p.get("step_len", 20)))
 
     # 重建模型架构 (与 _train_nativetft 中一致)
     import torch.nn as nn

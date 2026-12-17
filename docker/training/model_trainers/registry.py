@@ -131,6 +131,37 @@ class DLAdapter:
         return _compute_metrics(test_df, y_test_true.astype("float32"), y_test_pred.astype("float32"))
 
     @staticmethod
+    def _apply_preprocessing(cfg, features, train_df, val_df, test_df, df):
+        """复现 _prepare_arrays 的截面预处理口径，避免 DL 分支吃未预处理原始帧。
+
+        _prepare_arrays 对 train_df/val_df 的 cross_sectional_preprocess 返回新对象
+        （仅用于生成 X_train/X_val 给树模型），未原地修改 DataFrame；DL 分支直接
+        消费 DataFrame，若此处不做截面预处理，训练端 feat_norm 会基于原始量纲统计，
+        而线上推理端（inference_parquet.py）看到 preprocessing.enabled=true 会先做
+        截面 Z-score 再减原始 feat_norm，导致输入整体漂移。
+        """
+        prep_cfg = (cfg or {}).get("preprocessing") or {}
+        if not prep_cfg.get("enabled"):
+            return train_df, val_df, test_df, df
+        from preprocessing import cross_sectional_preprocess
+
+        _exclude = {"ind_code_l1", "ind_code_l2"}
+        _prep_feats = [f for f in features if f not in _exclude]
+        if not _prep_feats:
+            return train_df, val_df, test_df, df
+        _winsor = bool(prep_cfg.get("winsor", True))
+        logger.info(
+            "DL cross-sectional preprocessing enabled: %d features (winsor=%s, exclude=%s)",
+            len(_prep_feats), _winsor, sorted(_exclude & set(features)),
+        )
+        return (
+            cross_sectional_preprocess(train_df, _prep_feats, enabled=True, winsor=_winsor),
+            cross_sectional_preprocess(val_df, _prep_feats, enabled=True, winsor=_winsor),
+            cross_sectional_preprocess(test_df, _prep_feats, enabled=True, winsor=_winsor),
+            cross_sectional_preprocess(df, _prep_feats, enabled=True, winsor=_winsor),
+        )
+
+    @staticmethod
     def run_nativetft(
         model_type, cfg, features, train_df, val_df, test_df, df, fill_values, hardware,
         *, single, t_start,
@@ -138,15 +169,18 @@ class DLAdapter:
         model_cfg = cfg.get("model", {})
         dl_params = model_cfg.get("dl_params", {})
         output_dir = _output_dir(cfg)
+        prep_train, prep_val, prep_test, prep_df = DLAdapter._apply_preprocessing(
+            cfg, features, train_df, val_df, test_df, df
+        )
         model, train_m, val_m, dl_metadata = _train_nativetft(
-            model_type, train_df, val_df, features, dl_params, output_dir, hardware=hardware
+            model_type, prep_train, prep_val, features, dl_params, output_dir, hardware=hardware
         )
         if not single:
             logger.info("Training finished in %.2fs (%s)", time.time() - t_start, model_type)
             logger.info(f"Val IC={val_m['ic']:.4f}")
-        y_full_pred = _predict_nativetft(output_dir, df, features, dl_metadata)
-        full_pred_df = DLAdapter._merge_full_pred(df, y_full_pred, val_df, test_df)
-        test_m = DLAdapter._test_metrics(test_df, full_pred_df)
+        y_full_pred = _predict_nativetft(output_dir, prep_df, features, dl_metadata)
+        full_pred_df = DLAdapter._merge_full_pred(prep_df, y_full_pred, prep_val, prep_test)
+        test_m = DLAdapter._test_metrics(prep_test, full_pred_df)
         if single:
             return {
                 "model_type": model_type,
@@ -183,15 +217,18 @@ class DLAdapter:
         model_cfg = cfg.get("model", {})
         dl_params = model_cfg.get("dl_params", {})
         output_dir = _output_dir(cfg)
+        prep_train, prep_val, prep_test, prep_df = DLAdapter._apply_preprocessing(
+            cfg, features, train_df, val_df, test_df, df
+        )
         model, train_m, val_m, dl_metadata = _train_dl(
-            model_type, train_df, val_df, features, dl_params, output_dir, hardware=hardware
+            model_type, prep_train, prep_val, features, dl_params, output_dir, hardware=hardware
         )
         if not single:
             logger.info("Training finished in %.2fs (%s)", time.time() - t_start, model_type)
             logger.info(f"Val IC={val_m['ic']:.4f}")
-        y_full_pred = _predict_dl(output_dir, df, features, dl_metadata)
-        full_pred_df = DLAdapter._merge_full_pred(df, y_full_pred, val_df, test_df)
-        test_m = DLAdapter._test_metrics(test_df, full_pred_df)
+        y_full_pred = _predict_dl(output_dir, prep_df, features, dl_metadata)
+        full_pred_df = DLAdapter._merge_full_pred(prep_df, y_full_pred, prep_val, prep_test)
+        test_m = DLAdapter._test_metrics(prep_test, full_pred_df)
         if single:
             return {
                 "model_type": model_type,

@@ -496,7 +496,7 @@ def _predict_dl_sequence(inner_model, window_df: pd.DataFrame, features: list[st
         prepped = window_df[features].copy()
         for _, day in window_df.groupby("trade_date", sort=False):
             prepped.loc[day.index, features] = _cross_sectional_preprocess_inline(
-                day[features], meta, verbose=False
+                day[features].copy(), meta, verbose=False
             ).to_numpy()
         window_df[features] = prepped.fillna(0.0)
     # 只保留每个 symbol 的最后一个交易日用于输出（对应推理目标日）
@@ -860,7 +860,8 @@ def main():
         is_seq = bool(meta.get("is_sequence_model", False))
         if is_seq:
             # 时序模型：读历史窗口 → 按 symbol 滑窗 → 标准化 → 前向
-            step_len = int((meta.get("dl_params") or {}).get("dl_step_len", 20))
+            _dl_p = meta.get("dl_params") or {}
+            step_len = int(_dl_p.get("dl_step_len", _dl_p.get("step_len", 20)))
             window_df = load_window_data(trade_date, data_dir, meta, step_len)
             if len(window_df) == 0:
                 logger.warning("日期 %s 无足够历史窗口供 DL 时序推理，触发兜底", trade_date)

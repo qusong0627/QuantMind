@@ -93,3 +93,72 @@ def test_sequence_input_matches_train_pipeline():
         np.testing.assert_allclose(
             call[0, -1, :], expected[(last_date, sym)], rtol=1e-5, atol=1e-5
         )
+
+
+def test_dl_adapter_applies_cross_sectional_preprocessing():
+    """训练侧护栏：preprocessing.enabled=true 时 DL 分支必须先做截面缩尾+Z-score，
+    否则 feat_norm 按原始量纲统计，线上推理再做截面 Z-score 后减原始 mean 会整体漂移。
+    """
+    import sys
+
+    training_dir = str(_BACKEND.parent / "docker" / "training")
+    added = training_dir not in sys.path
+    if added:
+        sys.path.insert(0, training_dir)
+    try:
+        from model_trainers.registry import DLAdapter
+
+        rng = np.random.default_rng(42)
+        rows = []
+        for d in ("2026-10-13", "2026-10-14", "2026-10-15"):
+            for i in range(25):
+                rows.append(
+                    {
+                        "symbol": f"{i:06d}.SZ",
+                        "trade_date": pd.Timestamp(d),
+                        "pe": rng.normal(100.0, 20.0),
+                        "vol": rng.normal(1e6, 2e5),
+                        "ind_code_l1": float(i % 5),
+                        "label": rng.normal(0.0, 0.02),
+                    }
+                )
+        # 注入极端值，验证 1%/99% 分位缩尾生效
+        rows[0]["pe"] = 1e6
+        df = pd.DataFrame(rows)
+        raw_pe_max = float(df["pe"].max())
+        feats = ["pe", "vol", "ind_code_l1"]
+
+        cfg_on = {"preprocessing": {"enabled": True, "winsor": True}}
+        pt, pv, pte, pdf = DLAdapter._apply_preprocessing(cfg_on, feats, df, df, df, df)
+
+        # 不原地修改输入
+        assert float(df["pe"].max()) == raw_pe_max
+        # 数值特征按日截面 Z-score：全局均值接近 0、std 接近 1，且极端值已被缩尾
+        for frame in (pt, pv, pte, pdf):
+            assert abs(float(frame["pe"].mean())) < 1e-6
+            assert abs(float(frame["pe"].std(ddof=0)) - 1.0) < 1e-6
+            assert abs(float(frame["vol"].mean())) < 1e-6
+            assert float(frame["pe"].max()) < 10.0
+            # 类别特征保持原值
+            np.testing.assert_array_equal(
+                frame["ind_code_l1"].to_numpy(), df["ind_code_l1"].to_numpy()
+            )
+
+        # 关闭时原样返回
+        cfg_off = {"preprocessing": {"enabled": False}}
+        rt, rv, rte, rdf = DLAdapter._apply_preprocessing(cfg_off, feats, df, df, df, df)
+        assert rt is df and rv is df and rte is df and rdf is df
+    finally:
+        if added and training_dir in sys.path:
+            sys.path.remove(training_dir)
+
+
+def test_step_len_compat_without_dl_prefix():
+    """推理模板与 trainers_dl 均应同时兼容 dl_step_len 与无前缀 step_len。"""
+    tpl_src = _TEMPLATE.read_text(encoding="utf-8")
+    assert '_dl_p.get("dl_step_len", _dl_p.get("step_len", 20))' in tpl_src
+
+    trainers_dl = _BACKEND.parent / "docker" / "training" / "model_trainers" / "trainers_dl.py"
+    dl_src = trainers_dl.read_text(encoding="utf-8")
+    assert dl_src.count('_dl_p.get("dl_step_len", _dl_p.get("step_len", 20))') >= 2
+
