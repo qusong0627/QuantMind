@@ -371,6 +371,15 @@ export const ModelHubDetailModal: React.FC<ModelHubDetailModalProps> = ({
 
   const winRate = extra.win_rate ?? extra.winRate;
   const volatility = extra.volatility ?? extra.annual_volatility;
+  const excessReturn =
+    typeof extra.excess_return === 'number' && Number.isFinite(extra.excess_return)
+      ? extra.excess_return
+      : typeof extra.total_return === 'number' &&
+          Number.isFinite(extra.total_return) &&
+          typeof extra.benchmark_return === 'number' &&
+          Number.isFinite(extra.benchmark_return)
+        ? extra.total_return - extra.benchmark_return
+        : undefined;
   const curve = Array.isArray(activeModel.equity_curve) ? activeModel.equity_curve : [];
 
   // 汇总 train / val / test 分段指标
@@ -452,7 +461,8 @@ export const ModelHubDetailModal: React.FC<ModelHubDetailModalProps> = ({
     { label: '盈亏比 (Profit Factor)', value: fmtNum(extra.profit_factor, 2) },
     { label: '年化波动率', value: fmtPct(volatility, 1) },
     { label: '总成交笔数', value: fmtInt(extra.total_trades) },
-    { label: '超额 Alpha', value: fmtPct(extra.alpha, 1) },
+    { label: '超额收益', value: fmtPct(excessReturn, 1) },
+    { label: 'CAPM Alpha', value: fmtPct(extra.alpha, 1) },
     { label: 'Beta 系数', value: fmtNum(extra.beta, 2) },
     { label: '信息比率 (IR)', value: fmtNum(extra.information_ratio, 2) },
     { label: '同期基准收益', value: fmtPct(extra.benchmark_return, 1) },

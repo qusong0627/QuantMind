@@ -38,8 +38,16 @@ export const ModelHubCard: React.FC<ModelHubCardProps> = ({
   const evaluation = extraMetrics.evaluation;
   const volatilityRaw = extraMetrics.volatility ?? extraMetrics.annual_volatility;
   const winRateRaw = extraMetrics.win_rate ?? extraMetrics.winRate;
-  const alphaRaw = extraMetrics.alpha;
   const totalTradesRaw = extraMetrics.total_trades;
+  const excessReturnRaw =
+    typeof extraMetrics.excess_return === 'number' && Number.isFinite(extraMetrics.excess_return)
+      ? extraMetrics.excess_return
+      : typeof extraMetrics.total_return === 'number' &&
+          Number.isFinite(extraMetrics.total_return) &&
+          typeof extraMetrics.benchmark_return === 'number' &&
+          Number.isFinite(extraMetrics.benchmark_return)
+        ? extraMetrics.total_return - extraMetrics.benchmark_return
+        : undefined;
 
   const formattedSize = (bytes?: number) => {
     if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes <= 0) return '—';
@@ -196,18 +204,18 @@ export const ModelHubCard: React.FC<ModelHubCardProps> = ({
             </div>
           </div>
           <div>
-            <div className="text-[10px] text-slate-400 font-semibold">超额 Alpha</div>
+            <div className="text-[10px] text-slate-400 font-semibold">超额收益</div>
             <div
               className={clsx(
                 'text-xs font-bold font-mono',
-                typeof alphaRaw === 'number' && alphaRaw > 0
+                typeof excessReturnRaw === 'number' && excessReturnRaw > 0
                   ? 'text-red-600'
-                  : typeof alphaRaw === 'number' && alphaRaw < 0
+                  : typeof excessReturnRaw === 'number' && excessReturnRaw < 0
                     ? 'text-emerald-700'
                     : 'text-slate-700',
               )}
             >
-              {fmtPct(alphaRaw, 1)}
+              {fmtPct(excessReturnRaw, 1)}
             </div>
           </div>
           <div>

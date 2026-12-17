@@ -92,6 +92,7 @@ export interface HubExtraMetrics {
   beta?: number;
   information_ratio?: number;
   benchmark_return?: number;
+  excess_return?: number;
   evaluation?: HubEvaluationMeta;
   train?: Record<string, unknown>;
   val?: Record<string, unknown>;
