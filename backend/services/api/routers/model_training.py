@@ -3894,6 +3894,236 @@ async def _load_stock_pred_history(
     return (items or []), model
 
 
+async def _resolve_daily_signal_run(
+    session,
+    *,
+    tenant_id: str,
+    user_id: str,
+    data_date: date,
+    model_id: str | None = None,
+    run_id: str | None = None,
+) -> dict[str, Any]:
+    """解析某个数据日（T）用于读取全市场信号的单一推理批次。
+
+    优先级：显式 run_id > 指定 model_id 的最新批次 > 默认模型的最新批次
+    > 当日最近写入的已完成非兜底批次（与模拟盘 SignalLoader 口径一致）。
+    """
+    cols = (
+        "r.run_id, r.model_id, r.data_trade_date, r.prediction_trade_date, "
+        "r.status, r.created_at"
+    )
+    base_params = {
+        "tid": tenant_id,
+        "uid": user_id,
+        "data_date": data_date,
+    }
+    if run_id:
+        row = (
+            (
+                await session.execute(
+                    text(
+                        f"SELECT {cols} FROM qm_model_inference_runs r "
+                        "WHERE r.run_id = :run_id AND r.tenant_id = :tid "
+                        "AND r.user_id = :uid LIMIT 1"
+                    ),
+                    {**base_params, "run_id": run_id},
+                )
+            )
+            .mappings()
+            .first()
+        )
+        if not row:
+            raise HTTPException(status_code=404, detail="推理批次不存在")
+        actual_date = str(row.get("data_trade_date") or "")[:10]
+        if actual_date and actual_date != data_date.isoformat():
+            raise HTTPException(status_code=404, detail="该推理批次不属于指定日期")
+        return dict(row)
+
+    if model_id:
+        row = (
+            (
+                await session.execute(
+                    text(
+                        f"SELECT {cols} FROM qm_model_inference_runs r "
+                        "WHERE r.tenant_id = :tid AND r.user_id = :uid "
+                        "AND r.data_trade_date = :data_date "
+                        "AND r.model_id = :model_id "
+                        "AND r.status = 'completed' "
+                        "AND COALESCE(r.fallback_used, FALSE) = FALSE "
+                        "ORDER BY r.created_at DESC LIMIT 1"
+                    ),
+                    {**base_params, "model_id": model_id},
+                )
+            )
+            .mappings()
+            .first()
+        )
+        if not row:
+            raise HTTPException(
+                status_code=404,
+                detail=f"日期 {data_date.isoformat()} 无模型 {model_id} 的推理结果",
+            )
+        return dict(row)
+
+    # 默认模型（与 signal_loader._DEFAULT_MODEL_BATCH_SQL 同口径）
+    row = (
+        (
+            await session.execute(
+                text(
+                    f"SELECT {cols} FROM qm_model_inference_runs r "
+                    "JOIN qm_user_models m "
+                    "  ON m.tenant_id = r.tenant_id AND m.user_id = r.user_id "
+                    " AND m.is_default = TRUE "
+                    " AND m.status IN ('ready', 'active') "
+                    " AND COALESCE((m.metadata_json->>'system_default')::boolean, FALSE) = FALSE "
+                    " AND r.model_id = m.model_id "
+                    "WHERE r.tenant_id = :tid AND r.user_id = :uid "
+                    "AND r.data_trade_date = :data_date "
+                    "AND r.status = 'completed' "
+                    "AND COALESCE(r.fallback_used, FALSE) = FALSE "
+                    "ORDER BY r.created_at DESC LIMIT 1"
+                ),
+                base_params,
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if row:
+        return dict(row)
+
+    # 兜底：当日最近写入的已完成非兜底批次
+    row = (
+        (
+            await session.execute(
+                text(
+                    f"SELECT {cols} FROM qm_model_inference_runs r "
+                    "WHERE r.tenant_id = :tid AND r.user_id = :uid "
+                    "AND r.data_trade_date = :data_date "
+                    "AND r.status = 'completed' "
+                    "AND COALESCE(r.fallback_used, FALSE) = FALSE "
+                    "ORDER BY r.created_at DESC LIMIT 1"
+                ),
+                base_params,
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if not row:
+        raise HTTPException(
+            status_code=404, detail=f"日期 {data_date.isoformat()} 无可用推理结果"
+        )
+    return dict(row)
+
+
+@router.get(
+    "/inference/signals", summary="按日期读取每日历史信号（数据日 T，用户态）"
+)
+async def get_daily_inference_signals(
+    date_str: str = Query(..., alias="date", description="数据日（data_trade_date）YYYY-MM-DD"),
+    model_id: str | None = Query(None, description="模型ID，缺省用默认模型"),
+    run_id: str | None = Query(None, description="显式指定推理批次"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(200, ge=1, le=1000),
+    current_user: dict[str, Any] = Depends(get_current_user),
+):
+    """按数据日 T 读取某日全市场信号截面（engine_signal_scores）。
+
+    engine_signal_scores.trade_date 是信号生效日（T+1），按数据日查询需通过
+    qm_model_inference_runs.data_trade_date 定位批次；返回同时带生效日
+    prediction_trade_date，避免日期口径错位。
+    """
+    from backend.shared.stock_utils import StockCodeUtil
+
+    tenant_id, user_id = _owner_scope(current_user)
+    try:
+        data_date = date.fromisoformat(str(date_str or "").strip()[:10])
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail="date 格式应为 YYYY-MM-DD") from exc
+
+    async with get_session(read_only=True) as session:
+        run = await _resolve_daily_signal_run(
+            session,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            data_date=data_date,
+            model_id=model_id,
+            run_id=run_id,
+        )
+        selected_run_id = str(run.get("run_id") or "")
+        params = {
+            "tid": tenant_id,
+            "uid": user_id,
+            "run_id": selected_run_id,
+        }
+        total = int(
+            (
+                await session.execute(
+                    text(
+                        "SELECT COUNT(*) FROM engine_signal_scores "
+                        "WHERE tenant_id = :tid AND user_id = :uid AND run_id = :run_id"
+                    ),
+                    params,
+                )
+            ).scalar()
+            or 0
+        )
+        offset = (page - 1) * page_size
+        rows = (
+            (
+                await session.execute(
+                    text(
+                        "SELECT symbol, fusion_score, light_score, tft_score, "
+                        "score_rank, signal_side, expected_price, quality, created_at "
+                        "FROM engine_signal_scores "
+                        "WHERE tenant_id = :tid AND user_id = :uid AND run_id = :run_id "
+                        "ORDER BY fusion_score DESC NULLS LAST, symbol ASC "
+                        "LIMIT :limit OFFSET :offset"
+                    ),
+                    {**params, "limit": page_size, "offset": offset},
+                )
+            )
+            .mappings()
+            .all()
+        )
+
+    name_map: dict[str, str] = {}
+    try:
+        name_map = _load_quantdb_stock_names()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("按日期信号回填 QuantDB 股票简称失败: %s", exc)
+
+    items: list[dict[str, Any]] = []
+    for idx, row in enumerate(rows):
+        item = dict(row or {})
+        raw_symbol = str(item.get("symbol") or "").strip()
+        try:
+            canonical = StockCodeUtil.normalize(raw_symbol) or raw_symbol
+        except Exception:  # noqa: BLE001
+            canonical = raw_symbol
+        item["symbol"] = canonical
+        item["stock_name"] = name_map.get(canonical, "")
+        item["display_rank"] = offset + idx + 1
+        if item.get("created_at") is not None:
+            item["created_at"] = item["created_at"].isoformat()
+        items.append(item)
+
+    data_date_str = data_date.isoformat()
+    return {
+        "date": data_date_str,
+        "data_trade_date": data_date_str,
+        "prediction_trade_date": str(run.get("prediction_trade_date") or "")[:10],
+        "run_id": selected_run_id,
+        "model_id": str(run.get("model_id") or ""),
+        "status": str(run.get("status") or ""),
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "items": items,
+    }
+
+
 @router.get(
     "/inference/stock/{symbol}/history", summary="查询单只股票历史推理分数（用户态）"
 )

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "quantmindoss"
-version = "0.1.3"
+version = "0.1.4"
 description = "QuantMind OpenAPI SDK: news sentiment, model inference results, paper-trading positions"
 readme = "README.md"
 requires-python = ">=3.10"

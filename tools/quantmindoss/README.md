@@ -38,6 +38,7 @@ for art in qm.news.iter_sentiment(tickers="600036.SH", page_size=100):
 qm.inference.get_latest()                    # 当前生效批次
 qm.inference.get_run("20261010_xxxx")        # 批次明细 signals[]
 qm.inference.get_latest_signals()            # 一步拿当前信号列表
+qm.inference.get_daily_signals("2026-12-16") # 按数据日 T 读取当日历史信号
 qm.inference.get_stock_history("600036.SH", days=180)
 
 # 3. 模拟盘持仓
@@ -56,6 +57,7 @@ qm.paper.get_positions(market="CN")          # CN/HK/US/FUTURES/CRYPTO
 | inference | `list_batches(model_id, status, page, page_size)` | 批量推理历史 |
 | inference | `get_run(run_id)` | 批次明细 + items 信号 |
 | inference | `get_latest_signals(model_id)` | 当前信号列表（两次请求合并） |
+| inference | `get_daily_signals(date, model_id, run_id, page, page_size)` | 按数据日 T 读取每日历史信号截面 |
 | inference | `get_stock_history(symbol, days, model_id, end_date)` | 个股历史分数 |
 | paper | `get_positions(market)` | 模拟盘账户 + 持仓 |
 

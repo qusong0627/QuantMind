@@ -6,12 +6,15 @@ OpenAPI (SDK) 只读网关
 （`backend/services/api/user_app/middleware/openapi_auth.py`），
 与浏览器 JWT 会话隔离。
 
-v1 共 7 个接口：
+v1 共 10 个接口：
   POST /auth/token                AK/SK 兑换访问令牌（无需鉴权）
   GET  /news/sentiment            系统新闻情绪（scope: news.read）
   GET  /news/stats                情绪标签统计（scope: news.read）
   GET  /inference/latest          当前生效推理批次（scope: inference.read）
+  GET  /inference/models          用户训练模型列表（scope: inference.read）
+  GET  /inference/batches         批量推理历史（scope: inference.read）
   GET  /inference/runs/{run_id}   推理批次明细/信号（scope: inference.read）
+  GET  /inference/signals         按日期读取每日历史信号（scope: inference.read）
   GET  /inference/stock/{symbol}/history  个股历史分数（scope: inference.read）
   GET  /paper/positions            模拟盘持仓（scope: paper.read）
 
@@ -30,6 +33,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
 
 from backend.services.api.routers.model_training import (
+    get_daily_inference_signals,
     get_model_inference_latest,
     get_model_inference_run_detail,
     get_stock_inference_history,
@@ -169,6 +173,31 @@ async def open_stock_history(
     user: dict = Depends(require_openapi_scope(SCOPE_INFERENCE_READ)),
 ):
     return _ok(await get_stock_inference_history(symbol, days, model_id, end_date, user))
+
+
+@router.get("/inference/signals", summary="按日期读取每日历史信号（SDK）")
+async def open_daily_signals(
+    date_str: str = Query(
+        ...,
+        alias="date",
+        description="数据日（data_trade_date）YYYY-MM-DD",
+    ),
+    model_id: str | None = Query(None, description="模型ID，缺省用默认模型"),
+    run_id: str | None = Query(None, description="显式指定推理批次"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(200, ge=1, le=1000),
+    user: dict = Depends(require_openapi_scope(SCOPE_INFERENCE_READ)),
+):
+    return _ok(
+        await get_daily_inference_signals(
+            date_str=date_str,
+            model_id=model_id,
+            run_id=run_id,
+            page=page,
+            page_size=page_size,
+            current_user=user,
+        )
+    )
 
 
 @router.get("/inference/models", summary="用户训练模型列表（SDK）")

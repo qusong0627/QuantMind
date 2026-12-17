@@ -57,6 +57,33 @@ class InferenceResource:
             params={"days": days, "model_id": model_id, "end_date": end_date},
         )
 
+    def get_daily_signals(
+        self,
+        date: str,
+        model_id: str | None = None,
+        run_id: str | None = None,
+        page: int = 1,
+        page_size: int = 200,
+    ) -> dict[str, Any]:
+        """按数据日 T 读取每日历史信号截面。date 格式 YYYY-MM-DD
+        （对应 qm_model_inference_runs.data_trade_date，不是 T+1 生效日）。
+
+        model_id 缺省按用户默认模型解析；run_id 可显式指定批次。
+        返回 {date, data_trade_date, prediction_trade_date, run_id,
+        model_id, status, total, page, page_size, items[]}，
+        items 按 fusion_score 降序，symbol 已归一为后缀式并带 display_rank。"""
+        return self._c._request(
+            "GET",
+            "/api/v1/open/inference/signals",
+            params={
+                "date": date,
+                "model_id": model_id,
+                "run_id": run_id,
+                "page": page,
+                "page_size": page_size,
+            },
+        )
+
     def get_latest_signals(self, model_id: str | None = None) -> list[dict[str, Any]]:
         """便捷方法：当前生效批次的信号列表（latest → run 明细一次取全）。
 

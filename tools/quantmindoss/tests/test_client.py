@@ -106,6 +106,37 @@ def test_get_latest_signals_reads_items():
     assert [s["display_rank"] for s in sigs] == [1, 2]
 
 
+def test_get_daily_signals():
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v1/open/auth/token":
+            return httpx.Response(200, json={"code": 200, "message": "ok", "data": {"token": "T", "token_type": "bearer", "expires_in": 1, "scopes": []}})
+        if request.url.path == "/api/v1/open/inference/signals":
+            seen.update(dict(request.url.params))
+            return httpx.Response(200, json={"code": 200, "message": "ok", "data": {
+                "date": "2026-12-16",
+                "data_trade_date": "2026-12-16",
+                "prediction_trade_date": "2026-12-17",
+                "run_id": "r1",
+                "model_id": "m1",
+                "status": "completed",
+                "total": 1,
+                "page": 1,
+                "page_size": 200,
+                "items": [{"symbol": "600036.SH", "fusion_score": 0.5, "display_rank": 1}],
+            }})
+        return httpx.Response(404, json={"code": 404, "message": "no"})
+
+    qm = _client(handler)
+    data = qm.inference.get_daily_signals("2026-12-16", model_id="m1", page_size=500)
+    assert seen["date"] == "2026-12-16"
+    assert seen["model_id"] == "m1"
+    assert seen["page_size"] == "500"
+    assert data["prediction_trade_date"] == "2026-12-17"
+    assert data["items"][0]["symbol"] == "600036.SH"
+
+
 def test_list_models_and_batches():
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/api/v1/open/auth/token":
