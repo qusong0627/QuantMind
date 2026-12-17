@@ -77,8 +77,6 @@ class SimpleBroker:
         self._stop_loss: dict[str, float] = {}
         self._take_profit: dict[str, float] = {}
         self._max_hold_days: dict[str, int] = {}
-        self._account_stop_loss: float | None = None
-        self._account_halted: bool = False
 
     # ------------------------------------------------------------------
     # Pricing helpers
@@ -339,36 +337,13 @@ class SimpleBroker:
                 self._take_profit[sym] = float(value)
             elif kind == "max_holding_days" and sym is not None:
                 self._max_hold_days[sym] = int(value)
-            elif kind == "account_stop_loss":
-                self._account_stop_loss = float(value)
 
     def _enforce_risk(self, today: pd.Timestamp) -> list[tuple[str, str, int, float, str, dict[str, Any]]]:
         """Return forced-sell orders for any holding that breached a rule.
 
         Sells use today's close as the trigger price; subject to T+1 (sellable_qty).
         """
-        if self._account_halted:
-            return []
         forced: list[tuple[str, str, int, float, str, dict[str, Any]]] = []
-
-        # Account-level stop loss check first
-        if self._account_stop_loss is not None and self._initial_cash > 0:
-            equity = self._equity_now(today)
-            ret = equity / self._initial_cash - 1
-            if ret <= self._account_stop_loss:
-                self._account_halted = True
-                for sym, h in list(self._holdings.items()):
-                    sellable = h.sellable_qty(today)
-                    if sellable <= 0:
-                        continue
-                    price = self._close(sym, today)
-                    if price is None:
-                        continue
-                    forced.append(
-                        ("sell", sym, sellable, price, "account_stop_loss",
-                         {"account_ret": ret, "threshold": self._account_stop_loss})
-                    )
-                return forced
 
         for sym, h in list(self._holdings.items()):
             sellable = h.sellable_qty(today)
@@ -430,16 +405,15 @@ class SimpleBroker:
             if sym not in self._holdings:
                 self._max_hold_days.pop(sym, None)
 
-        # 2) Resolve and execute user orders (skip if account-halted)
-        if not self._account_halted:
-            resolved = self._resolve_orders(orders, today)
-            # Sells before buys to free up cash
-            for side, sym, qty, price, reason, detail in resolved:
-                if side == "sell":
-                    self._execute_sell(sym, qty, price, today, reason, detail)
-            for side, sym, qty, price, reason, detail in resolved:
-                if side == "buy":
-                    self._execute_buy(sym, qty, price, today, reason, detail)
+        # 2) Resolve and execute user orders
+        resolved = self._resolve_orders(orders, today)
+        # Sells before buys to free up cash
+        for side, sym, qty, price, reason, detail in resolved:
+            if side == "sell":
+                self._execute_sell(sym, qty, price, today, reason, detail)
+        for side, sym, qty, price, reason, detail in resolved:
+            if side == "buy":
+                self._execute_buy(sym, qty, price, today, reason, detail)
 
         # Mark-to-market
         for h in self._holdings.values():

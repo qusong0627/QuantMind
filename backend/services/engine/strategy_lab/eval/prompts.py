@@ -76,8 +76,8 @@ PROMPT_DATASET: tuple[EvalPrompt, ...] = (
     # --- Risk control (4) ---
     EvalPrompt("p23", "risk", "单股止损 -8% 止盈 +15%，标的贵州茅台。",
                must_contain=("set_stop_loss", "set_take_profit")),
-    EvalPrompt("p24", "risk", "账户级止损 -20%，触发后清仓。",
-               must_contain=("set_account_stop_loss",)),
+    EvalPrompt("p24", "risk", "止损 -10%，并限制最长持仓 20 天。",
+               must_contain=("set_stop_loss", "set_max_holding_days")),
     EvalPrompt("p25", "risk", "最长持有 30 天，超期强制卖出。",
                must_contain=("set_max_holding_days",)),
     EvalPrompt("p26", "risk", "动态止损：跌破入场价 -10% 或盈利回撤超过最高点 5% 时卖出。",

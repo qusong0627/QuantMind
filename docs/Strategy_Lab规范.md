@@ -274,7 +274,6 @@ ctx.set_target_holdings([sym1, sym2], weight='equal',        # 横截面调仓
 ```python
 ctx.set_stop_loss(symbol, pct=-0.10)                  # 单股止损（相对成本）
 ctx.set_take_profit(symbol, pct=0.15)                 # 单股止盈
-ctx.set_account_stop_loss(pct=-0.20)                  # 账户级止损（净值）
 ctx.set_max_holding_days(symbol, days=30)             # 最大持有天数
 ```
 

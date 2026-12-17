@@ -76,7 +76,6 @@ def build_strategy_prompt(body: "GenerateRequest", dsl: str) -> str:
                     'n_drop': 5,
                     'rebalance_days': 3,
                     'max_leverage': 1.0,
-                    'account_stop_loss': 0.1,
                     'only_tradable': True,
                 }}
             }}

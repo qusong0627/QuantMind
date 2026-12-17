@@ -422,7 +422,6 @@ def test_dynamic_risk_degree_hook_applies_then_restores(monkeypatch):
     monkeypatch.setattr(rs.RedisRecordingStrategy, "init_redis", lambda self, kwargs: None)
     monkeypatch.setattr(rs.RedisRecordingStrategy, "init_dynamic_risk", lambda self, kwargs: None)
     monkeypatch.setattr(rs.TopkDropoutStrategy, "__init__", lambda self, *a, **k: None)
-    monkeypatch.setattr(rs.RedisRecordingStrategy, "check_account_stop_loss", lambda self: False)
     monkeypatch.setattr(
         rs.RedisRecordingStrategy,
         "trade_calendar",
@@ -652,9 +651,6 @@ def test_crash_buy_dip_enters_after_crash_without_lookahead(monkeypatch):
     monkeypatch.setattr(es.RedisCrashBuyDipStrategy, "init_redis", lambda self, kwargs: None)
     monkeypatch.setattr(
         es.RedisCrashBuyDipStrategy, "init_dynamic_risk", lambda self, kwargs: None
-    )
-    monkeypatch.setattr(
-        es.RedisCrashBuyDipStrategy, "check_account_stop_loss", lambda self: False
     )
 
     strategy = es.RedisCrashBuyDipStrategy(signal="$close", top_k=5, rebalance_days=1)

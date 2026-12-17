@@ -124,7 +124,6 @@ def get_strategy_config():
             "topk": 10,          # 持仓股票数量
             "n_drop": 0,         # 每次调仓最大替换数量（0 表示不设限制）
             "rebalance_days": 5, # 调仓周期（交易日）
-            "account_stop_loss": 0.1,  # 账户级止损（10%）
             "max_leverage": 1.0,       # 最大杠杆
             "only_tradable": True,     # 剔除停牌/涨跌停
         }

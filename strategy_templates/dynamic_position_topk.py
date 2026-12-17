@@ -12,7 +12,7 @@
 
 选股：
     保留 Top-K + n_drop 低换手轮动（n_drop=0 时只替换跌出榜单的持仓，正数限制替换数量），
-    并沿用涨跌停/停牌过滤与账户止损。
+    并沿用涨跌停/停牌过滤。
 
 均分口径：
     当日全部有预测股票的 pred 均值（与「大盘分析 → 全市场均分时序」一致，
@@ -79,8 +79,6 @@ class DynamicPositionTopkStrategy(RedisWeightStrategy):
     def generate_target_weight_position(
         self, score, current=None, trade_exchange=None, *args, **kwargs
     ):
-        if self.check_account_stop_loss():
-            return {}
         if score is None:
             return None
         if isinstance(score, pd.DataFrame):

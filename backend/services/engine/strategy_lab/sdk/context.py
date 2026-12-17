@@ -85,7 +85,7 @@ class OrderIntent:
 @dataclass
 class RiskRule:
     symbol: str | None
-    kind: str  # "stop_loss" / "take_profit" / "account_stop_loss" / "max_holding_days"
+    kind: str  # "stop_loss" / "take_profit" / "max_holding_days"
     value: float | int
 
 
@@ -437,11 +437,6 @@ class Context:
         self._risk_rules.append(RiskRule(symbol=symbol, kind="take_profit", value=pct))
         if symbol in self._positions:
             self._positions[symbol].take_profit_pct = pct
-
-    def set_account_stop_loss(self, pct: float) -> None:
-        if not (-0.99 < pct < 0):
-            raise ValueError(f"account_stop_loss pct must be in (-0.99, 0), got {pct}")
-        self._risk_rules.append(RiskRule(symbol=None, kind="account_stop_loss", value=pct))
 
     def set_max_holding_days(self, symbol: str, days: int) -> None:
         if not isinstance(days, int) or days <= 0:

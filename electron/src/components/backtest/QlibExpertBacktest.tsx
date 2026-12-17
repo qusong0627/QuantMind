@@ -633,7 +633,6 @@ Qlib 引擎会优先解析 STRATEGY_CONFIG 或 get_strategy_config()。
     - topk: 每期选股数量。
     - n_drop: 每期调仓数量，0 表示按全量调仓处理。
     - rebalance_days: 调仓周期（交易日）。
-    - account_stop_loss: 账户级硬止损线。
     - max_leverage: 最大杠杆倍数。
 
 2. 当前系统默认口径
@@ -667,7 +666,6 @@ def get_strategy_config():
             "n_drop": 0,
             "rebalance_days": 5,
             "max_leverage": 1.0,
-            "account_stop_loss": 0.1,
             "only_tradable": True,
         }
     }

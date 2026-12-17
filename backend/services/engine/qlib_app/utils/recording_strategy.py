@@ -53,6 +53,7 @@ _OUR_KWARGS = {
     "borrow_rate",
     "max_short_exposure",
     "max_leverage",
+    # 已下线的历史字段：仍 pop 忽略，避免旧策略配置传入时触发 BaseStrategy TypeError
     "account_stop_loss",
     # 调仓周期（各策略自行 pop 使用，不传给 BaseStrategy）
     "rebalance_days",
@@ -334,10 +335,8 @@ class DynamicRiskMixin:
         self.position_by_state = kwargs.pop("position_by_state", None)
         self.strategy_total_position = kwargs.pop("strategy_total_position", None)
         self.default_risk_degree = kwargs.pop("risk_degree", None)
-        self.account_stop_loss = float(kwargs.pop("account_stop_loss", 0.0))
+        kwargs.pop("account_stop_loss", None)  # 账户级清仓已下线，忽略旧配置
         self.max_leverage = float(kwargs.pop("max_leverage", 1.0))
-        self._is_account_stopped = False
-        self._initial_account_value = None
 
     def _market_state_risk_degree(self, trade_date):
         """按大盘状态序列算仓位；未配置动态仓位或该日无状态时返回 None。
@@ -371,115 +370,6 @@ class DynamicRiskMixin:
             except Exception:
                 pass
         return self._clamp(min(super().get_risk_degree(*args, **kwargs), self.max_leverage))
-
-    def reset_dynamic_risk(self):
-        """回测重置时清除止损状态和初始本金记录，避免跨轮次污染。"""
-        self._initial_account_value = None
-        self._is_account_stopped = False
-
-    def check_account_stop_loss(self):
-        """Check if the account value has dropped below the stop-loss threshold."""
-        if self._is_account_stopped:
-            return True
-
-        # 0.0 表示禁用
-        if self.account_stop_loss == 0.0:
-            return False
-
-        # 兼容三种格式：
-        #   负数回撤 (如 -0.2)     → 净值下跌 20%（跌破初始值 80%）时触发
-        #   正数回撤 (0 < x <= 0.5) → 如前端传入 0.1/0.2 表示最大亏损 10%/20%（跌破 90%/80%）触发
-        #   剩余净值比例 (0.5 < x < 1.0) → 兼容旧写法，如 0.8 表示跌破初始值 80% 时触发
-        if self.account_stop_loss < 0:
-            threshold_ratio = 1.0 + self.account_stop_loss  # -0.2 → 0.8
-        elif self.account_stop_loss <= 0.5:
-            threshold_ratio = 1.0 - self.account_stop_loss  # 0.2 → 0.8
-        else:
-            threshold_ratio = self.account_stop_loss  # 0.8 → 0.8
-
-        if threshold_ratio <= 0.0 or threshold_ratio >= 1.0:
-            return False
-
-        try:
-            pos_obj = None
-            if hasattr(self, "trade_position"):
-                tp = self.trade_position
-                if hasattr(tp, "get_current_position"):
-                    pos_obj = tp.get_current_position()
-                else:
-                    pos_obj = tp
-
-            if pos_obj is None:
-                return False
-
-            current_value = float(pos_obj.calculate_value())
-
-            if self._initial_account_value is None:
-                self._initial_account_value = current_value
-                return False
-
-            if current_value < self._initial_account_value * threshold_ratio:
-                StructuredTaskLogger(
-                    logger,
-                    "dynamic-risk",
-                    {
-                        "strategy": self.__class__.__name__,
-                        "backtest_id": getattr(self, "backtest_id", None),
-                    },
-                ).warning(
-                    "account_stop_loss_triggered",
-                    "Account stop-loss triggered",
-                    current_value=f"{current_value:,.0f}",
-                    threshold=f"{self._initial_account_value * threshold_ratio:,.0f}",
-                    initial=f"{self._initial_account_value:,.0f}",
-                    stop_loss=self.account_stop_loss,
-                )
-                self._is_account_stopped = True
-                return True
-        except Exception as e:
-            StructuredTaskLogger(
-                logger,
-                "dynamic-risk",
-                {
-                    "strategy": self.__class__.__name__,
-                    "backtest_id": getattr(self, "backtest_id", None),
-                },
-            ).debug("account_stop_loss_check_failed", "Failed to check account stop-loss", error=e)
-
-        return False
-
-    def _liquidate_all(self):
-        import logging
-
-        from qlib.backtest.decision import Order, OrderDir, TradeDecisionWO
-
-        StructuredTaskLogger(
-            logger,
-            "dynamic-risk",
-            {
-                "strategy": self.__class__.__name__,
-                "backtest_id": getattr(self, "backtest_id", None),
-            },
-        ).warning("liquidate_all", "Liquidating all positions due to account stop loss")
-        current_position = getattr(self, "trade_position", None)
-        orders = []
-        if current_position is not None:
-            current_stocks = current_position.get_stock_list()
-            trade_date = self._get_trade_date()
-            for stock in current_stocks:
-                amount = current_position.get_stock_amount(stock)
-                if abs(amount) > 1e-4:
-                    direction = OrderDir.SELL if amount > 0 else OrderDir.BUY
-                    orders.append(
-                        Order(
-                            stock_id=stock,
-                            amount=abs(amount),
-                            direction=direction,
-                            start_time=trade_date,
-                            end_time=trade_date,
-                        )
-                    )
-        return TradeDecisionWO(orders, self)
 
     def _get_trade_date(self):
         trade_step = getattr(self, "trade_step", None)
@@ -532,7 +422,6 @@ class DynamicRiskMixin:
         旧签名不接受该参数时自动降级重试。
         """
         self._qm_trade_step_counter = 0
-        self.reset_dynamic_risk()
         try:
             return super().reset(*args, **kwargs)
         except TypeError as exc:
@@ -925,15 +814,6 @@ class RedisRecordingStrategy(
         return max(0.0, min(1.0, float(adjusted)))
 
     def generate_trade_decision(self, execute_result=None):
-        # 0. 账户止损检查
-        if self.check_account_stop_loss():
-            StructuredTaskLogger(
-                logger,
-                "redis-recording-strategy",
-                {"rebalance_days": self.rebalance_days, "backtest_id": getattr(self, "backtest_id", None)},
-            ).info("account_stop_loss", "Account stop-loss triggered. Liquidating.")
-            return self._liquidate_all()
-
         # 调仓周期控制
         # trade_step 是 BaseStrategy 维护的当前步数索引
         trade_step = self._get_trade_step_safe() or 0
@@ -1112,14 +992,6 @@ class RedisWeightStrategy(
                 return super().reset()
 
     def generate_target_weight_position(self, score, current=None, trade_exchange=None, *args, **kwargs):
-        if self.check_account_stop_loss():
-            StructuredTaskLogger(
-                logger,
-                "redis-weight-strategy",
-                {"rebalance_days": self.rebalance_days, "backtest_id": getattr(self, "backtest_id", None)},
-            ).info("account_stop_loss", "Account stop-loss triggered. Target position is empty.")
-            return {}
-
         exchange = trade_exchange or getattr(self, "trade_exchange", None)
         t_start = kwargs.get("trade_start_time") or kwargs.get("t_start")
         t_end = kwargs.get("trade_end_time") or kwargs.get("t_end") or t_start

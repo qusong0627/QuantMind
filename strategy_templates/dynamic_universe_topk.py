@@ -111,8 +111,6 @@ class DynamicUniverseTopkStrategy(RedisWeightStrategy):
     def generate_target_weight_position(
         self, score, current=None, trade_exchange=None, *args, **kwargs
     ):
-        if self.check_account_stop_loss():
-            return {}
         if score is None:
             return None
         if isinstance(score, pd.DataFrame):

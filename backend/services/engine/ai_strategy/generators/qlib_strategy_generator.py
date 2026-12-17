@@ -553,7 +553,6 @@ class QlibStrategyTemplates:
         n_drop = parameters.get("n_drop", {}).get("value", 5) if isinstance(parameters.get("n_drop"), dict) else 5
         rebalance_days = parameters.get("rebalance_days", {}).get("value", 3) if isinstance(parameters.get("rebalance_days"), dict) else 3
         risk_mgmt = requirement.get("risk_management", {})
-        account_stop_loss = risk_mgmt.get("account_stop_loss", 0.1)
         max_leverage = risk_mgmt.get("max_leverage", 1.0)
 
         # 自定义参数注入（用于需要自定义逻辑时）
@@ -590,7 +589,6 @@ def get_strategy_config():
             "n_drop": {n_drop},
             "rebalance_days": {rebalance_days},
             "max_leverage": {max_leverage},
-            "account_stop_loss": {account_stop_loss},
             "only_tradable": True,
         }}
     }}
@@ -612,7 +610,6 @@ STRATEGY_CONFIG = get_strategy_config()
         min_score = parameters.get("min_score", {}).get("value", 0.01) if isinstance(parameters.get("min_score"), dict) else 0.01
         max_weight = parameters.get("max_weight", {}).get("value", 0.1) if isinstance(parameters.get("max_weight"), dict) else 0.1
         rebalance_days = parameters.get("rebalance_days", {}).get("value", 3) if isinstance(parameters.get("rebalance_days"), dict) else 3
-        account_stop_loss = risk_mgmt.get("account_stop_loss", 0.1)
         max_leverage = risk_mgmt.get("max_leverage", 1.0)
 
         code = f'''"""
@@ -634,7 +631,6 @@ def get_strategy_config():
             "max_weight": {max_weight},
             "rebalance_days": {rebalance_days},
             "max_leverage": {max_leverage},
-            "account_stop_loss": {account_stop_loss},
             "only_tradable": True,
         }}
     }}
@@ -656,7 +652,6 @@ STRATEGY_CONFIG = get_strategy_config()
         topk = parameters.get("topk", {}).get("value", 50) if isinstance(parameters.get("topk"), dict) else 50
         n_drop = parameters.get("n_drop", {}).get("value", 5) if isinstance(parameters.get("n_drop"), dict) else 5
         rebalance_days = parameters.get("rebalance_days", {}).get("value", 3) if isinstance(parameters.get("rebalance_days"), dict) else 3
-        account_stop_loss = risk_mgmt.get("account_stop_loss", 0.1)
         max_leverage = risk_mgmt.get("max_leverage", 1.0)
 
         # 生成自定义参数赋值代码
@@ -718,7 +713,6 @@ def get_strategy_config():
             "n_drop": {n_drop},
             "rebalance_days": {rebalance_days},
             "max_leverage": {max_leverage},
-            "account_stop_loss": {account_stop_loss},
             "only_tradable": True,
         }}
     }}

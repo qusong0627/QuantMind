@@ -1,8 +1,7 @@
 """多空 TopK 策略逻辑回归护栏测试：
 1. 两融标的池缺失 margin.txt 时回退 csi800.txt，且代码大小写无关；
 2. 选股先过滤（停牌/涨跌停/非两融）后补位取满 topk / short_topk；
-3. 多空敞口不做 current_equity/initial_capital 二次缩放，亏损时保持市场中性，max_short_exposure 与 max_leverage 等比缩放；
-4. account_stop_loss 兼容 0.2（正回撤）、-0.2（负回撤）、0.8（剩余净值比例）。
+3. 多空敞口不做 current_equity/initial_capital 二次缩放，亏损时保持市场中性，max_short_exposure 与 max_leverage 等比缩放。
 """
 
 from __future__ import annotations
@@ -38,9 +37,6 @@ def _make_strategy(**kwargs):
     strat.max_short_exposure = kwargs.get("max_short_exposure", None)
     strat.margin_stock_pool = kwargs.get("margin_stock_pool", None)
     strat.max_leverage = float(kwargs.get("max_leverage", 2.0))
-    strat.account_stop_loss = float(kwargs.get("account_stop_loss", 0.0))
-    strat._is_account_stopped = False
-    strat._initial_account_value = None
     strat.backtest_id = "test-ls"
     return strat
 
@@ -115,24 +111,6 @@ def test_exposure_stays_market_neutral_under_drawdown(monkeypatch):
     short_sum = sum(-v for v in weights.values() if v < 0)
     assert long_sum == pytest.approx(1.0, abs=1e-6)
     assert short_sum == pytest.approx(0.8, abs=1e-6)
-
-
-@pytest.mark.parametrize(
-    "stop_loss,equity,expected",
-    [
-        (0.2, 850_000.0, False),
-        (0.2, 790_000.0, True),   # 正回撤 0.2 -> 亏超 20% 触发（原 Bug 要亏 80% 才触发）
-        (-0.2, 790_000.0, True),  # 负回撤 -0.2 -> 同样亏超 20% 触发
-        (0.8, 790_000.0, True),   # 兼容旧剩余净值比例 0.8
-        (0.0, 100_000.0, False),  # 禁用
-    ],
-)
-def test_account_stop_loss_semantics(monkeypatch, stop_loss, equity, expected):
-    strat = _make_strategy(account_stop_loss=stop_loss)
-    strat._initial_account_value = 1_000_000.0
-    pos = SimpleNamespace(calculate_value=lambda: equity)
-    monkeypatch.setattr(es.RedisLongShortTopkStrategy, "trade_position", property(lambda self: pos))
-    assert strat.check_account_stop_loss() is expected
 
 
 def test_build_margin_instruments_loose_intervals(tmp_path):

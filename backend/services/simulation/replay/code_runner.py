@@ -569,7 +569,7 @@ def _enforce_sdk_risk(
 ) -> tuple[list[Any], bool]:
     """执行 ctx 注册的风险规则，返回 (强制卖单, 是否熔断后跳过用户单)。
 
-    口径对齐 SimpleBroker._enforce_risk：收盘价触发；账户熔断后只出不进。
+    口径对齐 SimpleBroker._enforce_risk：收盘价触发；账户级熔断已下线， halted 恒为 False。
     """
     from backend.services.simulation.services.rebalance_calculator import Order
     from backend.shared.stock_utils import StockCodeUtil
@@ -582,7 +582,6 @@ def _enforce_sdk_risk(
     stop_loss: dict[str, float] = {}
     take_profit: dict[str, float] = {}
     max_hold: dict[str, int] = {}
-    acct_sl = None
     for r in rules or []:
         kind = getattr(r, "kind", None)
         sym = getattr(r, "symbol", None)
@@ -590,9 +589,7 @@ def _enforce_sdk_risk(
             val = float(getattr(r, "value", 0))
         except (TypeError, ValueError):
             continue
-        if kind == "account_stop_loss":
-            acct_sl = val
-        elif sym:
+        if sym:
             try:
                 sfx = StockCodeUtil.to_suffix(str(sym))
             except Exception:
@@ -608,7 +605,6 @@ def _enforce_sdk_risk(
                     pass
 
     forced: list[Any] = []
-    halted = False
     positions = account_data.get("positions") or {}
 
     def _close(sfx: str) -> float | None:
@@ -620,27 +616,6 @@ def _enforce_sdk_risk(
         except (TypeError, ValueError):
             return None
         return v if v > 0 else None
-
-    if acct_sl is not None:
-        try:
-            init_cash = float(getattr(ctx, "cash", 0) or 0)
-        except (TypeError, ValueError):
-            init_cash = 0.0
-        if init_cash > 0 and _equity_now(account_data, bars) / init_cash - 1 <= acct_sl:
-            halted = True
-            for sym, pos in positions.items():
-                try:
-                    sfx = StockCodeUtil.to_suffix(sym)
-                except Exception:
-                    continue
-                px = _close(sfx)
-                try:
-                    vol = int(float(pos.get("volume") or 0))
-                except (TypeError, ValueError):
-                    vol = 0
-                if vol > 0 and px:
-                    forced.append(Order(symbol=sfx, side="SELL", quantity=vol, price=px, reason="account_stop_loss"))
-            return forced, True
 
     for sym, pos in positions.items():
         try:
@@ -671,7 +646,7 @@ def _enforce_sdk_risk(
                 pass
         if hit:
             forced.append(Order(symbol=sfx, side="SELL", quantity=vol, price=px, reason="sdk_risk"))
-    return forced, halted
+    return forced, False
 
 
 def run_code_day(
@@ -685,7 +660,7 @@ def run_code_day(
 
     - info 含 ``signal_count``（= orders 数，供 DayResult 口径对齐）、
       ``pool_id``、``hook_error``（hook 异常只记日志不断流，与 loop 一致）。
-    - 用户单被账户熔断跳过时 info 置 ``halted=True``。
+    - 账户级熔断已下线，info 中 ``halted`` 恒为 False。
     """
     from backend.services.engine.strategy_lab.sdk.bar import Bar
 

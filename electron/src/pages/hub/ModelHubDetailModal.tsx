@@ -681,9 +681,8 @@ export const ModelHubDetailModal: React.FC<ModelHubDetailModalProps> = ({
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-slate-400">账户止损 / 基准</div>
+                <div className="text-[11px] text-slate-400">基准指数</div>
                 <div className="font-semibold text-slate-800 mt-0.5 font-mono">
-                  {evalParams.account_stop_loss ? fmtPct(evalParams.account_stop_loss, 0) : '关闭'} ·{' '}
                   {String(evalParams.benchmark || 'SH000300').toUpperCase()}
                 </div>
               </div>

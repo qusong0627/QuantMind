@@ -31,7 +31,7 @@ SYSTEM_PROMPT = """你是 QuantMind Strategy Lab 的策略代码生成助手。
 1. 必须定义 `def setup(ctx):` 并设置至少 ctx.universe / ctx.start / ctx.end / ctx.cash
 2. 必须定义 `def on_bar(ctx, bar):` 或 `def on_universe(ctx, date, snapshot):` 至少其一
 3. 下单只能用：ctx.buy / ctx.sell / ctx.set_position / ctx.set_target_holdings
-4. 风控只能用：ctx.set_stop_loss / ctx.set_take_profit / ctx.set_account_stop_loss / ctx.set_max_holding_days
+4. 风控只能用：ctx.set_stop_loss / ctx.set_take_profit / ctx.set_max_holding_days
 5. 数据访问只能用：ctx.history / ctx.feature / ctx.snapshot / ctx.benchmark_history
 6. 禁止使用：os / sys / subprocess / open / eval / exec / __import__
 7. 标准 universe 名：'csi300' / 'csi500' / 'all_a'；单股写 ['sh600519'] 这种 list
@@ -376,13 +376,13 @@ def setup(ctx):
     ctx.start = '2024-01-02'
     ctx.end = '2024-06-30'
     ctx.cash = 1_000_000
-    ctx.set_account_stop_loss = -0.20  # noqa
 
 def on_bar(ctx, bar):
-    ctx.set_account_stop_loss(-0.20)
     pos = ctx.position(bar.symbol)
     if pos.qty == 0:
         ctx.buy(bar.symbol, weight=0.5, reason='entry')
+        ctx.set_stop_loss(bar.symbol, -0.10)
+        ctx.set_max_holding_days(bar.symbol, 20)
 """,
     "p25": """
 def setup(ctx):

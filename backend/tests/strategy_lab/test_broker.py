@@ -303,23 +303,6 @@ def test_max_holding_days_enforces_exit():
     assert len(sells) == 1
 
 
-def test_account_stop_loss_halts_trading():
-    from backend.services.engine.strategy_lab.sdk.context import RiskRule
-    ctx = _setup_ctx()
-    p = _decline_provider()
-    b = SimpleBroker(ctx=ctx, provider=p, cash=1_000_000)
-    cal = pd.date_range("2025-01-02", periods=10, freq="B")
-    b.process_day(cal[0], [OrderIntent(symbol="A", side="buy", weight=0.95)])
-    b.register_risk_rules([RiskRule(symbol=None, kind="account_stop_loss", value=-0.20)])
-    for i in range(1, len(cal)):
-        b.process_day(cal[i], [OrderIntent(symbol="A", side="buy", weight=0.95)])
-    halted_sells = [t for t in b.trades if t.reason == "account_stop_loss"]
-    assert len(halted_sells) >= 1
-    # After halt, no new buys
-    later_buys = [t for t in b.trades if t.direction == "BUY" and t.reason == "account_stop_loss"]
-    assert len(later_buys) == 0
-
-
 def test_no_risk_rule_no_forced_sell():
     ctx = _setup_ctx()
     p = _decline_provider()

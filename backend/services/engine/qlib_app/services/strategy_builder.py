@@ -208,7 +208,6 @@ class TopkDropoutBuilder(StrategyBuilder):
                 "topk": request.strategy_params.topk,
                 "n_drop": request.strategy_params.n_drop,
                 "rebalance_days": request.strategy_params.rebalance_days,
-                "account_stop_loss": request.strategy_params.account_stop_loss,
                 "max_leverage": request.strategy_params.max_leverage,
                 **market_state_kwargs,
                 **self._get_redis_config(backtest_id),
@@ -235,7 +234,6 @@ class WeightStrategyBuilder(StrategyBuilder):
                 "min_score": request.strategy_params.min_score,
                 "max_weight": request.strategy_params.max_weight,
                 "rebalance_days": request.strategy_params.rebalance_days,
-                "account_stop_loss": request.strategy_params.account_stop_loss,
                 "max_leverage": request.strategy_params.max_leverage,
                 **market_state_kwargs,
                 **self._get_redis_config(backtest_id),
@@ -267,7 +265,6 @@ class SimpleTopkBuilder(StrategyBuilder):
                 "topk": request.strategy_params.topk,
                 "n_drop": request.strategy_params.n_drop,
                 "rebalance_days": request.strategy_params.rebalance_days,
-                "account_stop_loss": request.strategy_params.account_stop_loss,
                 "max_leverage": request.strategy_params.max_leverage,
                 **market_state_kwargs,
                 **self._get_redis_config(backtest_id),
@@ -299,7 +296,6 @@ class DeepTimeSeriesBuilder(StrategyBuilder):
                 "topk": request.strategy_params.topk,
                 "n_drop": request.strategy_params.n_drop,
                 "rebalance_days": request.strategy_params.rebalance_days,
-                "account_stop_loss": request.strategy_params.account_stop_loss,
                 "max_leverage": request.strategy_params.max_leverage,
                 **market_state_kwargs,
                 **self._get_redis_config(backtest_id),
@@ -331,7 +327,6 @@ class AdaptiveDriftBuilder(StrategyBuilder):
                 "n_drop": request.strategy_params.n_drop,
                 "drop_thresh": 30,
                 "rebalance_days": request.strategy_params.rebalance_days,
-                "account_stop_loss": request.strategy_params.account_stop_loss,
                 "max_leverage": request.strategy_params.max_leverage,
                 **market_state_kwargs,
                 **self._get_redis_config(backtest_id),
@@ -435,7 +430,6 @@ class CustomStrategyBuilder(StrategyBuilder):
                         "borrow_rate",
                         "max_short_exposure",
                         "max_leverage",
-                        "account_stop_loss",
                     ]
                     # 调仓周期属于平台关键业务参数：即使用户代码中未显式声明，也应透传给支持 **kwargs 的策略。
                     force_passthrough_ui_params = {"rebalance_days"}
@@ -501,7 +495,6 @@ class CustomStrategyBuilder(StrategyBuilder):
                     "borrow_rate",
                     "max_short_exposure",
                     "max_leverage",
-                    "account_stop_loss",
                 ]
                 for key in ui_params:
                     val = getattr(request.strategy_params, key, None)
@@ -832,7 +825,6 @@ class StopLossBuilder(StrategyBuilder):
                 "rebalance_days": request.strategy_params.rebalance_days,
                 "stop_loss": request.strategy_params.stop_loss,
                 "take_profit": request.strategy_params.take_profit,
-                "account_stop_loss": request.strategy_params.account_stop_loss,
                 "max_leverage": request.strategy_params.max_leverage,
                 **market_state_kwargs,
                 **self._get_redis_config(backtest_id),
@@ -873,7 +865,6 @@ class LongShortTopkBuilder(StrategyBuilder):
                 "max_short_exposure": request.strategy_params.max_short_exposure,
                 "margin_stock_pool": request.strategy_params.margin_stock_pool,
                 "rebalance_days": request.strategy_params.rebalance_days,
-                "account_stop_loss": request.strategy_params.account_stop_loss,
                 "max_leverage": request.strategy_params.max_leverage,
                 **market_state_kwargs,
                 **self._get_redis_config(backtest_id),
@@ -913,7 +904,6 @@ class CrashBuyDipBuilder(StrategyBuilder):
                 "crash_threshold_pct": 0.025,
                 "max_wait_days": 3,
                 "benchmark": request.benchmark or "000300.SH",
-                "account_stop_loss": request.strategy_params.account_stop_loss,
                 "max_leverage": request.strategy_params.max_leverage,
                 **market_state_kwargs,
                 **self._get_redis_config(backtest_id),

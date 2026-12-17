@@ -239,7 +239,6 @@ class RedisTopkStrategy(DynamicRiskMixin, RankedTopkStrategy, RedisLoggerMixin):
     def reset(self, *args, **kwargs):
         """兼容 qlib reset 签名差异（level_infra/common_infra/trade_exchange）。"""
         self._current_step = 0
-        self.reset_dynamic_risk()
         try:
             return super().reset(*args, **kwargs)
         except TypeError as exc:
@@ -270,14 +269,6 @@ class RedisTopkStrategy(DynamicRiskMixin, RankedTopkStrategy, RedisLoggerMixin):
             raise
 
     def generate_trade_decision(self, execute_result=None):
-        if hasattr(self, "check_account_stop_loss") and self.check_account_stop_loss():
-            StructuredTaskLogger(
-                logger,
-                "redis-topk-strategy",
-                {"backtest_id": getattr(self, "backtest_id", None)},
-            ).info("account_stop_loss", "Account stop-loss triggered. Liquidating.")
-            return self._liquidate_all()
-
         # 调仓周期控制
         if self.rebalance_days > 1:
             try:
@@ -382,8 +373,6 @@ class RedisMomentumStrategy(RedisTopkStrategy):
             return pd.Series(0.0, index=stocks)
 
     def generate_target_weight_position(self, score, current=None, trade_exchange=None, *args, **kwargs):
-        if self.check_account_stop_loss():
-            return {}
         if score is None or score.empty:
             return {}
         if isinstance(score, pd.DataFrame):
@@ -518,7 +507,6 @@ class RedisLongShortTopkStrategy(DynamicRiskMixin, WeightStrategyBase, RedisLogg
     def reset(self, *args, **kwargs):
         self._qm_trade_step_counter = 0
         self._initial_capital = None
-        self.reset_dynamic_risk()
         try:
             return super().reset(*args, **kwargs)
         except TypeError as exc:
@@ -650,14 +638,6 @@ class RedisLongShortTopkStrategy(DynamicRiskMixin, WeightStrategyBase, RedisLogg
         return weights[weights > 0]
 
     def generate_target_weight_position(self, score, current=None, trade_exchange=None, *args, **kwargs):
-        if hasattr(self, "check_account_stop_loss") and self.check_account_stop_loss():
-            StructuredTaskLogger(
-                logger,
-                "redis-long-short-topk",
-                {"backtest_id": getattr(self, "backtest_id", None)},
-            ).info("account_stop_loss", "Account stop-loss triggered. Target position is empty.")
-            return {}
-
         if current is None and args:
             current = args[0]
         if trade_exchange is None and len(args) > 1:
@@ -779,14 +759,6 @@ class RedisLongShortTopkStrategy(DynamicRiskMixin, WeightStrategyBase, RedisLogg
             raise
 
     def generate_trade_decision(self, execute_result=None):
-        if hasattr(self, "check_account_stop_loss") and self.check_account_stop_loss():
-            StructuredTaskLogger(
-                logger,
-                "redis-long-short-topk",
-                {"backtest_id": getattr(self, "backtest_id", None)},
-            ).warning("account_stop_loss", "Account stop-loss triggered. Liquidating.")
-            return self._liquidate_all()
-
         if not self._should_rebalance(self.rebalance_days):
             return TradeDecisionWO([], self)
         return self._safe_generate_trade_decision(execute_result)
@@ -848,14 +820,6 @@ class RedisSectorRotationStrategy(DynamicRiskMixin, RankedTopkStrategy, RedisLog
         super().__init__(*args, **kwargs)
 
     def generate_trade_decision(self, execute_result=None):
-        if hasattr(self, "check_account_stop_loss") and self.check_account_stop_loss():
-            StructuredTaskLogger(
-                logger,
-                "redis-sector-rotation",
-                {"backtest_id": getattr(self, "backtest_id", None)},
-            ).info("account_stop_loss", "Account stop-loss triggered. Liquidating.")
-            return self._liquidate_all()
-
         return super().generate_trade_decision(execute_result)
 
     def _get_sector_momentum(self, trade_date) -> list[str]:
@@ -908,14 +872,6 @@ class RedisStopLossStrategy(DynamicRiskMixin, RankedTopkStrategy, RedisLoggerMix
         super().__init__(*args, **kwargs)
 
     def generate_trade_decision(self, execute_result=None):
-        if hasattr(self, "check_account_stop_loss") and self.check_account_stop_loss():
-            StructuredTaskLogger(
-                logger,
-                "redis-stop-loss",
-                {"backtest_id": getattr(self, "backtest_id", None)},
-            ).info("account_stop_loss", "Account stop-loss triggered. Liquidating.")
-            return self._liquidate_all()
-
         # 1. 更新持仓成本 (利用上一步的执行结果)
         # execute_result 结构: [(Order, trade_val, trade_cost, trade_price), ...]
         if execute_result:
@@ -1313,11 +1269,9 @@ class RedisCrashBuyDipStrategy(DynamicRiskMixin, WeightStrategyBase, RedisLogger
 
         返回值语义（qlib WeightStrategyBase + OrderGenWOInteract）：
         - None           → 不产生任何委托，维持现有持仓；
-        - {}             → 目标持仓为空 → 清仓（账户止损分支沿用平台惯例）；
+        - {}             → 目标持仓为空 → 清仓；
         - {stock: weight} → 目标权重。
         """
-        if self.check_account_stop_loss():
-            return {}
         self._ensure_initialized()
         td = self._get_trade_date(trade_start_time)
         if td is None or not self._all_dates:
@@ -1389,7 +1343,6 @@ class RedisCrashBuyDipStrategy(DynamicRiskMixin, WeightStrategyBase, RedisLogger
         self._positions.clear()
         self._entered_crashes.clear()
         self._qm_trade_step_counter = 0
-        self.reset_dynamic_risk()
         try:
             return super().reset(*args, **kwargs)
         except TypeError as exc:

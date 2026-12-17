@@ -446,7 +446,7 @@ export const ModelHubPage: React.FC = () => {
               </div>
               <div>
                 <span className="font-bold text-slate-800">4. 真实交易成本：</span>
-                含 A 股标准佣金（万 2.5，最低 5 元）、卖出印花税（万 5）、过户费及万 5 冲击滑点；评估期关闭账户 20% 强制清仓线以完整反映策略走势。
+                含 A 股标准佣金（万 2.5，最低 5 元）、卖出印花税（万 5）、过户费及万 5 冲击滑点，按统一标准回测口径评估。
               </div>
               <div className="pt-1 border-t border-slate-100 text-[11px] text-slate-400">
                 为保证横向可比，创作者上传时不采信自跑回测数据，所有广场回测指标与净值曲线均由平台统一回测生成。

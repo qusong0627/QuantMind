@@ -253,14 +253,6 @@ def test_set_take_profit_range():
         c.set_take_profit("x", -0.10)
 
 
-def test_account_stop_loss():
-    c = Context()
-    c.set_account_stop_loss(-0.20)
-    r = c._drain_risk_rules()[0]
-    assert r.kind == "account_stop_loss"
-    assert r.symbol is None
-
-
 def test_max_holding_days():
     c = Context()
     c.set_max_holding_days("SH600036", 30)

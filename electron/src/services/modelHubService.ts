@@ -15,7 +15,6 @@ export interface HubEvaluationMeta {
     topk?: number;
     n_drop?: number;
     rebalance_days?: number;
-    account_stop_loss?: number;
     initial_capital?: number;
     benchmark?: string;
     universe?: string;
