@@ -3,7 +3,7 @@
 #
 # 产物（默认输出到 $QUANTMIND_PKG_OUT_DIR）：
 #   images.tar.zst                全套镜像（含本机定制 qwenpaw，加载后禁止 pull 覆盖）
-#   data-system.tar.zst           业务数据 + 模型 + Qlib（staging 布局：data/ models/ db/qlib_data/）
+#   data-system.tar.zst           业务数据 + FinBERT + Qlib（staging 布局：data/ models/finbert-zh-base/ db/qlib_data/；不含用户模型 models/users）
 #   postgres-all.sql.zst          pg_dumpall 全库（含角色，恢复侧无 -d 直灌 psql）
 #   quantmind_qwenpaw-{data,secrets,backups,shared}.tar.zst  QwenPaw 卷（本包为必选项）
 #   images.list / README.txt / SHA256SUMS
@@ -50,6 +50,7 @@ QWENPAW_VOLUMES=(data secrets backups shared)
 DATA_EXCLUDES=(
     quantdb quantfutures qlib
     alpha_agent_logs backups training_jobs market-analysis backtest_results
+    eval_work
 )
 read -r -a EXTRA_EXCLUDES <<<"${QUANTMIND_PKG_EXTRA_EXCLUDES:-}"
 DATA_EXCLUDES+=("${EXTRA_EXCLUDES[@]:-}")
@@ -171,7 +172,7 @@ save_images() {
 }
 
 build_data_system() {
-    log '步骤 2/6：组装业务数据包 staging（data + models + db/qlib_data）'
+    log '步骤 2/6：组装业务数据包 staging（data + FinBERT + db/qlib_data）'
     if reuse_ok data-system.tar.zst; then
         log '复用已校验的 data-system.tar.zst（跳过 staging 组装）'
         return 0
@@ -179,14 +180,17 @@ build_data_system() {
     local p="$PROJECT_DIR"
     [[ -f "$p/data/qlib/cn_data/calendars/day.txt" ]] ||
         die "源服务器缺少规范 Qlib 目录 data/qlib/cn_data（先完成数据同步再打包）"
+    [[ -d "$p/models/finbert-zh-base" ]] ||
+        die "源服务器缺少 FinBERT 目录 models/finbert-zh-base（先执行 backend/scripts/download_finbert.py）"
     rm -rf "$STAGING"
-    mkdir -p "$STAGING/data" "$STAGING/models" "$STAGING/db/qlib_data"
+    mkdir -p "$STAGING/data" "$STAGING/models/finbert-zh-base" "$STAGING/db/qlib_data"
 
     local excludes=() e
     for e in "${DATA_EXCLUDES[@]}"; do [[ -n "$e" ]] && excludes+=(--exclude="$e"); done
     log "data/ 排除：${excludes[*]:-无}"
     tar -C "$p/data" "${excludes[@]}" -cf - . | tar -x -C "$STAGING/data"
-    tar -C "$p/models" -cf - . | tar -x -C "$STAGING/models"
+    # 只打包 FinBERT 权重；用户训练模型 models/users 等一律不进包。
+    tar -C "$p/models/finbert-zh-base" -cf - . | tar -x -C "$STAGING/models/finbert-zh-base"
     # Qlib 装运格式：规范目录内容回填到 staging 的 db/qlib_data（full-deploy 硬校验
     # 该路径，落盘时会自动搬回 data/qlib/cn_data）。禁止误取旧 db/qlib_data 残留。
     tar -C "$p/data/qlib/cn_data" -cf - . | tar -x -C "$STAGING/db/qlib_data"
@@ -194,13 +198,13 @@ build_data_system() {
     local qlib_last
     qlib_last="$(tail -1 "$STAGING/db/qlib_data/calendars/day.txt")"
     log '───── 打包前请确认以下内容会原样发给客户（隐私闸门）─────'
-    du -sh "$STAGING/data" "$STAGING/models" "$STAGING/db/qlib_data" |
+    du -sh "$STAGING/data" "$STAGING/models/finbert-zh-base" "$STAGING/db/qlib_data" |
         sed "s|$STAGING/||"
     log "Qlib 日历最新：$qlib_last"
-    for e in "$p/models/users" "$p/data/stock_pool" "$p/data/huntly"; do
+    for e in "$p/data/stock_pool" "$p/data/huntly"; do
         [[ -e "$e" ]] && du -sh "$e"
     done
-    confirm "确认以上数据（含 models/users、PG 库内账号等）可发布？" || die '已取消'
+    confirm "确认以上数据（仅含 FinBERT 模型，不含 models/users；含 PG 库内账号等）可发布？" || die '已取消'
 
     log '压缩 staging → data-system.tar.zst'
     tar -C "$STAGING" -cf - data models db |
@@ -208,8 +212,50 @@ build_data_system() {
     rm -rf "$STAGING"
 }
 
+# 模型文件不随离线包分发，数据库里的模型登记与推理产物也必须剔除，
+# 否则客户机 UI 会看到大量指向不存在 storage_path 的“幽灵模型”。
+MODEL_DUMP_EXCLUDE_TABLES=(
+    qm_user_models
+    qm_model_inference_runs
+    qm_model_inference_quality
+    qm_model_inference_dispatch_logs
+    qm_model_inference_batches
+    qm_model_inference_settings
+    qm_inference_jobs
+    qm_strategy_model_bindings
+    qm_user_research_pool
+    engine_feature_runs
+    engine_signal_scores
+    qm_research_candidate_snapshot
+)
+
+filter_model_dump_data() {
+    # pg_dumpall 默认以 COPY ... FROM stdin; 输出表数据；保留表结构，整段跳过数据块。
+    # 同时兼容 INSERT INTO 形式（防止 dump 参数变化时漏网）。
+    awk -v list="${MODEL_DUMP_EXCLUDE_TABLES[*]}" '
+        BEGIN {
+            n = split(list, a, " ")
+            for (i = 1; i <= n; i++) skip["public." a[i]] = 1
+            skipping = 0
+        }
+        !skipping && /^COPY / {
+            if ($2 in skip) { skipping = 1; next }
+        }
+        skipping {
+            if ($0 == "\\.") skipping = 0
+            next
+        }
+        /^INSERT INTO / {
+            tbl = $3
+            sub(/\(.*/, "", tbl)
+            if (tbl in skip) next
+        }
+        { print }
+    '
+}
+
 dump_database() {
-    log '步骤 3/6：pg_dumpall 全库'
+    log '步骤 3/6：pg_dumpall 全库（剔除模型登记与推理数据）'
     if reuse_ok postgres-all.sql.zst; then
         log '复用已校验的 postgres-all.sql.zst'
         return 0
@@ -217,6 +263,7 @@ dump_database() {
     [[ "$(docker inspect -f '{{.State.Running}}' quantmind-db 2>/dev/null)" == true ]] ||
         die 'quantmind-db 容器未运行'
     docker exec quantmind-db sh -lc 'pg_dumpall -U "$POSTGRES_USER"' |
+        filter_model_dump_data |
         zstd -T0 "-$ZSTD_LEVEL" -f -o "$OUT_DIR/postgres-all.sql.zst"
     # grep 不带 -q：读完整个流再退，避免 pipe 提前关闭 SIGPIPE + pipefail 误杀
     zstd -dc "$OUT_DIR/postgres-all.sql.zst" |
@@ -301,10 +348,11 @@ Qlib 日历最新：${qlib_last:-未知}
                                  （reportlab + docker CLI），加载后【禁止】
                                  docker compose pull qwenpaw 以官方镜像覆盖
   data-system.tar.zst          staging 布局：data/（不含 ${DATA_EXCLUDES[*]}）
-                               + models/（含 FinBERT 与用户模型）+ db/qlib_data/
+                               + models/finbert-zh-base/（仅 FinBERT，不含 models/users）
+                               + db/qlib_data/
                                * db/qlib_data 为装运格式（full-deploy 硬校验该路径），
                                  落盘时自动搬迁至规范目录 data/qlib/cn_data
-  postgres-all.sql.zst         pg_dumpall 全库（含角色与建库语句）
+  postgres-all.sql.zst         pg_dumpall 全库（含角色与建库语句；已剔除模型登记/推理/信号数据）
   quantmind_qwenpaw-data.tar.zst     QwenPaw data 卷（技能池/工作区骨架，开箱即用；
                                制作端已剔除 sessions/memory/governance/日志等运行残留）
   quantmind_qwenpaw-secrets.tar.zst  secrets 卷「干净骨架」（制作端已剔除

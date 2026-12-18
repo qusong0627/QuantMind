@@ -46,5 +46,13 @@
     "@monaco-editor/react": {
       "monaco-editor": "0.55.1"
     }
+  },
+  "allowScripts": {
+    "@swc/core": true,
+    "core-js": true,
+    "electron@43.4.1": true,
+    "electron@40.8.0": true,
+    "esbuild": true,
+    "fsevents": true
   }
 }
