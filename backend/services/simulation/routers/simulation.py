@@ -337,6 +337,144 @@ async def _capture_simulation_snapshot(redis: RedisClient) -> None:
 # update_simulation_settings (PUT /settings) removed as it is deprecated.
 
 
+class LiquidatePositionsRequest(BaseModel):
+    market: str = "CN"
+    stop_running_strategy: bool = True
+    cancel_open_orders: bool = True
+    force_immediate: bool = False
+    idempotency_key: str | None = None
+
+
+async def _stop_simulation_runtime_and_clear_locks(
+    auth: AuthContext,
+    uid: int,
+    redis: RedisClient,
+    db,
+) -> bool:
+    """停止用户当前模拟盘运行态（沙箱 + active_strategy + portfolio）并清理托管幂等锁。"""
+    stopped_any = False
+    _raw_sub = str(auth.user_id or "").strip()
+    _runtime_user = _raw_sub.zfill(8) if _raw_sub.isdigit() else _raw_sub
+    _runtime_tenant = str(auth.tenant_id or "default").strip() or "default"
+    try:
+        if redis.client:
+            redis.delete_pattern(f"sim_trade:list:{auth.tenant_id}:{uid}:*")
+            redis.delete_pattern(f"sim_trade:stats:{auth.tenant_id}:{uid}:*")
+            redis.delete_pattern(f"sim_trade:list:{auth.tenant_id}:{auth.user_id}:*")
+            redis.delete_pattern(f"sim_trade:stats:{auth.tenant_id}:{auth.user_id}:*")
+            redis.delete_pattern(f"order:list:user:{uid}:*")
+            # 清掉托管调度的幂等锁与 bootstrap 锁，保证切新策略后同日即可触发交易
+            for pat in (
+                f"qm:hosted:simulation:{auth.tenant_id}:{uid}:*",
+                f"qm:hosted:simulation:{auth.tenant_id}:{auth.user_id}:*",
+                f"qm:hosted:simulation:{_runtime_tenant}:{_runtime_user}:*",
+                f"qm:hosted:simulation:bootstrap:{auth.tenant_id}:{uid}:*",
+                f"qm:hosted:simulation:bootstrap:{auth.tenant_id}:{auth.user_id}:*",
+                f"qm:hosted:simulation:bootstrap:{_runtime_tenant}:{_runtime_user}:*",
+            ):
+                try:
+                    redis.delete_pattern(pat)
+                except Exception:
+                    pass
+            try:
+                from backend.services.trade.sandbox.manager import sandbox_manager
+
+                _sids: set[str] = set()
+                for key in (
+                    f"trade:active_strategy:{_runtime_tenant}:{_runtime_user}",
+                    f"trade:active_strategy:{_runtime_tenant}:{_runtime_user.zfill(8)}",
+                    f"trade:active_strategy:{auth.tenant_id}:{_raw_sub}",
+                    f"trade:active_strategy:{auth.tenant_id}:{_raw_sub.zfill(8)}",
+                    f"trade:active_strategy:default:{_raw_sub}",
+                    f"trade:active_strategy:default:{_raw_sub.zfill(8)}",
+                ):
+                    try:
+                        raw = redis.client.get(key)
+                        if raw:
+                            import json as _json
+
+                            d = _json.loads(raw)
+                            sid = str(
+                                d.get("strategy_id") or d.get("strategy_name") or ""
+                            ).strip()
+                            if sid:
+                                _sids.add(sid)
+                    except Exception:
+                        pass
+                for sid in _sids:
+                    try:
+                        sandbox_manager.stop_strategy(_runtime_tenant, _runtime_user, sid)
+                        stopped_any = True
+                    except Exception:
+                        pass
+                for t_uid in {
+                    (_runtime_tenant, _runtime_user),
+                    (auth.tenant_id, _raw_sub),
+                    ("default", _raw_sub),
+                }:
+                    try:
+                        sandbox_manager.stop_user_strategies(t_uid[0], t_uid[1])
+                    except Exception:
+                        pass
+            except Exception as _e:
+                logger.warning(
+                    f"Simulation sandbox stop failed for {_runtime_tenant}:{_runtime_user}: {_e}"
+                )
+            for key in {
+                f"trade:active_strategy:{_runtime_tenant}:{_runtime_user}",
+                f"trade:active_strategy:{_runtime_tenant}:{_runtime_user.zfill(8)}",
+                f"trade:active_strategy:{auth.tenant_id}:{_raw_sub}",
+                f"trade:active_strategy:{auth.tenant_id}:{_raw_sub.zfill(8)}",
+                f"trade:active_strategy:default:{_raw_sub}",
+                f"trade:active_strategy:default:{_raw_sub.zfill(8)}",
+                f"trade:active_strategy:{auth.tenant_id}:{uid}",
+                f"trade:active_strategy:{auth.tenant_id}:{str(uid).zfill(8)}",
+            }:
+                try:
+                    if redis.client.delete(key):
+                        stopped_any = True
+                except Exception:
+                    pass
+    except Exception:
+        pass
+
+    try:
+        from sqlalchemy import desc as _desc
+        from sqlalchemy import select as _select
+        from backend.services.trade_shared.portfolio.models import Portfolio as _Portfolio
+
+        for _pu in {_runtime_user, _raw_sub}:
+            try:
+                _stmt = (
+                    _select(_Portfolio)
+                    .where(
+                        _Portfolio.tenant_id == _runtime_tenant,
+                        _Portfolio.user_id == _pu,
+                        _Portfolio.run_status == "running",
+                        _Portfolio.is_deleted.is_(False),
+                    )
+                    .order_by(_desc(_Portfolio.updated_at))
+                    .limit(1)
+                )
+                _res = await db.execute(_stmt)
+                _pf = _res.scalars().first()
+                if _pf is not None:
+                    _pf.run_status = "stopped"
+                    await db.commit()
+                    stopped_any = True
+            except Exception:
+                try:
+                    await db.rollback()
+                except Exception:
+                    pass
+    except Exception as _e:
+        logger.warning(
+            f"Simulation portfolio stop failed for {_runtime_tenant}:{_runtime_user}: {_e}"
+        )
+
+    return stopped_any
+
+
 @router.post("/reset")
 async def reset_simulation_account(
     request: AccountResetRequest,
@@ -413,120 +551,8 @@ async def reset_simulation_account(
     if request.initial_cash is not None:
         await manager.set_initial_cash(uid, initial_cash, tenant_id=auth.tenant_id)
 
-    # 清空 Redis 缓存（交易列表/统计），避免重置后仍命中旧缓存秒级延迟
-    # 运行态身份必须与 live_trading 完全同口径：数字补零8位、非数字保持原样。
-    # 模拟账户 uid（admin->0）只用于资金键，运行时停止必须用 runtime_user。
-    _raw_sub = str(auth.user_id or "").strip()
-    _runtime_user = _raw_sub.zfill(8) if _raw_sub.isdigit() else _raw_sub
-    _runtime_tenant = str(auth.tenant_id or "default").strip() or "default"
-    try:
-        if redis.client:
-            redis.delete_pattern(f"sim_trade:list:{auth.tenant_id}:{uid}:*")
-            redis.delete_pattern(f"sim_trade:stats:{auth.tenant_id}:{uid}:*")
-            redis.delete_pattern(f"sim_trade:list:{auth.tenant_id}:{auth.user_id}:*")
-            redis.delete_pattern(f"sim_trade:stats:{auth.tenant_id}:{auth.user_id}:*")
-            # 订单缓存
-            redis.delete_pattern(f"order:list:user:{uid}:*")
-            # 重置后需可立即再次触发交易：清掉托管调度的幂等锁与 bootstrap 锁
-            # 否则同日同策略会被 36h/24h 锁挡住，表现为“重置后不交易”
-            for pat in (
-                f"qm:hosted:simulation:{auth.tenant_id}:{uid}:*",
-                f"qm:hosted:simulation:{auth.tenant_id}:{auth.user_id}:*",
-                f"qm:hosted:simulation:{_runtime_tenant}:{_runtime_user}:*",
-                f"qm:hosted:simulation:bootstrap:{auth.tenant_id}:{uid}:*",
-                f"qm:hosted:simulation:bootstrap:{auth.tenant_id}:{auth.user_id}:*",
-                f"qm:hosted:simulation:bootstrap:{_runtime_tenant}:{_runtime_user}:*",
-            ):
-                try:
-                    redis.delete_pattern(pat)
-                except Exception:
-                    pass
-            # 1) 先停沙箱：精确 sid + 按用户前缀兜底双保险，避免 sid 为空/口径不一致时漏杀
-            try:
-                from backend.services.trade.sandbox.manager import sandbox_manager
-
-                _sids: set[str] = set()
-                for key in (
-                    f"trade:active_strategy:{_runtime_tenant}:{_runtime_user}",
-                    f"trade:active_strategy:{_runtime_tenant}:{_runtime_user.zfill(8)}",
-                    f"trade:active_strategy:{auth.tenant_id}:{_raw_sub}",
-                    f"trade:active_strategy:{auth.tenant_id}:{_raw_sub.zfill(8)}",
-                    f"trade:active_strategy:default:{_raw_sub}",
-                    f"trade:active_strategy:default:{_raw_sub.zfill(8)}",
-                ):
-                    try:
-                        raw = redis.client.get(key)
-                        if raw:
-                            import json as _json
-
-                            d = _json.loads(raw)
-                            sid = str(d.get("strategy_id") or d.get("strategy_name") or "").strip()
-                            if sid:
-                                _sids.add(sid)
-                    except Exception:
-                        pass
-                for sid in _sids:
-                    try:
-                        sandbox_manager.stop_strategy(_runtime_tenant, _runtime_user, sid)
-                    except Exception:
-                        pass
-                # 前缀兜底：即使 sid 取不到，也能杀掉该用户残留进程
-                for t_uid in {(_runtime_tenant, _runtime_user), (auth.tenant_id, _raw_sub), ("default", _raw_sub)}:
-                    try:
-                        sandbox_manager.stop_user_strategies(t_uid[0], t_uid[1])
-                    except Exception:
-                        pass
-            except Exception as _e:
-                logger.warning(f"Reset sandbox stop failed for {_runtime_tenant}:{_runtime_user}: {_e}")
-            # 2) 再删 active_strategy 全写法，避免 /status 仍读到旧运行态
-            for key in {
-                f"trade:active_strategy:{_runtime_tenant}:{_runtime_user}",
-                f"trade:active_strategy:{_runtime_tenant}:{_runtime_user.zfill(8)}",
-                f"trade:active_strategy:{auth.tenant_id}:{_raw_sub}",
-                f"trade:active_strategy:{auth.tenant_id}:{_raw_sub.zfill(8)}",
-                f"trade:active_strategy:default:{_raw_sub}",
-                f"trade:active_strategy:default:{_raw_sub.zfill(8)}",
-                f"trade:active_strategy:{auth.tenant_id}:{uid}",
-                f"trade:active_strategy:{auth.tenant_id}:{str(uid).zfill(8)}",
-            }:
-                try:
-                    redis.client.delete(key)
-                except Exception:
-                    pass
-    except Exception:
-        pass
-
-    # 3) 同步 portfolio run_status running->stopped，与 /stop 接口同口径，前端不再显示运行中
-    try:
-        from sqlalchemy import desc as _desc
-        from sqlalchemy import select as _select
-        from backend.services.trade_shared.portfolio.models import Portfolio as _Portfolio
-
-        for _pu in {_runtime_user, _raw_sub}:
-            try:
-                _stmt = (
-                    _select(_Portfolio)
-                    .where(
-                        _Portfolio.tenant_id == _runtime_tenant,
-                        _Portfolio.user_id == _pu,
-                        _Portfolio.run_status == "running",
-                        _Portfolio.is_deleted.is_(False),
-                    )
-                    .order_by(_desc(_Portfolio.updated_at))
-                    .limit(1)
-                )
-                _res = await db.execute(_stmt)
-                _pf = _res.scalars().first()
-                if _pf is not None:
-                    _pf.run_status = "stopped"
-                    await db.commit()
-            except Exception:
-                try:
-                    await db.rollback()
-                except Exception:
-                    pass
-    except Exception as _e:
-        logger.warning(f"Reset portfolio stop failed for {_runtime_tenant}:{_runtime_user}: {_e}")
+    # 清空 Redis 缓存并停止当前模拟运行态（沙箱+active_strategy+portfolio+托管锁）
+    await _stop_simulation_runtime_and_clear_locks(auth, uid, redis, db)
 
     account = await manager.init_account(
         uid, initial_cash, tenant_id=auth.tenant_id, market=market
@@ -538,6 +564,303 @@ async def reset_simulation_account(
         "data": account,
         "market": market,
     }
+
+
+@router.post("/positions/liquidate")
+async def liquidate_simulation_positions(
+    request: LiquidatePositionsRequest,
+    auth: AuthContext = Depends(get_auth_context),
+    redis: RedisClient = Depends(get_redis),
+    db=Depends(get_db),
+):
+    """
+    模拟盘一键清仓（保留历史收益曲线、成交记录与当前总资金，仅将持仓卖出变现）。
+    适用于清仓后直接以当前资金无缝切换并运行新策略。
+    """
+    from uuid import uuid4
+    from backend.services.simulation.models.order import (
+        OrderSide,
+        OrderStatus,
+        OrderType,
+        TradingMode,
+    )
+    from backend.services.simulation.schemas.order import SimOrderCreate
+    from backend.services.simulation.services.execution_engine import (
+        MarketSnapshot,
+        SimulationExecutionEngine,
+    )
+    from backend.services.simulation.services.order_service import SimOrderService
+
+    manager = SimulationAccountManager(redis)
+    uid = _require_user_id(auth.user_id, auth.tenant_id)
+    market = str(request.market or "CN").upper()
+    batch_id = f"liq_{uuid4().hex[:12]}"
+
+    # 防重复点击短时幂等锁（30s）
+    idem_key = (request.idempotency_key or "").strip()
+    if idem_key and redis.client:
+        redis_idem = f"sim:liquidate:idem:{auth.tenant_id}:{uid}:{idem_key}"
+        acquired = redis.client.set(redis_idem, batch_id, nx=True, ex=30)
+        if not acquired:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="清仓请求正在处理中，请勿重复提交",
+            )
+
+    order_service = SimOrderService(db)
+    engine = SimulationExecutionEngine(db, manager)
+
+    cancelled_orders = 0
+    strategy_stopped = False
+    items: list[dict] = []
+    filled_count = 0
+    queued_count = 0
+    skipped_count = 0
+    failed_count = 0
+
+    try:
+        async with SimulationAccountManager.locked_execution(uid, auth.tenant_id):
+            if request.stop_running_strategy:
+                strategy_stopped = await _stop_simulation_runtime_and_clear_locks(
+                    auth, uid, redis, db
+                )
+
+            if request.cancel_open_orders:
+                for st in ("PENDING", "SUBMITTED", "QUEUED"):
+                    try:
+                        open_orders = await order_service.list_orders(
+                            auth.tenant_id, uid, status=st, limit=200
+                        )
+                    except Exception:
+                        open_orders = []
+                    for o in open_orders:
+                        try:
+                            await order_service.cancel_order(o, "manual_liquidate_all")
+                            cancelled_orders += 1
+                        except Exception as exc:
+                            logger.warning(
+                                "Liquidate cancel order %s failed: %s",
+                                getattr(o, "order_id", ""),
+                                exc,
+                            )
+
+            account = await manager.get_account(
+                uid, tenant_id=auth.tenant_id, market=market
+            )
+            if not account:
+                return {
+                    "success": True,
+                    "data": {
+                        "batch_id": batch_id,
+                        "market": market,
+                        "strategy_stopped": strategy_stopped,
+                        "cancelled_orders": cancelled_orders,
+                        "total": 0,
+                        "filled": 0,
+                        "queued": 0,
+                        "skipped": 0,
+                        "failed": 0,
+                        "items": [],
+                        "account": None,
+                    },
+                }
+
+            positions = account.get("positions") or {}
+            pos_entries: list[tuple[str, dict]] = []
+            if isinstance(positions, dict):
+                for raw_key, raw_pos in positions.items():
+                    if isinstance(raw_pos, dict):
+                        pos_entries.append((str(raw_key), raw_pos))
+            elif isinstance(positions, list):
+                for raw_pos in positions:
+                    if isinstance(raw_pos, dict):
+                        pos_entries.append(
+                            (str(raw_pos.get("symbol") or raw_pos.get("code") or ""), raw_pos)
+                        )
+
+            for raw_key, raw_pos in pos_entries:
+                vol = float(
+                    raw_pos.get("volume")
+                    or raw_pos.get("qty")
+                    or raw_pos.get("quantity")
+                    or 0
+                )
+                if vol <= 0:
+                    continue
+
+                raw_sym = str(raw_pos.get("symbol") or raw_pos.get("code") or raw_key).split(":")[0].strip()
+                symbol = StockCodeUtil.normalize(raw_sym) or raw_sym
+                pos_side = str(raw_pos.get("side") or raw_pos.get("position_side") or "long").lower()
+                is_short = pos_side == "short" or ":short" in raw_key.lower()
+                order_side = OrderSide.BUY if is_short else OrderSide.SELL
+
+                qty = float(int(round(vol))) if market == "CN" else vol
+                if qty <= 0:
+                    skipped_count += 1
+                    items.append(
+                        {
+                            "symbol": symbol,
+                            "side": order_side.value,
+                            "quantity": 0,
+                            "status": "skipped",
+                            "reason": "可卖数量为 0",
+                        }
+                    )
+                    continue
+
+                try:
+                    order_payload = SimOrderCreate(
+                        symbol=symbol,
+                        side=order_side,
+                        order_type=OrderType.MARKET,
+                        quantity=qty,
+                        trading_mode=TradingMode.SIMULATION,
+                        remarks=f"manual_liquidate_all:{batch_id}",
+                    )
+                    order = await order_service.create_order(
+                        auth.tenant_id, uid, order_payload
+                    )
+
+                    if not request.force_immediate:
+                        session_decision = await engine.assess_execution_window(order)
+                        if not session_decision.can_execute:
+                            await order_service.queue_order(
+                                order,
+                                session_decision.message,
+                                trading_session_date=session_decision.target_trade_date,
+                            )
+                            queued_count += 1
+                            items.append(
+                                {
+                                    "symbol": symbol,
+                                    "side": order_side.value,
+                                    "quantity": qty,
+                                    "status": "queued",
+                                    "order_id": str(order.order_id),
+                                    "reason": session_decision.message,
+                                }
+                            )
+                            continue
+
+                    order.status = OrderStatus.SUBMITTED
+                    await db.commit()
+                    await db.refresh(order)
+
+                    snapshot = None
+                    if request.force_immediate:
+                        live_snap = await engine._latest_price(
+                            symbol, user_id=uid, tenant_id=auth.tenant_id
+                        )
+                        if (
+                            live_snap.price > 0
+                            and live_snap.price_source != "realtime_quote_unavailable"
+                        ):
+                            snapshot = live_snap
+                        else:
+                            fallback_price = await _get_latest_price(symbol)
+                            if fallback_price <= 0:
+                                for pk in ("price", "last_price", "current_price", "cost_price", "avg_cost"):
+                                    pv = float(raw_pos.get(pk) or 0)
+                                    if pv > 0:
+                                        fallback_price = pv
+                                        break
+                            if fallback_price > 0:
+                                snapshot = MarketSnapshot(
+                                    price=fallback_price,
+                                    price_source="local_daily_close",
+                                )
+
+                    result = await engine.execute_order(
+                        order,
+                        market=market,
+                        snapshot=snapshot,
+                        allow_stale_market_fill=bool(request.force_immediate),
+                        bypass_t_plus_1=bool(request.force_immediate),
+                    )
+                    if not result.success:
+                        await engine.mark_rejected(order, result.message)
+                        is_t1_locked = "T+1" in (result.message or "")
+                        if is_t1_locked:
+                            skipped_count += 1
+                        else:
+                            failed_count += 1
+                        items.append(
+                            {
+                                "symbol": symbol,
+                                "side": order_side.value,
+                                "quantity": qty,
+                                "status": "skipped" if is_t1_locked else "failed",
+                                "order_id": str(order.order_id),
+                                "reason": result.message,
+                            }
+                        )
+                        continue
+
+                    await engine.apply_filled(order, result)
+                    filled_count += 1
+                    items.append(
+                        {
+                            "symbol": symbol,
+                            "side": order_side.value,
+                            "quantity": result.quantity,
+                            "price": result.price,
+                            "commission": result.commission,
+                            "status": "filled",
+                            "order_id": str(order.order_id),
+                            "reason": "",
+                        }
+                    )
+                except Exception as exc:
+                    logger.exception("Liquidate symbol %s failed: %s", symbol, exc)
+                    failed_count += 1
+                    items.append(
+                        {
+                            "symbol": symbol,
+                            "side": order_side.value,
+                            "quantity": qty,
+                            "status": "failed",
+                            "reason": str(exc),
+                        }
+                    )
+
+            # 清理交易与订单列表缓存，确保前端立即看到清仓后的成交与余额
+            try:
+                if redis.client:
+                    redis.delete_pattern(f"sim_trade:list:{auth.tenant_id}:{uid}:*")
+                    redis.delete_pattern(f"sim_trade:stats:{auth.tenant_id}:{uid}:*")
+                    redis.delete_pattern(f"sim_trade:list:{auth.tenant_id}:{auth.user_id}:*")
+                    redis.delete_pattern(f"sim_trade:stats:{auth.tenant_id}:{auth.user_id}:*")
+                    redis.delete_pattern(f"order:list:user:{uid}:*")
+            except Exception:
+                pass
+
+            updated_account = await manager.get_account(
+                uid, tenant_id=auth.tenant_id, market=market
+            )
+            await _capture_simulation_snapshot(redis)
+
+            return {
+                "success": True,
+                "data": {
+                    "batch_id": batch_id,
+                    "market": market,
+                    "strategy_stopped": strategy_stopped,
+                    "cancelled_orders": cancelled_orders,
+                    "total": len(items),
+                    "filled": filled_count,
+                    "queued": queued_count,
+                    "skipped": skipped_count,
+                    "failed": failed_count,
+                    "items": items,
+                    "account": updated_account,
+                },
+            }
+    except RuntimeError as exc:
+        if str(exc) == "SIM_EXEC_LOCK_BUSY":
+            raise HTTPException(
+                status_code=429, detail="账户撮合繁忙，请稍后重试"
+            ) from exc
+        raise
 
 
 @router.get("/account")

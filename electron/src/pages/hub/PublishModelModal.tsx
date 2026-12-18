@@ -71,7 +71,7 @@ export const PublishModelModal: React.FC<PublishModelModalProps> = ({
       const rankIC = resolveMetricNumber(metrics, ['rank_ic', 'test_rank_ic']) || 0;
 
       // 由后端打包本地模型目录（tar.gz）并上传广场；回测指标统一由平台定期评估回写，不传用户本地回测数据
-      await modelHubService.publishLocalModel({
+      const res = await modelHubService.publishLocalModel({
         model_id: currentModel.model_id,
         name: values.name,
         description: values.description,
@@ -88,7 +88,36 @@ export const PublishModelModal: React.FC<PublishModelModalProps> = ({
         visibility: values.visibility || 'public',
       });
 
-      message.success('模型已成功发布至社区模型广场！');
+      const publishedId = res?.model_id;
+      if ((values.visibility || 'public') === 'unlisted' && publishedId) {
+        Modal.success({
+          title: '模型已发布（凭模型 ID 导入）',
+          centered: true,
+          okText: '复制模型 ID 并关闭',
+          content: (
+            <div className="space-y-2 pt-2 text-xs text-slate-600">
+              <p className="!mb-0">该模型不会展示在公有广场列表，可将下方模型 ID 分享给他人，通过广场「按模型 ID 导入」获取：</p>
+              <div className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg font-mono text-slate-800 select-all break-all">
+                {publishedId}
+              </div>
+            </div>
+          ),
+          onOk: () => {
+            if (navigator.clipboard?.writeText) {
+              navigator.clipboard.writeText(publishedId).then(
+                () => message.success('已复制模型 ID'),
+                () => undefined,
+              );
+            }
+          },
+        });
+      } else {
+        message.success(
+          publishedId
+            ? `模型已成功发布至社区模型广场（ID: ${publishedId}）`
+            : '模型已成功发布至社区模型广场！',
+        );
+      }
       onSuccess?.();
       onClose();
     } catch (err: any) {
@@ -196,7 +225,7 @@ export const PublishModelModal: React.FC<PublishModelModalProps> = ({
             <Select
               options={[
                 { value: 'public', label: '公开 (全社区可见)' },
-                { value: 'unlisted', label: '凭分享码可见 (不展示在公有广场)' },
+                { value: 'unlisted', label: '凭模型 ID 导入 (不展示在公有广场)' },
               ]}
               className="rounded-xl"
             />

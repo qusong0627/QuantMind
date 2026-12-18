@@ -618,6 +618,7 @@ const RealTradingPage: React.FC = () => {
                                 userId={userId}
                                 isActive={activeTab === 'position'}
                                 accountInfo={accountInfo}
+                                tradingMode={tradingMode}
                             />
                         )}
                         {activeTab === 'history' && (

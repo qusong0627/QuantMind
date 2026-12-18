@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Button, Input, Modal, Spin, Tag, Tooltip, message } from 'antd';
 import {
   Activity,
@@ -92,6 +92,8 @@ interface InteractiveEquityChartProps {
 
 const InteractiveEquityChart: React.FC<InteractiveEquityChartProps> = ({ curve, loading }) => {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const rawUid = useId();
+  const uid = rawUid.replace(/:/g, '');
 
   const stats = useMemo(() => {
     if (!curve || curve.length < 2) return null;
@@ -148,9 +150,25 @@ const InteractiveEquityChart: React.FC<InteractiveEquityChartProps> = ({ curve, 
   const toX = (i: number) => padL + (i / (curve.length - 1)) * plotW;
   const toY = (v: number) => padT + plotH - ((v - stats.yMin) / stats.yRange) * plotH;
 
+  const zeroY = toY(stats.startVal);
+  const clampedZeroY = Math.max(padT, Math.min(padT + plotH, zeroY));
   const points = curve.map((p, i) => `${toX(i).toFixed(1)},${toY(p.value).toFixed(1)}`).join(' ');
-  const isPositive = stats.endVal >= stats.startVal;
-  const strokeColor = isPositive ? '#dc2626' : '#059669';
+  const firstX = toX(0).toFixed(1);
+  const lastX = toX(curve.length - 1).toFixed(1);
+  const linePath = curve
+    .map((p, i) => `${i === 0 ? 'M' : 'L'}${toX(i).toFixed(1)},${toY(p.value).toFixed(1)}`)
+    .join(' ');
+  const areaPath = `${linePath} L${lastX},${clampedZeroY.toFixed(1)} L${firstX},${clampedZeroY.toFixed(1)} Z`;
+
+  const aboveGradId = `eq-above-grad-${uid}`;
+  const belowGradId = `eq-below-grad-${uid}`;
+  const aboveClipId = `eq-above-clip-${uid}`;
+  const belowClipId = `eq-below-clip-${uid}`;
+
+  const aboveClipH = Math.max(0, clampedZeroY - (padT - 2));
+  const belowClipH = Math.max(0, padT + plotH + 2 - clampedZeroY);
+  const aboveColor = '#dc2626';
+  const belowColor = '#059669';
 
   const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => {
     const val = stats.yMin + t * stats.yRange;
@@ -171,6 +189,7 @@ const InteractiveEquityChart: React.FC<InteractiveEquityChartProps> = ({ curve, 
   const activePt = curve[activeIdx];
   const activeRet = stats.startVal > 0 ? (activePt.value - stats.startVal) / stats.startVal : 0;
   const activeDd = stats.drawdowns[activeIdx] || 0;
+  const activeStrokeColor = activePt.value >= stats.startVal ? aboveColor : belowColor;
 
   const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
     const svg = e.currentTarget;
@@ -222,6 +241,41 @@ const InteractiveEquityChart: React.FC<InteractiveEquityChartProps> = ({ curve, 
         onMouseMove={handleMouseMove}
         onMouseLeave={() => setHoverIdx(null)}
       >
+        <defs>
+          {/* 0 轴以上：红色渐变（顶部较深、靠近 0 轴淡出） */}
+          <linearGradient
+            id={aboveGradId}
+            gradientUnits="userSpaceOnUse"
+            x1="0"
+            y1={padT}
+            x2="0"
+            y2={Math.max(padT + 1, clampedZeroY)}
+          >
+            <stop offset="0%" stopColor={aboveColor} stopOpacity="0.24" />
+            <stop offset="100%" stopColor={aboveColor} stopOpacity="0.02" />
+          </linearGradient>
+
+          {/* 0 轴以下：绿色渐变（靠近 0 轴淡出、底部较深） */}
+          <linearGradient
+            id={belowGradId}
+            gradientUnits="userSpaceOnUse"
+            x1="0"
+            y1={clampedZeroY}
+            x2="0"
+            y2={Math.max(clampedZeroY + 1, padT + plotH)}
+          >
+            <stop offset="0%" stopColor={belowColor} stopOpacity="0.02" />
+            <stop offset="100%" stopColor={belowColor} stopOpacity="0.24" />
+          </linearGradient>
+
+          <clipPath id={aboveClipId}>
+            <rect x={padL - 2} y={padT - 2} width={plotW + 4} height={aboveClipH} />
+          </clipPath>
+          <clipPath id={belowClipId}>
+            <rect x={padL - 2} y={clampedZeroY} width={plotW + 4} height={belowClipH} />
+          </clipPath>
+        </defs>
+
         {/* 水平网格线与 Y 轴刻度 */}
         {yTicks.map((tk, i) => (
           <g key={i}>
@@ -247,26 +301,46 @@ const InteractiveEquityChart: React.FC<InteractiveEquityChartProps> = ({ curve, 
           </g>
         ))}
 
-        {/* 初始资金参考线 */}
+        {/* 初始资金参考线（0 轴） */}
         <line
           x1={padL}
-          y1={toY(stats.startVal)}
+          y1={clampedZeroY}
           x2={width - padR}
-          y2={toY(stats.startVal)}
+          y2={clampedZeroY}
           stroke="#94a3b8"
           strokeDasharray="4 4"
           strokeWidth="1"
         />
 
-        {/* 净值曲线（纯色折线，无渐变） */}
-        <polyline
-          fill="none"
-          stroke={strokeColor}
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          points={points}
-        />
+        {/* 0 轴以上：红色渐变面积 + 红色边缘线条 */}
+        {aboveClipH > 0 && (
+          <g clipPath={`url(#${aboveClipId})`}>
+            <path d={areaPath} fill={`url(#${aboveGradId})`} />
+            <polyline
+              fill="none"
+              stroke={aboveColor}
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              points={points}
+            />
+          </g>
+        )}
+
+        {/* 0 轴以下：绿色渐变面积 + 绿色边缘线条 */}
+        {belowClipH > 0 && (
+          <g clipPath={`url(#${belowClipId})`}>
+            <path d={areaPath} fill={`url(#${belowGradId})`} />
+            <polyline
+              fill="none"
+              stroke={belowColor}
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              points={points}
+            />
+          </g>
+        )}
 
         {/* 悬浮标尺与焦点 */}
         {hoverIdx !== null && (
@@ -285,7 +359,7 @@ const InteractiveEquityChart: React.FC<InteractiveEquityChartProps> = ({ curve, 
               cy={toY(activePt.value)}
               r="4"
               fill="#ffffff"
-              stroke={strokeColor}
+              stroke={activeStrokeColor}
               strokeWidth="2.2"
             />
           </g>
@@ -457,16 +531,16 @@ export const ModelHubDetailModal: React.FC<ModelHubDetailModalProps> = ({
   ];
 
   const secondaryKpis = [
-    { label: '胜率 (Win Rate)', value: fmtPct(winRate, 1) },
-    { label: '盈亏比 (Profit Factor)', value: fmtNum(extra.profit_factor, 2) },
-    { label: '年化波动率', value: fmtPct(volatility, 1) },
-    { label: '总成交笔数', value: fmtInt(extra.total_trades) },
-    { label: '超额收益', value: fmtPct(excessReturn, 1) },
-    { label: 'CAPM Alpha', value: fmtPct(extra.alpha, 1) },
-    { label: 'Beta 系数', value: fmtNum(extra.beta, 2) },
-    { label: '信息比率 (IR)', value: fmtNum(extra.information_ratio, 2) },
-    { label: '同期基准收益', value: fmtPct(extra.benchmark_return, 1) },
-    { label: 'PSI 漂移', value: fmtNum(drift?.max_psi ?? activeModel.psi, 3) },
+    { label: '胜率', fullLabel: '胜率 (Win Rate)', value: fmtPct(winRate, 1) },
+    { label: '盈亏比', fullLabel: '盈亏比 (Profit Factor)', value: fmtNum(extra.profit_factor, 2) },
+    { label: '年化波动率', fullLabel: '年化波动率', value: fmtPct(volatility, 1) },
+    { label: '总成交笔数', fullLabel: '总成交笔数', value: fmtInt(extra.total_trades) },
+    { label: '超额收益', fullLabel: '超额收益', value: fmtPct(excessReturn, 1) },
+    { label: 'CAPM Alpha', fullLabel: 'CAPM Alpha', value: fmtPct(extra.alpha, 1) },
+    { label: 'Beta 系数', fullLabel: 'Beta 系数', value: fmtNum(extra.beta, 2) },
+    { label: '信息比率', fullLabel: '信息比率 (IR)', value: fmtNum(extra.information_ratio, 2) },
+    { label: '基准收益', fullLabel: '同期基准收益', value: fmtPct(extra.benchmark_return, 1) },
+    { label: 'PSI 漂移', fullLabel: 'PSI 漂移', value: fmtNum(drift?.max_psi ?? activeModel.psi, 3) },
   ];
 
   return (
@@ -636,10 +710,10 @@ export const ModelHubDetailModal: React.FC<ModelHubDetailModalProps> = ({
             ))}
           </div>
 
-          <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-2 bg-white rounded-xl border border-slate-200 p-3 shadow-sm">
+          <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-1 bg-white rounded-xl border border-slate-200 px-2 py-2.5 shadow-sm">
             {secondaryKpis.map((item) => (
-              <div key={item.label} className="text-center px-1">
-                <div className="text-[10px] text-slate-400 truncate" title={item.label}>
+              <div key={item.label} className="text-center px-0.5 min-w-0">
+                <div className="text-[10px] text-slate-400 truncate" title={item.fullLabel}>
                   {item.label}
                 </div>
                 <div className="text-xs font-bold text-slate-700 mt-0.5 font-mono">{item.value}</div>

@@ -36,6 +36,11 @@ export const ModelHubPage: React.FC = () => {
   // 导入命名确认框：默认填广场公开名（COS 原始命名），允许用户改名
   const [importTarget, setImportTarget] = useState<HubModelItem | null>(null);
   const [importName, setImportName] = useState('');
+  // 按模型 ID 直接导入（用于 unlisted 私有分享模型）
+  const [showImportByIdModal, setShowImportByIdModal] = useState(false);
+  const [importByIdValue, setImportByIdValue] = useState('');
+  const [importByIdLocalName, setImportByIdLocalName] = useState('');
+  const [importingById, setImportingById] = useState(false);
 
   // 加载广场模型列表
   const fetchHubModels = useCallback(async () => {
@@ -127,6 +132,40 @@ export const ModelHubPage: React.FC = () => {
       message.error({ content: `导入失败: ${detail}`, key: 'hub_import' });
     } finally {
       setImportingId(null);
+    }
+  };
+
+  const handleImportById = async () => {
+    const hubModelId = importByIdValue.trim();
+    if (!hubModelId) {
+      message.warning('请输入要导入的模型 ID');
+      return;
+    }
+    try {
+      setImportingById(true);
+      const localName = importByIdLocalName.trim() || undefined;
+      message.loading({ content: `正在按模型 ID 导入 ${hubModelId}...`, key: 'hub_import_id' });
+      const result = await modelHubService.importRemoteModel(hubModelId, localName);
+      if (!result?.model_id) {
+        throw new Error('导入返回缺少 model_id');
+      }
+      const displayName = (result as any)?.display_name || localName || hubModelId;
+      message.success({
+        content: result.already_exists
+          ? `模型 "${displayName}" 已存在于本地（${result.model_id}）`
+          : `已导入为本地模型 ${displayName}（${result.model_id}），可在“模型管理”中查看与推理`,
+        key: 'hub_import_id',
+        duration: 5,
+      });
+      setShowImportByIdModal(false);
+      setImportByIdValue('');
+      setImportByIdLocalName('');
+      loadLocalUserModels();
+    } catch (err: any) {
+      const detail = err?.response?.data?.detail || err?.message || '未知异常';
+      message.error({ content: `导入失败: ${detail}`, key: 'hub_import_id' });
+    } finally {
+      setImportingById(false);
     }
   };
 
@@ -252,6 +291,17 @@ export const ModelHubPage: React.FC = () => {
                 { value: 'tcn', label: 'TCN 时间卷积' },
               ]}
             />
+
+            <span className="h-4 w-px bg-slate-200 hidden sm:inline-block" />
+
+            <Button
+              size="small"
+              icon={<Download size={12} />}
+              className="!rounded-lg border-slate-200 text-slate-700 hover:!text-indigo-600 hover:!border-indigo-200 font-medium text-xs inline-flex items-center gap-1 px-2.5"
+              onClick={() => setShowImportByIdModal(true)}
+            >
+              按模型 ID 导入
+            </Button>
           </div>
 
           {/* 右侧排序方式 */}
@@ -405,6 +455,50 @@ export const ModelHubPage: React.FC = () => {
         <p className="text-[11px] text-slate-400 mt-2 !mb-0">
           留空则直接使用广场公开名；本地 model_id 将自动生成可读 slug。
         </p>
+      </Modal>
+
+      {/* ═══ 按模型 ID 导入弹窗 ═══ */}
+      <Modal
+        open={showImportByIdModal}
+        title="按模型 ID 导入到本地模型库"
+        okText="确认导入"
+        cancelText="取消"
+        confirmLoading={importingById}
+        onCancel={() => {
+          if (!importingById) {
+            setShowImportByIdModal(false);
+          }
+        }}
+        onOk={handleImportById}
+      >
+        <div className="space-y-3 pt-1">
+          <div>
+            <div className="text-xs font-semibold text-slate-700 mb-1">
+              广场模型 ID <span className="text-red-500">*</span>
+            </div>
+            <Input
+              value={importByIdValue}
+              onChange={(e) => setImportByIdValue(e.target.value)}
+              onPressEnter={() => void handleImportById()}
+              placeholder="例如：mdl_lightgbm_20261218_1f5ba344"
+              className="rounded-lg font-mono text-xs"
+            />
+          </div>
+          <div>
+            <div className="text-xs font-semibold text-slate-700 mb-1">本地展示名（可选）</div>
+            <Input
+              value={importByIdLocalName}
+              onChange={(e) => setImportByIdLocalName(e.target.value)}
+              onPressEnter={() => void handleImportById()}
+              placeholder="留空则默认使用模型在广场的原始名称"
+              maxLength={64}
+              className="rounded-lg text-xs"
+            />
+          </div>
+          <p className="text-[11px] text-slate-400 !mb-0">
+            适用于未在公有广场展示、仅通过模型 ID 分享的模型；导入后可在“模型管理”中直接推理或回测。
+          </p>
+        </div>
       </Modal>
 
       {/* ═══ 发布模型弹窗 ═══ */}

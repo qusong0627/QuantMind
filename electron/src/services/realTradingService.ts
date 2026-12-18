@@ -863,6 +863,47 @@ export const realTradingService = {
         return response.data?.data || null;
     },
 
+    // Liquidate All Simulation Positions (preserves history & equity curve)
+    liquidateSimulationPositions: async (params: {
+        market?: string;
+        stop_running_strategy?: boolean;
+        cancel_open_orders?: boolean;
+        force_immediate?: boolean;
+        idempotency_key?: string;
+    }): Promise<{
+        batch_id: string;
+        market: string;
+        strategy_stopped: boolean;
+        cancelled_orders: number;
+        total: number;
+        filled: number;
+        queued: number;
+        skipped: number;
+        failed: number;
+        items: Array<{
+            symbol: string;
+            side: string;
+            quantity: number;
+            price?: number;
+            commission?: number;
+            status: 'filled' | 'queued' | 'skipped' | 'failed';
+            order_id?: string;
+            reason?: string;
+        }>;
+        account?: AccountInfo | null;
+    }> => {
+        const token = authService.getAccessToken();
+        const response = await axios.post(
+            `${SERVICE_ENDPOINTS.API_GATEWAY}/simulation/positions/liquidate`,
+            params,
+            {
+                headers: token ? new AxiosHeaders({ Authorization: `Bearer ${token}` }) : undefined,
+                timeout: 60000,
+            }
+        );
+        return response.data?.data;
+    },
+
     // Get Simulation Settings
     getSimulationSettings: async (): Promise<SimulationSettings | null> => {
         const token = authService.getAccessToken();

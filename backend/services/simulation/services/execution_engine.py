@@ -419,6 +419,7 @@ class SimulationExecutionEngine:
         snapshot: MarketSnapshot | None = None,
         requested_quantity: float | None = None,
         allow_stale_market_fill: bool = False,
+        bypass_t_plus_1: bool = False,
     ) -> ExecutionResult:
         snapshot = snapshot or await self._latest_price(
             order.symbol, user_id=order.user_id, tenant_id=order.tenant_id
@@ -585,7 +586,7 @@ class SimulationExecutionEngine:
             price=exec_price,
             tenant_id=order.tenant_id,
             market=rules.market.value,
-            t_plus_1=rules.t_plus_1,
+            t_plus_1=(False if bypass_t_plus_1 else rules.t_plus_1),
         )
         if not update.get("success"):
             reason = update.get("reason", "BALANCE_UPDATE_FAILED")
