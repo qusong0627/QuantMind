@@ -1311,6 +1311,28 @@ async def trigger_backfill(
     cov = await get_inference_coverage(model_id, current_user)
     gaps: list[str] = list(cov.get("gap_dates") or [])
     if not gaps:
+        if cov.get("reason"):
+            reason_msg = str(cov["reason"])
+            return {
+                "task_id": None,
+                "status": "failed",
+                "message": reason_msg,
+                "error": reason_msg,
+                "gap": 0,
+            }
+        if cov.get("factor_stale"):
+            cutoff = cov.get("data_cutoff_date") or "—"
+            latest_td = cov.get("latest_trade_date") or "—"
+            stale_msg = (
+                f"QuantDB 因子仅更新至 {cutoff}，尚未覆盖最新交易日 {latest_td}，请先同步市场数据"
+            )
+            return {
+                "task_id": None,
+                "status": "failed",
+                "message": stale_msg,
+                "error": stale_msg,
+                "gap": 0,
+            }
         return {"task_id": None, "status": "completed", "message": "已是最新", "gap": 0}
     task_id = f"backfill_{uuid.uuid4().hex[:8]}"
     _backfill_tasks[task_id] = {

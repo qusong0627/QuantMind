@@ -169,6 +169,7 @@ def compute_coverage(
             "gap_dates": [],
             "latest_trade_date": str(latest),
             "is_up_to_date": False,
+            "reason": "storage_path is empty",
         }
 
     parquet_file = next(
@@ -180,6 +181,9 @@ def compute_coverage(
         meta.get("factor_source") or ctx.get("factor_source") or "l1_factors"
     )
     mkt = str(ctx.get("market") or meta.get("market") or market or "CN")
+    factor_latest = quantdb_latest_factor_date(mkt)
+    gap_end = min(latest, factor_latest or latest)
+    factor_stale = bool(factor_latest is not None and factor_latest < latest)
 
     if not parquet_file:
         quantdb_fallback_dates: list[str] | None = None
@@ -197,21 +201,18 @@ def compute_coverage(
             quantdb_fallback_dates = None
         if quantdb_fallback_dates:
             min_date, max_date = quantdb_fallback_dates[0], quantdb_fallback_dates[-1]
-            gap_end = min(latest, quantdb_latest_factor_date(mkt) or latest)
-            try:
-                import exchange_calendars as xcals
-                import pandas as pd
-
-                cal = xcals.get_calendar("XSHG")
-                start = pd.Timestamp(max_date) + pd.Timedelta(days=1)
-                end = pd.Timestamp(gap_end)
-                gap = (
-                    [d.strftime("%Y-%m-%d") for d in cal.sessions_in_range(start, end)]
-                    if start <= end
-                    else []
-                )
-            except Exception:
-                gap = []
+            # 无 pred.parquet 时属于「预估可支持范围」，尚无真实推理记录：
+            # 1) is_up_to_date 必须为 False（不能把预估区间误判为已覆盖）；
+            # 2) 仅将最新可用交易日（<= gap_end 的最后一日）作为待补缺口，避免首次补全
+            #    触发数百天全量推理，同时保证点击「一键补全至最新」能真实产出 pred.parquet。
+            gap_end_str = str(gap_end)
+            eligible_dates = [
+                str(d)[:10]
+                for d in quantdb_fallback_dates
+                if str(d)[:10] <= gap_end_str
+            ]
+            target_date = eligible_dates[-1] if eligible_dates else gap_end_str
+            gap = [target_date] if target_date else []
             return {
                 "model_id": model_id,
                 "min_date": min_date,
@@ -219,12 +220,10 @@ def compute_coverage(
                 "count": len(quantdb_fallback_dates),
                 "gap_dates": gap,
                 "latest_trade_date": str(latest),
-                "data_cutoff_date": str(gap_end),
+                "data_cutoff_date": gap_end_str,
                 "estimated": True,
-                # 这里原先硬编码 False：parquet 缺失时永远「未最新」，
-                # 缺口为空也照样被当成待办。门控实际看 gap_dates，但管理台
-                # 与推理监控读的是这个字段，口径必须与 gap_dates 一致。
-                "is_up_to_date": len(gap) == 0,
+                "factor_stale": factor_stale,
+                "is_up_to_date": False,
                 "source": "quantdb_fallback",
             }
         return {
@@ -234,6 +233,7 @@ def compute_coverage(
             "count": 0,
             "gap_dates": [],
             "latest_trade_date": str(latest),
+            "factor_stale": factor_stale,
             "is_up_to_date": False,
             "reason": "pred.parquet not found and quantdb unavailable",
         }
@@ -247,10 +247,11 @@ def compute_coverage(
             "count": 0,
             "gap_dates": [],
             "latest_trade_date": str(latest),
+            "factor_stale": factor_stale,
             "is_up_to_date": False,
+            "reason": "pred.parquet has no valid trade_date records",
         }
     min_date, max_date = dates[0], dates[-1]
-    gap_end = min(latest, quantdb_latest_factor_date(mkt) or latest)
     gap = find_inference_gap_dates(dates, gap_end)
     return {
         "model_id": model_id,
@@ -260,7 +261,8 @@ def compute_coverage(
         "gap_dates": gap,
         "latest_trade_date": str(latest),
         "data_cutoff_date": str(gap_end),
-        "is_up_to_date": len(gap) == 0,
+        "factor_stale": factor_stale,
+        "is_up_to_date": len(gap) == 0 and not factor_stale,
     }
 
 

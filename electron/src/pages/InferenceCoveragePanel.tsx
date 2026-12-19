@@ -205,15 +205,25 @@ export const InferenceCoveragePanel: React.FC<{ modelId: string }> = ({ modelId 
   }, [calendarMonthsKey]);
 
   const gapCount = coverage?.gap_dates?.length ?? 0;
-  const isUpToDate = coverage?.is_up_to_date ?? (gapCount === 0 && coverage?.max_date);
   // estimated: pred.parquet 缺失时后端用 QuantDB 因子可支持范围兜底，
   // 区间是"可补全范围"而非真实推理覆盖
   const estimated = Boolean((coverage as any)?.estimated);
+  const factorStale = Boolean((coverage as any)?.factor_stale);
+  const coverageReason = coverage?.reason ? String(coverage.reason) : '';
+  const isUpToDate = Boolean(
+    (coverage?.is_up_to_date ?? (gapCount === 0 && coverage?.max_date))
+      && !estimated
+      && !factorStale
+      && !coverageReason
+  );
 
   const handleBackfill = () => {
+    const confirmContent = estimated
+      ? `尚无真实推理记录，将补全最新可用交易日（${coverage?.gap_dates?.[0] ?? '—'}）并生成 pred.parquet。是否继续？`
+      : `将补齐检测到的 ${gapCount} 个缺口交易日（含历史中间空洞），并逐日推理追加到 pred.parquet。是否继续？`;
     Modal.confirm({
       title: '一键补全推理历史',
-      content: `将补齐检测到的 ${gapCount} 个缺口交易日（含历史中间空洞），并逐日推理追加到 pred.parquet。是否继续？`,
+      content: confirmContent,
       okText: '开始补全',
       cancelText: '取消',
       centered: false,
@@ -277,7 +287,17 @@ export const InferenceCoveragePanel: React.FC<{ modelId: string }> = ({ modelId 
           <div className="text-[11px] text-slate-400 font-bold">最新交易日</div>
           <div className="text-lg font-mono font-black text-slate-800">{coverage?.latest_trade_date ?? '—'}</div>
           <div className="text-[11px] mt-1 flex items-center justify-center gap-1">
-            {isUpToDate ? <><CheckCircle2 size={12} className="text-emerald-500"/> <span className="text-emerald-600 font-bold">已是最新</span></> : <><AlertTriangle size={12} className="text-amber-500"/> <span className="text-amber-600 font-bold">缺口 {gapCount} 日</span></>}
+            {isUpToDate ? (
+              <><CheckCircle2 size={12} className="text-emerald-500"/> <span className="text-emerald-600 font-bold">已是最新</span></>
+            ) : coverageReason ? (
+              <><AlertTriangle size={12} className="text-amber-500"/> <span className="text-amber-700 font-bold">覆盖读取异常</span></>
+            ) : estimated ? (
+              <><AlertTriangle size={12} className="text-amber-500"/> <span className="text-amber-700 font-bold">待首次补全（{gapCount} 日）</span></>
+            ) : factorStale && gapCount === 0 ? (
+              <><AlertTriangle size={12} className="text-amber-500"/> <span className="text-amber-700 font-bold">因子仅至 {coverage?.data_cutoff_date ?? '—'}</span></>
+            ) : (
+              <><AlertTriangle size={12} className="text-amber-500"/> <span className="text-amber-700 font-bold">缺口 {gapCount} 日</span></>
+            )}
           </div>
         </Card>
         <Card size="small" className="rounded-2xl text-center">
@@ -290,6 +310,17 @@ export const InferenceCoveragePanel: React.FC<{ modelId: string }> = ({ modelId 
           </div>
         </Card>
       </div>
+
+      {(coverageReason || factorStale) && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700 flex items-center gap-2">
+          <AlertTriangle size={14} className="shrink-0 text-amber-600" />
+          <span>
+            {coverageReason
+              ? `覆盖信息异常：${coverageReason}`
+              : `QuantDB 因子仅更新至 ${coverage?.data_cutoff_date ?? '—'}，尚未覆盖最新交易日 ${coverage?.latest_trade_date ?? '—'}，请先同步市场数据后再补全。`}
+          </span>
+        </div>
+      )}
 
       {backfilling && task && (
         <Card size="small" className="rounded-2xl">
@@ -366,7 +397,7 @@ export const InferenceCoveragePanel: React.FC<{ modelId: string }> = ({ modelId 
                   );
                 })}
               </div>
-              {gapCount === 0 && <Empty description="已覆盖至最新交易日" image={Empty.PRESENTED_IMAGE_SIMPLE} />}
+              {isUpToDate && gapCount === 0 && <Empty description="已覆盖至最新交易日" image={Empty.PRESENTED_IMAGE_SIMPLE} />}
             </div>
           );
         })()}
