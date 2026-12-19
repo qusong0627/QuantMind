@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAppSelector } from '../../../store';
 import { selectCurrentMarket } from '../../../store/slices/uiSlice';
-import { User, Activity, Server, Clock, Shield, Database, Settings2, RefreshCw, DownloadCloud, Camera, Upload, Trash2, CheckCircle2 } from 'lucide-react';
-import { message, Modal } from 'antd';
+import { User, Activity, Server, Clock, Shield, Database, Settings2, RefreshCw, DownloadCloud } from 'lucide-react';
+import { message } from 'antd';
 import type { AccountInfo, RealTradingStatus } from '../../../services/realTradingService';
 import { strategyManagementService } from '../../../services/strategyManagementService';
 import { userCenterService } from '../../../features/user-center/services/userCenterService';
@@ -47,12 +47,6 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
     const [draftInitialCash, setDraftInitialCash] = useState<number>(1_000_000);
     const [loadingSettings, setLoadingSettings] = useState(false);
     const [resettingSimulation, setResettingSimulation] = useState(false);
-    const [ocrModalOpen, setOcrModalOpen] = useState(false);
-    const [ocrLoading, setOcrLoading] = useState(false);
-    const [ocrFiles, setOcrFiles] = useState<File[]>([]);
-    const [ocrResults, setOcrResults] = useState<any[]>([]);
-    const [ocrAvailableCash, setOcrAvailableCash] = useState<number | undefined>(undefined);
-    const [isSyncingHoldings, setIsSyncingHoldings] = useState(false);
     const [snapshotNotice, setSnapshotNotice] = useState<string | null>(null);
     const snapshotNoticeTimerRef = useRef<number | null>(null);
 
@@ -174,64 +168,6 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
         } catch (err: any) {
             message.error(`保存失败: ${err.message}`);
         }
-    };
-
-    const handleOcrAnalyze = async () => {
-        if (ocrFiles.length === 0) {
-            message.warning('请先上传持仓截图');
-            return;
-        }
-        setOcrLoading(true);
-        try {
-            const formData = new FormData();
-            ocrFiles.forEach(file => formData.append('images', file));
-            
-            const { realTradingService } = await import('../../../services/realTradingService');
-            const res = await realTradingService.analyzeHoldingImages(formData);
-            if (res.success) {
-                setOcrResults(res.data || []);
-                setOcrAvailableCash(typeof (res as any).available_cash === 'number' ? (res as any).available_cash : undefined);
-                message.success(`识别成功，发现 ${res.data?.length || 0} 只股票`);
-            } else {
-                message.error(res.message || '识别失败');
-            }
-        } catch (err: any) {
-            console.error('OCR analysis failed', err);
-            message.error(err.message || '服务异常，识别失败');
-        } finally {
-            setOcrLoading(false);
-        }
-    };
-
-    const handleConfirmOcrSync = async () => {
-        if (ocrResults.length === 0) return;
-        setIsSyncingHoldings(true);
-        try {
-            const { realTradingService } = await import('../../../services/realTradingService');
-            const success = await realTradingService.syncSimulationHoldings(ocrResults, ocrAvailableCash);
-            if (success) {
-                message.success('持仓同步成功，模拟账户已更新');
-                setOcrModalOpen(false);
-                setOcrFiles([]);
-                setOcrResults([]);
-                setOcrAvailableCash(undefined);
-                loadAccountSettings();
-                window.dispatchEvent(new CustomEvent('refresh-account-data'));
-            }
-        } catch (err: any) {
-            message.error(err.message || '同步失败');
-        } finally {
-            setIsSyncingHoldings(false);
-        }
-    };
-
-    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        if (e.target.files) {
-            const files = Array.from(e.target.files);
-            setOcrFiles([...ocrFiles, ...files]);
-        }
-        // Reset the input value so the same file can be selected again
-        e.target.value = '';
     };
 
     return (
@@ -390,22 +326,14 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
                                         如需重新开始，请点击下方重置按钮。重置将清空所有持仓并恢复初始现金。
                                     </div>
                                 </div>
-                                <div className="grid grid-cols-2 gap-2 mt-2">
+                                <div className="mt-2">
                                     <button
                                         onClick={handleResetSimulation}
                                         disabled={resettingSimulation || loadingSettings}
-                                        className="px-3 py-2 rounded-xl bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 transition-colors disabled:bg-slate-300 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                                        className="w-full px-3 py-2 rounded-xl bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 transition-colors disabled:bg-slate-300 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                                     >
                                         <RefreshCw size={14} className={resettingSimulation ? 'animate-spin' : ''} />
                                         {resettingSimulation ? '重置中...' : '重置模拟盘'}
-                                    </button>
-                                    <button
-                                        onClick={() => setOcrModalOpen(true)}
-                                        disabled={loadingSettings}
-                                        className="px-3 py-2 rounded-xl border border-indigo-200 text-indigo-600 bg-indigo-50/50 text-sm font-medium hover:bg-indigo-50 transition-colors flex items-center justify-center gap-2"
-                                    >
-                                        <Camera size={14} />
-                                        持仓图片同步
                                     </button>
                                 </div>
                             </>
@@ -466,140 +394,6 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
                     )}
                 </div>
             </div>
-
-            {/* OCR Sync Modal */}
-            <Modal
-                title={
-                    <div className="flex items-center gap-2 text-indigo-600">
-                        <Camera size={18} />
-                        <span>图片同步持仓 (Qwen-VL)</span>
-                    </div>
-                }
-                open={ocrModalOpen}
-                onCancel={() => {
-                    if (!ocrLoading && !isSyncingHoldings) {
-                        setOcrModalOpen(false);
-                        setOcrFiles([]);
-                        setOcrResults([]);
-                    }
-                }}
-                footer={null}
-                width={680}
-                centered
-                mask={false}
-            >
-                <div className="py-2 space-y-4">
-                    {/* Upload Area */}
-                    <div className="relative group">
-                        <input
-                            type="file"
-                            multiple
-                            accept="image/*"
-                            onChange={handleFileChange}
-                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
-                        />
-                        <div className="border-2 border-dashed border-indigo-100 rounded-2xl p-8 bg-indigo-50/30 group-hover:bg-indigo-50 group-hover:border-indigo-300 transition-all flex flex-col items-center justify-center gap-3">
-                            <div className="w-12 h-12 bg-white rounded-full shadow-sm flex items-center justify-center text-indigo-500">
-                                <Upload size={24} />
-                            </div>
-                            <div className="text-center">
-                                <p className="text-sm font-bold text-slate-700">点击或拖拽上传持仓截图</p>
-                                <p className="text-xs text-slate-500 mt-1">支持多张图片同时识别，请确保股票代码和数量清晰可见</p>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* File List */}
-                    {ocrFiles.length > 0 && (
-                        <div className="flex flex-wrap gap-2">
-                            {ocrFiles.map((file, idx) => (
-                                <div key={idx} className="relative w-20 h-20 rounded-lg overflow-hidden border border-slate-200 shadow-sm">
-                                    <img src={URL.createObjectURL(file)} className="w-full h-full object-cover" alt="upload" />
-                                    <button 
-                                        onClick={() => {
-                                            setOcrFiles(ocrFiles.filter((_, i) => i !== idx));
-                                        }}
-                                        className="absolute top-1 right-1 p-1 bg-red-500 text-white rounded-full hover:bg-red-600 transition-colors"
-                                    >
-                                        <Trash2 size={10} />
-                                    </button>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-
-                    {/* Results Table */}
-                    {ocrResults.length > 0 && (
-                        <div className="border border-indigo-100 rounded-2xl overflow-hidden shadow-sm">
-                            <div className="bg-indigo-50/50 px-4 py-2 text-xs font-bold text-indigo-600 flex items-center justify-between">
-                                <span>识别结果预览</span>
-                                <span>共 {ocrResults.length} 只股票</span>
-                            </div>
-                            <div className="max-h-[280px] overflow-y-auto">
-                                <table className="w-full text-sm">
-                                    <thead className="bg-slate-50 text-slate-500 text-[11px] sticky top-0">
-                                        <tr>
-                                            <th className="px-4 py-2 text-left">代码/名称</th>
-                                            <th className="px-4 py-2 text-right">持仓数量</th>
-                                            <th className="px-4 py-2 text-right">当前市价</th>
-                                            <th className="px-4 py-2 text-right">参考市值</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-100">
-                                        {ocrResults.map((item, idx) => (
-                                            <tr key={idx} className="hover:bg-slate-50 transition-colors">
-                                                <td className="px-4 py-3">
-                                                    <div className="font-bold text-slate-800">{item.symbol}</div>
-                                                    <div className="text-[11px] text-slate-400">{item.name || '未知股票'}</div>
-                                                </td>
-                                                <td className="px-4 py-3 text-right font-mono text-indigo-600 font-bold">
-                                                    {Number(item.quantity).toLocaleString()}
-                                                </td>
-                                                <td className="px-4 py-3 text-right font-mono">
-                                                    ¥{Number(item.current_price || 0).toLocaleString(undefined, {
-                                                        minimumFractionDigits: 3,
-                                                        maximumFractionDigits: 3,
-                                                    })}
-                                                </td>
-                                                <td className="px-4 py-3 text-right font-mono font-bold text-slate-700">
-                                                    ¥{Number(item.market_value || 0).toLocaleString()}
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Action Buttons */}
-                    <div className="flex gap-3 pt-2">
-                        <button
-                            onClick={handleOcrAnalyze}
-                            disabled={ocrLoading || ocrFiles.length === 0}
-                            className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-bold shadow-sm hover:bg-indigo-700 transition-all disabled:bg-slate-300 disabled:shadow-none flex items-center justify-center gap-2"
-                        >
-                            {ocrLoading ? <RefreshCw size={16} className="animate-spin" /> : <Camera size={16} />}
-                            {ocrLoading ? '正在通过 Qwen-VL 识别中...' : '开始解析图片'}
-                        </button>
-                        
-                        {ocrResults.length > 0 && (
-                            <button
-                                onClick={handleConfirmOcrSync}
-                                disabled={isSyncingHoldings}
-                                className="px-8 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold shadow-sm hover:bg-emerald-700 transition-all flex items-center justify-center gap-2"
-                            >
-                                {isSyncingHoldings ? <RefreshCw size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
-                                {isSyncingHoldings ? '正在同步...' : '确认同步持仓'}
-                            </button>
-                        )}
-                    </div>
-
-                    <p className="text-[10px] text-slate-400 text-center">
-                        提示：同步操作将覆盖模拟盘现有持仓，请谨慎操作。识别结果仅供参考，请核对后再确认。
-                    </p>
-                </div>
-            </Modal>
         </div>
     );
 };

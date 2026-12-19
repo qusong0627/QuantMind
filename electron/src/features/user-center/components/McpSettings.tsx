@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Input, Spin, Tag, message } from 'antd';
+import { Alert, Button, Input, Modal, Spin, Tag, message } from 'antd';
 import {
   AlertCircle,
   CheckCircle2,
@@ -199,23 +199,32 @@ const McpSettings: React.FC = () => {
     }
   };
 
-  const revokeKey = async (accessKey: string) => {
-    if (!window.confirm('撤销后使用该 Key 的客户端会立即失效，确认撤销？')) return;
-    try {
-      const response = await fetch(`${SERVICE_ENDPOINTS.API_GATEWAY}/api-keys/${encodeURIComponent(accessKey)}`, {
-        method: 'DELETE',
-        headers: authHeaders(),
-      });
-      if (!response.ok) {
-        const text = await response.text();
-        throw new Error(text || `HTTP ${response.status}`);
-      }
-      if (createdKey?.access_key === accessKey) setCreatedKey(null);
-      message.success('已撤销');
-      await loadKeys();
-    } catch (error: any) {
-      message.error(error?.message || '撤销失败');
-    }
+  const revokeKey = (accessKey: string) => {
+    Modal.confirm({
+      title: '确认撤销 MCP Key？',
+      content: '撤销后使用该 Key 的客户端会立即失效，此操作不可恢复。',
+      okText: '确认撤销',
+      okType: 'danger',
+      cancelText: '取消',
+      centered: true,
+      onOk: async () => {
+        try {
+          const response = await fetch(`${SERVICE_ENDPOINTS.API_GATEWAY}/api-keys/${encodeURIComponent(accessKey)}`, {
+            method: 'DELETE',
+            headers: authHeaders(),
+          });
+          if (!response.ok) {
+            const text = await response.text();
+            throw new Error(text || `HTTP ${response.status}`);
+          }
+          if (createdKey?.access_key === accessKey) setCreatedKey(null);
+          message.success('已撤销');
+          await loadKeys();
+        } catch (error: any) {
+          message.error(error?.message || '撤销失败');
+        }
+      },
+    });
   };
 
   const testHealth = async () => {
@@ -267,9 +276,9 @@ const McpSettings: React.FC = () => {
                 <Plug className="w-4 h-4 text-indigo-500" />
                 连接地址
                 {endpoint?.source === 'env_override' ? (
-                  <Tag color="blue">固定地址</Tag>
+                  <Tag className="!bg-indigo-50 !text-indigo-600 !border-indigo-100">固定地址</Tag>
                 ) : (
-                  <Tag color="green">动态推导</Tag>
+                  <Tag className="!bg-emerald-50 !text-emerald-700 !border-emerald-200">动态推导</Tag>
                 )}
               </div>
             </div>
@@ -348,7 +357,7 @@ const McpSettings: React.FC = () => {
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 text-sm font-medium text-slate-700">
                         <span className="truncate">{key.name || '未命名 Key'}</span>
-                        {key.is_active ? <Tag color="green">启用</Tag> : <Tag>停用</Tag>}
+                        {key.is_active ? <Tag className="!bg-emerald-50 !text-emerald-700 !border-emerald-200">启用</Tag> : <Tag className="!bg-slate-50 !text-slate-500 !border-slate-200">停用</Tag>}
                       </div>
                       <div className="text-xs text-slate-400 font-mono truncate">{key.access_key}</div>
                       <div className="text-[11px] text-slate-400">

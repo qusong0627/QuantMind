@@ -4,10 +4,11 @@
  */
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { Select } from 'antd';
 import { motion } from 'framer-motion';
 import {
   Play, RefreshCw, BarChart3, Settings2, Info, AlertCircle, Copy, Check, ExternalLink, CalendarRange, Cpu,
-  ChevronDown, Layers,
+  Layers,
 } from 'lucide-react';
 
 import type { BacktestConfig } from '../../services/backtestService';
@@ -45,16 +46,6 @@ function modelMatchesMarket(rawMarket: string, currentMarket: string): boolean {
   if (cur === 'CRYPTO') return mkt === 'CRYPTO' || mkt === '加密';
   if (cur === 'FUTURES') return mkt === 'FUTURES' || mkt === '期货';
   return true;
-}
-
-function modelMarketLabel(rawMarket: string): string {
-  const mkt = rawMarket.toUpperCase().trim();
-  if (mkt === 'CUSTOM' || mkt.endsWith('_CUSTOM')) return '自定义';
-  if (mkt === 'HK' || mkt === 'HONG_KONG') return '港股';
-  if (mkt === 'US' || mkt === 'US_STOCK') return '美股';
-  if (mkt === 'CRYPTO') return '加密';
-  if (mkt === 'FUTURES') return '期货';
-  return 'A股';
 }
 
 const MARKET_UNIVERSE_PRESETS: Record<string, { label: string; value: string; custom?: boolean }[]> = {
@@ -97,7 +88,6 @@ export const QlibQuickBacktest: React.FC = () => {
 
   // 策略相关状态
   const [strategyInfo, setStrategyInfo] = useState<StrategyFile | null>(null);
-  const [signalModelOpen, setSignalModelOpen] = useState(false);
 
   // 基础配置
   const [universePath, setUniversePath] = useState<string>('all');
@@ -525,228 +515,43 @@ export const QlibQuickBacktest: React.FC = () => {
             </div>
           </motion.div>
 
-          {/* 模型选择 + 详情 */}
+          {/* 模型选择 */}
           <motion.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.25, delay: 0.1 }}
-            className="rounded-2xl border border-slate-200 bg-white shadow-sm"
+            className="rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm space-y-2.5"
           >
-            <button
-              type="button"
-              onClick={() => setSignalModelOpen(!signalModelOpen)}
-              className="w-full flex items-center justify-between gap-2 px-5 py-4 text-left"
-            >
-              <div className="flex items-center gap-2 text-lg font-bold text-slate-800 tracking-tight">
-                <span className="w-8 h-8 rounded-xl bg-indigo-500/10 flex items-center justify-center"><Cpu className="w-4 h-4 text-indigo-600" /></span>
-                Signal Model
-              </div>
-              <ChevronDown className={`w-5 h-5 text-slate-400 transition-transform ${signalModelOpen ? '' : '-rotate-90'}`} />
-            </button>
-            {signalModelOpen && (
-              <div className="space-y-3 px-5 pb-5">
-                <p className="text-xs text-slate-500 -mt-1">
-                  选择训练好的 ML 模型，其预测分数将作为策略信号（signal=&lt;PRED&gt;）
-                </p>
-                <select
-                  value={selectedModelId}
-                  onChange={(e) => setSelectedModelId(e.target.value)}
-                  disabled={modelsLoading}
-                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-indigo-500"
-                >
-                  {modelsLoading && <option value="">加载中...</option>}
-                  {!modelsLoading && filteredModels.length === 0 && <option value="">暂无可用模型</option>}
-                  {filteredModels.map((m) => {
-                    const meta = (m.metadata_json || {}) as Record<string, any>;
-                    const name = String(meta.display_name || m.model_id);
-                    const fw = String(meta.framework || '');
-                    const fc = meta.feature_count ? `${meta.feature_count}D` : '';
-                    const mkt = String(meta.market || '');
-                    return (
-                      <option key={m.model_id} value={m.model_id}>
-                        {name}{fw ? ` (${fw}` : ''}{fc ? ` ${fc}` : ''}{mkt ? ` ${mkt}` : ''}{fw ? ')' : ''}
-                        {m.is_default ? ' ★' : ''}
-                      </option>
-                    );
-                  })}
-                </select>
-
-            {/* 模型详情卡片 */}
-            {selectedModelId && (() => {
-              const sel = filteredModels.find(m => m.model_id === selectedModelId);
-              if (!sel) return null;
-              const meta = (sel.metadata_json || {}) as Record<string, any>;
-              const metrics = (sel.metrics_json || {}) as Record<string, any>;
-              const name = String(meta.display_name || sel.model_id);
-              const fw = String(meta.framework || '-');
-              const fc = meta.feature_count ?? '-';
-              const mkt = String(meta.market || '');
-              const mktLabel = modelMarketLabel(mkt);
-              const horizon = meta.target_horizon_days ?? meta.horizon_days ?? '-';
-              const trainStart = meta.train_start || meta.training_window?.split?.(' to ')?.[0] || '';
-              const trainEnd = meta.train_end || meta.training_window?.split?.(' to ')?.[1] || '';
-              const labelFormula = meta.label_formula || meta.label || '';
-
-              // 从 metrics 中提取指标（兼容 mean_ic / auc / rmse 多种格式）
-              const getPhase = (phase: string) => {
-                const p = metrics[phase];
-                if (p && typeof p === 'object') return p;
-                return null;
-              };
-              const getIC = (phase: string) => {
-                const p = getPhase(phase);
-                if (p) return p.mean_ic ?? p.ic ?? null;
-                return metrics[`${phase}_ic`] ?? null;
-              };
-              const getAUC = (phase: string) => {
-                const p = getPhase(phase);
-                if (p) return p.auc ?? null;
-                return metrics[`${phase}_auc`] ?? null;
-              };
-              const getICIR = (phase: string) => {
-                const p = getPhase(phase);
-                if (p) return p.icir ?? p.rank_icir ?? null;
-                return metrics[`${phase}_rank_icir`] ?? null;
-              };
-              const getRMSE = (phase: string) => {
-                const p = getPhase(phase);
-                if (p) return p.rmse ?? null;
-                return null;
-              };
-
-              const hasIC = getIC('train') != null || getIC('valid') != null || getIC('val') != null || getIC('test') != null;
-              const trainIC = getIC('train');
-              const valIC = getIC('valid') || getIC('val');
-              const testIC = getIC('test');
-              const valICIR = getICIR('valid') || getICIR('val');
-
-              const trainAUC = getAUC('train');
-              const valAUC = getAUC('valid') || getAUC('val');
-              const testAUC = getAUC('test');
-
-              const trainRMSE = getRMSE('train');
-              const valRMSE = getRMSE('valid') || getRMSE('val');
-              const testRMSE = getRMSE('test');
-
-              const fmt4 = (v: number | null) => v != null ? v.toFixed(4) : '-';
-              const fmt2 = (v: number | null) => v != null ? v.toFixed(2) : '-';
-
-              return (
-                <div className="mt-2 p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs space-y-2.5">
-                  {/* 头部：名称 + 标签 */}
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-700 text-sm">{name}</span>
-                    <div className="flex gap-1.5">
-                      {sel.is_default && (
-                        <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 font-bold text-[9px]">DEFAULT</span>
-                      )}
-                      {mkt && (
-                        <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 font-bold text-[9px]">{mktLabel}</span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* 基础信息网格 */}
-                  <div className="grid grid-cols-3 gap-2">
-                    <div>
-                      <div className="text-[10px] text-slate-400">框架</div>
-                      <div className="font-mono font-bold text-slate-600">{fw}</div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] text-slate-400">特征维度</div>
-                      <div className="font-mono font-bold text-slate-600">{fc}D</div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] text-slate-400">预测周期</div>
-                      <div className="font-mono font-bold text-slate-600">{horizon !== '-' ? `T+${horizon}` : '-'}</div>
-                    </div>
-                  </div>
-
-                  {/* 训练区间 */}
-                  {(trainStart || trainEnd) && (
-                    <div>
-                      <div className="text-[10px] text-slate-400">训练区间</div>
-                      <div className="font-mono text-slate-600">{trainStart} ~ {trainEnd}</div>
-                    </div>
-                  )}
-
-                  {/* 标签公式 */}
-                  {labelFormula && (
-                    <div>
-                      <div className="text-[10px] text-slate-400">标签公式</div>
-                      <div className="font-mono text-slate-600 break-all text-[10px]">{labelFormula}</div>
-                    </div>
-                  )}
-
-                  {/* 性能指标 — IC 模式 */}
-                  {hasIC && (
-                    <div>
-                      <div className="text-[10px] text-slate-400 mb-1.5">模型 IC 指标</div>
-                      <div className="grid grid-cols-3 gap-2">
-                        <div className="text-center p-1.5 rounded-lg bg-white border border-slate-100">
-                          <div className="text-[9px] text-slate-400 font-bold">TRAIN</div>
-                          <div className="font-mono font-bold text-slate-700">{fmt4(trainIC)}</div>
-                        </div>
-                        <div className="text-center p-1.5 rounded-lg bg-white border border-slate-100">
-                          <div className="text-[9px] text-slate-400 font-bold">VALID</div>
-                          <div className="font-mono font-bold text-slate-700">{fmt4(valIC)}</div>
-                        </div>
-                        <div className="text-center p-1.5 rounded-lg bg-white border border-slate-100">
-                          <div className="text-[9px] text-slate-400 font-bold">TEST</div>
-                          <div className="font-mono font-bold text-slate-700">{fmt4(testIC)}</div>
-                        </div>
-                      </div>
-                      {valICIR != null && (
-                        <div className="mt-1.5 flex items-center gap-2">
-                          <span className="text-[10px] text-slate-400">ICIR (Valid)</span>
-                          <span className={`font-mono font-bold ${Number(valICIR) > 0.5 ? 'text-emerald-600' : Number(valICIR) > 0 ? 'text-amber-600' : 'text-red-500'}`}>
-                            {Number(valICIR).toFixed(2)}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* 性能指标 — AUC/RMSE 模式（分类模型） */}
-                  {!hasIC && (trainAUC != null || valAUC != null || testAUC != null) && (
-                    <div>
-                      <div className="text-[10px] text-slate-400 mb-1.5">模型指标</div>
-                      <div className="grid grid-cols-3 gap-2">
-                        <div className="text-center p-1.5 rounded-lg bg-white border border-slate-100">
-                          <div className="text-[9px] text-slate-400 font-bold">TRAIN</div>
-                          <div className="font-mono font-bold text-slate-700">
-                            {trainAUC != null ? `AUC ${trainAUC.toFixed(4)}` : '-'}
-                          </div>
-                          {trainRMSE != null && (
-                            <div className="text-[9px] text-slate-400 font-mono">RMSE {trainRMSE.toFixed(4)}</div>
-                          )}
-                        </div>
-                        <div className="text-center p-1.5 rounded-lg bg-white border border-slate-100">
-                          <div className="text-[9px] text-slate-400 font-bold">VALID</div>
-                          <div className="font-mono font-bold text-slate-700">
-                            {valAUC != null ? `AUC ${valAUC.toFixed(4)}` : '-'}
-                          </div>
-                          {valRMSE != null && (
-                            <div className="text-[9px] text-slate-400 font-mono">RMSE {valRMSE.toFixed(4)}</div>
-                          )}
-                        </div>
-                        <div className="text-center p-1.5 rounded-lg bg-white border border-slate-100">
-                          <div className="text-[9px] text-slate-400 font-bold">TEST</div>
-                          <div className="font-mono font-bold text-slate-700">
-                            {testAUC != null ? `AUC ${testAUC.toFixed(4)}` : '-'}
-                          </div>
-                          {testRMSE != null && (
-                            <div className="text-[9px] text-slate-400 font-mono">RMSE {testRMSE.toFixed(4)}</div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
-              </div>
-            )}
+            <div className="flex items-center gap-2 text-base font-bold text-slate-800 tracking-tight">
+              <span className="w-8 h-8 rounded-xl bg-indigo-50 flex items-center justify-center">
+                <Cpu className="w-4 h-4 text-indigo-600" />
+              </span>
+              模型选择
+            </div>
+            <Select
+              value={selectedModelId || undefined}
+              onChange={(value) => setSelectedModelId(value || '')}
+              loading={modelsLoading}
+              disabled={modelsLoading}
+              placeholder={modelsLoading ? '加载中...' : '暂无可用模型'}
+              popupMatchSelectWidth
+              className="w-full [&_.ant-select-selector]:!rounded-xl [&_.ant-select-selector]:!bg-slate-50 [&_.ant-select-selector]:!border-slate-200 [&_.ant-select-selector]:!h-10 [&_.ant-select-selection-item]:!leading-[38px]"
+              dropdownStyle={{ borderRadius: 12, padding: 4 }}
+              optionLabelProp="label"
+              options={filteredModels.map((m) => {
+                const meta = (m.metadata_json || {}) as Record<string, any>;
+                const name = String(meta.display_name || m.model_id);
+                return {
+                  value: m.model_id,
+                  label: (
+                    <span className="block truncate text-sm text-slate-800" title={name}>
+                      {name}{m.is_default ? ' ★' : ''}
+                    </span>
+                  ),
+                  title: name,
+                };
+              })}
+            />
           </motion.div>
 
           <motion.div
