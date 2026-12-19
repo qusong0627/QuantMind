@@ -243,10 +243,11 @@ const PositionMonitor: React.FC<PositionMonitorProps> = ({
                     {isSimulation && (
                         <Button
                             size="small"
+                            shape="round"
                             disabled={!hasHoldings}
                             icon={<Trash2 size={12} />}
                             onClick={openLiquidateModal}
-                            className="!rounded-lg !bg-red-50 !text-red-700 !border-red-200 hover:!bg-red-100 hover:!border-red-300 disabled:!bg-slate-50 disabled:!text-slate-300 disabled:!border-slate-200 font-bold text-[11px] inline-flex items-center gap-1 px-2.5"
+                            className="!rounded-full !bg-red-50 !text-red-700 !border-red-200 hover:!bg-red-100 hover:!border-red-300 disabled:!bg-slate-50 disabled:!text-slate-300 disabled:!border-slate-200 font-bold text-[11px] inline-flex items-center gap-1 px-3"
                         >
                             一键清仓
                         </Button>
@@ -282,7 +283,8 @@ const PositionMonitor: React.FC<PositionMonitorProps> = ({
                     liquidateResult ? (
                         <Button
                             type="primary"
-                            className="!rounded-lg !bg-indigo-600 hover:!bg-indigo-700 !border-none font-bold"
+                            shape="round"
+                            className="!rounded-full !bg-indigo-600 hover:!bg-indigo-700 !border-none font-bold px-5"
                             onClick={() => setLiquidateOpen(false)}
                         >
                             完成并关闭
@@ -290,17 +292,19 @@ const PositionMonitor: React.FC<PositionMonitorProps> = ({
                     ) : (
                         <div className="flex items-center justify-end gap-2">
                             <Button
-                                className="!rounded-lg border-slate-200 text-slate-600 font-semibold"
+                                shape="round"
+                                className="!rounded-full border-slate-200 text-slate-600 font-semibold px-4"
                                 disabled={liquidating}
                                 onClick={() => setLiquidateOpen(false)}
                             >
                                 取消
                             </Button>
                             <Button
+                                shape="round"
                                 loading={liquidating}
                                 disabled={!hasHoldings}
                                 onClick={handleConfirmLiquidate}
-                                className="!rounded-lg !bg-red-50 !text-red-700 !border-red-200 hover:!bg-red-100 font-bold"
+                                className="!rounded-full !bg-red-50 !text-red-700 !border-red-200 hover:!bg-red-100 font-bold px-4"
                             >
                                 确认全部清仓（{holdings.length} 只）
                             </Button>

@@ -528,7 +528,7 @@ export const ModelHubPage: React.FC = () => {
             <div className="space-y-2.5 text-xs text-slate-600 leading-relaxed pt-1">
               <div>
                 <span className="font-bold text-slate-800">1. 统一评估区间：</span>
-                自当年首个交易日起至最新可用交易日，按月度定期复评并补全推理结果。
+                当前评估起始日期为 2026 年 1 月，每周末评估最新收益。
               </div>
               <div>
                 <span className="font-bold text-slate-800">2. 统一策略与成交：</span>
