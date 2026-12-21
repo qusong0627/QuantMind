@@ -30,19 +30,25 @@ import os
 import re
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from backend.services.api.user_app.middleware.auth import require_admin
+from backend.shared import quantdb_sync_jobs
 from backend.shared.runtime_secrets import mask_secret, set_secret
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(dependencies=[Depends(require_admin)])  # 路由器级认证兜底
+
+# 进程级任务归属标识：API 被看门狗重启后 owner_token 对不上，Redis 中遗留的
+# running 任务即可判定为孤儿并回收（与 qlib_console 同一套思路）。
+_OWNER_TOKEN = f"{os.getpid()}-{uuid4().hex[:8]}"
 
 MAX_PREVIEW_ROWS = 200
 MAX_MANIFEST_FILES = 500
@@ -411,6 +417,7 @@ class SyncDatasetsRequest(BaseModel):
     with_pg: bool = Field(False, description="同步后从 parquet 填充 PG stock_daily_latest")
     with_qlib: bool = Field(False, description="同步后增量重建 Qlib 缓存")
     pg_full: bool = Field(False, description="PG 全量重灌（默认增量）")
+    since: str | None = Field(None, description="仅同步该日期之后的分区（YYYY-MM-DD）")
 
 
 class DataSourcesRequest(BaseModel):
@@ -423,11 +430,65 @@ _job_counter = itertools.count(1)
 MAX_JOB_HISTORY = 20
 
 
+def _parse_since(value: str | None) -> date | None:
+    if not value:
+        return None
+    try:
+        return datetime.strptime(str(value).strip(), "%Y-%m-%d").date()
+    except ValueError as exc:
+        raise ValueError("since 格式错误（应为 YYYY-MM-DD）") from exc
+
+
+def _persist_job(job_id: str, job: dict[str, Any]) -> None:
+    """把任务快照镜像到 Redis，避免 API 进程重启后任务凭空消失。"""
+    try:
+        quantdb_sync_jobs.upsert_job(
+            job_id, **{k: v for k, v in job.items() if k != "job_id"}
+        )
+    except Exception:  # noqa: BLE001 - 进度镜像失败不阻断同步
+        logger.warning("quantdb sync job %s: persist to redis failed", job_id, exc_info=True)
+
+
 def _job_update(job_id: str, **fields: Any) -> None:
+    snapshot = None
     with _jobs_lock:
         job = _jobs.get(job_id)
         if job is not None:
             job.update(fields)
+            snapshot = dict(job)
+    if snapshot is not None:
+        _persist_job(job_id, snapshot)
+
+
+def _reclaim_orphan_redis_jobs(redis_jobs: list[dict[str, Any]]) -> None:
+    """把所属 API 进程已退出的 admin-ui 同步任务标为 failed。
+
+    API 被看门狗重启后内存 _jobs 丢失，若不回收，Redis 里会留下 running
+    任务直到 6 小时 TTL 过期，前端会一直以为同步还在跑。
+    """
+    ts = _now_iso()
+    for job in redis_jobs:
+        jid = str(job.get("job_id", ""))
+        if not jid.startswith("qdb-") or jid.startswith("qdb-celery-"):
+            continue
+        if job.get("status") not in ("running", "cancelling"):
+            continue
+        if job.get("started_by") == "celery-scheduler":
+            continue
+        if job.get("owner_token") == _OWNER_TOKEN:
+            continue
+        with _jobs_lock:
+            if jid in _jobs:
+                continue
+        fields = {
+            "status": "failed",
+            "stage": "orphaned",
+            "current": "任务因服务重启中断（所属进程已退出）",
+            "error": "orphaned by process restart",
+            "finished_at": ts,
+        }
+        quantdb_sync_jobs.upsert_job(jid, **fields)
+        job.update(fields)
 
 
 def _sync_with_fallback(client: Any, dataset: str, save_dir: str, job_id: str | None = None) -> dict[str, Any]:
@@ -689,6 +750,7 @@ def _run_sync_job(job_id: str, req: SyncDatasetsRequest) -> None:
     # 进度回调：把数据集级 / 文件级进度实时写回 job 记录
     # 注意：current 保持字符串（前端直接渲染），结构化数据放 current_detail
     def _on_progress(event: str, **kw: Any) -> None:
+        snapshot = None
         with _jobs_lock:
             job = _jobs.get(job_id)
             if job is None:
@@ -719,15 +781,20 @@ def _run_sync_job(job_id: str, req: SyncDatasetsRequest) -> None:
                     "total": kw.get("total"),
                     "phase": "dataset_done",
                 }
+            snapshot = dict(job)
+        if snapshot is not None:
+            _persist_job(job_id, snapshot)
 
     # Phase 1: parquet 同步（使用 quantdb_daily_sync 的统一逻辑）
     _job_update(job_id, stage="sync_parquet")
     try:
+        since = _parse_since(req.since)
         sync_result = run_daily_sync(
             datasets=req.datasets,
             skip_pg=True,       # PG 单独处理
             skip_qlib=True,      # Qlib 单独处理
             skip_snapshot=True,  # snapshot 单独处理
+            since=since,
             progress_cb=_on_progress,
             should_cancel=_cancelled,
         )
@@ -766,12 +833,16 @@ def _run_sync_job(job_id: str, req: SyncDatasetsRequest) -> None:
         else:
             results.append({"dataset": name, "status": "up_to_date", "downloaded": 0})
 
+    snapshot = None
     with _jobs_lock:
         job = _jobs.get(job_id)
         if job is not None:
             job["results"] = results
             # 实际处理进度：已处理并经 sync 完成的数据集；若有 skipped（取消跳过）不计入 done。
             job["done"] = sum(1 for r in results if r.get("status") in ("synced", "up_to_date"))
+            snapshot = dict(job)
+    if snapshot is not None:
+        _persist_job(job_id, snapshot)
 
     if cancelled:
         _job_update(job_id, status="cancelled", current=None, finished_at=_now_iso())
@@ -826,8 +897,12 @@ async def sync_datasets(
     """按数据集触发增量同步（后台线程执行，返回 job_id 供轮询）。"""
     for name in payload.datasets:
         _spec(name)
+    try:
+        _parse_since(payload.since)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    job_id = f"qdb-{next(_job_counter)}"
+    job_id = f"qdb-{datetime.now().strftime('%Y%m%d-%H%M%S')}-{next(_job_counter)}"
     job = {
         "job_id": job_id,
         "status": "running",
@@ -841,6 +916,7 @@ async def sync_datasets(
         "with_pg": payload.with_pg,
         "with_qlib": payload.with_qlib,
         "cancel_requested": False,
+        "owner_token": _OWNER_TOKEN,
         "started_at": _now_iso(),
         "started_by": current_user.get("username") or current_user.get("user_id"),
     }
@@ -849,6 +925,7 @@ async def sync_datasets(
         for stale in sorted(_jobs)[:-MAX_JOB_HISTORY]:
             if _jobs[stale]["status"] != "running":
                 _jobs.pop(stale, None)
+    _persist_job(job_id, job)
 
     threading.Thread(target=_run_sync_job, args=(job_id, payload), daemon=True).start()
     return {"success": True, "data": {"job": job}}
@@ -858,13 +935,28 @@ async def sync_datasets(
 async def list_sync_jobs(current_user: dict = Depends(require_admin)):
     """列出同步任务（最近优先，含 Redis 中的 Celery 定时任务）。"""
     with _jobs_lock:
-        jobs = [dict(j) for j in _jobs.values()]
+        local_jobs = [dict(j) for j in _jobs.values()]
+    redis_jobs: list[dict[str, Any]] = []
     try:
         from backend.shared.quantdb_sync_jobs import list_jobs as _redis_list_jobs
-        jobs.extend(_redis_list_jobs())
-    except Exception:
-        pass
-    jobs.sort(key=lambda j: j.get("started_at", ""), reverse=True)
+
+        # qlib-* 任务有自己的控制台接口，混入 QuantDB 列表会让前端把
+        # qlib 任务误当成最新同步任务展示（本次卡住误报的直接原因之一）。
+        redis_jobs = [
+            j for j in _redis_list_jobs()
+            if not str(j.get("job_id", "")).startswith("qlib-")
+        ]
+        _reclaim_orphan_redis_jobs(redis_jobs)
+    except Exception:  # noqa: BLE001 - Redis 不可用不阻断列表
+        logger.warning("list quantdb sync jobs from redis failed", exc_info=True)
+        redis_jobs = []
+    jobs_by_id = {
+        str(j.get("job_id")): j for j in redis_jobs if j.get("job_id")
+    }
+    # 进程内记录是最新状态，覆盖 Redis 镜像；按 job_id 去重避免重复展示。
+    jobs_by_id.update({str(j.get("job_id")): j for j in local_jobs})
+    jobs = list(jobs_by_id.values())
+    jobs.sort(key=lambda j: str(j.get("started_at", "")), reverse=True)
     return {"success": True, "data": {"jobs": jobs, "timestamp": _now_iso()}}
 
 
@@ -873,11 +965,16 @@ async def get_sync_job(job_id: str, current_user: dict = Depends(require_admin))
     """查询单个同步任务进度（含 Redis 中的 Celery 定时任务）。"""
     with _jobs_lock:
         job = _jobs.get(job_id)
-    if job is None:
+        if job is not None:
+            job = dict(job)
+    if job is None and not str(job_id).startswith("qlib-"):
         try:
             from backend.shared.quantdb_sync_jobs import get_job as _redis_get_job
             job = _redis_get_job(job_id)
-        except Exception:
+            if job is not None:
+                _reclaim_orphan_redis_jobs([job])
+        except Exception:  # noqa: BLE001
+            logger.warning("get quantdb sync job %s from redis failed", job_id, exc_info=True)
             job = None
     if job is None:
         raise HTTPException(status_code=404, detail=f"任务不存在: {job_id}")
@@ -887,6 +984,7 @@ async def get_sync_job(job_id: str, current_user: dict = Depends(require_admin))
 @router.post("/sync-jobs/{job_id}/cancel")
 async def cancel_sync_job(job_id: str, current_user: dict = Depends(require_admin)):
     """取消正在运行的同步任务（协作式，当前数据集完成后停止）。"""
+    snapshot = None
     with _jobs_lock:
         job = _jobs.get(job_id)
         if job is None:
@@ -894,6 +992,9 @@ async def cancel_sync_job(job_id: str, current_user: dict = Depends(require_admi
         if job["status"] != "running":
             raise HTTPException(status_code=400, detail=f"任务状态为 {job['status']}，无法取消")
         job["cancel_requested"] = True
+        snapshot = dict(job)
+    if snapshot is not None:
+        _persist_job(job_id, snapshot)
     return {
         "success": True,
         "data": {

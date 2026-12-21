@@ -712,6 +712,7 @@ class DataPlatformService {
         with_pg?: boolean;
         with_qlib?: boolean;
         pg_full?: boolean;
+        since?: string;
     }): Promise<{ job: QuantDBSyncJob }> {
         const resp = await this.axiosInstance.post(
             '/admin/data-platform/quantdb/sync-datasets',

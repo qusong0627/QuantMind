@@ -34,7 +34,7 @@ import logging
 import os
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from collections.abc import Callable
@@ -244,6 +244,43 @@ def _as_int(value) -> int | None:
         return None
 
 
+class _DownloadHTTPError(RuntimeError):
+    """上游下载接口返回非 200 状态码。"""
+
+    def __init__(self, status_code: int):
+        super().__init__(f"HTTP {status_code}")
+        self.status_code = status_code
+
+
+def _iter_completed(pending, work, max_workers: int = SYNC_WORKERS):
+    """按完成顺序产出 (item, future)，并把在途任务限制在 2*workers。
+
+    不能一次性 `{pool.submit(...): ... for ...}` 提交整个数据集：Future 会一直
+    保留异常对象的 traceback（连同未关闭的 HTTP Response），数千个 404 就会把
+    进程 fd 打满（Errno 24 Too many open files）。这里及时弹出已完成 Future，
+    并限制排队数量，避免连接/异常对象累积。
+    """
+    pending_iter = iter(pending)
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        inflight: dict = {}
+
+        def fill() -> None:
+            while len(inflight) < max_workers * 2:
+                try:
+                    item = next(pending_iter)
+                except StopIteration:
+                    return
+                inflight[pool.submit(work, item)] = item
+
+        fill()
+        while inflight:
+            done, _ = wait(inflight, return_when=FIRST_COMPLETED)
+            for fut in done:
+                item = inflight.pop(fut)
+                yield item, fut
+            fill()
+
+
 def _download_object(
     client,
     dataset: str,
@@ -266,32 +303,36 @@ def _download_object(
     else:
         params["symbol"] = ""
     resp = client._download_stream(params)
-    if resp.status_code != 200:
-        raise RuntimeError(f"HTTP {resp.status_code}")
-
-    target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_suffix(target.suffix + ".part")
-    h_sha, h_md5 = hashlib.sha256(), hashlib.md5()
     try:
-        with open(tmp, "wb") as fh:
-            for chunk in resp.iter_content(1 << 20):
-                if chunk:
-                    fh.write(chunk)
-                    h_sha.update(chunk)
-                    h_md5.update(chunk)
-        size = tmp.stat().st_size
-        actual_sha = h_sha.hexdigest()
-        if expected_size is not None and size != expected_size:
-            raise RuntimeError(f"大小不符 期望{expected_size} 实际{size}")
-        if expected_sha and actual_sha.lower() != expected_sha.lower():
-            raise RuntimeError(
-                f"SHA256 不符 期望{expected_sha[:10]} 实际{actual_sha[:10]}"
-            )
-        tmp.replace(target)
-    except BaseException:
-        tmp.unlink(missing_ok=True)
-        raise
-    return actual_sha, h_md5.hexdigest(), size
+        if resp.status_code != 200:
+            raise _DownloadHTTPError(resp.status_code)
+
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_suffix(target.suffix + ".part")
+        h_sha, h_md5 = hashlib.sha256(), hashlib.md5()
+        try:
+            with open(tmp, "wb") as fh:
+                for chunk in resp.iter_content(1 << 20):
+                    if chunk:
+                        fh.write(chunk)
+                        h_sha.update(chunk)
+                        h_md5.update(chunk)
+            size = tmp.stat().st_size
+            actual_sha = h_sha.hexdigest()
+            if expected_size is not None and size != expected_size:
+                raise RuntimeError(f"大小不符 期望{expected_size} 实际{size}")
+            if expected_sha and actual_sha.lower() != expected_sha.lower():
+                raise RuntimeError(
+                    f"SHA256 不符 期望{expected_sha[:10]} 实际{actual_sha[:10]}"
+                )
+            tmp.replace(target)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+        return actual_sha, h_md5.hexdigest(), size
+    finally:
+        # 非 200 时 body 不会被 iter_content 消费，不显式 close 会占住 socket。
+        resp.close()
 
 
 def _sync_v2_dataset(client, state, cat_id: str, dataset: str, progress_cb: Callable | None = None, should_cancel: Callable[[], bool] | None = None, since: date | None = None) -> tuple[int, int]:
@@ -466,7 +507,7 @@ def _sync_v2_dataset(client, state, cat_id: str, dataset: str, progress_cb: Call
         return 0, 0
 
     log.info("[V2] %s: 需下载 %d / %d", dataset, len(pending), len(latest))
-    done = errors = 0
+    done = errors = not_found = 0
 
     def work(item):
         key, obj, target = item
@@ -483,35 +524,39 @@ def _sync_v2_dataset(client, state, cat_id: str, dataset: str, progress_cb: Call
         )
         return key, obj, target, sha, size
 
-    with ThreadPoolExecutor(max_workers=SYNC_WORKERS) as pool:
-        futures = {pool.submit(work, it): it[0] for it in pending}
-        for fut in as_completed(futures):
-            try:
-                key, obj, target, sha, size = fut.result()
-            except Exception as exc:
-                errors += 1
-                log.warning("[V2] %s: %s 失败 %s", dataset, futures[fut], str(exc)[:90])
-                continue
-            state.execute(
-                "INSERT OR REPLACE INTO objects(key,etag,sha256,size,path,layout,dataset)"
-                " VALUES(?,?,?,?,?,?,?)",
-                (key, obj.get("etag", ""), sha, size, str(target), "v2_daily_partition", dataset),
-            )
-            done += 1
-            if done % 200 == 0:
-                log.info("[V2] %s: %d/%d", dataset, done, len(pending))
-                if progress_cb:
-                    progress_cb("file", dataset=dataset, done=done, total=len(pending))
-            # 大批量补列（数千分区）时定期落状态：任务被超时/重启打断后，
-            # 已下载文件不会因状态回滚而整套重下。
-            if done % 100 == 0:
-                state.commit()
-            # 协作式取消：当前文件已落盘登记，再停止后续新任务。
-            if should_cancel and should_cancel():
-                pool.shutdown(wait=False, cancel_futures=True)
-                log.info("[V2] %s: 收到取消信号，当前文件完成后停止 (%d/%d)", dataset, done, len(pending))
-                state.commit()
-                return done, errors
+    for item, fut in _iter_completed(pending, work):
+        try:
+            key, obj, target, sha, size = fut.result()
+        except _DownloadHTTPError as exc:
+            errors += 1
+            if exc.status_code == 404:
+                not_found += 1
+            else:
+                log.warning("[V2] %s: %s 失败 %s", dataset, item[0], str(exc)[:90])
+            continue
+        except Exception as exc:
+            errors += 1
+            log.warning("[V2] %s: %s 失败 %s", dataset, item[0], str(exc)[:90])
+            continue
+        state.execute(
+            "INSERT OR REPLACE INTO objects(key,etag,sha256,size,path,layout,dataset)"
+            " VALUES(?,?,?,?,?,?,?)",
+            (key, obj.get("etag", ""), sha, size, str(target), "v2_daily_partition", dataset),
+        )
+        done += 1
+        if done % 200 == 0:
+            log.info("[V2] %s: %d/%d", dataset, done, len(pending))
+            if progress_cb:
+                progress_cb("file", dataset=dataset, done=done, total=len(pending))
+        # 大批量补列（数千分区）时定期落状态：任务被超时/重启打断后，
+        # 已下载文件不会因状态回滚而整套重下。
+        if done % 100 == 0:
+            state.commit()
+        # 协作式取消：当前文件已落盘登记，再停止后续新任务。
+        if should_cancel and should_cancel():
+            log.info("[V2] %s: 收到取消信号，当前文件完成后停止 (%d/%d)", dataset, done, len(pending))
+            state.commit()
+            return done, errors
 
     if releases:
         state.execute(
@@ -519,7 +564,7 @@ def _sync_v2_dataset(client, state, cat_id: str, dataset: str, progress_cb: Call
             (dataset, releases[-1]["release_id"]),
         )
     state.commit()
-    log.info("[V2] %s: 下载 %d, 失败 %d", dataset, done, errors)
+    log.info("[V2] %s: 下载 %d, 失败 %d（其中上游 404: %d）", dataset, done, errors, not_found)
     return done, errors
 
 
@@ -566,7 +611,7 @@ def _sync_v1_dataset(client, state, cat_id: str, dataset: str, progress_cb: Call
         return 0, 0
 
     log.info("[V1] %s: 需下载 %d / %d", dataset, len(pending), len(manifest))
-    done = errors = 0
+    done = errors = not_found = 0
 
     def work(item):
         key, obj, target = item
@@ -577,56 +622,64 @@ def _sync_v1_dataset(client, state, cat_id: str, dataset: str, progress_cb: Call
             "symbol": obj.get("symbol", ""),
         }
         resp = client._download_stream(params)
-        if resp.status_code != 200:
-            raise RuntimeError(f"HTTP {resp.status_code}")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        tmp = target.with_suffix(target.suffix + ".part")
-        h_sha, h_md5 = hashlib.sha256(), hashlib.md5()
         try:
-            with open(tmp, "wb") as fh:
-                for chunk in resp.iter_content(1 << 20):
-                    if chunk:
-                        fh.write(chunk)
-                        h_sha.update(chunk)
-                        h_md5.update(chunk)
-            size = tmp.stat().st_size
-            expected = (obj.get("etag") or "").strip('"')
-            if expected and "-" not in expected and h_md5.hexdigest() != expected:
-                raise RuntimeError(f"MD5 不符 期望{expected[:10]} 实际{h_md5.hexdigest()[:10]}")
-            tmp.replace(target)
-        except BaseException:
-            tmp.unlink(missing_ok=True)
-            raise
-        return key, obj, target, h_sha.hexdigest(), h_md5.hexdigest(), size
-
-    with ThreadPoolExecutor(max_workers=SYNC_WORKERS) as pool:
-        futures = {pool.submit(work, it): it[0] for it in pending}
-        for fut in as_completed(futures):
+            if resp.status_code != 200:
+                raise _DownloadHTTPError(resp.status_code)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            tmp = target.with_suffix(target.suffix + ".part")
+            h_sha, h_md5 = hashlib.sha256(), hashlib.md5()
             try:
-                key, obj, target, sha, md5, size = fut.result()
-            except Exception as exc:
-                errors += 1
-                log.warning("[V1] %s: %s 失败 %s", dataset, futures[fut], str(exc)[:90])
-                continue
-            state.execute(
-                "INSERT OR REPLACE INTO objects(key,etag,sha256,size,path,layout,dataset)"
-                " VALUES(?,?,?,?,?,?,?)",
-                (key, f'"{md5}"', sha, size, str(target), "v1_symbol", dataset),
-            )
-            done += 1
-            if progress_cb and done % 100 == 0:
-                progress_cb("file", dataset=dataset, done=done, total=len(pending))
-            # 协作式取消：当前文件已落盘登记，再停止后续新任务。
-            if should_cancel and should_cancel():
-                pool.shutdown(wait=False, cancel_futures=True)
-                log.info("[V1] %s: 收到取消信号，当前文件完成后停止 (%d/%d)", dataset, done, len(pending))
-                state.commit()
-                return done, errors
+                with open(tmp, "wb") as fh:
+                    for chunk in resp.iter_content(1 << 20):
+                        if chunk:
+                            fh.write(chunk)
+                            h_sha.update(chunk)
+                            h_md5.update(chunk)
+                size = tmp.stat().st_size
+                expected = (obj.get("etag") or "").strip('"')
+                if expected and "-" not in expected and h_md5.hexdigest() != expected:
+                    raise RuntimeError(f"MD5 不符 期望{expected[:10]} 实际{h_md5.hexdigest()[:10]}")
+                tmp.replace(target)
+            except BaseException:
+                tmp.unlink(missing_ok=True)
+                raise
+            return key, obj, target, h_sha.hexdigest(), h_md5.hexdigest(), size
+        finally:
+            # 404 等非 200 响应不关闭会泄漏 socket；历史分区缺失时可达数千个。
+            resp.close()
+
+    for item, fut in _iter_completed(pending, work):
+        try:
+            key, obj, target, sha, md5, size = fut.result()
+        except _DownloadHTTPError as exc:
+            errors += 1
+            if exc.status_code == 404:
+                not_found += 1
+            else:
+                log.warning("[V1] %s: %s 失败 %s", dataset, item[0], str(exc)[:90])
+            continue
+        except Exception as exc:
+            errors += 1
+            log.warning("[V1] %s: %s 失败 %s", dataset, item[0], str(exc)[:90])
+            continue
+        state.execute(
+            "INSERT OR REPLACE INTO objects(key,etag,sha256,size,path,layout,dataset)"
+            " VALUES(?,?,?,?,?,?,?)",
+            (key, f'"{md5}"', sha, size, str(target), "v1_symbol", dataset),
+        )
+        done += 1
+        if progress_cb and done % 100 == 0:
+            progress_cb("file", dataset=dataset, done=done, total=len(pending))
+        # 协作式取消：当前文件已落盘登记，再停止后续新任务。
+        if should_cancel and should_cancel():
+            log.info("[V1] %s: 收到取消信号，当前文件完成后停止 (%d/%d)", dataset, done, len(pending))
+            state.commit()
+            return done, errors
 
     state.commit()
     if progress_cb:
         progress_cb("file", dataset=dataset, done=done, total=len(pending))
-    log.info("[V1] %s: 下载 %d, 失败 %d", dataset, done, errors)
+    log.info("[V1] %s: 下载 %d, 失败 %d（其中上游 404: %d）", dataset, done, errors, not_found)
     return done, errors
 
 

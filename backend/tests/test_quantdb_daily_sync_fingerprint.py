@@ -22,10 +22,14 @@ class FakeResponse:
     def __init__(self, content: bytes, status_code: int = 200):
         self.content = content
         self.status_code = status_code
+        self.closed = False
 
     def iter_content(self, chunk_size: int):
         for i in range(0, len(self.content), chunk_size):
             yield self.content[i : i + chunk_size]
+
+    def close(self):
+        self.closed = True
 
 
 class FakeClient:
