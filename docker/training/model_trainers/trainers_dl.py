@@ -440,19 +440,22 @@ def _train_dl(
                     frame_m["trade_date"] = frame_m["datetime"] if "datetime" in frame_m.columns else 0
             merged = frame_m.merge(pred_df[["symbol", "trade_date", "pred"]], on=["symbol", "trade_date"], how="left")
             if merged["pred"].notna().sum() < 10:
-                logger.warning("DL metrics: 预测不足 10 行有效，rmse/auc 置 0")
-                return {"ic": float("nan"), "rank_ic": float("nan"), "rank_icir": float("nan"), "rmse": 0.0, "auc": 0.0}
+                logger.warning("DL metrics: 预测不足 10 行有效，rmse/auc 置 NaN")
+                return {"ic": float("nan"), "rank_ic": float("nan"), "rank_icir": float("nan"), "rmse": float("nan"), "auc": float("nan")}
             y_true = merged["label"].astype("float32").to_numpy()
-            y_pred = merged["pred"].fillna(0).astype("float32").to_numpy()
+            # 保留缺失预测的 NaN，由 _compute_metrics 过滤；严禁 fillna(0) 污染排序与 AUC
+            y_pred = merged["pred"].astype("float32").to_numpy()
             return _compute_metrics(merged, y_true, y_pred)
         except Exception as exc:
             logger.warning("DL metrics 计算失败: %s", exc)
-            return {"ic": float("nan"), "rank_ic": float("nan"), "rank_icir": float("nan"), "rmse": 0.0, "auc": 0.0}
+            return {"ic": float("nan"), "rank_ic": float("nan"), "rank_icir": float("nan"), "rmse": float("nan"), "auc": float("nan")}
 
     train_m = _dl_metrics(train_df)
     val_m = _dl_metrics(val_df)
-    train_m.setdefault("rmse", 0.0); train_m.setdefault("auc", 0.0)
-    val_m.setdefault("rmse", 0.0); val_m.setdefault("auc", 0.0)
+    train_m.setdefault("rmse", float("nan"))
+    train_m.setdefault("auc", float("nan"))
+    val_m.setdefault("rmse", float("nan"))
+    val_m.setdefault("auc", float("nan"))
 
     return model_obj, train_m, val_m, dl_metadata
 
@@ -677,18 +680,21 @@ def _train_nativetft(
                     frame_m["trade_date"] = frame_m["datetime"] if "datetime" in frame_m.columns else 0
             merged = frame_m.merge(pred_df[["symbol", "trade_date", "pred"]], on=["symbol", "trade_date"], how="left")
             if merged["pred"].notna().sum() < 10:
-                return {"ic": float("nan"), "rank_ic": float("nan"), "rank_icir": float("nan"), "rmse": 0.0, "auc": 0.0}
+                return {"ic": float("nan"), "rank_ic": float("nan"), "rank_icir": float("nan"), "rmse": float("nan"), "auc": float("nan")}
             y_true = merged["label"].astype("float32").to_numpy()
-            y_pred = merged["pred"].fillna(0).astype("float32").to_numpy()
+            # 保留缺失预测的 NaN，由 _compute_metrics 过滤；严禁 fillna(0) 污染排序与 AUC
+            y_pred = merged["pred"].astype("float32").to_numpy()
             return _compute_metrics(merged, y_true, y_pred)
         except Exception as exc:
             logger.warning("NativeTFT metrics 计算失败: %s", exc)
-            return {"ic": float("nan"), "rank_ic": float("nan"), "rank_icir": float("nan"), "rmse": 0.0, "auc": 0.0}
+            return {"ic": float("nan"), "rank_ic": float("nan"), "rank_icir": float("nan"), "rmse": float("nan"), "auc": float("nan")}
 
     train_m = _tft_metrics(train_df)
     val_m = _tft_metrics(val_df)
-    train_m.setdefault("rmse", 0.0); train_m.setdefault("auc", 0.0)
-    val_m.setdefault("rmse", 0.0); val_m.setdefault("auc", 0.0)
+    train_m.setdefault("rmse", float("nan"))
+    train_m.setdefault("auc", float("nan"))
+    val_m.setdefault("rmse", float("nan"))
+    val_m.setdefault("auc", float("nan"))
 
     return model, train_m, val_m, dl_metadata
 

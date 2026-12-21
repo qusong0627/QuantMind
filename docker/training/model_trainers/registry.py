@@ -126,9 +126,10 @@ class DLAdapter:
     @staticmethod
     def _test_metrics(test_df, full_pred_df):
         test_mask = full_pred_df["split"] == "test"
-        y_test_pred = full_pred_df.loc[test_mask, "pred"].values
-        y_test_true = full_pred_df.loc[test_mask, "label"].values
-        return _compute_metrics(test_df, y_test_true.astype("float32"), y_test_pred.astype("float32"))
+        test_slice = full_pred_df.loc[test_mask]
+        y_test_pred = test_slice["pred"].values
+        y_test_true = test_slice["label"].values
+        return _compute_metrics(test_slice, y_test_true.astype("float32"), y_test_pred.astype("float32"))
 
     @staticmethod
     def _apply_preprocessing(cfg, features, train_df, val_df, test_df, df):
