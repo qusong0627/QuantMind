@@ -244,6 +244,42 @@ def _as_int(value) -> int | None:
         return None
 
 
+def _is_valid_parquet(path: Path) -> bool:
+    """校验 parquet 头尾 magic 与 footer 长度，识别 CDN 截断/错误页。"""
+    try:
+        size = path.stat().st_size
+        if size < 12:
+            return False
+        with open(path, "rb") as fh:
+            if fh.read(4) != b"PAR1":
+                return False
+            fh.seek(-8, os.SEEK_END)
+            tail = fh.read(8)
+        if tail[4:] != b"PAR1":
+            return False
+        footer_len = int.from_bytes(tail[:4], "little")
+        return 0 < footer_len <= size - 12
+    except OSError:
+        return False
+
+
+def _meta_fingerprint(obj: dict, expected_sha: str | None, expected_size: int | None) -> str:
+    """上游对某对象当前声明的指纹（release sha > manifest etag > size）。
+
+    记录“已按这份声明完成对账”，即使上游声明滞后于 CDN 实际对象
+    （size/sha 不符但文件是有效 parquet），后续同步也不会重复下载。
+    """
+    sha = str(expected_sha or "").strip().lower()
+    if sha:
+        return f"sha:{sha}"
+    etag = str(obj.get("etag") or "").strip().strip('"').lower()
+    if etag:
+        return f"etag:{etag}"
+    if expected_size is not None:
+        return f"size:{expected_size}"
+    return ""
+
+
 class _DownloadHTTPError(RuntimeError):
     """上游下载接口返回非 200 状态码。"""
 
@@ -295,7 +331,9 @@ def _download_object(
 
     传入 expected_sha / expected_size 时先校验再原子替换：上游重发同一 key
     时必须确保落盘的是服务端声明的那个版本，不能把错误响应或残缺内容写成
-    正式分区。
+    正式分区。若元数据与 CDN 实际对象不一致但内容仍是完整有效的 parquet
+    （上游 manifest/release 滞后于对象存储），按实际对象接受并告警，避免
+    合法分区被永久判失败。
     """
     params = {"category_id": cat_id, "sub_category": dataset, "layout": layout}
     if layout == "v2":
@@ -319,11 +357,19 @@ def _download_object(
                         h_md5.update(chunk)
             size = tmp.stat().st_size
             actual_sha = h_sha.hexdigest()
-            if expected_size is not None and size != expected_size:
-                raise RuntimeError(f"大小不符 期望{expected_size} 实际{size}")
-            if expected_sha and actual_sha.lower() != expected_sha.lower():
-                raise RuntimeError(
-                    f"SHA256 不符 期望{expected_sha[:10]} 实际{actual_sha[:10]}"
+            size_ok = expected_size is None or size == expected_size
+            sha_ok = not expected_sha or actual_sha.lower() == expected_sha.lower()
+            if not (size_ok and sha_ok):
+                if not _is_valid_parquet(tmp):
+                    raise RuntimeError(
+                        f"大小/指纹不符 期望{expected_size}/{str(expected_sha or '')[:10]} "
+                        f"实际{size}/{actual_sha[:10]}"
+                    )
+                log.warning(
+                    "[V2] %s: %s 上游元数据与 CDN 实际对象不一致"
+                    "（期望 %s/%s，实际 %s/%s），按有效 parquet 接受",
+                    dataset, key, expected_size, str(expected_sha or "")[:10],
+                    size, actual_sha[:10],
                 )
             tmp.replace(target)
         except BaseException:
@@ -423,14 +469,20 @@ def _sync_v2_dataset(client, state, cat_id: str, dataset: str, progress_cb: Call
             expected_size = manifest_size
         else:
             expected_size = release_size if release_size is not None else manifest_size
+        current_fp = _meta_fingerprint(obj, expected_sha, expected_size)
         row = state.execute(
-            "SELECT path, sha256, size FROM objects WHERE key=?", (key,)
+            "SELECT path, sha256, size, etag FROM objects WHERE key=?", (key,)
         ).fetchone()
         local_path = Path(row[0]) if row and row[0] else None
         if local_path and local_path.exists() and local_path.stat().st_size > 0:
             local_size = local_path.stat().st_size
             size_matches = expected_size is None or local_size == expected_size
             state_sha = str(row[1] or "").strip().lower()
+            state_size = _as_int(row[2])
+            state_fp = str(row[3] or "").strip()
+            if current_fp and state_fp == current_fp and state_size == local_size:
+                # 同一份上游声明已对账过（含上游元数据滞后、按有效 parquet 接受的场景）。
+                continue
             if expected_sha:
                 # 上游重算重发同一 key：指纹不一致必须重下，不能凭 key 存在跳过。
                 if size_matches and state_sha == expected_sha:
@@ -493,10 +545,15 @@ def _sync_v2_dataset(client, state, cat_id: str, dataset: str, progress_cb: Call
                     pending.append((key, obj, target))
                     continue
                 verified_count += 1
+                fp = _meta_fingerprint(
+                    obj,
+                    str(obj.get("sha256") or "").strip().lower(),
+                    _as_int(obj.get("size")),
+                )
                 state.execute(
                     "INSERT OR REPLACE INTO objects(key,etag,sha256,size,path,layout,dataset)"
                     " VALUES(?,?,?,?,?,?,?)",
-                    (key, obj.get("etag", ""), actual, target.stat().st_size,
+                    (key, fp or obj.get("etag", ""), actual, target.stat().st_size,
                      str(target), "v2_daily_partition", dataset),
                 )
         state.commit()
@@ -538,10 +595,15 @@ def _sync_v2_dataset(client, state, cat_id: str, dataset: str, progress_cb: Call
             errors += 1
             log.warning("[V2] %s: %s 失败 %s", dataset, item[0], str(exc)[:90])
             continue
+        fp = _meta_fingerprint(
+            obj,
+            str(obj.get("sha256") or "").strip().lower(),
+            _as_int(obj.get("size")),
+        )
         state.execute(
             "INSERT OR REPLACE INTO objects(key,etag,sha256,size,path,layout,dataset)"
             " VALUES(?,?,?,?,?,?,?)",
-            (key, obj.get("etag", ""), sha, size, str(target), "v2_daily_partition", dataset),
+            (key, fp or obj.get("etag", ""), sha, size, str(target), "v2_daily_partition", dataset),
         )
         done += 1
         if done % 200 == 0:
@@ -615,12 +677,22 @@ def _sync_v1_dataset(client, state, cat_id: str, dataset: str, progress_cb: Call
 
     def work(item):
         key, obj, target = item
-        params = {
-            "category_id": cat_id,
-            "sub_category": dataset,
-            "layout": "v1",
-            "symbol": obj.get("symbol", ""),
-        }
+        if "/dt=" in str(key):
+            # index_weights 等 V1 清单混有按日分区对象（symbol 恒为 "data"），
+            # 必须走 v2 object_key 定位具体日期，否则上游对每个分区都回 404。
+            params = {
+                "category_id": cat_id,
+                "sub_category": dataset,
+                "layout": "v2",
+                "object_key": key,
+            }
+        else:
+            params = {
+                "category_id": cat_id,
+                "sub_category": dataset,
+                "layout": "v1",
+                "symbol": obj.get("symbol", ""),
+            }
         resp = client._download_stream(params)
         try:
             if resp.status_code != 200:

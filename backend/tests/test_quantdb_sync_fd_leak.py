@@ -34,6 +34,7 @@ class StatusClient:
     def __init__(self, responses: dict[str, ClosingResponse]):
         self.responses = responses
         self.created: list[ClosingResponse] = []
+        self.params: list[dict] = []
 
     def _get(self, path, params):
         return {"releases": []}
@@ -45,6 +46,7 @@ class StatusClient:
         return key
 
     def _download_stream(self, params):
+        self.params.append(dict(params))
         key = params.get("object_key") or params.get("symbol") or ""
         resp = self.responses[key]
         self.created.append(resp)
@@ -75,6 +77,9 @@ def test_v1_404_response_is_closed(tmp_path, monkeypatch):
 
     assert (done, errors) == (0, 1)
     assert resp.closed is True
+    # dt=... 分区必须走 v2 object_key，不能只用 layout=v1&symbol=data
+    assert client.params[0]["layout"] == "v2"
+    assert client.params[0]["object_key"] == key
 
 
 def test_v1_success_response_is_closed(tmp_path, monkeypatch):
@@ -205,3 +210,47 @@ def test_quantdb_console_filters_qlib_job_and_reclaims_orphan(monkeypatch):
     assert celery_job["status"] == "running"
     # 所有 job_id 唯一
     assert len(ids) == len(jobs)
+
+
+def _fake_parquet(body: bytes = b"payload") -> bytes:
+    """构造能通过 _is_valid_parquet 校验的最小字节串。"""
+    footer_len = len(body)
+    return b"PAR1" + body + footer_len.to_bytes(4, "little") + b"PAR1"
+
+
+def test_v2_valid_parquet_accepted_when_upstream_metadata_stale(tmp_path, monkeypatch):
+    """上游 manifest/release 元数据滞后于 CDN 实际对象时，有效 parquet 应被接受并记住对账指纹。"""
+    import hashlib
+
+    monkeypatch.setattr(sync, "QUANTDB_DATA_DIR", tmp_path)
+    key = "6_ml_datasets/features_daily/dt=20261204/data.parquet"
+    content = _fake_parquet(b"newer-object-from-cdn")
+    # 声明 size/sha 都指向另一个旧版本
+    obj = {
+        "key": key,
+        "sha256": hashlib.sha256(b"stale-metadata").hexdigest(),
+        "size": 123,
+        "etag": "",
+    }
+    state = _state(tmp_path)
+    client = StatusClient({key: ClosingResponse(content=content)})
+    client.manifest = []
+    client._get = lambda path, params: {
+        "releases": [{"release_id": "r1", "objects": [obj]}]
+    }
+
+    done, errors = sync._sync_v2_dataset(client, state, "6", "features_daily")
+
+    assert (done, errors) == (1, 0)
+    assert (tmp_path / key).read_bytes() == content
+    assert len(client.params) == 1
+
+    # 第二次同步：同一份上游声明不应重复下载
+    client2 = StatusClient({key: ClosingResponse(content=content)})
+    client2.manifest = []
+    client2._get = lambda path, params: {
+        "releases": [{"release_id": "r1", "objects": [obj]}]
+    }
+    done2, errors2 = sync._sync_v2_dataset(client2, state, "6", "features_daily")
+    assert (done2, errors2) == (0, 0)
+    assert client2.params == []
