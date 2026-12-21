@@ -39,7 +39,8 @@ class StatusClient:
     def _get(self, path, params):
         return {"releases": []}
 
-    def query_manifest(self, category_id=None, sub_category=None):
+    def query_manifest(self, category_id=None, sub_category=None, layout=None):
+        self.manifest_layout = layout
         return self.manifest
 
     def _normalise_release_key(self, key):
@@ -80,6 +81,7 @@ def test_v1_404_response_is_closed(tmp_path, monkeypatch):
     # dt=... 分区必须走 v2 object_key，不能只用 layout=v1&symbol=data
     assert client.params[0]["layout"] == "v2"
     assert client.params[0]["object_key"] == key
+    assert client.manifest_layout == "v2"
 
 
 def test_v1_success_response_is_closed(tmp_path, monkeypatch):

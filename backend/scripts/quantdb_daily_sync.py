@@ -632,7 +632,13 @@ def _sync_v2_dataset(client, state, cat_id: str, dataset: str, progress_cb: Call
 
 def _sync_v1_dataset(client, state, cat_id: str, dataset: str, progress_cb: Callable | None = None, should_cancel: Callable[[], bool] | None = None, since: date | None = None) -> tuple[int, int]:
     """同步 V1 全量数据集。用 etag(md5) 校验，跳过服务端 size 声明。"""
-    manifest = client.query_manifest(category_id=cat_id, sub_category=dataset)
+    # 显式请求 v2 视图：新网关 auto 为兼容旧客户端会优先返回 V1 清单
+    # （index_weights 混合目录下只返回旧 symbol 快照），这里需要拿到
+    # dt= 日分区清单并由下方按 key 走 layout=v2&object_key 下载。
+    try:
+        manifest = client.query_manifest(category_id=cat_id, sub_category=dataset, layout="v2")
+    except TypeError:
+        manifest = client.query_manifest(category_id=cat_id, sub_category=dataset)
     if not manifest:
         return 0, 0
 
