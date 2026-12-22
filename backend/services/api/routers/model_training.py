@@ -3707,6 +3707,106 @@ async def get_model_inference_run_detail(
     }
 
 
+def _next_trade_date_str(day_str: str) -> str:
+    """返回数据日 T 对应的下一交易日 T+1（YYYY-MM-DD）；日历不可用时跳过周末。"""
+    d = date.fromisoformat(str(day_str)[:10])
+    try:
+        import exchange_calendars as xcals
+
+        cal = xcals.get_calendar("XSHG")
+        try:
+            nxt = cal.next_session(d)
+        except Exception:
+            nxt = cal.date_to_session(d, direction="next")
+        return str(nxt.date())
+    except Exception:
+        from datetime import timedelta as _td
+
+        nxt_d = d + _td(days=1)
+        while nxt_d.weekday() >= 5:
+            nxt_d += _td(days=1)
+        return nxt_d.isoformat()
+
+
+def _parse_pred_review_run_id(run_id: str) -> tuple[str, str] | None:
+    """解析虚拟复盘批次 ID `pred:{model_id}:{YYYY-MM-DD}`，非法返回 None。"""
+    raw = str(run_id or "").strip()
+    if not raw.startswith("pred:"):
+        return None
+    body = raw[5:]
+    if ":" not in body:
+        return None
+    model_id, date_str = body.rsplit(":", 1)
+    model_id = model_id.strip()
+    date_str = date_str.strip()
+    if not model_id or len(date_str) != 10:
+        return None
+    try:
+        date.fromisoformat(date_str)
+    except ValueError:
+        return None
+    return model_id, date_str
+
+
+async def _build_pred_review_detail(
+    *,
+    run_id: str,
+    model_id: str,
+    data_date: str,
+    tenant_id: str,
+    user_id: str,
+) -> dict[str, Any]:
+    """从模型目录 pred.parquet 构造与 get_model_inference_run_detail 同结构的复盘明细。"""
+    model = await model_registry_service.get_model(
+        tenant_id=tenant_id, user_id=user_id, model_id=model_id
+    )
+    storage_path = str((model or {}).get("storage_path") or "").strip()
+    if not model or not storage_path:
+        raise HTTPException(status_code=404, detail="模型不存在或缺少本地存储目录")
+
+    from backend.services.api.routers.research_service import _read_model_pred_day
+
+    pred_rows = await asyncio.to_thread(_read_model_pred_day, storage_path, data_date)
+    if not pred_rows:
+        raise HTTPException(status_code=404, detail="pred.parquet 中无该交易日分数截面")
+
+    name_map: dict[str, str] = {}
+    try:
+        name_map = _load_quantdb_stock_names()
+    except Exception:  # noqa: BLE001
+        name_map = {}
+
+    from backend.shared.stock_utils import StockCodeUtil
+
+    signals: list[dict[str, Any]] = []
+    for pr in pred_rows:
+        sym = str(pr.get("symbol") or "").strip()
+        if not sym:
+            continue
+        suffix = StockCodeUtil.normalize(sym)
+        signals.append(
+            {
+                "symbol": suffix or sym,
+                "fusion_score": pr.get("score"),
+                "score_rank": pr.get("rank"),
+                "stock_name": (name_map.get(suffix) if suffix else None) or "",
+                "industry": "—",
+            }
+        )
+
+    prediction_trade_date = _next_trade_date_str(data_date)
+    return {
+        "summary": {
+            "run_id": run_id,
+            "model_id": model_id,
+            "status": "completed",
+            "data_trade_date": data_date,
+            "prediction_trade_date": prediction_trade_date,
+        },
+        "items": signals,
+    }
+
+
 @router.get("/inference/review-runs", summary="列出复盘推理批次")
 async def list_review_runs(
     model_id: str,
@@ -3716,16 +3816,88 @@ async def list_review_runs(
 ):
     tenant_id, user_id = _owner_scope(current_user)
     async with get_session(read_only=True) as session:
-        rows = (await session.execute(text("""
+        db_rows = (
+            (
+                await session.execute(
+                    text("""
             SELECT run_id, model_id, data_trade_date, prediction_trade_date, created_at, updated_at
             FROM qm_model_inference_runs
             WHERE tenant_id = :tenant_id AND user_id = :user_id
               AND model_id = :model_id AND status = 'completed'
             ORDER BY data_trade_date DESC, created_at DESC
-            LIMIT :limit OFFSET :offset
-        """), {"tenant_id": tenant_id, "user_id": user_id, "model_id": model_id,
-                "limit": page_size, "offset": (page - 1) * page_size})).mappings().all()
-    return {"items": [dict(row) for row in rows], "page": page, "has_more": len(rows) == page_size}
+        """),
+                    {
+                        "tenant_id": tenant_id,
+                        "user_id": user_id,
+                        "model_id": model_id,
+                    },
+                )
+            )
+            .mappings()
+            .all()
+        )
+
+    items: list[dict[str, Any]] = []
+    seen_dates: set[str] = set()
+    for row in db_rows:
+        item = dict(row)
+        d = str(item.get("data_trade_date") or "")[:10]
+        if d:
+            seen_dates.add(d)
+        items.append(item)
+
+    # 兼容模型广场下载的模型：其目录自带全量历史 pred.parquet，但未在本地落库
+    # qm_model_inference_runs。对 DB 缺失的交易日按 pred.parquet 补齐虚拟批次
+    # （同日优先保留 DB 真实批次）。
+    try:
+        model = await model_registry_service.get_model(
+            tenant_id=tenant_id, user_id=user_id, model_id=model_id
+        )
+        storage_path = str((model or {}).get("storage_path") or "").strip()
+        if storage_path:
+            from backend.services.api.routers.research_service import (
+                _read_model_pred_dates,
+            )
+
+            pred_dates = await asyncio.to_thread(_read_model_pred_dates, storage_path)
+            for d in reversed(pred_dates):
+                if d in seen_dates:
+                    continue
+                seen_dates.add(d)
+                items.append(
+                    {
+                        "run_id": f"pred:{model_id}:{d}",
+                        "model_id": model_id,
+                        "data_trade_date": d,
+                        "prediction_trade_date": "",
+                        "created_at": None,
+                        "updated_at": None,
+                        "source": "pred_parquet",
+                    }
+                )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("模型复盘合并 pred.parquet 批次失败 (%s): %s", model_id, exc)
+
+    items.sort(
+        key=lambda r: (
+            str(r.get("data_trade_date") or "")[:10],
+            str(r.get("created_at") or ""),
+        ),
+        reverse=True,
+    )
+    offset = (page - 1) * page_size
+    page_items = items[offset : offset + page_size]
+    # 仅对当前页的虚拟批次延迟计算下一交易日，避免全量 2500+ 日历查询开销
+    for item in page_items:
+        if not item.get("prediction_trade_date") and item.get("data_trade_date"):
+            item["prediction_trade_date"] = _next_trade_date_str(
+                str(item["data_trade_date"])[:10]
+            )
+    return {
+        "items": page_items,
+        "page": page,
+        "has_more": len(items) > offset + page_size,
+    }
 
 
 @router.get("/inference/review/{run_id}", summary="复盘推理组合")
@@ -3739,10 +3911,22 @@ async def review_inference_run(
 ):
     if top_k not in (10, 30, 50) or benchmark not in ("000300.SH", "000905.SH", "000001.SH"):
         raise HTTPException(status_code=422, detail="无效的组合规模或基准")
-    # 复用现有批次属主验证、信号查询与历史产物回退。
-    detail = await get_model_inference_run_detail(run_id, current_user)
-    if detail["summary"].get("status") != "completed":
-        raise HTTPException(status_code=409, detail="推理批次尚未完成")
+    parsed = _parse_pred_review_run_id(run_id)
+    if parsed is not None:
+        tenant_id, user_id = _owner_scope(current_user)
+        model_id, data_date = parsed
+        detail = await _build_pred_review_detail(
+            run_id=run_id,
+            model_id=model_id,
+            data_date=data_date,
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
+    else:
+        # 复用现有批次属主验证、信号查询与历史产物回退。
+        detail = await get_model_inference_run_detail(run_id, current_user)
+        if detail["summary"].get("status") != "completed":
+            raise HTTPException(status_code=409, detail="推理批次尚未完成")
     from backend.services.api.services.inference_review import calculate_review
     return await calculate_review(detail, top_k, exclude_st, benchmark, buy_close)
 

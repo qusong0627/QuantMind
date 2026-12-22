@@ -570,3 +570,114 @@ def test_quotes_outside_same_day_window_are_dropped(monkeypatch):
     assert latest['coverage'] == 4
     assert latest['partial'] is True
     assert latest['cumulative'] == pytest.approx(10)
+
+
+def test_parse_pred_review_run_id():
+    from backend.services.api.routers import model_training as mt
+
+    assert mt._parse_pred_review_run_id('pred:mdl_cn_hub_demo:2026-12-22') == (
+        'mdl_cn_hub_demo',
+        '2026-12-22',
+    )
+    assert mt._parse_pred_review_run_id('inf_20261222_abc123') is None
+    assert mt._parse_pred_review_run_id('pred::2026-12-22') is None
+    assert mt._parse_pred_review_run_id('pred:mdl_1:bad-date') is None
+
+
+def test_list_review_runs_merges_pred_parquet_dates(monkeypatch):
+    from contextlib import asynccontextmanager
+    from backend.services.api.routers import model_training as mt
+    from backend.services.api.routers import research_service as rs
+
+    class _Mappings:
+        def all(self):
+            return [
+                {
+                    'run_id': 'inf_real_1222',
+                    'model_id': 'mdl_hub_1',
+                    'data_trade_date': '2026-12-22',
+                    'prediction_trade_date': '2026-12-23',
+                    'created_at': '2026-12-22T18:00:00+00:00',
+                    'updated_at': '2026-12-22T18:00:00+00:00',
+                }
+            ]
+
+    class _ExecResult:
+        def mappings(self):
+            return _Mappings()
+
+    class _Session:
+        async def execute(self, *args, **kwargs):
+            return _ExecResult()
+
+    @asynccontextmanager
+    async def _fake_session(*args, **kwargs):
+        yield _Session()
+
+    async def _fake_get_model(**kwargs):
+        return {'model_id': kwargs['model_id'], 'storage_path': '/tmp/fake_model'}
+
+    monkeypatch.setattr(mt, 'get_session', _fake_session)
+    monkeypatch.setattr(mt.model_registry_service, 'get_model', _fake_get_model)
+    monkeypatch.setattr(
+        rs, '_read_model_pred_dates', lambda path: ['2026-12-18', '2026-12-21', '2026-12-22']
+    )
+
+    resp = asyncio.run(
+        mt.list_review_runs(
+            model_id='mdl_hub_1',
+            page=1,
+            page_size=2,
+            current_user={'tenant_id': 'default', 'user_id': '10000001'},
+        )
+    )
+    assert resp['has_more'] is True
+    assert len(resp['items']) == 2
+    # 2026-12-22 优先保留数据库真实批次
+    assert resp['items'][0]['run_id'] == 'inf_real_1222'
+    # 2026-12-21 由 pred.parquet 补齐虚拟批次，且自动算出下一交易日
+    assert resp['items'][1]['run_id'] == 'pred:mdl_hub_1:2026-12-21'
+    assert resp['items'][1]['data_trade_date'] == '2026-12-21'
+    assert resp['items'][1]['prediction_trade_date'] == '2026-12-22'
+
+
+def test_review_inference_run_reads_pred_parquet_virtual_batch(monkeypatch):
+    from backend.services.api.routers import model_training as mt
+    from backend.services.api.routers import research_service as rs
+
+    async def _fake_get_model(**kwargs):
+        return {'model_id': kwargs['model_id'], 'storage_path': '/tmp/fake_model'}
+
+    monkeypatch.setattr(mt.model_registry_service, 'get_model', _fake_get_model)
+    monkeypatch.setattr(
+        rs,
+        '_read_model_pred_day',
+        lambda path, d: [
+            {'symbol': '600519.SH', 'score': 0.88, 'rank': 1},
+            {'symbol': '000001.SZ', 'score': 0.52, 'rank': 2},
+        ],
+    )
+    monkeypatch.setattr(mt, '_load_quantdb_stock_names', lambda: {'600519.SH': '贵州茅台'})
+
+    captured = {}
+
+    async def _fake_calc(detail, top_k, exclude_st, benchmark, buy_close):
+        captured['detail'] = detail
+        return {'ok': True, 'count': len(detail['items'])}
+
+    monkeypatch.setattr(review, 'calculate_review', _fake_calc)
+
+    out = asyncio.run(
+        mt.review_inference_run(
+            run_id='pred:mdl_hub_1:2026-12-21',
+            top_k=30,
+            exclude_st=True,
+            benchmark='000300.SH',
+            buy_close=False,
+            current_user={'tenant_id': 'default', 'user_id': '10000001'},
+        )
+    )
+    assert out == {'ok': True, 'count': 2}
+    assert captured['detail']['summary']['data_trade_date'] == '2026-12-21'
+    assert captured['detail']['summary']['prediction_trade_date'] == '2026-12-22'
+    assert captured['detail']['items'][0]['stock_name'] == '贵州茅台'
