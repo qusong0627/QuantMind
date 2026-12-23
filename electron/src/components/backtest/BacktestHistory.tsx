@@ -43,11 +43,13 @@ interface BacktestHistoryProps {
 
 type BacktestRecordExt = BacktestResult & {
   strategy_display_name?: string;
+  strategy_id?: string;
   strategy_type?: string;
   qlib_strategy_type?: string;
   config?: {
     strategy_display_name?: string;
     strategy_name?: string;
+    strategy_id?: string;
     strategy_type?: string;
     qlib_strategy_type?: string;
     start_date?: string;
@@ -536,6 +538,10 @@ export const STRATEGY_NAME_MAP: Record<string, string> = {
   deep_time_series: '深度学习时序策略 (GRU/LSTM)',
   aggressive_topk_strategy: '激进版截面TopK策略',
   long_short_topk: '多空 TopK 策略',
+  dynamic_position_topk: '动态仓位TOPK策略',
+  dynamic_risk_topk: '动态风控TOPK策略',
+  dynamic_universe_topk: '动态股票池TOPK策略',
+  value_growth: '价值成长策略',
 
   // 扩展分析/兼容旧版
   EnhancedIndex: '增强指数策略',
@@ -584,6 +590,7 @@ export const formatStrategyName = (raw?: string | null) => {
 export const resolveStrategyName = (backtest: BacktestResult): string => {
   const ext = backtest as BacktestRecordExt;
   const config = ext.config ?? {};
+  const qlibType = String(config.qlib_strategy_type || ext.qlib_strategy_type || '').trim();
   const candidates = [
     ext.strategy_display_name,
     backtest.strategy_name,
@@ -591,6 +598,8 @@ export const resolveStrategyName = (backtest: BacktestResult): string => {
     config.strategy_name,
     config.qlib_strategy_type,
     ext.qlib_strategy_type,
+    // 历史记录曾把官方模板 ID 改写成 CustomStrategy；用 strategy_id 还原模板名称
+    ...(qlibType === 'CustomStrategy' ? [config.strategy_id, ext.strategy_id] : []),
     config.strategy_type,
     ext.strategy_type,
   ];

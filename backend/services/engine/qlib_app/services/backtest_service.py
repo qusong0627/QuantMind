@@ -202,7 +202,8 @@ class QlibBacktestService(QlibBacktestServiceRuntimeMixin):
 
         if template and getattr(template, "code", "").strip():
             request.strategy_content = template.code
-            request.strategy_type = "CustomStrategy"
+            # 保留原始模板 ID（如 dynamic_position_topk / value_growth）用于历史展示与
+            # 策略名称映射；执行层仍返回 CustomStrategyBuilder 跑模板代码。
             # 官方模板模式：JSON 声明的参数以 UI/strategy_params 为准，
             # 模板代码里的硬编码值仅是缺省，不再钉死滑条（问题背景：修复前
             # CustomStrategyBuilder「代码优先」把 topk/n_drop 等 UI 值全部丢弃）。
