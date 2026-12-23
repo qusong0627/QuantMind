@@ -1,6 +1,6 @@
 ---
 name: quantdb-fields
-description: "QuantDB 字段单位速查手册 — 全部数据集实测验证的单位、口径与陷阱（个股 volume=股/amount=万元、指数 volume=手、L2原始逐笔 l2_data/tick_data、technical % vs l1 小数、dividend_rate 百分数、PG 前缀 symbol）。用 QuantDB 数据做分析/回测/报告、判断成交量/成交额/股息率/换手率单位、读逐笔委托/成交/十档盘口、排查数据口径不一致时使用。触发词：字段单位、成交量单位、成交额单位、股还是手、万元、股息率、数据口径、L2、逐笔、委托、成交明细、十档盘口、tick_data、wind"
+description: "QuantDB 字段单位速查手册 — 全部数据集实测验证的单位、口径与陷阱（个股 volume=股/amount=万元、指数 volume=手、L2原始逐笔 l2_data/tick_data、technical % vs l1 小数、dividend_rate 百分数、全部层统一后缀 symbol）。用 QuantDB 数据做分析/回测/报告、判断成交量/成交额/股息率/换手率单位、读逐笔委托/成交/十档盘口、排查数据口径不一致时使用。触发词：字段单位、成交量单位、成交额单位、股还是手、万元、股息率、数据口径、L2、逐笔、委托、成交明细、十档盘口、tick_data、wind"
 ---
 
 > ⚙️ 本技能遵循公共运行环境契约（最高优先级，先于本文其余内容执行）：
@@ -23,7 +23,7 @@ description: "QuantDB 字段单位速查手册 — 全部数据集实测验证�
 | **指数成交量 = 手** | `index_daily.volume` 单位是**手**（1 手 = 100 股），与个股相反！ |
 | **市值 = 元** | valuation 的 `total_mv/float_mv` 单位是**元**（工业富联 float_mv ≈ 1.31 万亿） |
 | **比例字段 ≈ 小数或 %** | 没有统一约定，按数据集查下表；% 的字段值 = 百分数（4.06 即 4.06%） |
-| **symbol 格式按数据源分** | parquet 用**后缀** `601138.SH`；PG 的 `stock_daily_latest` 用**前缀** `SH601138` |
+| **symbol 格式统一** | 全部层（parquet / PG / API / 前端）用**后缀** `601138.SH`；仅 Qlib 桥接层内部转小写前缀 |
 | **验证公式** | 个股 `close*volume/amount ≈ 1e4`（股+万元）；指数 ≈ 2e4（手+万元） |
 
 ## 二、1_kline_data 日线（daily_forward / daily_backward / daily_unadjusted）
@@ -198,7 +198,7 @@ python backend/scripts/wind_l2_import.py --archive ... --force                  
 
 | 列 | 单位 / 格式 | 实测依据 |
 |---|---|---|
-| `symbol` | **前缀格式** `SH601138`（不是 601138.SH） | suffix 查询 0 行，prefix 查询 1072 万行 |
+| `symbol` | **后缀格式** `601138.SH`（全局唯一口径） | 落地见 `quantdb_daily_sync.py` 与 `migrate_stock_code_to_suffix.py` |
 | `volume` | 股 | 601138 max_volume=633217088 股 |
 | `amount` | **万元** | 601138 amount=5828.37，max_amount=3306339（万元） |
 | `float_mv / total_mv` | 元 | float_mv=7095151630 元 |
@@ -266,7 +266,7 @@ API 层 `_UNIT_SCALES` 把部分字段缩放后输出（L2 金额先归一为元
 ## 十三、分析前检查清单
 
 - [ ] 确认数据源是 parquet 还是 PG/API（单位体系不同）
-- [ ] symbol 格式匹配数据源（parquet 后缀 / PG 前缀）
+- [ ] symbol 是否已统一后缀格式（parquet / PG / API / 前端同一口径）
 - [ ] 成交量：个股=股，指数=手
 - [ ] 成交额：万元（API 输出已缩放为亿/百万）
 - [ ] 波动率：technical_indicators 是 %，l1 是小数（差 100 倍）

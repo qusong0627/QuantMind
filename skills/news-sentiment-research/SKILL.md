@@ -116,7 +116,7 @@ ENABLE_TAG_BOOST = True          # 事件标签 → 仓位 1.3-1.5x
 ### 第 4 步：研报生成与落盘
 
 ```bash
-# 1) 手工撰写或脚本生成 MD（模板见 docs/news_sentiment_deep_report.md）
+# 1) 手工撰写或脚本生成 MD（结构见下方「报告结构」及脚本 generate_report）
 # 2) 容器内转 PDF（研报排版：深蓝封面+金色双线+斑马纹+红涨绿跌）
 docker exec quantmind python3 /app/backend/scripts/md_to_pdf_report.py /tmp/report.md /tmp/report.pdf
 # 3) 落盘前端可见目录（必做，只发 /tmp = 未交付）
@@ -124,11 +124,11 @@ docker cp report.md  quantmind:/data/reports/stock_reports/每日复盘/新闻�
 docker cp report.pdf quantmind:/data/reports/stock_reports/每日复盘/新闻情绪研究报告_$(date +%F).pdf
 ```
 
-报告标准结构（13 章）：数据基础 → 事件研究 → 来源特征 → 时间特征 → 信号强度 → 价格行为 → 事件标签 → 策略回测（含 P0 升级 v6/hw40）→ 极端案例 → 规律清单 → 风险局限 → 结论 → **单股深度分析应用手册**。模板：`docs/news_sentiment_deep_report.md`（2026-08-21 升华版）。
+报告标准结构（13 章）：数据基础 → 事件研究 → 来源特征 → 时间特征 → 信号强度 → 价格行为 → 事件标签 → 策略回测（含 P0 升级 v6/hw40）→ 极端案例 → 规律清单 → 风险局限 → 结论 → **单股深度分析应用手册**。模板由脚本 `backtest_news_optimized.py` 的 `generate_report` 生成（2026-08-21 升华版）。
 
 ### 第 5 步：单股新闻面三步纵深（stock-market-analysis 的 L7 层）
 
-> 用户对**单只股票**做深度分析时，把本技能 21 条规律退化为「三步纵深」（详见 `docs/news_sentiment_deep_report.md` §13）。这不是本技能的完整回测流程，而是统计规律在单股的落地。
+> 用户对**单只股票**做深度分析时，把本技能 21 条规律退化为「三步纵深」（详见本技能「执行流程 · 第 5 步：单股新闻面三步纵深」）。这不是本技能的完整回测流程，而是统计规律在单股的落地。
 
 **① 直接消息判定** —— 窗口 `[T-2, T]` 内 Huntly 库标题 + 正文搜 `{股票名}/{code}`：
 - 命中 → 来源（白名单财政联/同花顺？黑名单南华/彭博？）、时段（19-22 黄金？凌晨噪声）、多篇（≥2 同向→×2.2）、当天涨跌（首日动量双确认）
@@ -257,7 +257,7 @@ docker exec quantmind python3 /app/scripts/<script>.py
 
 ## 报告模板
 
-完整研报模板：`docs/news_sentiment_deep_report.md`（12 章结构，2026-08-20 版 13 页 PDF）。
+完整研报模板：见本技能上文「报告结构」与 `scripts/backtest_news_optimized.py` 的 `generate_report`（13 章结构）。
 复用时替换数据即可，章节结构不动。
 
 ## 关联技能

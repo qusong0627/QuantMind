@@ -27,7 +27,7 @@ CT="Content-Type: application/json"
 ## 1. <功能分区>
 
 按「认证 → 端点 → 示例」组织，所有 API 统一走 `/api/v1` 前缀，
-股票代码用前缀式（如 `SH600036`），涉及市场的操作标注市场参数（CN/HK/US/CRYPTO/FUTURES）。
+股票代码统一用后缀式（如 `600036.SH`），涉及市场的操作标注市场参数（CN/HK/US/CRYPTO/FUTURES）。仅 Qlib 桥接层才经 `StockCodeUtil.to_qlib()` 转成 `sh600036`，禁止直接手写前缀式。
 
 ```bash
 curl -s -H "$AUTH" "$BASE/api/v1/<域>/<资源>"

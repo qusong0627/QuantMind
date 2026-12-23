@@ -7,7 +7,7 @@ RSSHub / myrss 订阅源
       ↓ (RSS 抓取)
 Huntly (lcomplete/huntly) — 存储 + 阅读器
       ↓ (API 代理)
-quantmind 容器 /api/v1/news/* — 富化(情感/事件/行业) + 对外 API
+quantmind 容器后端 news 路由（`/news/*`）— 富化(情感/事件/行业) + 对外 API
       ↓
 前端新闻面板 / QuantBot 分析
 ```

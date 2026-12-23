@@ -107,7 +107,7 @@ DL 默认值（未写时按模型族自动补）：
 | 字段 | 类型 | 默认 | 说明 |
 |---|---|---|---|
 | `initialCapital` | number | `1000000` | 初始资金 |
-| `benchmark` | string | 按市场 | CN=`SH000300` HK=`HSI` US=`SPX` CRYPTO=`BTC` FUTURES=`CL.FUT` |
+| `benchmark` | string | 按市场 | CN=`000300.SH` HK=`HSI` US=`SPX` CRYPTO=`BTC` FUTURES=`CL.FUT` |
 | `commissionRate` | number | `0.00025` | 佣金 |
 | `slippage` | number | `0.0005` | 滑点 |
 | `dealPrice` | enum | `open` | `open` / `close` |

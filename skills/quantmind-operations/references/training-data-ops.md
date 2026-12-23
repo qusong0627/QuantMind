@@ -34,8 +34,7 @@ Qlib 二进制缓存（.qlib_cache/{cn,hk,us,bc,futures}_data）
 ## 同步调度
 
 - **定时同步**：`/api/v1/admin/data-platform/sync-schedule/{market}` 配置（enabled/time/days/datasets/with_qlib），存 Redis `quantmind:sync_schedule:{market}`
-- **每日任务**：`engine.tasks.daily_data_sync`（22:30）、`update_qlib_cache`（22:40）、`feature_snapshot`（22:50）
-- **多市场调度**：`engine.tasks.dispatch_market_sync` 每分钟检查各市场定时配置
+- **定时同步无内置默认调度**：各市场是否开启、何时触发以用户在前端「同步调度」保存的 Redis 配置 `quantmind:sync_schedule:{market}` 为准（未配置时 5 个市场全部 `enabled=false`）；`engine.tasks.dispatch_market_sync` 每分钟轮询并派发到点市场，不再硬编码 22:30/22:40/22:50。手动触发仍可用 `/api/v1/admin/data-platform/sync-schedule/{market}/run`。
 
 ## 训练管线
 
@@ -80,7 +79,7 @@ run-training → submit_training_job → LocalDockerOrchestrator
 - **用户模型**：`/api/v1/models`（用户态 CRUD）
 - **市场分段**：model_id=`mdl_{market_lower}_{run}_{digest}`，非CN存 `models/users/{tenant}/{user}/{market_lower}/`，market∈CN/a_share、HK、US、CRYPTO、FUTURES
 - **系统模型回退**：系统内置 `model_qlib/alpha158` 已废弃，不再有隐式回退
-- **融合模型**：`/api/v1/models/ensemble/create` 已下线（路由不存在）；多周期 + 手工融合于 2026-09 清理（`backend/scripts/cleanup_multi_horizon_ensemble.py`）。仅保留历史融合模型的推理兼容（`ensemble_config.json` / `inference_ensemble_src.py`）
+- **融合模型**：手工 `models/ensemble/create` 创建路由已下线；多周期 + 手工融合于 2026-09 清理（`backend/scripts/cleanup_multi_horizon_ensemble.py`）。仅保留历史融合模型的推理兼容（`ensemble_config.json` / `inference_ensemble_src.py`）
 
 ## 推理链路
 

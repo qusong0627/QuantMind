@@ -29,7 +29,7 @@ description: "A股每日复盘（专业版）— 基于 QuantDB 本地数据 + �
 cd <repo>/skills/daily-review/scripts
 python3 daily_review.py --date 20260814              # 指定日；不带 --date 则取最新交易日
 python3 daily_review.py --watch 601138.SH,600519.SH  # 可选：自选/持仓股必带
-python3 daily_review.py --model mdl_cn_train_xxx     # 可选：指定推理模型，默认每日推理模型(5eea5418)
+python3 daily_review.py --model mdl_cn_train_xxx     # 可选：指定推理模型；默认取最新成功调度模型，无记录回退 5eea5418
 #   ↑ 模型推理信号自动查询 PG：昨日推理→今日信号命中率复盘 + 今日推理→明日信号 Top5；
 #     无推理 run 时脚本**自动补跑**（docker exec trigger_inference.py，10-30 秒），
 #     补跑失败原因如实写入 facts（常见：特征 parquet 滞后——先跑
@@ -185,7 +185,7 @@ L2：强信号股占比 xx%；VPIN 分位 xx；超级大单 ±xx 亿
 - 核心脚本：
   - `daily_review.py` — 攻全市场基本面/技术/资金/L1/L2/方向 + 模型推理信号（含 `direction_engine.py` 六维评分）
   - `news_review.py` — 当日新闻情绪聚合（**须在容器内跑**：`.claude` 未挂载进容器，先 `docker cp` 脚本到 `/tmp`；输出写到共享的 `/data/reports/daily_review/`）；PG 富集表是活数据，同一日重跑结果可能因 enrichment 继续更新而略有变化
-  - `inference_signals.py` — 模型推理信号 PG 查询（`engine_signal_scores` + `qm_model_inference_runs`）：昨日推理→今日验证 / 今日推理→明日 Top5；默认每日推理模型 `5eea5418`，可用 `--model` 覆盖；PG 挂则降级缺失
+  - `inference_signals.py` — 模型推理信号 PG 查询（`engine_signal_scores` + `qm_model_inference_runs`）：昨日推理→今日验证 / 今日推理→明日 Top5；优先取 `qm_model_inference_dispatch_logs` 最新成功调度模型，无记录时回退 `mdl_cn_train_20260815151359_5eea5418_07cd6533`，可 `--model` 覆盖；PG 挂则降级缺失
   - `direction_engine.py` — 纯函数六维评分器，无 I/O；方向只是信号的可解释合成，**不是预测承诺**
 - 涨跌停规则**复用** `backend/services/trade/simulation/services/local_market_data.py`（经 ZTPrice/DTPrice 交叉验证 99.71%），禁止在本 skill 里另写一套
 

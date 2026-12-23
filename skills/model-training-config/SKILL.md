@@ -54,7 +54,7 @@ configuration:
     # …见 references/schema.md 的白名单键
   context:
     initialCapital: 1000000
-    benchmark: SH000300                            # CN=SH000300 HK=HSI US=SPX CRYPTO=BTC FUTURES=CL.FUT
+    benchmark: 000300.SH                            # CN=000300.SH HK=HSI US=SPX CRYPTO=BTC FUTURES=CL.FUT
     commissionRate: 0.00025
     slippage: 0.0005
     dealPrice: open                                # open|close
@@ -87,7 +87,7 @@ configuration:
 | 时间切分（T+3） | 同上，但 val 起 `2023-06-23`、test 起 `2025-01-26`（满足 gap≥4） |
 | factor_filter | `enabled:true, n_top:80, ic:0.01, icir:0.15, corr:0.9` |
 | LightGBM 稳健档 | `lr 0.01 / num_leaves 15 / max_depth 6 / min_data 500 / l1 2 / l2 5 / ff 0.5 / bag 0.7 / rounds 3000 / es 100` |
-| 基准 | CN `SH000300`、HK `HSI`、US `SPX`、CRYPTO `BTC`、FUTURES `CL.FUT` |
+| 基准 | CN `000300.SH`、HK `HSI`、US `SPX`、CRYPTO `BTC`、FUTURES `CL.FUT` |
 
 ## 4. 导入后前端会做什么（务必转告用户）
 

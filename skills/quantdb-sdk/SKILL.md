@@ -215,7 +215,7 @@ L1 因子 + L2 高频微观因子：VPIN/价差/深度/订单/资金流/已实�
 > - technical_indicators close=**后复权**；valuation close=**不复权**
 > - vol_std：technical_indicators 是 **%**，l1 是**小数**（差 100 倍）
 > - dividend_rate=0.148 表示 **0.148%**，不是 14.8%
-> - PG `stock_daily_latest`：symbol 是**前缀** SH601138，amount 也是**万元**
+> - PG `stock_daily_latest`：symbol 已统一为后缀 `601138.SH`，amount 仍是**万元**
 
 ## 7. 实战应用
 

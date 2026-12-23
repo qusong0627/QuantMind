@@ -76,25 +76,26 @@ unzip quantmind-operations-skill.zip -d ~/.config/opencode/
 
 ## 架构总览
 
-QuantMind 单机 Docker Compose 部署（`docker-compose.yml`），11+ 服务：
+QuantMind 单机 Docker Compose 部署（`docker-compose.yml`），当前服务编排：
 
 | 容器                       | 服务            | 端口        | 说明                          |
 | ------------------------ | ------------- | --------- | --------------------------- |
 | `quantmind-db`           | PostgreSQL 15 | 5432      | 主数据库                        |
 | `quantmind-redis`        | Redis 7       | 6379      | 缓存/消息（DB 0-5 分配）            |
-| `quantmind`              | 后端主服务         | 8000-8003 | api/engine/trade/stream 四合一 |
+| `quantmind`              | 后端主服务         | 8000-8003、8010 | api/engine/trade/stream + MCP 统一入口 |
 | `quantmind-celery`       | Celery Worker | —         | 异步任务（回测/同步/推理）              |
 | `quantmind-celery-beat`  | Celery Beat   | —         | 定时调度                        |
-| `quantmind-web`          | 前端 Web        | 80        | Nginx 托管 React 构建产物         |
-| `quantmind-data-gateway` | 数据网关          | —         | 行情/资金流聚合                    |
-| `quantmind-huntly`       | Huntly        | 8090      | RSS 新闻存储/阅读器                |
-| `quantmind-rsshub`       | RSSHub        | 1200      | 通用网站订阅                      |
-| `qwenpaw`                | QwenPaw       | 8088      | AI 代理（可选）；**默认仅绑 127.0.0.1**，外部直连需 `QWENPAW_BIND=0.0.0.0` |
+| `quantmind-data-gateway` | 数据网关          | 8004（默认仅绑 127.0.0.1） | 行情/资金流聚合                    |
+| `quantmind-huntly`       | Huntly        | 8090（默认仅绑 127.0.0.1） | RSS 新闻存储/阅读器                |
+| `quantmind-rsshub`       | RSSHub        | 1200（默认仅绑 127.0.0.1） | 通用网站订阅                      |
+| `qwenpaw`                | QwenPaw       | 8088      | AI 代理（可选）；**默认绑 `0.0.0.0`**，需用安全组/防火墙限制来源 IP |
 
-> **QwenPaw 外部访问**：`qwenpaw` 端口默认只绑 `127.0.0.1`（安全收敛口径）。前端 QuantBot 页面用 iframe 直连
-> `http://<API网关主机>:8088/`，若在远端浏览器/Electron 打开需要在 `.env` 增加 `QWENPAW_BIND=0.0.0.0`，
-> 然后 `docker compose up -d qwenpaw`（**改端口映射必须 recreate，`restart` 不生效**），并在云安全组放行 8088
-> 且**限定来源 IP**（QwenPaw 为免登录模式）。仅容器内 `http://qwenpaw:8088` 互访则无需改动。
+> 前端不通过 compose 内置 web 服务运行：桌面端用 Electron，Web 端构建后按实际部署地址访问（本地/预览默认 3000 端口）；Dockerfile.web 仅用于离线包定制/独立部署。
+>
+> **QwenPaw 外部访问**：compose 默认 `QWENPAW_BIND=0.0.0.0`（`.env.example` 同），QuantBot 页面/Electron 可直连
+> `http://<API网关主机>:8088/`。QwenPaw 为免登录模式，**必须**用云安全组/防火墙限制来源 IP；仅需本机访问时在 `.env` 设
+> `QWENPAW_BIND=127.0.0.1` 并 `docker compose up -d qwenpaw`（改端口映射必须 recreate，`restart` 不生效）。
+> 容器间互访用 `http://qwenpaw:8088`。
 
 ## 1. 部署前准备（重要，先做完再部署）
 
@@ -119,7 +120,7 @@ QuantMind 单机 Docker Compose 部署（`docker-compose.yml`），11+ 服务：
 
 ```bash
 # 检查 DNS + 各仓库连通性（任一失败先解决再部署）
-curl -fsSL --connect-timeout 5 https://gitee.com >/dev/null && echo "gitee OK" || echo "gitee FAIL"
+curl -fsSL --connect-timeout 5 https://quantmindai.cn/gitea >/dev/null && echo "gitea OK" || echo "gitea FAIL"
 curl -fsSL --connect-timeout 5 https://registry.npmmirror.com >/dev/null && echo "npm OK" || echo "npm FAIL"
 curl -fsSL --connect-timeout 5 https://pypi.org >/dev/null && echo "pypi OK" || echo "pypi FAIL"
 docker info >/dev/null 2>&1 && echo "docker OK" || echo "docker 未安装（部署脚本会装）"
@@ -135,14 +136,16 @@ docker info >/dev/null 2>&1 && echo "docker OK" || echo "docker 未安装（部�
 
 ### 1.3 提前决定要填写的内容
 
-部署脚本会**交互式**问你以下内容，提前准备好答案：
+一键部署脚本 `full-deploy.sh` 为非交互式，提前通过环境变量指定所需参数（未指定用默认值）；手动部署时才需要自己写 `.env`：
 
-| 部署时问什么              | 示例答案                          | 说明                                |
-| ------------------- | ----------------------------- | --------------------------------- |
-| 服务器 IP              | `192.168.1.100` / `localhost` | 无公网 IP 用 localhost 或局域网 IP        |
-| 选择镜像源               | 国内选阿里云/中科大                    | 网络差时自动选，也可 `QUANTMIND_MIRROR=` 指定 |
-| 是否确认部署              | `y`                           | 确认后开始安装                           |
-| （可选）QuantDB API Key | `qdb_xxx`                     | **部署后**在后台填，见 \[\[quantdb-sdk]]   |
+| 部署时配置项              | 示例 | 说明 |
+| ------------------- | --- | --- |
+| `QUANTMIND_OFFLINE_BASE_URL` | `https://cdn.quantmindai.cn/downloads` | 离线包 CDN 地址 |
+| `QUANTMIND_REF` | `master` | 要部署的 Git 分支/tag |
+| `QUANTMIND_REPO_URL` | Gitea 仓库地址 | 代码源，默认自动从 Gitea 拉取 |
+| `QUANTMIND_DOCKER_MIRROR` | 镜像加速地址 | 网络差时覆盖 |
+| `QWENPAW_BIND` | `0.0.0.0` / `127.0.0.1` | QwenPaw 监听地址，默认对外，仅本机设 127.0.0.1 |
+| （可选）QuantDB API Key | `qdb_xxx` | **部署后**在后台「数据管理」填，见 [[quantdb-sdk]] |
 
 ### 1.4 部署前备份
 
@@ -155,7 +158,8 @@ sudo cp -r /opt/quantmind/data /opt/quantmind/data.bak.$(date +%Y%m%d)
 
 ```bash
 # 完整一键部署：从 CDN 下载完整业务数据/模型/Qlib 数据 + 镜像包，恢复后开箱即用
-curl -fsSL https://gitee.com/qusong0627/QuantMind/raw/master/deploy/full-deploy.sh | sudo bash
+# 上游主源为 Gitea（Gitee / GitHub 为镜像，也可替换为镜像 raw 地址）
+curl -fsSL https://quantmindai.cn/gitea/qusong0627/QuantMInd/raw/branch/master/deploy/full-deploy.sh | sudo bash
 
 # 自定义 CDN / 分支 / 镜像加速
 sudo QUANTMIND_OFFLINE_BASE_URL='https://cdn.example.com/quantmind-offline' \
@@ -182,7 +186,7 @@ sudo QUANTMIND_OFFLINE_BASE_URL='https://cdn.example.com/quantmind-offline' \
 ## 4. 手动部署（源码）
 
 ```bash
-sudo git clone https://gitee.com/qusong0627/QuantMind.git /opt/quantmind
+sudo git clone https://quantmindai.cn/gitea/qusong0627/QuantMInd.git /opt/quantmind
 cd /opt/quantmind
 # 编写 .env：DB_PASSWORD / SECRET_KEY / JWT_SECRET_KEY / STORAGE_MODE=local（见 docs/部署指南.md）
 sudo docker compose build quantmind
@@ -198,8 +202,6 @@ sudo docker compose up -d
 - 容器内路径 `/app/backend/shared/db_init.sql`（由 `./backend:/app/backend` 挂载提供）
 
 - 优先从 quantmind 容器执行 psql，失败则从 db 容器执行
-
-- 若存在 `data/quantmind_init.sql` 则补充初始化数据
 
 ```bash
 # 手动执行数据库初始化
@@ -219,7 +221,7 @@ docker exec quantmind-db psql -U quantmind -d quantmind -c "\dt users"
 
 ```bash
 docker compose -f /opt/quantmind/docker-compose.yml ps
-# 期望 quantmind/quantmind-celery/quantmind-celery-beat/quantmind-web/quantmind-db/quantmind-redis 都 Up
+# 期望 quantmind/quantmind-celery/quantmind-celery-beat/quantmind-db/quantmind-redis 及可选服务都 Up（无 quantmind-web）
 ```
 
 ### 6.2 数据库 & Redis
@@ -248,12 +250,14 @@ curl -s -X POST http://localhost:8000/api/v1/auth/login \
 ### 6.5 前端访问
 
 ```bash
-curl -s -I http://localhost | head -1   # 期望 200 OK
+# 前端为 Electron 桌面端或 Web 构建产物（Vite 默认 3000），不在 compose 服务内；
+# 按实际部署地址检查（示例：Web 端 http://localhost:3000）
+curl -s -I http://localhost:3000 | head -1   # 期望 200 OK（无 Web 前端时跳过）
 ```
 
 ### 6.6 登录后台 + 配置数据源
 
-1. 浏览器访问 `http://服务器IP`，用 admin 登录
+1. 打开前端（`http://<服务器IP>:3000` 或桌面端），用 admin 登录
 2. 后台「数据管理」配置 **QuantDB API Key**（见 \[\[quantdb-sdk]]）
 3. 触发一次数据同步（见 \[\[quantmind-operations]] 第 3 节）
 
@@ -261,14 +265,18 @@ curl -s -I http://localhost | head -1   # 期望 200 OK
 
 ```bash
 cd /opt/quantmind
-# 一键更新脚本（同步代码 → 重建核心镜像 → 重启服务 → 导入数据库补丁 → 健康检查，不动数据库数据）
+# 一键更新脚本（升级前DB备份 → 同步代码 → 按依赖指纹重建镜像 → 重启后端/celery → 执行数据库补丁 → 同步 QwenPaw 技能/人格 → 健康检查）
 sudo bash deploy/update.sh
-# 更新到指定分支或 tag
+# 更新到指定分支或 tag / 指定远端
 sudo bash deploy/update.sh --ref master
+sudo bash deploy/update.sh --remote origin
 # 覆盖服务器上未提交的代码改动（谨慎，用 --force 而非 --force-sync）
 sudo bash deploy/update.sh --force
 # 纯代码改动，跳过镜像重建
 sudo bash deploy/update.sh --no-build
+# 跳过升级前数据库备份 / 跳过 QwenPaw 技能同步
+sudo bash deploy/update.sh --skip-backup
+sudo bash deploy/update.sh --skip-skills
 
 # 手动更新
 git pull origin master
@@ -280,11 +288,13 @@ docker compose up -d
 
 | 步骤      | 行为                                                                                                                                                                               | 数据是否受影响                     |
 | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
-| 1 拉代码   | `git fetch origin $REF`；分支走 `checkout -B`,tag 走 `checkout --detach`；有未提交改动且未加 `--force` 时终止，`--force` 时 `reset --hard` + `clean`（排除 `data/models/db/logs/user_pools_local/.env`） | 否                           |
-| 2 重建后端  | `docker compose build quantmind`（`--no-build` 跳过）                                                                                                                                | 否                           |
-| 3 重启服务  | `up -d --no-deps --force-recreate quantmind [celery-worker celery-beat]` + `up -d --remove-orphans`                                                                              | 否                           |
-| 4 数据库升级 | 扫描并执行 `data/upgrade_*.sql`（经 db 容器 `psql`）；**无去重/自动备份**，补丁需自身幂等。历史补丁 v1.0.1~v1.0.8 已合并进 `backend/shared/db_init.sql` 第 66 节 | 否（PG 数据在 `postgres-data` 卷） |
-| 5 健康检查  | `curl http://127.0.0.1:8000/health`（30 次 × 2s），失败即终止                                                                                                                             | 否                           |
+| 0 升级前备份 | 除非 `--skip-backup`，先 `pg_dump` 导出到 `data/backups/quantmind_pre_update_*.sql.gz`（失败不阻断升级）                                                                 | 否                           |
+| 1/5 拉代码 | `git fetch $REMOTE $REF`；分支走 `checkout -B`，tag 走 `checkout --detach`；有未提交改动且未加 `--force` 时终止，`--force` 时 `reset --hard` + `clean`（排除 `data/models/db/logs/user_pools_local/.env`） | 否                           |
+| 2/5 镜像 | 比对 requirements/Dockerfile 依赖指纹，一致时复用成品镜像；不一致才重建 `quantmind` 镜像；`--no-build` 跳过 | 否                           |
+| 3/5 重启服务 | `up -d --no-deps --force-recreate quantmind` + 重启 `celery-worker` / `celery-beat` + `up -d --remove-orphans` | 否                           |
+| 4/5 数据库升级 | 扫描并执行 `data/upgrade_*.sql`（经 db 容器 `psql`）；补丁需自身幂等。历史补丁 v1.0.1~v1.0.8 已合并进 `backend/shared/db_init.sql` 第 66 节 | 否（PG 数据在 `postgres-data` 卷） |
+| 5/5 QwenPaw 同步 | 调用 `deploy/sync-qwenpaw-skills.sh` 同步技能与人格；`--skip-skills` 或 `QUANTMIND_SKIP_SKILLS=true` 可跳过 | 否 |
+| 健康检查 | 等待 `quantmind`/celery 容器健康检查；`curl http://127.0.0.1:8000/health`（30 次 × 2s），失败即终止 | 否                           |
 
 > ⚠️ 数据库结构以 `backend/shared/db_init.sql` 为准，服务启动时幂等重放：新库按第 1~65 节建全，存量库靠第 66 节（已合并原 `upgrade_v1.0.1~v1.0.8`）补列 / 补约束 / 订正数据。`data/upgrade_*.sql` 仅承接后续新补丁，每次 update 都会重跑一遍（无去重记录），必须用 `IF NOT EXISTS` 等自防重；打新补丁时在 `data/` 新增 `upgrade_vX.Y.Z.sql` 即可，不用改脚本。
 
@@ -533,8 +543,8 @@ docker exec quantmind-db pg_isready -U quantmind
 │   │     → 无表则手动执行 db_init.sql（见第 5 节）
 │   └─ SECRET_KEY 不一致 → 检查 .env 的 JWT_SECRET_KEY，重启后端
 ├─ 登录成功但前端打不开
-│   ├─ curl -s -I http://localhost 失败 → nginx -t → systemctl restart nginx
-│   ├─ PM2 没起 → pm2 status → pm2 restart quantmind-web
+│   ├─ 确认前端访问地址/端口正确（桌面端或 Web 构建产物，Vite 默认 3000；compose 无内置 web 服务）
+│   ├─ 检查后端 8000 从客户端是否可达（防火墙/端口映射）
 │   └─ 前端构建问题 → cd /opt/quantmind/electron && npm install && npm run dashboard:build
 └─ 都正常但页面报"数据缺失"
     ├─ 未配 QuantDB API Key → 后台「数据管理」填 Key（见 [[quantdb-sdk]]）
@@ -551,8 +561,8 @@ docker exec quantmind-db pg_isready -U quantmind
 | **torch 安装失败**          | GPU/CPU 兼容       | Dockerfile 默认 `TORCH_DEVICE=auto`（构建期动态探测），可强制 `cpu/gpu/skip`；实际形态见镜像 `/etc/quantmind/torch-device` |
 | **容器起不来**               | 端口冲突 / 配置        | `docker compose logs quantmind` 看日志                      |
 | **数据库连接失败**             | PG 未就绪           | `docker exec quantmind-db pg_isready -U quantmind`       |
-| **前端 502**              | Nginx/PM2        | `nginx -t` + `pm2 status` + `pm2 restart quantmind-web`  |
-| **quantdb-sdk 安装失败**    | 版本兼容             | Dockerfile 用 `quantdb-sdk==0.5.0`，换源重装                   |
+| **前端打不开** | 地址/端口或构建问题 | 前端不在 compose 内：确认实际访问地址（Vite 默认 3000）；必要时 `npm run dashboard:build` |
+| **quantdb-sdk 安装失败**    | 版本兼容             | Dockerfile 用 `quantdb-sdk==0.5.2`，换源重装                   |
 | **北向/南向无数据**            | 未同步              | 跑 `quantdb_north_sync` / `quanthk_south_sync`            |
 | **GPU 训练不生效**           | 未配 AutoDL 节点     | `training-nodes/config` 配置后选 node\_id                    |
 | **AutoDL 节点连不上**        | SSH 配置错          | `training-nodes/test` 诊断 SSH/docker                      |
@@ -568,7 +578,7 @@ docker exec quantmind-db pg_isready -U quantmind
 | 忘配 QuantDB Key      | 部署完成≠能用，还需在后台填 API Key + 同步数据              | <br />                     |
 | 端口冲突硬上              | 先 `netstat -tlnp` 看占用，改 compose 端口         | <br />                     |
 | 忘重启容器               | 改 `.env`/代码后要 `docker compose restart` 才生效 | <br />                     |
-| 直接用 gitee master    | 生产固定 `v1.9.0-beta` tag，可复现                 | <br />                     |
+| 直接从 gitee 拉不稳定源 | 以上游 Gitea `master` 或明确发布的 tag 为准（不写死旧 tag） | <br />                     |
 
 ## 数据目录（持久化）
 

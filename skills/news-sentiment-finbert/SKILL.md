@@ -107,14 +107,23 @@ docker exec quantmind-celery pip install --no-cache-dir transformers
 ```
 
 ### 3.3 下载/同步 FinBERT 权重（~100MB，离线可用）
+
+当前代码优先读取 `FINBERT_ZH_MODEL`（compose 默认 `FINBERT_ZH_MODEL=/app/models/finbert-zh-base`，指向本地权重目录）；未设置时才回退 HuggingFace 模型名 `bardsai/finance-sentiment-zh-base` 并落到缓存目录 `/root/.cache/huggingface/hub/models--bardsai--finance-sentiment-zh-base`。
+
 ```bash
-# 触发下载（首次）
+# 确认当前容器实际生效的模型路径/设备/开关
+docker exec quantmind env | grep -E 'FINBERT|NEWS_USE_FINBERT'
+# 若使用本地权重路径，确认目录内已有模型文件；否则按 HF 方式下载或拷贝权重到 /app/models/finbert-zh-base
+ls -la /app/models/finbert-zh-base 2>/dev/null || true
+
+# 触发下载（首次；若 FINBERT_ZH_MODEL 指向本地目录则需先把权重放到该路径）
 docker exec quantmind python3 -c "
 from backend.services.api.news import sentiment as s
 s._model_ready=False; s._model_failed=False
 s._try_load(); print('ready=', s._model_ready)
 "
-# 权重缓存位置: /root/.cache/huggingface/hub/models--bardsai--finance-sentiment-zh-base
+# 使用 HF 模型名时的缓存位置: /root/.cache/huggingface/hub/models--bardsai--finance-sentiment-zh-base
+# 运行时开关（可选）：/data/finbert/enabled 写 true/false 可热切换；FINBERT_DEVICE=-1 强制 CPU，>=0 用 GPU；NEWS_USE_FINBERT=true/false 显式覆盖
 # celery worker 复用（主容器导出 → tar 管道 → celery 导入）
 docker exec quantmind tar -C /root/.cache/huggingface/hub -cf - models--bardsai--finance-sentiment-zh-base \
   | docker exec -i quantmind-celery sh -c 'mkdir -p /root/.cache/huggingface/hub && tar -C /root/.cache/huggingface/hub -xf -'
@@ -126,7 +135,7 @@ docker exec quantmind-celery python3 -c "
 import os
 os.environ['HF_HUB_OFFLINE']='1'
 from transformers import pipeline
-p = pipeline('sentiment-analysis', model='bardsai/finance-sentiment-zh-base', device=-1)
+p = pipeline('sentiment-analysis', model=os.getenv('FINBERT_ZH_MODEL','bardsai/finance-sentiment-zh-base'), device=-1)
 print(p('公司业绩暴雷，股价暴跌')[0])   # 期望 label=negative, score>0.9
 "
 ```

@@ -66,7 +66,7 @@ CT="Content-Type: application/json"
 | `is_st` | 是否ST | — |
 | `listed_days` | 上市天数 | 天 |
 
-完整字段清单与映射以**后端字段字典为准**（`backend/services/engine/ai_strategy/steps/step1_stock_selection.py` + `api/schemas/stock_pool.py`）。⚠️ 前端 `electron/src/features/strategy-wizard/factors/dictionary.ts` 已移除，勿再引用。
+完整字段清单与映射以**后端字段字典为准**（`backend/services/engine/ai_strategy/steps/step1_stock_selection.py`）。⚠️ 前端 `electron/src/features/strategy-wizard/factors/dictionary.ts` 已移除，勿再引用。
 
 ## 2. 方式一：自然语言解析（推荐给用户用）
 

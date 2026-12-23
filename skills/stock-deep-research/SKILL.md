@@ -116,20 +116,20 @@ curl -s -H "$AUTH" "$BASE/api/v1/research/kline/600519.SH?days=120"
 ### 3.6 新闻（RSS）
 
 ```bash
-curl -s -H "$AUTH" "$BASE/api/v1/news/articles?tickers=600519&limit=20"
+curl -s -H "$AUTH" "$BASE/api/v1/news/articles?tickers=600519.SH&limit=20"
 # 按利好/利空/中性分类；时间线排序
 ```
 
 **新闻深度参数**（`/news/articles` 全量过滤能力）：
 ```bash
 # 个股 + 行业双通道（个股没新闻 ≠ 行业没新闻）
-curl -s -H "$AUTH" "$BASE/api/v1/news/articles?tickers=600519&industries=白酒&limit=30"
+curl -s -H "$AUTH" "$BASE/api/v1/news/articles?tickers=600519.SH&industries=白酒&limit=30"
 # 强信号（|score|>=0.5）+ 情感过滤 + 事件标签
-curl -s -H "$AUTH" "$BASE/api/v1/news/articles?tickers=600519&strong_only=true&sentiment=bullish"
-curl -s -H "$AUTH" "$BASE/api/v1/news/articles?tickers=600519&event_tags=解禁,减持"
+curl -s -H "$AUTH" "$BASE/api/v1/news/articles?tickers=600519.SH&strong_only=true&sentiment=bullish"
+curl -s -H "$AUTH" "$BASE/api/v1/news/articles?tickers=600519.SH&event_tags=解禁,减持"
 # 最快定位最强多空新闻
-curl -s -H "$AUTH" "$BASE/api/v1/news/articles?tickers=600519&sort=sentiment_bullish&limit=10"
-curl -s -H "$AUTH" "$BASE/api/v1/news/articles?tickers=600519&sort=sentiment_bearish&limit=10"
+curl -s -H "$AUTH" "$BASE/api/v1/news/articles?tickers=600519.SH&sort=sentiment_bullish&limit=10"
+curl -s -H "$AUTH" "$BASE/api/v1/news/articles?tickers=600519.SH&sort=sentiment_bearish&limit=10"
 ```
 
 **新闻用法三条**：

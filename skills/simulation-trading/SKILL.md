@@ -12,7 +12,7 @@ QuantMind 模拟交易（纸面交易）完整操作：下单、持仓、成交�
 
 ## 实盘 / 模拟盘切换
 
-- **前端切换**：顶部 HeaderBar 右上角 **REAL/SIM 拨动开关**，切换实盘（通达信桥）与模拟盘。选择持久化到 `localStorage['qm:trading_mode_pref']`，默认**模拟盘**（`simulation`）。
+- **实盘通道**：由前端 Broker 选择/`REAL_BROKER_TYPE` 决定，支持 `tdx`(通达信桥) / `qmt` / `qmt_exec` / `futu` / `tiger` / `paper` 等多通道，默认模拟盘（`simulation`）。
 - **后端分流**：账户按 `GET /api/v1/real-trading/status` 返回的 `mode` + 前端分流——`SIMULATION` 调 `/simulation/account`，`REAL` 调 `/account`。
 - **启动参数**：`POST /api/v1/real-trading/start` 接收 `trading_mode=SIMULATION/REAL`；实盘需 `ENABLE_REAL_TRADING=true` 环境变量。
 - **交易就绪检查**：`/api/v1/real-trading/trading-precheck` 返回信号就绪/交易权限（可交易/观察态/阻断）。
@@ -78,7 +78,7 @@ curl -s -X POST -H "$AUTH" -H "$CT" "$BASE/api/v1/simulation/orders" \
 **参数**：
 | 字段 | 说明 |
 |---|---|
-| `symbol` | 股票代码（600519.SH / SH600519） |
+| `symbol` | 股票代码（统一后缀式，如 `600519.SH`；前缀式仅历史兼容） |
 | `side` | `buy` / `sell` |
 | `order_type` | `market`（市价）/ `limit`（限价） |
 | `quantity` | 数量（股） |

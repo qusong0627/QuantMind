@@ -98,9 +98,14 @@ curl -s -H "$AUTH" "$BASE/api/v1/strategies"
 # 策略模板
 curl -s -H "$AUTH" "$BASE/api/v1/strategies/templates"
 
-# 创建策略
+# 创建策略（字段以 StrategyCreateRequest 为准：name 必填，code 放策略代码，调参放 parameters，勿用 params/strategy_type/market）
 curl -s -X POST -H "$AUTH" -H "$CT" "$BASE/api/v1/strategies" \
-  -d '{"name":"我的策略","description":"动量策略","strategy_type":"TopkDropoutStrategy","params":{"topk":20}}'
+  -d '{
+    "name": "动量策略",
+    "description": "动量 TopK 策略",
+    "code": "STRATEGY_CONFIG = {...}",
+    "parameters": {"topk": 20, "n_drop": 5, "rebalance_days": 5}
+  }'
 
 # 激活策略
 curl -s -X POST -H "$AUTH" "$BASE/api/v1/strategies/{strategy_id}/activate"

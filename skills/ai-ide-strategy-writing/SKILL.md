@@ -65,7 +65,7 @@ curl -s -X POST -H "$AUTH" -H "$CT" "$BASE/api/v1/ai-ide/execute/start" \
     "run_id": "run_xxx",
     "qlib_provider_uri": "db/qlib_data",      # 多市场 Qlib 数据路径
     "qlib_region": "cn",                      # cn / us / hk / crypto / futures
-    "benchmark": "SH000300"
+    "benchmark": "000300.SH"
   }'
 
 # 直接传代码执行（未保存代码）
@@ -137,14 +137,12 @@ AI-IDE 回测使用**默认模型**（`GET /api/v1/models/default`，缺失时�
 >（`get_strategy_config()` + `signal: "<PRED>"` + `topk/n_drop/rebalance_days/only_tradable` 必备，
 > 因子过滤必须用 `f_` 前缀参数）。
 
-## 4. 股票代码口径（分层，禁止混用）
+## 4. 股票代码口径（全局后缀正典）
 
-- **Strategy Lab SDK**（`universe`、`buy/sell`、`ctx.history/feature`）：前缀式 `SH600036`
-- **Qlib 模块型策略 / 直接读 QuantDB parquet / `/stock-terminal` / `D.features`**：后缀式 `600036.SH`
- （跨格式查 parquet 会静默查空；Qlib 内部大小写由回测层自动兼容，生成代码时不用手写小写）
-- **前端展示 / PG / Redis**：前缀式（`SH600036`；Redis 快照键为小写 `market:snapshot:sh600036`）
-- 生成策略代码时按目标执行层选用格式；不确定时用 `StockCodeUtil.to_suffix/to_prefix`
- （`backend/shared/stock_utils.py`）显式转换，禁止手写切片。
+- **唯一通用格式**：后缀式 `600036.SH`（覆盖 API / 前端 / PG / Redis / QuantDB parquet / Strategy Lab SDK）。转换统一走 `StockCodeUtil.normalize()` / `to_suffix()`（后端 `backend/shared/stock_utils.py`）或 `normalizeSymbol()`（前端 `portfolioUtils.ts`；`normalizeStockCode` 已废弃）。
+- **唯一例外**：Qlib 桥接边界用全小写前缀 `sh600036`，仅在进出 Qlib 层时经 `to_qlib()` 转换，不落库、不作为对外/示例格式。
+- **Redis 键**：快照/序列主键现为 `market:snapshot:600036.SH`、`market:series:600036.SH`；旧前缀键仅兼容读取，新写入禁止使用。
+- 生成策略代码时一律写后缀（如 `600036.SH`）；`to_prefix()` 仅为过渡期读老数据兼容垫片，禁止手写切片混用前后缀。
 
 ## 5. 策略云端落库
 
@@ -186,7 +184,7 @@ curl -s -H "$AUTH" "$BASE/api/v1/strategies/templates"
 | 现象 | 处理 |
 |---|---|
 | 模块型策略无法执行 | 确保有 `STRATEGY_CONFIG` 或 `get_strategy_config()` |
-| 回测 universe 无数据/查空 | 先查股票代码格式：Lab SDK 用前缀 `SH600036`，Qlib/QuantDB 用后缀 `600036.SH`（见 §4） |
+| 回测 universe 无数据/查空 | 先查股票代码格式：统一后缀 `600036.SH`（仅 Qlib 内部经自动转换，见 §4） |
 | 回测报"模型无可用预测文件" | 单模型先推理；融合模型会自动生成 pred |
 | 回测慢 | 纯 TopK 策略自动向量化；复杂策略耗时正常 |
 | 容器执行失败 | 查 `/execute/logs/{job_id}` 的错误详情 |

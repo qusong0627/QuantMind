@@ -1,6 +1,6 @@
 ---
 name: quantdb-data-structure
-description: "QuantDB 服务器数据结构与读取口径 — 数据目录组织（1_kline_data~6_ml_datasets）、Hive 分区规律（dt=YYYYMMDD 整数）、单文件 {symbol}.parquet、parquet 后缀式代码 600519.SH 与 PG 前缀式 SH600519 的转换口径、quantdb_hub.py 单一读取入口与 DuckDB 视图清单、服务器路径映射（/opt/quantmind/data/quantdb → 容器 /data/quantdb）。凡需要读写/探查/补数/验证 QuantDB 本地 parquet 数据、查目录结构、写 DuckDB 查询、排查查不到数据问题时使用。触发词：quantdb 结构、数据目录、dt 分区、hive 分区、parquet 路径、数据在哪里、600519.SH、代码格式、qdb_ 视图、quantdb_hub、增量同步、数据缺失排查"
+description: "QuantDB 服务器数据结构与读取口径 — 数据目录组织（1_kline_data~6_ml_datasets）、Hive 分区规律（dt=YYYYMMDD 整数）、单文件 {symbol}.parquet、全局统一后缀式代码 600519.SH、quantdb_hub.py 单一读取入口与 DuckDB 视图清单、服务器路径映射（/opt/quantmind/data/quantdb → 容器 /data/quantdb）。凡需要读写/探查/补数/验证 QuantDB 本地 parquet 数据、查目录结构、写 DuckDB 查询、排查查不到数据问题时使用。触发词：quantdb 结构、数据目录、dt 分区、hive 分区、parquet 路径、数据在哪里、600519.SH、代码格式、qdb_ 视图、quantdb_hub、增量同步、数据缺失排查"
 ---
 
 > ⚙️ 本技能遵循公共运行环境契约（最高优先级，先于本文其余内容执行）：
@@ -61,10 +61,10 @@ description: "QuantDB 服务器数据结构与读取口径 — 数据目录组�
 
 | 存储位置 | 格式 | 示例 |
 |---|---|---|
-| QuantDB parquet 的 `symbol`/`wind_code` | **后缀式** | `600519.SH`、`000001.SZ` |
-| PG 表 `stock_daily_latest` 等内部表 | **前缀式** | `SH600519`、`SZ000001` |
+| 全部层（QuantDB parquet / PG `stock_daily_latest` 等内部表 / API / Redis 键 / 前端展示） | **后缀式（唯一正典）** | `600519.SH`、`000001.SZ` |
+| Qlib 桥接边界 | 小写前缀式（仅 `StockCodeUtil.to_qlib()` 转换） | `sh600519` |
 
-- 查 QuantDB parquet 前必须转换：后端用 `backend/shared/stock_utils.py` 的 `StockCodeUtil.to_suffix(code)`；前端 `normalizeStockCode`。
+- 全系统统一用 `StockCodeUtil.normalize()` / `to_suffix()`（等价的唯一通用入口）；前端用 `portfolioUtils.ts` 的 `normalizeSymbol`（`normalizeStockCode` 已废弃）。`to_prefix()` 仅为过渡期读老数据的兼容垫片，新写入禁止使用。
 - **反面教训**：把前缀式代码原样传进 parquet 查询会**静默返回空、不报错**，快路径还会悄悄跌入兜底数据源（复权口径随之失效）。写完新链路必须实测两种复权参数下首/末根数值真正分化，并核对响应的 `source_used` 字段。
 
 ## 五、读取入口与 DuckDB 视图清单
@@ -115,6 +115,6 @@ ls /opt/quantmind/data/quantdb/1_kline_data/daily_forward/dt=20260828/
 
 - [ ] 用的是 `QM_QUANTDB_DATA_DIR`/默认目录解析，而不是写死路径？
 - [ ] 分区过滤用的是整数 `dt`，范围合理（不跨年全表扫）？
-- [ ] 查 parquet 的代码已转后缀式？查 PG 内部表保持前缀式？
+- [ ] 代码是否已统一后缀式（PG / parquet / API / 前端），只有 Qlib 边界经 `to_qlib()` 转换？
 - [ ] 查询结果为空时验证过不是「格式错配静默查空」，而是真的无数据？
 - [ ] 涉及字段单位（成交量/成交额/市值/股息率）时已对照 `quantdb-fields` 技能？

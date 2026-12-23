@@ -86,7 +86,7 @@ cp -r skills/<skill-name> ~/.claude/skills/
 1. 在 `skills/<skill-name>/` 下创建 `SKILL.md`（模板见 `_shared/SKILL_TEMPLATE.md`）
 2. `SKILL.md` 顶部 YAML frontmatter 必须包含 `name`（=目录名）和 `description`（含触发词，供 AI 意图识别；触发词避免与其他技能重复）
 3. **不要粘贴运行环境契约全文**：只保留 `_shared/env-contract.md` 的一行引用（契约改一处全局生效）
-4. 内容按「认证 → 端点 → 示例」组织，所有 API 统一走 `/api/v1` 前缀；股票代码用前缀式（如 `SH600036`）
+4. 内容按「认证 → 端点 → 示例」组织，所有 API 统一走 `/api/v1` 前缀；股票代码统一用后缀式（如 `600036.SH`，仅 Qlib 桥接层用 `to_qlib()` 转 `sh600036`）
 5. 涉及市场的操作，标注市场参数（CN/HK/US/CRYPTO/FUTURES）
 6. 提交前必须跑通：`python scripts/lint_skills.py --strict`（规范）与 `python scripts/check_skill_endpoints.py`（端点对照，0 死链）
 7. 确认是历史提及才允许进 `_shared/endpoint_allowlist.txt` 豁免；正常漂移一律修技能正文
