@@ -99,7 +99,7 @@ export function StockMiniTerminalModal({ open, onClose, symbol, name, modelId, a
       footer={null}
       width={1000}
       centered
-      destroyOnClose
+      destroyOnHidden
       title={
         <span className="text-sm font-black text-slate-800">
           {name || symbol}

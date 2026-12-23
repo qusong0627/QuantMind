@@ -1352,8 +1352,9 @@ export const InferenceCenterPanel: React.FC<{
           </div>
 
           {rankingLoading ? (
-            <div className="flex flex-1 items-center justify-center">
-              <Spin tip="正在加载推理排名…" />
+            <div className="flex flex-1 flex-col items-center justify-center gap-2">
+              <Spin />
+              <span className="text-xs text-slate-400">正在加载推理排名…</span>
             </div>
           ) : topRankings.length > 0 ? (
             <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto overscroll-contain">

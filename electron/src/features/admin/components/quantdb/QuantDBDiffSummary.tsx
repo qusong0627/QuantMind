@@ -17,7 +17,7 @@ interface QuantDBDiffSummaryProps {
     loading: boolean;
     onCheckUpdates: () => void;
     onSyncSelected: (datasets: string[]) => void;
-    /** 下方目录实际展示的数据集名集合（已剔除隐藏大类/隐藏集）。
+    /** 下方目录实际展示的数据集名集合（已剔除 HIDDEN_DATASETS 隐藏集）。
      * 传入后统计与可同步列表只按此集合计算，使上下两处口径一致；
      * 不传时退化为旧行为（全量 + HIDDEN_DATASETS 过滤）。
      * 集合外仍需同步的隐藏集会单独标注条数，不混入统计。 */

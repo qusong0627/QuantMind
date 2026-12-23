@@ -134,8 +134,8 @@ export const IntelligenceChartsSkeleton: React.FC = () => (
           <div key={i} className="absolute bottom-4" style={{ left: `${6 + i * 7.5}%`, width: '5%', height: `${h}%`, background: i % 2 === 0 ? 'rgba(239,68,68,0.15)' : 'rgba(34,197,94,0.15)', borderRadius: 2 }} />
         ))}
         {/* 模拟折线 */}
-        <svg className="absolute inset-0 w-full h-full opacity-20" xmlns="http://www.w3.org/2000/svg">
-          <polyline points="5%,70% 15%,55% 25%,65% 35%,40% 45%,50% 55%,30% 65%,45% 75%,35% 85%,25% 95%,20%" fill="none" stroke="#3b82f6" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+        <svg className="absolute inset-0 w-full h-full opacity-20" viewBox="0 0 100 100" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+          <polyline points="5,70 15,55 25,65 35,40 45,50 55,30 65,45 75,35 85,25 95,20" fill="none" stroke="#4f46e5" strokeWidth="2" vectorEffect="non-scaling-stroke" />
         </svg>
       </div>
     </div>

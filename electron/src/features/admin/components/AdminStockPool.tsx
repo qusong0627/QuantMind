@@ -1150,7 +1150,7 @@ const AdminStockPool: React.FC = () => {
                 okButtonProps={{ className: 'rounded-xl font-bold' }}
                 cancelButtonProps={{ className: 'rounded-xl' }}
                 centered
-                destroyOnClose
+                destroyOnHidden
                 styles={{
                     content: { borderRadius: 24, padding: 0, overflow: 'hidden' },
                     header: { padding: '16px 24px', margin: 0, borderBottom: '1px solid #f1f5f9' },
@@ -1203,7 +1203,7 @@ const AdminStockPool: React.FC = () => {
                 open={detailOpen}
                 closable={false}
                 onClose={() => setDetailOpen(false)}
-                destroyOnClose
+                destroyOnHidden
             >
                 {detail && (
                     <>
@@ -1358,7 +1358,7 @@ const AdminStockPool: React.FC = () => {
                 footer={null}
                 width={760}
                 centered
-                destroyOnClose
+                destroyOnHidden
                 styles={{
                     content: { borderRadius: 24, padding: 0, overflow: 'hidden' },
                     header: { padding: '16px 24px', margin: 0, borderBottom: '1px solid #f1f5f9' },

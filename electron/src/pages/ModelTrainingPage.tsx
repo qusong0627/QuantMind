@@ -6,7 +6,7 @@ import {
   Copy, Sparkles, RefreshCcw, Target, Upload, Layers, Square
 } from 'lucide-react';
 import {
-  Button, Space, Tag, Typography, message, Card, Select, Modal, Alert, Tooltip
+  App as AntdApp, Button, Space, Tag, Typography, Card, Select, Modal, Alert, Tooltip
 } from 'antd';
 import dayjs, { Dayjs } from 'dayjs';
 import { clsx } from 'clsx';
@@ -172,6 +172,7 @@ function formReducer(state: FormState, action: FormAction): FormState {
 // ==========================================================================
 
 export const ModelTrainingPage: React.FC = () => {
+  const { message } = AntdApp.useApp();
   const navigate = useNavigate();
   const appDispatch = useAppDispatch();
   const currentMarket = useAppSelector(selectCurrentMarket);

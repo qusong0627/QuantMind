@@ -658,8 +658,9 @@ export const InferenceCenterPage: React.FC = () => {
             {/* ================= 模式 1：市场截面推理 ================= */}
             {topTab === 'cross-section' && (
               modelsLoading ? (
-                <div className="flex h-full min-h-[320px] items-center justify-center rounded-[22px] border border-slate-200/80 bg-white">
-                  <Spin tip="正在加载推理模型…" />
+                <div className="flex h-full min-h-[320px] flex-col items-center justify-center gap-2 rounded-[22px] border border-slate-200/80 bg-white">
+                  <Spin />
+                  <span className="text-xs text-slate-400">正在加载推理模型…</span>
                 </div>
               ) : !selectedModel ? (
                 <div className="flex h-full min-h-[360px] flex-col items-center justify-center gap-4 rounded-[22px] border border-slate-200/80 bg-white px-6 text-center shadow-sm">

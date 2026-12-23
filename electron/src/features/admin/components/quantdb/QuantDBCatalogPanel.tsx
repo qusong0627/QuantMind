@@ -19,10 +19,6 @@ const { Text } = Typography;
 
 const JOB_POLL_INTERVAL_MS = 3000;
 
-// 前端隐藏的大类：后端 catalog 仍返回，但面板不展示、也不参与默认勾选/同步。
-// bond_etf = 债券/ETF（category 4）。
-const HIDDEN_GROUP_IDS = new Set(['bond_etf']);
-
 const LAYOUT_LABELS: Record<QuantDBDataset['layout'], { text: string; color: string }> = {
     partition: { text: '按日分区', color: 'blue' },
     symbol: { text: '按标的', color: 'purple' },
@@ -63,14 +59,11 @@ export function QuantDBCatalogPanel({ connected, onPreview, refreshSignal = 0, e
         setLoading(true);
         try {
             const resp = await dataPlatformService.getQuantDBCatalog();
-            // 过滤掉前端隐藏的大类（如债券/ETF），使它们不展示、不参与勾选
-            const visibleGroups = (resp.groups ?? []).filter(
-                (g) => !HIDDEN_GROUP_IDS.has(g.id),
-            );
+            // 仅过滤前端隐藏数据集（1分/5分/Tick）；债券/ETF 大类（含 etf_kline）必须正常展示与同步
             const visibleDatasets = (resp.datasets ?? []).filter(
-                (d) => !HIDDEN_GROUP_IDS.has(d.group) && !HIDDEN_DATASETS.has(d.dataset),
+                (d) => !HIDDEN_DATASETS.has(d.dataset),
             );
-            setGroups(visibleGroups);
+            setGroups(resp.groups ?? []);
             setDatasets(visibleDatasets);
             setDataDir(resp.data_dir ?? '');
             if (!hasAppliedDefaultSelection.current) {
@@ -151,7 +144,7 @@ export function QuantDBCatalogPanel({ connected, onPreview, refreshSignal = 0, e
     );
 
     const handleSyncFromDiff = useCallback(async (datasets: string[]) => {
-        // diff 结果可能含下方列表不展示的数据集（如 bond_etf 大类、1分/5分/Tick），
+        // diff 结果可能含下方列表不展示的数据集（如 1分/5分/Tick），
         // 只同步可见集合内的；目录未加载时退化为 HIDDEN_DATASETS 过滤。
         const visible = visibleDatasetNames
             ? datasets.filter((n) => visibleDatasetNames.has(n))

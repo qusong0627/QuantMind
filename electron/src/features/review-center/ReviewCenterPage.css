@@ -6,4 +6,17 @@
 .review-table-card th,.review-table-card td{text-align:center}
 .review-metric strong, .review-metric small { text-align: center; }
 
+/* 模型选择：antd Select，触发器与侧栏同宽，弹层同宽且圆角 */
+.review-sidebar .review-model-select{display:block;width:100%}
+.review-sidebar .review-model-select .ant-select-selector{height:36px!important;padding:0 10px!important;background:#fff!important;border:1px solid #e5ebf4!important;border-radius:9px!important;color:#34435f!important;font-size:12px!important;box-shadow:none!important}
+.review-sidebar .review-model-select.ant-select-focused .ant-select-selector,.review-sidebar .review-model-select:hover .ant-select-selector{border-color:#818cf8!important;box-shadow:0 0 0 2px rgba(99,102,241,.12)!important}
+.review-sidebar .review-model-select .ant-select-selection-item,.review-sidebar .review-model-select .ant-select-selection-placeholder{line-height:34px!important;font-size:12px!important;color:#34435f}
+.review-sidebar .review-model-select .ant-select-selection-placeholder{color:#94a3b8}
+.review-sidebar .review-model-select .ant-select-arrow{color:#94a3b8}
+.ant-select-dropdown.review-model-select-popup{border:1px solid #e2e8f0!important;border-radius:12px!important;box-shadow:0 6px 18px rgba(15,23,42,.08)!important;padding:4px!important;background:#fff!important;overflow:hidden}
+.review-model-select-popup .ant-select-item{border-radius:8px;padding:7px 9px;color:#34435f;font-size:12px;min-height:32px}
+.review-model-select-popup .ant-select-item-option-active:not(.ant-select-item-option-disabled){background:#f1f5f9}
+.review-model-select-popup .ant-select-item-option-selected:not(.ant-select-item-option-disabled){background:#eef2ff;color:#4f46e5;font-weight:600}
+.review-model-select-popup .ant-select-item-option-content{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
 .review-table-footer { color: #64748b; }

@@ -549,7 +549,7 @@ export const ModelHubDetailModal: React.FC<ModelHubDetailModalProps> = ({
       onCancel={onClose}
       centered
       width={980}
-      destroyOnClose
+      destroyOnHidden
       styles={{
         content: {
           borderRadius: 22,

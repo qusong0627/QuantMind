@@ -523,7 +523,7 @@ export const AdminTagManagement: React.FC = () => {
         okButtonProps={{ disabled: !importRows.length, loading: importing, className: 'rounded-xl font-bold' }}
         cancelButtonProps={{ className: 'rounded-xl' }}
         width={860}
-        destroyOnClose
+        destroyOnHidden
         styles={{
           content: { borderRadius: 24, padding: 0, overflow: 'hidden' },
           header: { padding: '16px 24px', margin: 0, borderBottom: '1px solid #f1f5f9' },

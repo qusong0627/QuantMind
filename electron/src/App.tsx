@@ -3,7 +3,7 @@ import { useSelector, useDispatch } from 'react-redux';
 import { RecoilRoot } from 'recoil';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { notification, Button, ConfigProvider } from 'antd';
+import { App as AntdApp, notification, Button, ConfigProvider } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import dayjs from 'dayjs';
 import 'dayjs/locale/zh-cn';
@@ -447,6 +447,7 @@ export default function App() {
       <QueryProvider>
         <WebSocketProvider>
           <ConfigProvider locale={zhCN}>
+            <AntdApp component={false}>
             <div className={`app-root${shouldShowNavigation ? ' has-dock' : ''}`}>
             <TitleBar />
             <ErrorBoundary>
@@ -663,6 +664,7 @@ export default function App() {
               {shouldShowNavigation && ExportModal}
             </ErrorBoundary>
           </div>
+          </AntdApp>
           </ConfigProvider>
         </WebSocketProvider>
       </QueryProvider>
