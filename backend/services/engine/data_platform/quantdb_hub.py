@@ -660,7 +660,9 @@ class QuantDBDataHub:
             adj = pd.read_parquet(adj_path, columns=["time", "adj_factor"])
             if adj.empty:
                 return df
-            adj["trade_date"] = pd.to_datetime(adj["time"], errors="coerce")
+            adj["trade_date"] = pd.to_datetime(
+                adj["time"], errors="coerce"
+            ).astype("datetime64[ns]")
             adj["adj_factor"] = pd.to_numeric(adj["adj_factor"], errors="coerce")
             adj = (
                 adj.dropna(subset=["trade_date", "adj_factor"])
@@ -671,6 +673,9 @@ class QuantDBDataHub:
             if adj.empty:
                 return df
             latest_factor = float(adj["adj_factor"].iloc[-1]) or 1.0
+            df["trade_date"] = pd.to_datetime(
+                df["trade_date"], errors="coerce"
+            ).astype("datetime64[ns]")
             df = df.sort_values("trade_date")
             df = pd.merge_asof(
                 df, adj, on="trade_date", direction="backward"
