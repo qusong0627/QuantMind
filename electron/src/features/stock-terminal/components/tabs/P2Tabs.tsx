@@ -11,9 +11,30 @@ export interface TabProps { symbol: string; asof?: string; }
 const _divFmt = (v: number | null, digits = 3): string => v == null ? '--' : Number(v).toFixed(digits);
 const _f2 = (v: number | null): string => v == null ? '--' : Number(v).toFixed(2);
 
+/** 右侧指标统一只展示最近 3 个月（按序列最后一个日期向前回溯）。 */
+function trimRecentMonths(resp: SeriesResponse, months = 3): SeriesResponse {
+  const dates = resp.dates ?? [];
+  if (!dates.length) return resp;
+  const end = new Date(`${dates[dates.length - 1]}T00:00:00`);
+  if (Number.isNaN(end.getTime())) return resp;
+  const cutoff = new Date(end);
+  cutoff.setMonth(cutoff.getMonth() - months);
+  const startIdx = dates.findIndex((d) => {
+    const t = new Date(`${d}T00:00:00`).getTime();
+    return Number.isFinite(t) && t >= cutoff.getTime();
+  });
+  if (startIdx <= 0) return resp;
+  const keptDates = dates.slice(startIdx);
+  const columns: Record<string, (number | null)[]> = {};
+  Object.entries(resp.columns ?? {}).forEach(([k, arr]) => {
+    columns[k] = (arr ?? []).slice(startIdx);
+  });
+  return { dates: keptDates, columns };
+}
+
 /** 按日期对齐合并多个时序响应：日期取并集，各列按日期映射后对齐，缺失补 null。
- * 不能直接 { ...a.columns, ...b.columns } 拼数组——两组日期跨度不同时（如 technical 3 年 vs
- * sentiment 2 年），ECharts 按数组下标对齐 category 轴，短数组会整体错位且尾部显示不全。 */
+ * 不能直接 { ...a.columns, ...b.columns } 拼数组——两组日期跨度不同时
+ * （如 technical vs sentiment），ECharts 按数组下标对齐 category 轴，短数组会整体错位且尾部显示不全。 */
 function mergeSeriesByDate(...resps: SeriesResponse[]): SeriesResponse {
   const dateSet = new Set<string>();
   resps.forEach(r => r.dates.forEach(d => dateSet.add(d)));
@@ -146,7 +167,7 @@ export function ValuationTab({ symbol, asof }: TabProps) {
   useEffect(() => {
     let c = false;
     setLoading(true);
-    stockTerminalService.getSeries(symbol, 'valuation', 3, asof).then(r => { if (!c) setResp(r); }).catch(() => message.error('估值加载失败')).finally(() => { if (!c) setLoading(false); });
+    stockTerminalService.getSeries(symbol, 'valuation', 1, asof).then(r => { if (!c) setResp(trimRecentMonths(r)); }).catch(() => message.error('估值加载失败')).finally(() => { if (!c) setLoading(false); });
     return () => { c = true; };
   }, [symbol, asof]);
   const series = buildSeries(resp, [
@@ -159,7 +180,7 @@ export function ValuationTab({ symbol, asof }: TabProps) {
   ]);
   return (
     <TabShell title="估值走势" icon={Coins} loading={loading} autoHeight>
-      {/* 单列堆叠避免拥挤（数据口径已是最近 3 年），超出面板高度时由外层容器向下滚动 */}
+      {/* 单列堆叠避免拥挤（数据口径为最近 3 个月），超出面板高度时由外层容器向下滚动 */}
       <div className="flex flex-col gap-3">
         <div className="bg-white/70 rounded-2xl border border-slate-100 p-2">
           <div className="text-[11px] font-bold text-slate-500 mb-1">PE / PB / PS</div>
@@ -183,9 +204,9 @@ export function ChipFlowTab({ symbol, asof }: TabProps) {
     let c = false;
     setLoading(true);
     Promise.all([
-      stockTerminalService.getSeries(symbol, 'chip', 2, asof),
+      stockTerminalService.getSeries(symbol, 'chip', 1, asof),
       stockTerminalService.getSeries(symbol, 'flow', 1, asof),
-    ]).then(([ch, fl]) => { if (!c) { setChip(ch); setFlow(fl); } }).catch(() => message.error('筹码/资金加载失败')).finally(() => { if (!c) setLoading(false); });
+    ]).then(([ch, fl]) => { if (!c) { setChip(trimRecentMonths(ch)); setFlow(trimRecentMonths(fl)); } }).catch(() => message.error('筹码/资金加载失败')).finally(() => { if (!c) setLoading(false); });
     return () => { c = true; };
   }, [symbol, asof]);
   const chipS = buildSeries(chip, [
@@ -220,7 +241,7 @@ export function MarginTab({ symbol, asof }: TabProps) {
   useEffect(() => {
     let c = false;
     setLoading(true);
-    stockTerminalService.getSeries(symbol, 'margin', 3, asof).then(r => { if (!c) setResp(r); }).catch(() => message.error('两融加载失败')).finally(() => { if (!c) setLoading(false); });
+    stockTerminalService.getSeries(symbol, 'margin', 1, asof).then(r => { if (!c) setResp(trimRecentMonths(r)); }).catch(() => message.error('两融加载失败')).finally(() => { if (!c) setLoading(false); });
     return () => { c = true; };
   }, [symbol, asof]);
   const series = buildSeries(resp, [
@@ -244,12 +265,12 @@ export function SentimentTab({ symbol, asof }: TabProps) {
     let c = false;
     setLoading(true);
     Promise.all([
-      stockTerminalService.getSeries(symbol, 'technical', 3, asof),
-      stockTerminalService.getSeries(symbol, 'sentiment', 3, asof),
+      stockTerminalService.getSeries(symbol, 'technical', 1, asof),
+      stockTerminalService.getSeries(symbol, 'sentiment', 1, asof),
     ]).then(([t, s]) => {
       if (!c) {
-        // 按日期对齐合并（两组均取 3 年窗口，原始数据 2016 起全覆盖）
-        setResp(mergeSeriesByDate(t, s));
+        // 按日期对齐合并后统一截取最近 3 个月
+        setResp(trimRecentMonths(mergeSeriesByDate(t, s)));
       }
     }).catch(() => message.error('情绪加载失败')).finally(() => { if (!c) setLoading(false); });
     return () => { c = true; };
@@ -288,9 +309,9 @@ export function HoldersTab({ symbol, asof }: TabProps) {
     let c = false;
     setLoading(true);
     Promise.all([
-      stockTerminalService.getSeries(symbol, 'holders', 3, asof),
+      stockTerminalService.getSeries(symbol, 'holders', 1, asof),
       stockTerminalService.getDividends(symbol, asof),
-    ]).then(([h, d]) => { if (!c) { setHn(h); setDivs(d); } }).catch(() => message.error('股东/分红加载失败')).finally(() => { if (!c) setLoading(false); });
+    ]).then(([h, d]) => { if (!c) { setHn(trimRecentMonths(h)); setDivs(d); } }).catch(() => message.error('股东/分红加载失败')).finally(() => { if (!c) setLoading(false); });
     return () => { c = true; };
   }, [symbol, asof]);
   const hS = buildSeries(hn, [{ key: 'holder_num', name: '股东户数', color: '#3b82f6' }]);

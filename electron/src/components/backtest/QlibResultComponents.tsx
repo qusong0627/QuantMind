@@ -13,6 +13,9 @@ import { backtestClient } from '../../services/aiStrategyClients';
 import { loadStockNameIndex, lookupStockName } from '../../services/marketDataService';
 import { splitSuffixCode } from '../../utils/portfolioUtils';
 
+// 隐藏「AI 智能修复 (Beta)」入口，保留底层逻辑以便后续恢复
+const AI_FIX_BUTTON_ENABLED = false;
+
 type Trade = {
   date: string;
   symbol: string;
@@ -378,7 +381,7 @@ export const ErrorLogModal: React.FC<{
             )}
           </div>
           <div className="flex gap-3">
-            {backtestId && !fixResult?.success && (
+            {AI_FIX_BUTTON_ENABLED && backtestId && !fixResult?.success && (
               <button
                 onClick={handleAIFix}
                 disabled={isFixing}
