@@ -1490,28 +1490,15 @@ export const ResearchPlatformPage: React.FC = () => {
     const ma5 = calculateMA(5);
     const ma10 = calculateMA(10);
 
-    // 以预测日为中心，左右各 30 天的默认缩放窗口
+    // 默认缩放窗口：只显示最近 60 根日 K（更早数据仍保留，可缩放查看）
+    const DEFAULT_VISIBLE_BARS = 60;
     const zoomWindow = (() => {
-      if (!predictionDate || dates.length <= 1) return { start: 0, end: 100 };
-      const idx = dates.indexOf(predictionDate);
-      if (idx === -1) return { start: 0, end: 100 };
-
-      let startIdx = idx - 30;
-      let endIdx = idx + 30;
-
-      if (endIdx > dates.length - 1) {
-        const overflow = endIdx - (dates.length - 1);
-        endIdx = dates.length - 1;
-        startIdx = Math.max(0, startIdx - overflow);
-      }
-      if (startIdx < 0) {
-        startIdx = 0;
-        endIdx = Math.min(dates.length - 1, startIdx + 60);
-      }
+      if (dates.length <= 1) return { start: 0, end: 100 };
+      if (dates.length <= DEFAULT_VISIBLE_BARS) return { start: 0, end: 100 };
 
       const totalPoints = dates.length - 1;
-      if (totalPoints <= 0) return { start: 0, end: 100 };
-      return { start: (startIdx / totalPoints) * 100, end: (endIdx / totalPoints) * 100 };
+      const startIdx = dates.length - DEFAULT_VISIBLE_BARS;
+      return { start: (startIdx / totalPoints) * 100, end: 100 };
     })();
 
     return {

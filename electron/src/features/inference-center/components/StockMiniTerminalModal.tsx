@@ -32,7 +32,7 @@ function normalizeTradeDate(raw?: string | null): string {
 /** 与个股终端一致：主图开 MA、副图只留成交量 */
 const KLINE_CONFIG: IndicatorConfig = { ma: true, subplots: ['vol'] };
 const KLINE_BARS = 500;   // 近 2 年日 K
-const ZOOM_BARS = 200;    // 首屏聚焦最近 200 根，可向左拖看更早
+const ZOOM_BARS = 60;     // 首屏聚焦最近 60 根，可向左拖看更早
 const SCORE_DAYS = 750;   // 分数窗口需覆盖 K 线全区间，否则左侧交易日没有分数
 const CHART_HEIGHT = 560;
 
@@ -128,7 +128,9 @@ export function StockMiniTerminalModal({ open, onClose, symbol, name, modelId, a
     ];
   }, [rawBars, useLiveBar, liveSnap, liveSnapDateNorm]);
 
-  const zoomStart = bars.length > ZOOM_BARS ? ((bars.length - ZOOM_BARS) / bars.length) * 100 : 0;
+  const zoomStart = bars.length > ZOOM_BARS
+    ? ((bars.length - ZOOM_BARS) / Math.max(bars.length - 1, 1)) * 100
+    : 0;
   const liveUp = (liveSnap?.change_pct ?? 0) >= 0;
 
   return (

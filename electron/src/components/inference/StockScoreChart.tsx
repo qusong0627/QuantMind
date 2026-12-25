@@ -372,12 +372,12 @@ export const StockScoreChart: React.FC<Props> = ({ symbol, name, stockInfo, mark
     return klineItems.slice(s, e + 1);
   }, [replayEnabled, klineItems, startIdx, replayIdx]);
 
-  // 默认 dataZoom 窗口：显示最近 100 根 K 线（总根数不足 100 则全量）
+  // 默认 dataZoom 窗口：显示最近 60 根 K 线（总根数不足 60 则全量）
   const defaultZoom = useMemo(() => {
     const total = klineItems.length;
-    const WINDOW = 100;
+    const WINDOW = 60;
     if (total <= WINDOW) return { start: 0, end: 100 };
-    const start = ((total - WINDOW) / total) * 100;
+    const start = ((total - WINDOW) / Math.max(total - 1, 1)) * 100;
     return { start, end: 100 };
   }, [klineItems.length]);
 

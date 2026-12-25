@@ -106,6 +106,11 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
   // 构建ECharts配置
   const chartOption: EChartsOption = useMemo(() => {
     const { dates, values, volumes } = candleChartData;
+    const total = dates.length;
+    const DEFAULT_VISIBLE_BARS = 60;
+    const defaultZoomStart = total > DEFAULT_VISIBLE_BARS
+      ? ((total - DEFAULT_VISIBLE_BARS) / Math.max(total - 1, 1)) * 100
+      : 0;
 
     // 基础配置
     const option: any = {
@@ -264,12 +269,12 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
         }] : []),
       ],
 
-      // 数据缩放
+      // 数据缩放：默认只显示最近 60 根 K 线
       dataZoom: showDataZoom ? [
         {
           type: 'inside',
           xAxisIndex: showVolume ? [0, 1] : [0],
-          start: 0,
+          start: defaultZoomStart,
           end: 100,
         },
         {
@@ -277,7 +282,7 @@ export const CandlestickChart: React.FC<CandlestickChartProps> = ({
           xAxisIndex: showVolume ? [0, 1] : [0],
           type: 'slider',
           top: '90%',
-          start: 0,
+          start: defaultZoomStart,
           end: 100,
         },
       ] : undefined,
