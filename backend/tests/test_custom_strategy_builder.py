@@ -383,3 +383,144 @@ def test_custom_strategy_builder_sets_dynamic_module_path_for_local_class():
 
     assert isinstance(result, dict)
     assert result["module_path"] == "custom_strategy_test_module"
+
+
+def test_custom_strategy_builder_preserves_redis_and_risk_params_for_mixin_subclasses():
+    """继承 RedisLoggerMixin / DynamicRiskMixin 的自定义类应收到 backtest_id 等系统参数。"""
+    from backend.services.engine.qlib_app.utils.recording_strategy import (
+        DynamicRiskMixin,
+        RedisLoggerMixin,
+    )
+
+    class CustomMixinStrategy(DynamicRiskMixin, RedisLoggerMixin):
+        def __init__(self, *args, **kwargs):
+            self.received = dict(kwargs)
+
+    class PlainKwargsStrategy:
+        def __init__(self, *args, **kwargs):
+            self.received = dict(kwargs)
+
+    def _make_request():
+        request = MagicMock(spec=QlibBacktestRequest)
+        request.strategy_content = "STRATEGY_CONFIG = {}"
+        request.strategy_params = MagicMock()
+        for key in [
+            "topk",
+            "n_drop",
+            "min_score",
+            "max_weight",
+            "stop_loss",
+            "take_profit",
+            "rebalance_days",
+            "enable_short_selling",
+            "margin_stock_pool",
+            "financing_rate",
+            "borrow_rate",
+            "max_short_exposure",
+            "max_leverage",
+        ]:
+            setattr(request.strategy_params, key, None)
+        return request
+
+    builder = CustomStrategyBuilder()
+    builder._validate_strategy_content = MagicMock()
+    builder._build_strategy_from_content = MagicMock(
+        return_value=(
+            {
+                "class": "CustomMixinStrategy",
+                "module_path": "custom_mod",
+                "kwargs": {"signal": "<PRED>", "trend_bonus": 1.5},
+            },
+            {
+                "__strategy_module_name__": "custom_mod",
+                "CustomMixinStrategy": CustomMixinStrategy,
+            },
+        )
+    )
+    res_mixin = builder.build(_make_request(), {"dynamic_position": True}, None, "bt_123")
+    assert res_mixin["kwargs"]["backtest_id"] == "bt_123"
+    assert "redis_host" in res_mixin["kwargs"]
+    assert res_mixin["kwargs"]["dynamic_position"] is True
+    assert res_mixin["kwargs"]["trend_bonus"] == 1.5
+
+    # 非 mixin 的普通自定义类仍应过滤 system_params
+    builder._build_strategy_from_content = MagicMock(
+        return_value=(
+            {
+                "class": "PlainKwargsStrategy",
+                "module_path": "plain_mod",
+                "kwargs": {"signal": "<PRED>"},
+            },
+            {
+                "__strategy_module_name__": "plain_mod",
+                "PlainKwargsStrategy": PlainKwargsStrategy,
+            },
+        )
+    )
+    res_plain = builder.build(_make_request(), {"dynamic_position": True}, None, "bt_123")
+    assert "backtest_id" not in res_plain["kwargs"]
+    assert "dynamic_position" not in res_plain["kwargs"]
+
+
+def test_price_frame_mixin_normalizes_symbols_to_qlib_and_restores_caller_format():
+    """_price_frame 应将大写/后缀代码转为 Qlib 小写查数，并在返回时还原为调用方代码。"""
+    import pandas as pd
+    from backend.services.engine.qlib_app.utils.recording_strategy import PriceFrameMixin
+
+    fetched_calls = []
+
+    class DummyStrategy(PriceFrameMixin):
+        def _backtest_window(self):
+            return None
+
+        @staticmethod
+        def _fetch_price_frame(symbols, fields, start, end):
+            fetched_calls.append(list(symbols))
+            idx = pd.MultiIndex.from_product(
+                [symbols, pd.to_datetime(["2025-01-02", "2025-01-03"])],
+                names=["instrument", "datetime"],
+            )
+            return pd.DataFrame({"$close": [100.0 + i for i in range(len(idx))]}, index=idx)
+
+    strat = DummyStrategy()
+    frame = strat._price_frame(["SH000300", "600036.SH"], ["$close"], "2025-01-01", "2025-01-05")
+    assert frame is not None
+    # 底层拉数必须收到 Qlib 小写代码
+    assert fetched_calls == [["sh000300", "sh600036"]]
+    # 返回结果还原为调用方传入的代码，便于 unstack / reindex
+    close = frame["$close"].unstack("instrument")
+    assert set(close.columns) == {"SH000300", "600036.SH"}
+
+    # 二次以不同写法查询同一标的，应命中缓存且不再触发 _fetch_price_frame
+    frame2 = strat._price_frame(["000300.SH"], ["$close"], "2025-01-01", "2025-01-05")
+    assert frame2 is not None
+    assert len(fetched_calls) == 1
+    assert set(frame2["$close"].unstack("instrument").columns) == {"000300.SH"}
+
+
+def test_detect_custom_strategy_warnings_in_live_trading():
+    """模拟盘/实盘启动应检测自定义 Qlib 策略子类并输出提示。"""
+    from backend.services.live_trading.routers.real_trading_lifecycle import (
+        _detect_custom_strategy_warnings,
+    )
+
+    custom_code = """
+from backend.services.engine.qlib_app.utils.recording_strategy import RedisRecordingStrategy
+
+class CompoundPlanStrategy(RedisRecordingStrategy):
+    pass
+
+STRATEGY_CONFIG = {"class": "CompoundPlanStrategy", "kwargs": {"topk": 20}}
+"""
+    warnings = _detect_custom_strategy_warnings(custom_code)
+    assert len(warnings) == 1
+    assert "CompoundPlanStrategy" in warnings[0]
+
+    builtin_code = """
+STRATEGY_CONFIG = {
+    "class": "RedisTopkStrategy",
+    "kwargs": {"signal": "<PRED>", "topk": 10, "n_drop": 0},
+}
+"""
+    assert _detect_custom_strategy_warnings(builtin_code) == []
+

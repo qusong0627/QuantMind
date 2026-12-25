@@ -451,8 +451,29 @@ class CustomStrategyBuilder(StrategyBuilder):
                                 kwargs[key] = val
 
                     # 3. Final Filtering
-                    # System params to be careful about
-                    system_params = {"backtest_id", "redis_host", "redis_port", "redis_password", "dynamic_position"}
+                    # System params to be careful about:
+                    # 继承 RedisLoggerMixin / DynamicRiskMixin 的自定义策略类在 __init__
+                    # 常见 (*args, **kwargs) 透传写法，必须放行对应的系统注入参数，
+                    # 否则 backtest_id / dynamic_position 会被静默过滤掉。
+                    from backend.services.engine.qlib_app.utils.recording_strategy import (
+                        DynamicRiskMixin,
+                        RedisLoggerMixin,
+                    )
+
+                    redis_system_params = {
+                        "backtest_id",
+                        "redis_host",
+                        "redis_port",
+                        "redis_password",
+                    }
+                    dynamic_risk_system_params = {"dynamic_position"}
+                    system_params = redis_system_params | dynamic_risk_system_params
+                    allowed_system_params: set[str] = set()
+                    if isinstance(cls, type):
+                        if issubclass(cls, RedisLoggerMixin):
+                            allowed_system_params |= redis_system_params
+                        if issubclass(cls, DynamicRiskMixin):
+                            allowed_system_params |= dynamic_risk_system_params
 
                     final_kwargs = {}
                     for k, v in kwargs.items():
@@ -460,13 +481,15 @@ class CustomStrategyBuilder(StrategyBuilder):
                         if k in explicit_params:
                             final_kwargs[k] = v
                         # If **kwargs is supported, keep if it's NOT a system/UI param we forced
+                        # OR if it is supported by the strategy's platform mixins
                         # OR if it was already in the user's config (meaning they want it)
                         elif has_var_kwargs:
-                            if k not in system_params and k not in ui_params:
-                                final_kwargs[k] = v
-                            elif (
-                                k in original_kwargs or k in force_passthrough_ui_params
-                            ):  # 保留用户显式参数与平台关键参数
+                            if (
+                                k in allowed_system_params
+                                or (k not in system_params and k not in ui_params)
+                                or k in original_kwargs
+                                or k in force_passthrough_ui_params
+                            ):  # 保留 mixin 系统参数、用户显式参数与平台关键参数
                                 final_kwargs[k] = v
 
                     strategy["kwargs"] = final_kwargs

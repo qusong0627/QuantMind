@@ -170,6 +170,59 @@ _CODE_LIVE_OVERRIDE_KEYS = (
 _CODE_EXEC_OVERRIDE_KEYS = ("max_buy_drop", "stop_loss")
 
 
+_CUSTOM_QLIB_STRATEGY_BASES = {
+    "BaseStrategy",
+    "BaseSignalStrategy",
+    "TopkDropoutStrategy",
+    "RankedTopkStrategy",
+    "WeightStrategyBase",
+    "SimpleWeightStrategy",
+    "RedisRecordingStrategy",
+    "RedisWeightStrategy",
+    "RedisTopkStrategy",
+    "RedisStopLossStrategy",
+    "RedisLongShortTopkStrategy",
+    "RedisCrashBuyDipStrategy",
+}
+
+
+def _detect_custom_strategy_warnings(code_str: str) -> list[str]:
+    """检测策略代码是否定义了自定义 Qlib 策略子类。
+
+    模拟盘/实盘不执行自定义 BaseStrategy 子类的 Python 代码，只静态读取
+    STRATEGY_CONFIG 中的基础参数。检测到此类代码时返回提示，避免用户误判。
+    """
+    import ast
+
+    if not code_str or not code_str.strip():
+        return []
+    try:
+        tree = ast.parse(code_str)
+    except SyntaxError:
+        return []
+
+    custom_classes: list[str] = []
+    for node in tree.body:
+        if not isinstance(node, ast.ClassDef):
+            continue
+        base_names: list[str] = []
+        for base in node.bases:
+            if isinstance(base, ast.Name):
+                base_names.append(base.id)
+            elif isinstance(base, ast.Attribute):
+                base_names.append(base.attr)
+        if any(name in _CUSTOM_QLIB_STRATEGY_BASES for name in base_names):
+            custom_classes.append(node.name)
+
+    if not custom_classes:
+        return []
+    class_list = "、".join(custom_classes)
+    return [
+        f"检测到自定义回测策略类（{class_list}）：模拟盘/实盘仅解析 STRATEGY_CONFIG "
+        "中的基础调仓与风控参数，不执行自定义 Python 选股/风控逻辑，实盘表现可能与回测存在差异。"
+    ]
+
+
 def _extract_code_trade_overrides(code_str: str) -> tuple[dict, dict]:
     """从策略代码 STRATEGY_CONFIG kwargs 提取交易参数覆盖。"""
     import ast
@@ -420,6 +473,16 @@ async def start_trading(
                 exc,
             )
 
+        code_warnings = _detect_custom_strategy_warnings(code_str)
+        if code_warnings:
+            logger.warning(
+                "[Sim] 策略包含自定义回测类 tenant=%s user=%s strategy=%s warnings=%s",
+                resolved_tenant_id,
+                resolved_user_id,
+                strategy_id or strategy_name,
+                code_warnings,
+            )
+
         # 3. 沙箱模拟盘执行
         result = {"status": "success", "mode": "SIMULATION"}
         from backend.services.trade.sandbox.manager import (
@@ -467,6 +530,7 @@ async def start_trading(
                     "code_sha": _code_sha,
                     "code_str": code_str[:8000] if code_str else None,
                     "code_overrides": code_overrides,
+                    "warnings": code_warnings,
                     # 重启恢复/托管调度解析身份用，避免按键后缀反推（历史 000admin 坑）
                     "runtime_tenant_id": resolved_tenant_id,
                     "runtime_user_id": resolved_user_id,
@@ -621,6 +685,7 @@ async def start_trading(
             "effective_execution_config": exec_config,
             "effective_live_trade_config": live_config,
             "code_overrides": code_overrides,
+            "warnings": code_warnings,
             "trading_permission": trading_permission,
             "signal_readiness": signal_readiness,
             "bootstrap": {

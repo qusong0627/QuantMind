@@ -572,11 +572,34 @@ class PriceFrameMixin:
             return None
         return first, last
 
+    @staticmethod
+    def _to_qlib_symbol(symbol: str) -> str:
+        """在 Qlib 边界将任意股票/指数代码归一为小写 Qlib 代码（如 000300.SH / SH000300 -> sh000300）。"""
+        from backend.services.engine.qlib_app.utils.benchmark_symbol import (
+            _ALIAS_TO_CANONICAL,
+            normalize_benchmark_symbol,
+        )
+        from backend.shared.stock_utils import StockCodeUtil
+
+        raw = str(symbol or "").strip()
+        if not raw:
+            return ""
+        upper = raw.upper()
+        if upper in _ALIAS_TO_CANONICAL or upper.startswith(("IDX_SH", "IDX_SZ")):
+            return normalize_benchmark_symbol(raw)
+        return StockCodeUtil.to_qlib(raw)
+
     def _price_frame(self, instruments, fields, start, end):
-        """取 index=(日期, 标的)、columns=字段 的行情切片（只含本次请求的标的）。"""
-        symbols = [str(symbol) for symbol in instruments]
-        if not symbols:
+        """取 index=(日期, 标的)、columns=字段 的行情切片（只含本次请求的标的）。
+
+        自动在 Qlib 边界将调用方代码（后缀/前缀/大写指数等）转为 Qlib 小写代码查询，
+        返回前再映射回调用方传入的代码口径，避免 Linux 大小写敏感导致静默查空。
+        """
+        orig_symbols = [str(symbol) for symbol in instruments if symbol is not None and str(symbol).strip()]
+        if not orig_symbols:
             return None
+        orig_to_qlib = {orig: self._to_qlib_symbol(orig) for orig in orig_symbols}
+        symbols = list(dict.fromkeys(orig_to_qlib.values()))
         fields = list(fields)
         start, end = pd.Timestamp(start), pd.Timestamp(end)
         cache = getattr(self, "_qm_price_cache", None)
@@ -621,6 +644,26 @@ class PriceFrameMixin:
             sliced = sliced[sliced.index.get_level_values("instrument").isin(symbols)]
             if sliced.empty:
                 return None
+        if any(orig != qlib_sym for orig, qlib_sym in orig_to_qlib.items()):
+            qlib_to_origs: dict[str, list[str]] = {}
+            for orig, qlib_sym in orig_to_qlib.items():
+                qlib_to_origs.setdefault(qlib_sym, []).append(orig)
+            if all(len(v) == 1 for v in qlib_to_origs.values()):
+                rename_map = {q: v[0] for q, v in qlib_to_origs.items() if q != v[0]}
+                sliced = sliced.rename(index=rename_map, level="instrument")
+            else:
+                parts = []
+                inst_level = sliced.index.get_level_values("instrument")
+                for orig, qlib_sym in orig_to_qlib.items():
+                    sub = sliced[inst_level == qlib_sym]
+                    if sub.empty:
+                        continue
+                    if orig != qlib_sym:
+                        sub = sub.rename(index={qlib_sym: orig}, level="instrument")
+                    parts.append(sub)
+                if not parts:
+                    return None
+                sliced = pd.concat(parts).sort_index()
         return sliced
 
     def _close_matrix(self, instruments, start, end):

@@ -563,10 +563,10 @@ def test_price_frame_prefetches_once_and_slices(monkeypatch):
     assert len(calls) == 1
     assert list(second.columns) == ["SH600000"]
 
-    # 中途新出现的标的：只增量补取它自己，不重取全市场
+    # 中途新出现的标的：只增量补取它自己（底层转 Qlib 小写口径），不重取全市场
     third = strategy._price_frame(["SH600002"], ["$close"], "2024-07-01", "2024-07-15")
     assert len(calls) == 2
-    assert calls[1][0] == ("SH600002",)
+    assert calls[1][0] == ("sh600002",)
     assert set(third.index.get_level_values("instrument")) == {"SH600002"}
 
 
