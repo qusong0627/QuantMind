@@ -1417,35 +1417,70 @@ export const ResearchPlatformPage: React.FC = () => {
     if (selectedDate && /^\d{4}-\d{2}/.test(selectedDate)) setCalendarMonth(selectedDate.slice(0, 7));
   }, [selectedDate]);
 
+  // 合并 QuantDB 日 K 与今日实时快照（仅当 QuantDB 尚未入库快照交易日时追加今日柱子）
+  const { klineSeries, liveKlineDate } = React.useMemo(() => {
+    if (!klineData.length || !selectedStock) {
+      return { klineSeries: klineData, liveKlineDate: null as string | null };
+    }
+    const snap = liveSnapshots[normalizeSymbol(selectedStock.code)];
+    if (!snap || !snap.trade_date) {
+      return { klineSeries: klineData, liveKlineDate: null as string | null };
+    }
+    const normDate = (raw: string) => {
+      const s = String(raw || '').trim();
+      if (/^\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
+      return s.slice(0, 10);
+    };
+    const lastDate = normDate(klineData[klineData.length - 1]?.date || '');
+    const snapDate = normDate(snap.trade_date);
+    if (!snapDate || (lastDate && snapDate <= lastDate)) {
+      return { klineSeries: klineData, liveKlineDate: null as string | null };
+    }
+    return {
+      klineSeries: [
+        ...klineData,
+        {
+          date: snapDate,
+          open: snap.open,
+          high: snap.high,
+          low: snap.low,
+          close: snap.price,
+          volume: snap.volume > 0 ? snap.volume * 100 : 0,
+        },
+      ],
+      liveKlineDate: snapDate,
+    };
+  }, [klineData, selectedStock, liveSnapshots]);
+
   // K 线图表配置
   const klineOption = React.useMemo(() => {
-    if (!klineData.length) return null;
+    if (!klineSeries.length) return null;
 
     // 提取预测日期基准线（选中数据日，pred.parquet 口径）
     const predictionDate = inferenceDate;
 
-    const dates = klineData.map((d) => d.date);
+    const dates = klineSeries.map((d) => d.date);
     // 逐根显式着色：涨（close>=open）红、跌绿，避免依赖 itemStyle 回调
-    const ohlc = klineData.map((d) => {
+    const ohlc = klineSeries.map((d) => {
       const color = d.close >= d.open ? '#ef4444' : '#22c55e';
       return {
         value: [d.open, d.close, d.low, d.high],
         itemStyle: { color, color0: color, borderColor: color, borderColor0: color },
       };
     });
-    const volumes = klineData.map((d) => d.volume);
+    const volumes = klineSeries.map((d) => d.volume);
 
     // 计算移动平均线
     const calculateMA = (dayCount: number) => {
       const result: Array<number | string> = [];
-      for (let i = 0, len = klineData.length; i < len; i++) {
+      for (let i = 0, len = klineSeries.length; i < len; i++) {
         if (i < dayCount - 1) {
           result.push('-');
           continue;
         }
         let sum = 0;
         for (let j = 0; j < dayCount; j++) {
-          sum += klineData[i - j].close;
+          sum += klineSeries[i - j].close;
         }
         result.push(+(sum / dayCount).toFixed(2));
       }
@@ -1497,11 +1532,12 @@ export const ResearchPlatformPage: React.FC = () => {
         formatter: (params: any[]) => {
           if (!params?.length) return '';
           const idx = params[0].dataIndex;
-          const d = klineData[idx];
+          const d = klineSeries[idx];
           if (!d) return '';
+          const liveTag = d.date === liveKlineDate ? ' <span style="color: #4f46e5;">[实时]</span>' : '';
           return `
             <div style="font-size: 11px;">
-              <div style="font-weight: bold; margin-bottom: 4px;">${d.date} ${d.date === predictionDate ? '<span style="color: #3b82f6;">[预测基准]</span>' : ''}</div>
+              <div style="font-weight: bold; margin-bottom: 4px;">${d.date} ${d.date === predictionDate ? '<span style="color: #3b82f6;">[预测基准]</span>' : ''}${liveTag}</div>
               <div style="display: grid; grid-template-cols: 1fr 1fr; gap: 8px;">
                 <div>开盘: ${d.open.toFixed(2)}</div>
                 <div>收盘: ${d.close.toFixed(2)}</div>
@@ -1584,14 +1620,14 @@ export const ResearchPlatformPage: React.FC = () => {
           barMaxWidth: 20,
           itemStyle: {
             color: (params: any) => {
-              const d = klineData[params.dataIndex];
+              const d = klineSeries[params.dataIndex];
               return d?.close >= d?.open ? '#ef4444' : '#22c55e';
             },
           },
         },
       ],
     };
-  }, [klineData, inferenceDate]);
+  }, [klineSeries, inferenceDate, liveKlineDate]);
 
   /* ------------------------------ 概览统计 ------------------------------ */
 

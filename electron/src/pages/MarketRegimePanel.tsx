@@ -232,6 +232,10 @@ export const MarketRegimePanel: React.FC<MarketRegimePanelProps> = ({
                   </span>
                 )}
               </div>
+              <div className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-slate-400">
+                <Info size={11} className="shrink-0 text-slate-400" />
+                <span>不同模型算法不同，分数仅供参考</span>
+              </div>
             </div>
           </div>
 
@@ -369,6 +373,10 @@ export const MarketRegimePanel: React.FC<MarketRegimePanelProps> = ({
               Market regime
             </div>
             <div className="text-sm font-black tracking-tight text-slate-800">全市场均分时序</div>
+            <div className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-slate-400">
+              <Info size={11} className="shrink-0 text-slate-400" />
+              <span>不同模型算法不同，分数仅供参考</span>
+            </div>
           </div>
           <div className="flex items-center gap-3">
             <div className="hidden items-center gap-2 text-[10px] font-bold text-slate-400 sm:flex">
