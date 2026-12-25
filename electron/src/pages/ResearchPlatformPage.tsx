@@ -402,7 +402,7 @@ const FILTER_SECTIONS: FilterSectionConfig[] = [
     key: 'common',
     label: '核心指标',
     fields: [
-      { key: 'minScore', label: '模型分数 (≥)', step: 0.01 },
+      { key: 'minScore', label: '模型分数 (≥)', step: 0.01, precision: 2 },
     ],
   },
   {
@@ -755,7 +755,15 @@ export const ResearchPlatformPage: React.FC = () => {
     const config = PRESET_FILTER_MAP[presetName];
     if (!config) return;
 
+    const needsFeatureFields = Object.keys(config).some((k) => k !== 'scoreTopPercent');
+    if (needsFeatureFields && universeFeaturesLoading) {
+      message.warning('量化特征仍在加载中，请稍后再试');
+      return;
+    }
+
     const next = cloneFilters(DEFAULT_RESEARCH_FILTERS);
+    let appliedCount = 0;
+    const missingFields: string[] = [];
 
     /**
      * 按当前池的分位数取阈值。
@@ -774,51 +782,85 @@ export const ResearchPlatformPage: React.FC = () => {
       return xs[idx];
     };
 
+    const roundValue = (val: number, digits = 2): number => {
+      const factor = 10 ** digits;
+      return Math.round(val * factor) / factor;
+    };
+
     /** 取该字段的高分位作为下限（选“强”的一端） */
     const setMin = (
       key: keyof ResearchFiltersState,
       field: keyof ResearchStockRow,
+      label: string,
       percentile: number,
-      upper: number
+      upper: number,
+      digits = 2
     ): void => {
       const cut = quantile(field, percentile);
-      if (cut !== null) (next[key] as [number, number]) = [cut, upper];
+      if (cut === null) {
+        missingFields.push(label);
+        return;
+      }
+      (next[key] as [number, number]) = [roundValue(cut, digits), upper];
+      appliedCount += 1;
     };
 
     /** 取该字段的低分位作为上限（选“低/便宜”的一端） */
     const setMax = (
       key: keyof ResearchFiltersState,
       field: keyof ResearchStockRow,
+      label: string,
       percentile: number,
-      lower: number
+      lower: number,
+      digits = 2
     ): void => {
       const cut = quantile(field, percentile);
-      if (cut !== null) (next[key] as [number, number]) = [lower, cut];
+      if (cut === null) {
+        missingFields.push(label);
+        return;
+      }
+      (next[key] as [number, number]) = [lower, roundValue(cut, digits)];
+      appliedCount += 1;
     };
 
     // 模型评分没有固定量纲（不同模型/批次可能整体为负），绝对阈值会失效
     if (config.scoreTopPercent !== undefined) {
       const cut = quantile('score', 1 - config.scoreTopPercent / 100);
-      if (cut !== null) next.minScore = cut;
+      if (cut !== null) {
+        next.minScore = roundValue(cut, 2);
+        appliedCount += 1;
+      } else {
+        missingFields.push('模型分数');
+      }
     }
 
-    if (config.roeTop !== undefined) setMin('roeRange', 'roe', 1 - config.roeTop, 100000);
-    if (config.totalMvTop !== undefined) setMin('totalMvRange', 'totalMv', 1 - config.totalMvTop, 1000000);
-    if (config.turnoverTop !== undefined) setMin('turnoverRange', 'turnoverRate', 1 - config.turnoverTop, 100000);
-    if (config.amountTop !== undefined) setMin('amountRange', 'amount', 1 - config.amountTop, 100000);
-    if (config.volStd20Top !== undefined) setMin('volStd20Range', 'volStd20', 1 - config.volStd20Top, 100000);
+    if (config.roeTop !== undefined) setMin('roeRange', 'roe', 'ROE', 1 - config.roeTop, 100000);
+    if (config.totalMvTop !== undefined) setMin('totalMvRange', 'totalMv', '总市值', 1 - config.totalMvTop, 1000000, 0);
+    if (config.turnoverTop !== undefined) setMin('turnoverRange', 'turnoverRate', '换手率', 1 - config.turnoverTop, 100000);
+    if (config.amountTop !== undefined) setMin('amountRange', 'amount', '成交额', 1 - config.amountTop, 100000, 0);
+    if (config.volStd20Top !== undefined) setMin('volStd20Range', 'volStd20', '20日波动率', 1 - config.volStd20Top, 100000, 4);
 
-    if (config.maGap20Bottom !== undefined) setMax('maGap20Range', 'maGap20', config.maGap20Bottom, -100000);
-    if (config.rsiBottom !== undefined) setMax('rsiRange', 'rsi', config.rsiBottom, 0);
-    if (config.peBottom !== undefined) setMax('peRange', 'pe', config.peBottom, 0);
-    if (config.pbBottom !== undefined) setMax('pbRange', 'pb', config.pbBottom, 0);
+    if (config.maGap20Bottom !== undefined) setMax('maGap20Range', 'maGap20', '20日乖离率', config.maGap20Bottom, -100000);
+    if (config.rsiBottom !== undefined) setMax('rsiRange', 'rsi', 'RSI(6日)', config.rsiBottom, 0);
+    if (config.peBottom !== undefined) setMax('peRange', 'pe', 'PE', config.peBottom, 0);
+    if (config.pbBottom !== undefined) setMax('pbRange', 'pb', 'PB', config.pbBottom, 0);
+
+    if (appliedCount === 0) {
+      const reason = missingFields.length ? `缺少「${missingFields.join('、')}」数据` : '当前候选池无有效数据';
+      message.warning(`${reason}，无法应用模板：${presetName}`);
+      return;
+    }
 
     setDraftFilters(next);
     setAppliedFilters(cloneFilters(next));
     setActivePreset(presetName);
     setCandidatePage(1);
-    message.success(`已应用模板：${presetName}`);
-  }, [enrichedPool]);
+    if (missingFields.length > 0) {
+      message.warning(`已应用模板：${presetName}（缺少「${missingFields.join('、')}」数据，已跳过对应条件）`);
+    } else {
+      message.success(`已应用模板：${presetName}`);
+    }
+  }, [enrichedPool, universeFeaturesLoading]);
 
   /* ------------------------------ 数据加载 ------------------------------ */
 
@@ -1146,17 +1188,17 @@ export const ResearchPlatformPage: React.FC = () => {
         if (vr != null && vr < appliedFilters.volRatio20Range) return;
       }
 
-      // --- 通用区间条件（仅改动过的才参与） ---
+      // --- 通用区间条件（仅改动过的才参与；已激活的条件不再放行缺失值/非有限值） ---
       for (const binding of activeRangeFilters) {
         const [min, max] = appliedFilters[binding.filterKey] as [number, number];
         const raw = item[binding.field];
         if (raw == null) {
-          if (!binding.coerceZero) continue;
+          if (!binding.coerceZero) return;
           if (0 < min || 0 > max) return;
           continue;
         }
         const value = Number(raw);
-        if (!Number.isFinite(value)) continue;
+        if (!Number.isFinite(value)) return;
         if (value < min || value > max) return;
       }
 
