@@ -162,6 +162,14 @@ def _to_timestamp(value) -> pd.Timestamp | None:
     return pd.Timestamp(f"{text[:4]}-{text[4:6]}-{text[6:]}")
 
 
+def _metadata_flag(raw: pd.DataFrame, column: str) -> np.ndarray | bool:
+    if column not in raw:
+        return False
+    # 先取 NumPy 值，让 Arrow 字符串里的空值和非法值都按 NaN 处理。
+    values = pd.to_numeric(raw[column].to_numpy(), errors="coerce")
+    return pd.notna(values) & (values != 0)
+
+
 def build_symbol_metadata(raw: pd.DataFrame) -> pd.DataFrame:
     """instrument_detail 原始表 → 按代码数字索引的元数据表。
 
@@ -201,14 +209,8 @@ def build_symbol_metadata(raw: pd.DataFrame) -> pd.DataFrame:
         _to_timestamp(v)
         for v in (raw["J_start"] if "J_start" in raw else [None] * len(raw))
     ]
-    out["is_st"] = (
-        raw["IsSTGP"].fillna(0).astype(bool).to_numpy() if "IsSTGP" in raw else False
-    )
-    out["is_quit"] = (
-        raw["IsQuitGP"].fillna(0).astype(bool).to_numpy()
-        if "IsQuitGP" in raw
-        else False
-    )
+    out["is_st"] = _metadata_flag(raw, "IsSTGP")
+    out["is_quit"] = _metadata_flag(raw, "IsQuitGP")
     out["float_shares"] = pd.to_numeric(
         raw["ActiveCapital"]
         if "ActiveCapital" in raw
