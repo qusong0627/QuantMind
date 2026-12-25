@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Sparkles, Search, Activity, Layers, Network, TrendingUp, BarChart3, Clock, RefreshCw, Zap } from 'lucide-react';
+import { Sparkles, Search, Activity, Layers, Network, TrendingUp, BarChart3, Clock, RefreshCw, Zap, ExternalLink } from 'lucide-react';
 import { Input, DatePicker, Spin, message } from 'antd';
 import dayjs from 'dayjs';
 import { BroadMarketHeader, IndexItem } from '../components/BroadMarketHeader';
@@ -418,6 +418,24 @@ export const MarketAnalysisPage: React.FC = () => {
                 </span>
               )}
             </div>
+
+            {/* 🌐 在线数据入口 */}
+            <button
+              onClick={() => {
+                const url = 'https://www.quantmindai.cn/market-live';
+                const api = (window as any).electronAPI;
+                if (api?.openExternal) {
+                  api.openExternal(url);
+                } else {
+                  window.open(url, '_blank', 'noopener,noreferrer');
+                }
+              }}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-extrabold shadow-sm transition-all duration-200 whitespace-nowrap cursor-pointer bg-indigo-50 text-indigo-600 border border-indigo-200 hover:bg-indigo-100 hover:border-indigo-300 active:scale-95"
+              title="在浏览器中打开在线市场数据"
+            >
+              <ExternalLink className="w-3.5 h-3.5 text-indigo-600" />
+              <span>在线数据</span>
+            </button>
 
             {/* 🎯 手动市场分析触发按钮 */}
             <button
