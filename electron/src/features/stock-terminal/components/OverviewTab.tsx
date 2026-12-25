@@ -2,9 +2,11 @@
 
 import { Building2, Coins, Users } from 'lucide-react';
 import { StockProfile } from '../types';
+import type { RealtimeSnapshot } from '../../../services/realtimeSnapshotService';
 
 interface Props {
   profile: StockProfile | null;
+  liveSnapshot?: RealtimeSnapshot | null;
 }
 
 function Field({ label, value, accent }: { label: string; value: string; accent?: string }) {
@@ -28,9 +30,10 @@ function fmtShare(v: number | null | undefined): string {
   return `${(v / 1e8).toFixed(2)}亿股`;
 }
 
-export function OverviewTab({ profile }: Props) {
+export function OverviewTab({ profile, liveSnapshot }: Props) {
   if (!profile) return <div className="py-10 text-center text-[11px] text-slate-400">选择股票后展示概况</div>;
 
+  const isLive = Boolean(liveSnapshot);
   const up = (profile.pct_change ?? 0) >= 0;
   const v = profile.valuation ?? {};
 
@@ -56,16 +59,33 @@ export function OverviewTab({ profile }: Props) {
 
       {/* 行情与规模 */}
       <div className="bg-white/70 rounded-2xl border border-slate-100 p-3">
-        <div className="flex items-center gap-1.5 pb-2 mb-1 border-b border-slate-100">
-          <Coins className="w-3 h-3 text-amber-500" />
-          <span className="text-[11px] font-bold text-slate-600">行情与规模</span>
+        <div className="flex items-center justify-between gap-1.5 pb-2 mb-1 border-b border-slate-100">
+          <div className="flex items-center gap-1.5">
+            <Coins className="w-3 h-3 text-amber-500" />
+            <span className="text-[11px] font-bold text-slate-600">行情与规模</span>
+          </div>
+          {isLive && (
+            <span className="rounded-md border border-indigo-100 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600">
+              实时
+            </span>
+          )}
         </div>
-        <Field label="最新收盘" value={fmt(profile.close, '元')} accent={up ? 'text-red-600' : 'text-emerald-600'} />
+        <Field
+          label={isLive ? '最新现价' : '最新收盘'}
+          value={fmt(profile.close, '元')}
+          accent={up ? 'text-red-600' : 'text-emerald-600'}
+        />
         <Field
           label={`涨跌幅 (${profile.trade_date || '--'})`}
           value={`${up ? '+' : ''}${fmt(profile.pct_change, '%')}`}
           accent={up ? 'text-red-600' : 'text-emerald-600'}
         />
+        {liveSnapshot && (
+          <>
+            <Field label="今开 / 昨收" value={`${fmt(liveSnapshot.open)} / ${fmt(liveSnapshot.pre_close)}`} />
+            <Field label="最高 / 最低" value={`${fmt(liveSnapshot.high)} / ${fmt(liveSnapshot.low)}`} />
+          </>
+        )}
         <Field label="总市值" value={fmt(profile.total_mv, '亿')} />
         <Field label="流通市值" value={fmt(profile.float_mv, '亿')} />
         <Field label="总股本" value={fmtShare(profile.total_share)} />

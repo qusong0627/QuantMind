@@ -544,10 +544,35 @@ def load_window_data(trade_date: str, data_dir: Path, meta: dict, step_len: int)
             dates = [d for d in reader.available_dates(source, end=trade_date) if d <= trade_date]
             if not dates:
                 return pd.DataFrame()
-            return reader.read_range(
+            window = reader.read_range(
                 source, features=features, feature_sources=meta.get("factor_field_sources") or None,
                 start=dates[max(0, len(dates) - step_len)], end=trade_date,
             )
+            if window.empty:
+                return window
+            window["trade_date"] = pd.to_datetime(window["trade_date"]).dt.strftime("%Y-%m-%d")
+            day_df = window[window["trade_date"] == trade_date].copy()
+            if day_df.empty:
+                return pd.DataFrame()
+            before_filter = len(day_df)
+            day_df = filter_untradable_rows(day_df)
+            after_filter = len(day_df)
+            if before_filter != after_filter:
+                logger.info(
+                    "DL 窗口过滤不可交易记录: %d -> %d (剔除 %d 条)",
+                    before_filter, after_filter, before_filter - after_filter,
+                )
+            if day_df.empty:
+                return pd.DataFrame()
+            target_symbols = set(day_df["symbol"].astype(str))
+            window = window[window["symbol"].astype(str).isin(target_symbols)].copy()
+            window = window.sort_values(["symbol", "trade_date"])
+            keep = window.groupby("symbol", group_keys=False).tail(step_len)
+            logger.info(
+                "DL 窗口数据(QuantDB): %d 只股票, 每只≤%d 天, 合计 %d 行",
+                len(target_symbols), step_len, len(keep),
+            )
+            return keep
         except Exception as exc:
             logger.error("QuantDB 时序窗口读取失败: %s", exc)
             return pd.DataFrame()

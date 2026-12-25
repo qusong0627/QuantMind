@@ -63,6 +63,14 @@ function resampleBars(bars: KlineBar[], period: 'weekly' | 'monthly'): KlineBar[
   }));
 }
 
+/** 统一把 YYYYMMDD / YYYY-MM-DD 规范成 YYYY-MM-DD，避免字符串比较时 '-' < '0' 导致判断反转 */
+function normalizeTradeDate(raw?: string | null): string {
+  const s = String(raw || '').trim();
+  if (/^\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  return '';
+}
+
 function weekKey(date: string): string {
   const d = new Date(date + 'T00:00:00');
   const day = (d.getDay() + 6) % 7;
@@ -233,24 +241,56 @@ export default function StockTerminalPage() {
   });
   const liveSnap = selected ? liveSnapshots[normalizeSymbol(selected.symbol)] ?? null : null;
 
-  const lastQuantDbDate = rawDailyBars.length ? rawDailyBars[rawDailyBars.length - 1].date : '';
+  const lastQuantDbDate = rawDailyBars.length ? normalizeTradeDate(rawDailyBars[rawDailyBars.length - 1].date) : '';
+  const profileTradeDateNorm = normalizeTradeDate(profile?.trade_date);
+  const quantDbLatestDate = [lastQuantDbDate, profileTradeDateNorm]
+    .filter(Boolean)
+    .sort()
+    .pop() ?? '';
+  const liveSnapDateNorm = normalizeTradeDate(liveSnap?.trade_date);
   const hasNewerLiveSnap = Boolean(
-    liveSnap && (!lastQuantDbDate || liveSnap.trade_date > lastQuantDbDate),
+    liveSnap && liveSnapDateNorm && (!quantDbLatestDate || liveSnapDateNorm > quantDbLatestDate),
   );
-  // 未点选历史日且 QuantDB 尚未覆盖快照交易日时，页头/右侧价格优先显示实时行情；QuantDB 入库后自动回落 QuantDB
+  // 未点选历史日且 QuantDB 尚未覆盖快照交易日时，页头/右侧价格与概况卡优先显示实时行情；QuantDB 入库后自动回落 QuantDB
   const useLiveQuote = !signalDate && hasNewerLiveSnap;
+
+  const displayProfile = useMemo<StockProfile | null>(() => {
+    if (!profile) return null;
+    if (!useLiveQuote || !liveSnap) return profile;
+    const priceRatio =
+      profile.close && profile.close > 0 ? liveSnap.price / profile.close : null;
+    const liveTotalMv =
+      profile.total_share && profile.total_share > 0
+        ? (liveSnap.price * profile.total_share) / 1e8
+        : profile.total_mv != null && priceRatio != null
+          ? profile.total_mv * priceRatio
+          : profile.total_mv;
+    const liveFloatMv =
+      profile.float_mv != null && priceRatio != null
+        ? profile.float_mv * priceRatio
+        : profile.float_mv;
+    return {
+      ...profile,
+      close: liveSnap.price,
+      pct_change: liveSnap.change_pct,
+      trade_date: liveSnap.trade_date,
+      total_mv: liveTotalMv,
+      float_mv: liveFloatMv,
+    };
+  }, [profile, useLiveQuote, liveSnap]);
 
   const bars = useMemo(() => {
     const merged = hasNewerLiveSnap && liveSnap
       ? [
           ...rawDailyBars,
           {
-            date: liveSnap.trade_date,
+            date: liveSnapDateNorm,
             open: liveSnap.open,
             high: liveSnap.high,
             low: liveSnap.low,
             close: liveSnap.price,
-            volume: liveSnap.volume,
+            // 上游 Redis Volume 单位为手，QuantDB 日K成交量单位为股，A 股乘 100 对齐副图量能高度
+            volume: liveSnap.volume > 0 ? liveSnap.volume * 100 : 0,
             amount: liveSnap.amount,
           },
         ]
@@ -530,7 +570,9 @@ export default function StockTerminalPage() {
                 </div>
                 <div className="flex-1 min-h-0 overflow-y-auto p-3 pb-16 bg-[#f6f8fa] custom-scrollbar">
                   <div className={detailTab === 'overview' ? '[&>div]:!grid-cols-1 [&>div]:!gap-3' : ''}>
-                    {detailTab === 'overview' && <OverviewTab profile={profile} />}
+                    {detailTab === 'overview' && (
+                      <OverviewTab profile={displayProfile} liveSnapshot={useLiveQuote ? liveSnap : null} />
+                    )}
                     {detailTab === 'financials' && <FinancialsTab symbol={selected.symbol} asof={signalDate} />}
                     {detailTab === 'valuation' && <ValuationTab symbol={selected.symbol} asof={signalDate} />}
                     {detailTab === 'chipflow' && <ChipFlowTab symbol={selected.symbol} asof={signalDate} />}

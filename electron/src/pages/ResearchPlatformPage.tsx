@@ -1215,8 +1215,15 @@ export const ResearchPlatformPage: React.FC = () => {
       const snap: RealtimeSnapshot | undefined = liveSnapshots[normalizeSymbol(row.code)];
       if (!snap || !snap.trade_date) return { row, patched: false };
 
-      const selMs = Date.parse(`${selectedDate}T00:00:00Z`);
-      const snapMs = Date.parse(`${snap.trade_date}T00:00:00Z`);
+      const normDate = (raw: string) => {
+        const s = String(raw || '').trim();
+        if (/^\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
+        return s.slice(0, 10);
+      };
+      const selDateNorm = normDate(selectedDate);
+      const snapDateNorm = normDate(snap.trade_date);
+      const selMs = Date.parse(`${selDateNorm}T00:00:00Z`);
+      const snapMs = Date.parse(`${snapDateNorm}T00:00:00Z`);
       if (!Number.isFinite(selMs) || !Number.isFinite(snapMs)) return { row, patched: false };
       const gapDays = Math.round((snapMs - selMs) / 86_400_000);
       if (gapDays < 0) return { row, patched: false };
@@ -1323,8 +1330,10 @@ export const ResearchPlatformPage: React.FC = () => {
     const profitabilityScore = clamp(roe <= 0 ? 0 : (roe / 50) * 100, 0, 100);
     const momentumScore = clamp(safeNum(selectedStock.rsi, 0), 0, 100);
     const activityScore = clamp((safeNum(selectedStock.turnoverRate, 0) / 30) * 100, 0, 100);
-    // 波动率越低得分越高（0.05 日波动率视为满档风险）
-    const stabilityScore = clamp(100 - (safeNum(selectedStock.volStd20, 0) / 0.05) * 100, 0, 100);
+    // 波动率越低得分越高（5% 日波动率视为满档风险；兼容小数 0.05 与百分数 5.0 两种口径）
+    const rawVol20 = safeNum(selectedStock.volStd20, 0);
+    const volStd20Pct = rawVol20 > 0 ? (rawVol20 <= 1 ? rawVol20 * 100 : rawVol20) : 0;
+    const stabilityScore = clamp(100 - (volStd20Pct / 5) * 100, 0, 100);
 
     return {
       indicator: [
@@ -2429,11 +2438,17 @@ export const ResearchPlatformPage: React.FC = () => {
                 </div>
                 <div className="flex min-h-[64px] flex-col items-center justify-center rounded-xl bg-slate-50 p-3 text-center">
                   <div className="text-[9px] font-bold text-slate-400">20日波动</div>
-                  <div className="text-lg font-black leading-7 text-amber-500">{fmtPositiveOrDash(selectedStock.volStd20, 2)}</div>
+                  <div className="text-lg font-black leading-7 text-amber-500">
+                    {selectedStock.volStd20 != null && selectedStock.volStd20 > 0
+                      ? `${(selectedStock.volStd20 <= 1 ? selectedStock.volStd20 * 100 : selectedStock.volStd20).toFixed(2)}%`
+                      : '-'}
+                  </div>
                 </div>
                 <div className="flex min-h-[64px] flex-col items-center justify-center rounded-xl bg-slate-50 p-3 text-center">
                   <div className="text-[9px] font-bold text-slate-400">换手率</div>
-                  <div className="text-lg font-black leading-7 text-indigo-500">{fmtPositiveOrDash(selectedStock.turnoverRate, 1, '%')}</div>
+                  <div className="text-lg font-black leading-7 text-indigo-500">
+                    {selectedStock.turnoverRate == null ? '-' : fmtPercent2(selectedStock.turnoverRate)}
+                  </div>
                 </div>
               </div>
               <div className="rounded-2xl border border-slate-100 bg-slate-50/50 p-2">
@@ -2471,11 +2486,11 @@ export const ResearchPlatformPage: React.FC = () => {
               </div>
               <div className="grid grid-cols-5 gap-2">
                 {[
-                  { label: 'MA5', val: fmt2(selectedStock.ma5) },
-                  { label: 'MA10', val: fmt2(selectedStock.ma10) },
-                  { label: 'MA20', val: fmt2(selectedStock.ma20) },
-                  { label: 'MA60', val: fmt2(selectedStock.ma60) },
-                  { label: '利润增长', val: fmtPercent2(selectedStock.profitGrowth) },
+                  { label: 'MA5', val: fmtPositiveOrDash(selectedStock.ma5, 2) },
+                  { label: 'MA10', val: fmtPositiveOrDash(selectedStock.ma10, 2) },
+                  { label: 'MA20', val: fmtPositiveOrDash(selectedStock.ma20, 2) },
+                  { label: 'MA60', val: fmtPositiveOrDash(selectedStock.ma60, 2) },
+                  { label: '利润增长', val: selectedStock.profitGrowth == null ? '-' : fmtPercent2(selectedStock.profitGrowth) },
                 ].map((item) => (
                   <div key={item.label} className="rounded-lg border border-slate-50 bg-slate-50/50 p-2 text-center">
                     <div className="text-[8px] font-bold text-slate-400">{item.label}</div>
@@ -2492,17 +2507,17 @@ export const ResearchPlatformPage: React.FC = () => {
               <div className="grid grid-cols-2 gap-2 md:grid-cols-4 lg:grid-cols-6">
                 {[
                   { label: '模型分数', val: safeNum(selectedStock.score, 0).toFixed(3) },
-                  { label: '成交额', val: `${safeNum(selectedStock.amount, 0).toFixed(2)} 亿` },
-                  { label: '换手率', val: fmtPercent2(selectedStock.turnoverRate) },
-                  { label: '涨跌幅', val: fmtSignedPercent2(selectedStock.latestChange) },
+                  { label: '成交额', val: selectedStock.amount == null ? '-' : `${selectedStock.amount.toFixed(2)} 亿` },
+                  { label: '换手率', val: selectedStock.turnoverRate == null ? '-' : fmtPercent2(selectedStock.turnoverRate) },
+                  { label: '涨跌幅', val: fmtNullableSignedPercent2(selectedStock.latestChange) },
                   { label: '1日收益', val: fmtNullableSignedPercent2(selectedStock.return1d) },
                   { label: '3日收益', val: fmtNullableSignedPercent2(selectedStock.return3d) },
                   { label: '5日收益', val: fmtNullableSignedPercent2(selectedStock.return5d) },
                   { label: '行业', val: selectedStock.sector || '-' },
                   { label: '概念', val: (selectedStock.conceptTags || []).slice(0, 3).join(' / ') || selectedStock.concept || '-' },
                   { label: '指数', val: (selectedStock.indexTags || []).slice(0, 3).join(' / ') || '-' },
-                  { label: '总市值', val: `${safeNum(selectedStock.totalMv, 0).toFixed(2)} 亿` },
-                  { label: '流通市值', val: `${safeNum(selectedStock.floatMv, 0).toFixed(2)} 亿` },
+                  { label: '总市值', val: fmtPositiveOrDash(selectedStock.totalMv, 2, ' 亿') },
+                  { label: '流通市值', val: fmtPositiveOrDash(selectedStock.floatMv, 2, ' 亿') },
                 ].map((item) => (
                   <div key={item.label} className="min-h-[56px] rounded-xl border border-slate-100 bg-slate-50/70 p-2 text-center">
                     <div className="text-[8px] font-black uppercase tracking-wide text-slate-400">{item.label}</div>
