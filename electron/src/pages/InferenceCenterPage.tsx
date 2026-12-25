@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Search, Play, Calendar, Sparkles, RefreshCw, Layers, Database, Sliders, Clock,
   Cpu, TrendingUp, BarChart3, History, Shield, CheckCircle2, AlertCircle, Info, Star,
@@ -84,6 +84,16 @@ export const InferenceCenterPage: React.FC = () => {
   const [inferenceTargetDate, setInferenceTargetDate] = useState<string>('');
   const [inferenceTargetLoading, setInferenceTargetLoading] = useState(false);
   const [inferenceRunning, setInferenceRunning] = useState(false);
+  const [backfilling, setBackfilling] = useState(false);
+  const [backfillProgress, setBackfillProgress] = useState(0);
+  const [coverageRefreshSeq, setCoverageRefreshSeq] = useState(0);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const [lastInferenceRun, setLastInferenceRun] = useState<InferenceRunRecord | null>(null);
   const [latestInferenceRun, setLatestInferenceRun] = useState<LatestInferenceRunInfo | null>(null);
   const [latestInferenceRunLoading, setLatestInferenceRunLoading] = useState(false);
@@ -327,6 +337,91 @@ export const InferenceCenterPage: React.FC = () => {
     setInferenceRunning(true);
     setLastInferenceRun(null);
     try {
+      const isSystemModel = selectedModel.model_id.startsWith('sys-');
+      // 默认走模型管理同款历史补全接口（自动补全全部缺失交易日至最新）；
+      // 仅当系统只读模型（无法写回 pred.parquet）或显式指定自定义股票池时走单日推理接口。
+      if (!isSystemModel && !inferPoolRef) {
+        const storageKey = `qm:backfill:${selectedModel.model_id}`;
+        const res = (await modelTrainingService.triggerInferenceBackfill(
+          selectedModel.model_id,
+        )) as {
+          task_id?: string;
+          taskId?: string;
+          status?: string;
+          message?: string;
+          error?: string;
+          appended?: number;
+        };
+        const taskId = res?.task_id || res?.taskId;
+        if (!taskId) {
+          if (res?.status === 'completed') {
+            message.success(res?.message || '历史推理已是最新，无需补全');
+            setCoverageRefreshSeq((s) => s + 1);
+            void refreshCrossSectionPanel(selectedModel.model_id);
+            void loadInferenceHistory(selectedModel.model_id);
+          } else {
+            message.error(res?.error || res?.message || '推理补全无法启动');
+          }
+          return;
+        }
+
+        localStorage.setItem(storageKey, taskId);
+        setBackfilling(true);
+        setBackfillProgress(0);
+        const startedAt = Date.now();
+        // 轮询补全任务直到终态（2 分钟后降频为 5s）
+        while (mountedRef.current) {
+          const interval = Date.now() - startedAt > 2 * 60 * 1000 ? 5000 : 2000;
+          await new Promise((resolve) => window.setTimeout(resolve, interval));
+          if (!mountedRef.current) return;
+          let st: {
+            status?: string;
+            progress?: number;
+            appended?: number;
+            failed?: number;
+            error?: string;
+          };
+          try {
+            st = await modelTrainingService.getBackfillStatus(
+              selectedModel.model_id,
+              taskId,
+            );
+          } catch (pollErr: any) {
+            const status = pollErr?.response?.status ?? pollErr?.status;
+            if (status === 404) {
+              localStorage.removeItem(storageKey);
+              message.warning('补全任务状态已丢失（服务可能重启过），请重新检测缺口');
+              setCoverageRefreshSeq((s) => s + 1);
+              return;
+            }
+            throw pollErr;
+          }
+          const pct = Math.max(0, Math.min(100, Math.round(Number(st?.progress ?? 0))));
+          setBackfillProgress(pct);
+          if (st?.status === 'running') {
+            continue;
+          }
+          localStorage.removeItem(storageKey);
+          if (st?.status === 'completed') {
+            setBackfillProgress(100);
+            message.success(
+              st?.appended
+                ? `截面推理补全已完成（已补全 ${st.appended} 个交易日）`
+                : '截面推理补全已完成',
+            );
+          } else if (st?.status === 'partial') {
+            message.warning(st?.error || '截面推理部分补全完成');
+          } else {
+            message.error(st?.error || '截面推理补全失败');
+          }
+          setCoverageRefreshSeq((s) => s + 1);
+          void refreshCrossSectionPanel(selectedModel.model_id);
+          void loadInferenceHistory(selectedModel.model_id);
+          return;
+        }
+        return;
+      }
+
       const requestedDateStr = inferenceDate.format('YYYY-MM-DD');
       const resolvedDate = await modelTrainingService.resolveInferenceDateByCalendar(marketConfig.calendar, requestedDateStr);
       const inferenceDateStr = resolvedDate.date;
@@ -347,7 +442,11 @@ export const InferenceCenterPage: React.FC = () => {
     } catch (err: any) {
       message.error(`推理失败: ${err?.message ?? '未知错误'}`);
     } finally {
-      setInferenceRunning(false);
+      if (mountedRef.current) {
+        setInferenceRunning(false);
+        setBackfilling(false);
+        setBackfillProgress(0);
+      }
     }
   };
 
@@ -737,6 +836,9 @@ export const InferenceCenterPage: React.FC = () => {
                   inferPoolName={inferPoolName}
                   onOpenPoolPicker={() => setInferPoolPickerOpen(true)}
                   onClearPool={handleClearPool}
+                  backfilling={backfilling}
+                  backfillProgress={backfillProgress}
+                  coverageRefreshSeq={coverageRefreshSeq}
                 />
               ) : (
                 <div className="space-y-4">

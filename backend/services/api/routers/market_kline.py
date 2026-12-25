@@ -28,11 +28,13 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 
 from backend.services.api.user_app.middleware.auth import get_current_user
 
@@ -712,5 +714,184 @@ async def get_market_overview(
             "last_update": max(x["trade_date"] for x in indices if x["trade_date"]),
             "stats": {"up": up, "down": down, "flat": flat, "total": len(indices)},
             "source_used": "local_parquet",
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
+# 远端行情 Redis（quantmindai.cn db3）只读批量快照：
+# 供个股终端与投研平台在 QuantDB 当日数据尚未更新前展示实时价格/涨跌幅，
+# 不落 PG、不受 300s 盘后过期截断，前端按 trade_date 与 QuantDB 自动仲裁。
+# ---------------------------------------------------------------------------
+
+_SHANGHAI_TZ = ZoneInfo("Asia/Shanghai")
+_QUOTE_REDIS_CLIENT: Any = None
+
+
+def _get_quote_redis_client():
+    """惰性创建异步行情 Redis 客户端（复用连接池）。"""
+    global _QUOTE_REDIS_CLIENT
+    if _QUOTE_REDIS_CLIENT is None:
+        import redis.asyncio as aioredis
+        from backend.shared.quote_redis_config import (
+            remote_quote_redis_db,
+            remote_quote_redis_host,
+            remote_quote_redis_password,
+            remote_quote_redis_port,
+        )
+
+        _QUOTE_REDIS_CLIENT = aioredis.Redis(
+            host=remote_quote_redis_host(),
+            port=remote_quote_redis_port(),
+            password=remote_quote_redis_password(),
+            db=remote_quote_redis_db(),
+            decode_responses=True,
+            socket_connect_timeout=3,
+            socket_timeout=5,
+        )
+    return _QUOTE_REDIS_CLIENT
+
+
+class RealtimeSnapshotRequest(BaseModel):
+    symbols: list[str] = Field(default_factory=list, max_length=500)
+
+
+def _snapshot_keys_for(normalized_symbol: str) -> list[str]:
+    from backend.shared.stock_utils import StockCodeUtil
+
+    code, market = StockCodeUtil.split_suffix(normalized_symbol)
+    if not code or market not in {"SH", "SZ", "BJ"}:
+        return [f"market:snapshot:{normalized_symbol}"]
+    prefix = StockCodeUtil.to_prefix(normalized_symbol)
+    return [
+        f"market:snapshot:{normalized_symbol}",
+        f"market:snapshot:{prefix.lower()}",
+        f"market:snapshot:{prefix}",
+    ]
+
+
+@router.post("/realtime-snapshots")
+async def get_realtime_snapshots(
+    payload: RealtimeSnapshotRequest,
+    current_user: dict = Depends(get_current_user),
+):
+    """批量读取远端行情 Redis（quantmindai.cn db3）当日快照并计算涨跌幅。
+
+    返回 {success, data: {items: {symbol: {...}}, server_time}}。
+    """
+    _ = current_user
+    from backend.shared.stock_utils import StockCodeUtil
+
+    raw_symbols = [str(s).strip() for s in (payload.symbols or []) if str(s).strip()]
+    if not raw_symbols:
+        return {
+            "success": True,
+            "data": {
+                "items": {},
+                "server_time": datetime.now(tz=timezone.utc).isoformat(),
+            },
+        }
+
+    # 去重并规范为后缀正典，最多取前 500 只
+    dedup_norm: list[str] = []
+    seen: set[str] = set()
+    for s in raw_symbols[:500]:
+        norm = StockCodeUtil.normalize(s)
+        if norm and norm not in seen:
+            seen.add(norm)
+            dedup_norm.append(norm)
+
+    pipeline_keys: list[str] = []
+    key_counts: list[int] = []
+    for norm in dedup_norm:
+        cands = _snapshot_keys_for(norm)
+        pipeline_keys.extend(cands)
+        key_counts.append(len(cands))
+
+    try:
+        client = _get_quote_redis_client()
+        async with client.pipeline(transaction=False) as pipe:
+            for k in pipeline_keys:
+                pipe.hgetall(k)
+            results = await pipe.execute()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("realtime-snapshots redis read failed: %s", exc)
+        return {
+            "success": True,
+            "data": {
+                "items": {},
+                "server_time": datetime.now(tz=timezone.utc).isoformat(),
+                "error": str(exc),
+            },
+        }
+
+    items: dict[str, dict[str, Any]] = {}
+    offset = 0
+    for norm, count in zip(dedup_norm, key_counts, strict=False):
+        snap: dict[str, Any] | None = None
+        for idx in range(count):
+            cand = results[offset + idx]
+            if cand:
+                snap = cand
+                break
+        offset += count
+        if not snap:
+            continue
+
+        def _num(field: str, src: dict[str, Any] = snap) -> float | None:
+            v = src.get(field)
+            if v is None or v == "":
+                return None
+            try:
+                f = float(v)
+                return f if f == f else None
+            except (TypeError, ValueError):
+                return None
+
+        now_price = _num("Now")
+        pre_close = _num("PreClose") or _num("Close")
+        open_price = _num("Open")
+        high_price = _num("High")
+        low_price = _num("Low")
+        ts_raw = int(float(snap.get("timestamp", 0) or 0))
+        if now_price is None or now_price <= 0 or pre_close is None or pre_close <= 0 or ts_raw <= 0:
+            continue
+
+        dt_utc = datetime.fromtimestamp(ts_raw, tz=timezone.utc)
+        trade_date = dt_utc.astimezone(_SHANGHAI_TZ).strftime("%Y-%m-%d")
+        change = round(now_price - pre_close, 4)
+        change_pct = round((now_price - pre_close) / pre_close * 100.0, 4)
+
+        amount_yuan = _num("AmountYuan")
+        if amount_yuan is None:
+            amt_wan = _num("Amount")
+            if amt_wan is not None:
+                amount_yuan = (
+                    round(amt_wan * 10000.0, 2)
+                    if norm.endswith((".SH", ".SZ", ".BJ"))
+                    else round(amt_wan, 2)
+                )
+
+        items[norm] = {
+            "symbol": norm,
+            "trade_date": trade_date,
+            "price": round(now_price, 4),
+            "pre_close": round(pre_close, 4),
+            "open": round(open_price, 4) if open_price is not None else round(now_price, 4),
+            "high": round(high_price, 4) if high_price is not None else round(now_price, 4),
+            "low": round(low_price, 4) if low_price is not None else round(now_price, 4),
+            "volume": _num("Volume") or 0.0,
+            "amount": amount_yuan,
+            "change": change,
+            "change_pct": change_pct,
+            "timestamp": ts_raw,
+            "updated_at": dt_utc.isoformat(),
+        }
+
+    return {
+        "success": True,
+        "data": {
+            "items": items,
+            "server_time": datetime.now(tz=timezone.utc).isoformat(),
         },
     }

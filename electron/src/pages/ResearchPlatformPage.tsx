@@ -74,6 +74,11 @@ import {
 } from '../features/research/utils/formatters';
 import { normalizeSymbol } from '../utils/portfolioUtils';
 import {
+  useRealtimeSnapshots,
+  REALTIME_POLL_INTERVAL_MS,
+  type RealtimeSnapshot,
+} from '../services/realtimeSnapshotService';
+import {
   flattenProjectedValues,
   mergePoolFeatures,
   toSuffixSymbol,
@@ -1188,6 +1193,87 @@ export const ResearchPlatformPage: React.FC = () => {
     [filteredRows, candidatePage, candidatePageSize]
   );
 
+  // 远端行情 Redis（quantmindai.cn db3）30 秒轮询：仅对当前页标的 + 详情弹窗标的拉取，
+  // 严格遵循 QuantDB 为主、Redis 仅补齐 QuantDB 尚未入库的当日涨跌幅与未来收益。
+  const liveTargetSymbols = React.useMemo(() => {
+    const syms = visibleCandidateRows.map((r) => normalizeSymbol(r.code)).filter(Boolean);
+    if (selectedStockKey) {
+      const hit = filteredRows.find((r) => r.key === selectedStockKey);
+      if (hit) syms.push(normalizeSymbol(hit.code));
+    }
+    return syms;
+  }, [visibleCandidateRows, filteredRows, selectedStockKey]);
+
+  const { snapshots: liveSnapshots } = useRealtimeSnapshots(liveTargetSymbols, {
+    enabled: liveTargetSymbols.length > 0 && currentMarket === 'CN',
+    intervalMs: REALTIME_POLL_INTERVAL_MS,
+  });
+
+  const applyRealtimeFallback = React.useCallback(
+    (row: ResearchStockRow): { row: ResearchStockRow; patched: boolean } => {
+      if (!selectedDate) return { row, patched: false };
+      const snap: RealtimeSnapshot | undefined = liveSnapshots[normalizeSymbol(row.code)];
+      if (!snap || !snap.trade_date) return { row, patched: false };
+
+      const selMs = Date.parse(`${selectedDate}T00:00:00Z`);
+      const snapMs = Date.parse(`${snap.trade_date}T00:00:00Z`);
+      if (!Number.isFinite(selMs) || !Number.isFinite(snapMs)) return { row, patched: false };
+      const gapDays = Math.round((snapMs - selMs) / 86_400_000);
+      if (gapDays < 0) return { row, patched: false };
+
+      let patched = false;
+      const next: ResearchStockRow = { ...row };
+
+      // 1) 当日批次且 QuantDB 尚未入库：补齐当日涨跌幅与现价
+      if (gapDays === 0) {
+        if (next.latestChange == null) {
+          next.latestChange = snap.change_pct;
+          patched = true;
+        }
+        if (next.closePrice == null || next.closePrice <= 0) {
+          next.closePrice = snap.price;
+          patched = true;
+        }
+        return { row: patched ? next : row, patched };
+      }
+
+      // 2) 近期历史批次且 QuantDB 尚未回填对应未来收益：用实时现价相对基准日收盘价估算；
+      //    一旦 QuantDB 入库真实 return_*，字段非空，此处自动跳过、完全以 QuantDB 为主。
+      const baseClose =
+        next.closePrice != null && next.closePrice > 0
+          ? next.closePrice
+          : gapDays <= 4
+            ? snap.pre_close
+            : null;
+      if (baseClose != null && baseClose > 0) {
+        const liveRet = Number((((snap.price - baseClose) / baseClose) * 100).toFixed(4));
+        if (next.return1d == null && gapDays <= 4) {
+          next.return1d = liveRet;
+          patched = true;
+        } else if (next.return1d != null && next.return3d == null && gapDays >= 3 && gapDays <= 7) {
+          next.return3d = liveRet;
+          patched = true;
+        } else if (next.return3d != null && next.return5d == null && gapDays >= 5 && gapDays <= 11) {
+          next.return5d = liveRet;
+          patched = true;
+        }
+      }
+
+      return { row: patched ? next : row, patched };
+    },
+    [liveSnapshots, selectedDate],
+  );
+
+  const { visibleRowsWithLive, hasLivePatchedRows } = React.useMemo(() => {
+    let anyPatched = false;
+    const rows = visibleCandidateRows.map((r) => {
+      const res = applyRealtimeFallback(r);
+      if (res.patched) anyPatched = true;
+      return res.row;
+    });
+    return { visibleRowsWithLive: rows, hasLivePatchedRows: anyPatched };
+  }, [visibleCandidateRows, applyRealtimeFallback]);
+
   React.useEffect(() => {
     if (!filteredRows.length) {
       setSelectedStockKey(null);
@@ -1198,11 +1284,11 @@ export const ResearchPlatformPage: React.FC = () => {
     }
   }, [filteredRows, selectedStockKey]);
 
-  // 详情弹窗：全池投影已在 enrichedPool 合并，直接取已富化的行
-  const selectedStock = React.useMemo(
-    () => filteredRows.find((item) => item.key === selectedStockKey) || null,
-    [filteredRows, selectedStockKey]
-  );
+  // 详情弹窗：全池投影已在 enrichedPool 合并，叠加实时兜底（QuantDB 已有值时不覆盖）
+  const selectedStock = React.useMemo(() => {
+    const raw = filteredRows.find((item) => item.key === selectedStockKey) || null;
+    return raw ? applyRealtimeFallback(raw).row : null;
+  }, [filteredRows, selectedStockKey, applyRealtimeFallback]);
 
   /* ------------------------------ 表格列 ------------------------------ */
 
@@ -1762,9 +1848,16 @@ export const ResearchPlatformPage: React.FC = () => {
                   <h1 className="text-lg font-bold tracking-tight text-slate-900">投研平台 ({marketConfig.label})</h1>
                   <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-slate-500">Professional Quant Workspace</p>
                 </div>
-                <p className="mt-0.5 whitespace-nowrap text-[11px] font-semibold text-slate-800">
-                  注：本页收益均为未来收益，用于评测模型在过去某一时期的推理结果在随后区间的真实表现。
-                </p>
+                <div className="mt-0.5 flex items-center gap-2">
+                  <p className="whitespace-nowrap text-[11px] font-semibold text-slate-800">
+                    注：本页收益均为未来收益，用于评测模型在过去某一时期的推理结果在随后区间的真实表现。
+                  </p>
+                  {hasLivePatchedRows && (
+                    <span className="shrink-0 rounded-md border border-indigo-100 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600">
+                      实时行情补齐 · 30s
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -2228,7 +2321,7 @@ export const ResearchPlatformPage: React.FC = () => {
                           className={FIELD_STYLES.table}
                           rowKey="key"
                           columns={columns}
-                          dataSource={visibleCandidateRows}
+                          dataSource={visibleRowsWithLive}
                           pagination={false}
                           scroll={{ x: candidateScrollX }}
                           size="middle"

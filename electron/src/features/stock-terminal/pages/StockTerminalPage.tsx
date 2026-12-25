@@ -14,6 +14,7 @@ import { FinancialsTab, ValuationTab, ChipFlowTab, MarginTab, SentimentTab, Hold
 import { NewsTab } from '../components/tabs/NewsTab';
 import { L2FeatureCard } from '../components/L2FeatureCard';
 import { normalizeSymbol } from '../../../utils/portfolioUtils';
+import { useRealtimeSnapshots, REALTIME_POLL_INTERVAL_MS } from '../../../services/realtimeSnapshotService';
 
 type DetailTab = 'overview' | 'financials' | 'valuation' | 'chipflow' | 'margin' | 'sentiment' | 'holders' | 'news' | 'l2';
 
@@ -72,7 +73,7 @@ function weekKey(date: string): string {
 export default function StockTerminalPage() {
   const [selected, setSelected] = useState<StockListItem | null>(null);
   const [profile, setProfile] = useState<StockProfile | null>(null);
-  const [bars, setBars] = useState<KlineBar[]>([]);
+  const [rawDailyBars, setRawDailyBars] = useState<KlineBar[]>([]);
   const [barsLoading, setBarsLoading] = useState(false);
   const [period, setPeriod] = useState<'daily' | 'weekly' | 'monthly'>('daily');
   const [adjust, setAdjust] = useState<KlineAdjust>('qfq');
@@ -188,11 +189,11 @@ export default function StockTerminalPage() {
     };
   }, [selected, signalDate]);
 
-  // K线随选中+周期+复权方式联动；取数回 2 年（≈500 根）不硬截断——首屏由 dataZoom
+  // K线随选中+复权方式联动；取数回 2 年（≈500 根）不硬截断——首屏由 dataZoom
   // 聚焦最近 200 根，滑条可向左拖回看更早日期；周/月由日K重采样。
   useEffect(() => {
     if (!selected) {
-      setBars([]);
+      setRawDailyBars([]);
       return;
     }
     let cancelled = false;
@@ -205,15 +206,11 @@ export default function StockTerminalPage() {
       .getDailyKline(normalizeSymbol(selected.symbol), 500, adjust, iso(startD), iso(endD))
       .then((items) => {
         if (cancelled) return;
-        if (period !== 'daily' && items.length) {
-          setBars(resampleBars(items, period));
-        } else {
-          setBars(items);
-        }
+        setRawDailyBars(items);
       })
       .catch(() => {
         if (!cancelled) {
-          setBars([]);
+          setRawDailyBars([]);
           message.error('K线加载失败');
         }
       })
@@ -223,9 +220,57 @@ export default function StockTerminalPage() {
     return () => {
       cancelled = true;
     };
-  }, [selected, period, adjust]);
+  }, [selected, adjust]);
 
-  const up = (profile?.pct_change ?? selected?.pct_change ?? 0) >= 0;
+  // 远端行情 Redis（quantmindai.cn db3）30 秒轮询：仅在 QuantDB 尚未入库当日时补充动态K线与现价/涨跌幅
+  const selectedSymbols = useMemo(
+    () => (selected ? [normalizeSymbol(selected.symbol)] : []),
+    [selected],
+  );
+  const { snapshots: liveSnapshots } = useRealtimeSnapshots(selectedSymbols, {
+    enabled: Boolean(selected),
+    intervalMs: REALTIME_POLL_INTERVAL_MS,
+  });
+  const liveSnap = selected ? liveSnapshots[normalizeSymbol(selected.symbol)] ?? null : null;
+
+  const lastQuantDbDate = rawDailyBars.length ? rawDailyBars[rawDailyBars.length - 1].date : '';
+  const hasNewerLiveSnap = Boolean(
+    liveSnap && (!lastQuantDbDate || liveSnap.trade_date > lastQuantDbDate),
+  );
+  // 未点选历史日且 QuantDB 尚未覆盖快照交易日时，页头/右侧价格优先显示实时行情；QuantDB 入库后自动回落 QuantDB
+  const useLiveQuote = !signalDate && hasNewerLiveSnap;
+
+  const bars = useMemo(() => {
+    const merged = hasNewerLiveSnap && liveSnap
+      ? [
+          ...rawDailyBars,
+          {
+            date: liveSnap.trade_date,
+            open: liveSnap.open,
+            high: liveSnap.high,
+            low: liveSnap.low,
+            close: liveSnap.price,
+            volume: liveSnap.volume,
+            amount: liveSnap.amount,
+          },
+        ]
+      : rawDailyBars;
+    if (period !== 'daily' && merged.length) {
+      return resampleBars(merged, period);
+    }
+    return merged;
+  }, [rawDailyBars, hasNewerLiveSnap, liveSnap, period]);
+
+  const displayClose = useLiveQuote && liveSnap
+    ? liveSnap.price
+    : (profile?.close ?? selected?.close ?? null);
+  const displayPctChange = useLiveQuote && liveSnap
+    ? liveSnap.change_pct
+    : (profile?.pct_change ?? selected?.pct_change ?? null);
+  const displayTradeDate = useLiveQuote && liveSnap
+    ? liveSnap.trade_date
+    : (profile?.trade_date ?? '');
+  const up = (displayPctChange ?? 0) >= 0;
 
   // 首屏缩放窗口：默认聚焦最近 200 根；根数不足 200 时全显（周/月重采样后根数少）
   const zoomStart = bars.length > 200 ? Number((100 - (200 / bars.length) * 100).toFixed(1)) : 0;
@@ -252,8 +297,14 @@ export default function StockTerminalPage() {
               <span className="font-mono font-bold text-slate-700">{selected.symbol}</span>
               <span className="text-slate-300">·</span>
               <span className={`font-mono font-bold ${up ? 'text-red-600' : 'text-emerald-600'}`}>
-                {profile?.close?.toFixed(3) ?? selected.close?.toFixed(3) ?? '--'}
+                {displayClose != null ? displayClose.toFixed(3) : '--'}
+                {displayPctChange != null ? ` ${up ? '+' : ''}${displayPctChange.toFixed(2)}%` : ''}
               </span>
+              {useLiveQuote && (
+                <span className="rounded-md border border-indigo-100 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600">
+                  实时
+                </span>
+              )}
               <span className="text-slate-300">·</span>
               <Select
                 size="small"
@@ -310,9 +361,16 @@ export default function StockTerminalPage() {
                     <span className="text-xs font-black text-slate-700 truncate">
                       {selected.name} <span className="font-mono text-[11px] text-slate-400">{selected.symbol}</span>
                     </span>
-                    {profile && (
-                      <span className={`text-[11px] font-mono font-bold ${up ? 'text-red-600' : 'text-emerald-600'}`}>
-                        {profile.close?.toFixed(3) ?? '--'} {up ? '+' : ''}{(profile.pct_change ?? 0).toFixed(3)}%
+                    {(profile || useLiveQuote) && (
+                      <span className="flex items-center gap-1.5">
+                        <span className={`text-[11px] font-mono font-bold ${up ? 'text-red-600' : 'text-emerald-600'}`}>
+                          {displayClose != null ? displayClose.toFixed(3) : '--'} {up ? '+' : ''}{(displayPctChange ?? 0).toFixed(2)}%
+                        </span>
+                        {useLiveQuote && (
+                          <span className="rounded-md border border-indigo-100 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600">
+                            实时
+                          </span>
+                        )}
                       </span>
                     )}
                     {scoreShown && (
@@ -399,9 +457,14 @@ export default function StockTerminalPage() {
                       </div>
                       <div className="mt-1 flex items-center gap-2 flex-wrap text-[11px]">
                         <span className={`font-mono font-bold ${up ? 'text-red-600' : 'text-emerald-600'}`}>
-                          {profile?.close?.toFixed(3) ?? selected.close?.toFixed(3) ?? '--'} {up ? '+' : ''}
-                          {(profile?.pct_change ?? selected.pct_change ?? 0).toFixed(3)}%
+                          {displayClose != null ? displayClose.toFixed(3) : '--'} {up ? '+' : ''}
+                          {(displayPctChange ?? 0).toFixed(2)}%
                         </span>
+                        {useLiveQuote && (
+                          <span className="rounded-md border border-indigo-100 bg-indigo-50 px-1 py-0.2 text-[10px] font-bold text-indigo-600">
+                            实时
+                          </span>
+                        )}
                         <span className="text-slate-300">·</span>
                         <span className="text-slate-500">{profile?.board ?? selected.board ?? '--'}</span>
                         {profile?.industry && (
@@ -412,10 +475,10 @@ export default function StockTerminalPage() {
                         )}
                       </div>
                     </div>
-                    {profile && (
+                    {(displayTradeDate || profile?.trade_date) && (
                       <span className="shrink-0 flex items-center gap-1 text-[10px] text-slate-400 bg-white border border-slate-200 rounded-full px-2 py-1">
                         <Layers className="w-3 h-3" />
-                        {profile.trade_date}
+                        {displayTradeDate || profile?.trade_date}
                       </span>
                     )}
                   </div>

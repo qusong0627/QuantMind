@@ -35,6 +35,8 @@ import {
   resolveMetricNumber,
 } from './modelRegistryUtils';
 import { StockMiniTerminalModal } from '../features/inference-center/components/StockMiniTerminalModal';
+import { InferenceBackfillBar } from '../features/inference-center/components/InferenceBackfillBar';
+import { MarketRegimePanel } from './MarketRegimePanel';
 const { Text } = Typography;
 
 const MARKET_LABELS: Record<string, string> = {
@@ -874,18 +876,23 @@ export const InferenceCenterPanel: React.FC<{
   inferPoolName?: string;
   onOpenPoolPicker?: () => void;
   onClearPool?: () => void;
+  backfilling?: boolean;
+  backfillProgress?: number;
+  coverageRefreshSeq?: number;
 }> = ({
   model, registeredModels = [], modelsLoading = false, onSelectModel, marketLabel = 'A股',
   inferenceDate, onDateChange, targetDate, targetDateLoading, horizonDays,
   running, onRun, onRunAsDefault, isDefault, defaultModel, lastRun,
   latestInferenceRun, latestInferenceRunLoading, precheck, precheckLoading, onRefreshPrecheck,
   inferPoolRef, inferPoolName, onOpenPoolPicker, onClearPool,
+  backfilling = false, backfillProgress = 0, coverageRefreshSeq = 0,
 }) => {
   const currentModelName = modelDisplayName(model);
   const [rankingResult, setRankingResult] = useState<InferenceRankingResult | null>(null);
   const [rankingLoading, setRankingLoading] = useState(false);
   const [miniStock, setMiniStock] = useState<InferenceRankingItem | null>(null);
   const [rankingKeyword, setRankingKeyword] = useState('');
+  const [regimeRefreshSeq, setRegimeRefreshSeq] = useState(0);
   const [precheckExpanded, setPrecheckExpanded] = useState(false);
 
   useEffect(() => {
@@ -1082,6 +1089,16 @@ export const InferenceCenterPanel: React.FC<{
               </div>
             )}
 
+            {/* 历史覆盖状态与补全进度（由下方主按钮统一触发一键补全） */}
+            <InferenceBackfillBar
+              modelId={model.model_id}
+              isSystemModel={Boolean(model.model_id.startsWith('sys-'))}
+              externalBackfilling={backfilling}
+              externalProgress={backfillProgress}
+              refreshKey={coverageRefreshSeq}
+              onCompleted={() => setRegimeRefreshSeq((s) => s + 1)}
+            />
+
             {/* 主执行按钮 */}
             <div className="flex items-center gap-2 pt-0.5">
               <button
@@ -1100,7 +1117,11 @@ export const InferenceCenterPanel: React.FC<{
                 ) : (
                   <Play size={15} fill="currentColor" />
                 )}
-                {running ? '推理执行中…' : '立即执行截面推理'}
+                {running
+                  ? backfilling
+                    ? `推理补全中 ${backfillProgress}%`
+                    : '推理执行中…'
+                  : '立即执行截面推理'}
               </button>
             </div>
           </div>
@@ -1267,8 +1288,8 @@ export const InferenceCenterPanel: React.FC<{
         </section>
       </div>
 
-      {/* 右栏：信号结果主舞台（4 联居中指标卡 + 5 列等宽居中排行榜） */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
+      {/* 右栏：信号结果主舞台（4 联居中指标卡 + 大盘分析曲线 + 5 列等宽居中排行榜） */}
+      <div className="custom-scrollbar flex min-h-0 min-w-0 flex-1 flex-col gap-4 xl:overflow-y-auto xl:pr-1">
         {/* 顶部 4 联指标卡 */}
         <div className="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-4">
           <div className="rounded-[20px] border border-slate-200/80 bg-white px-4 py-3.5 shadow-sm">
@@ -1317,6 +1338,13 @@ export const InferenceCenterPanel: React.FC<{
           </div>
         </div>
 
+        {/* 大盘分析曲线（近 90 交易日全市场均分时序） */}
+        <MarketRegimePanel
+          modelId={model.model_id}
+          compact
+          refreshKey={`${lastRun?.run_id ?? latestInferenceRun?.run_id ?? ''}:${regimeRefreshSeq}:${coverageRefreshSeq}`}
+        />
+
         {/* 核心大卡：5 列等宽居中截面信号排行榜 */}
         <section className="flex min-h-[380px] flex-1 flex-col overflow-hidden rounded-[22px] border border-slate-200/80 bg-white p-5 shadow-sm">
           <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
@@ -1359,7 +1387,7 @@ export const InferenceCenterPanel: React.FC<{
           ) : topRankings.length > 0 ? (
             <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto overscroll-contain">
               {/* 5 列等宽居中吸顶表头 */}
-              <div className="sticky top-0 z-10 mb-1.5 grid grid-cols-5 items-center gap-2 bg-white px-3 py-2 text-center text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <div className="sticky top-0 z-10 mb-2 grid grid-cols-5 items-center gap-2 border-b border-slate-100 bg-white/95 px-3 py-2 text-center text-[11px] font-bold uppercase tracking-wider text-slate-400 backdrop-blur-xs">
                 <span>排名</span>
                 <span>代码</span>
                 <span>名称</span>
@@ -1380,44 +1408,58 @@ export const InferenceCenterPanel: React.FC<{
                       }
                     }}
                     title="点击查看 K 线与模型分数"
-                    className="grid cursor-pointer grid-cols-5 items-center gap-2 overflow-hidden whitespace-nowrap rounded-xl border border-slate-100 bg-[#f6f8fa] px-3 py-2 text-center transition-colors hover:border-indigo-200 hover:bg-indigo-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500"
+                    className={clsx(
+                      'grid cursor-pointer grid-cols-5 items-center gap-2 overflow-hidden whitespace-nowrap rounded-2xl border px-3 py-2.5 text-center transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500',
+                      r.rank <= 3
+                        ? 'border-slate-200/90 bg-white shadow-sm hover:border-indigo-200 hover:bg-indigo-50/30'
+                        : 'border-slate-100 bg-white hover:border-slate-200 hover:bg-slate-50/80'
+                    )}
                   >
                     <div className="flex justify-center">
-                      <span
-                        className={clsx(
-                          'inline-flex h-6 w-8 items-center justify-center rounded-md border font-mono text-[11px] font-black',
-                          r.rank <= 3
-                            ? 'border-red-200 bg-red-50 text-red-700'
-                            : r.rank <= 10
-                              ? 'border-indigo-200 bg-indigo-50 text-indigo-600'
-                              : 'border-slate-200 bg-white text-slate-600'
-                        )}
-                      >
-                        {r.rank}
-                      </span>
+                      {r.rank === 1 ? (
+                        <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-red-500 font-mono text-[11px] font-black text-white shadow-sm">
+                          1
+                        </span>
+                      ) : r.rank === 2 ? (
+                        <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-red-400 font-mono text-[11px] font-black text-white shadow-sm">
+                          2
+                        </span>
+                      ) : r.rank === 3 ? (
+                        <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-red-50 font-mono text-[11px] font-black text-red-600 ring-1 ring-red-200">
+                          3
+                        </span>
+                      ) : r.rank <= 10 ? (
+                        <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-indigo-50 font-mono text-[11px] font-bold text-indigo-600 ring-1 ring-indigo-100">
+                          {r.rank}
+                        </span>
+                      ) : (
+                        <span className="inline-flex h-6 min-w-6 items-center justify-center font-mono text-xs font-semibold tabular-nums text-slate-400">
+                          {r.rank}
+                        </span>
+                      )}
                     </div>
                     <span className="truncate font-mono text-xs font-bold text-slate-800">{r.code}</span>
                     <span className="truncate text-xs font-semibold text-slate-700">
                       {r.name || '—'}
                     </span>
                     <div className="flex justify-center overflow-hidden">
-                      <span className="inline-block max-w-full truncate rounded-md border border-slate-200/80 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-500">
+                      <span className="inline-block max-w-full truncate rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
                         {r.industry || '—'}
                       </span>
                     </div>
                     <div className="flex items-center justify-center gap-1.5">
                       <span
                         className={clsx(
-                          'font-mono text-sm font-bold',
-                          r.score >= 0 ? 'text-red-600' : 'text-emerald-600'
+                          'font-mono text-sm font-bold tabular-nums',
+                          r.score >= 0 ? 'text-red-500' : 'text-emerald-600'
                         )}
                       >
                         {r.score.toFixed(4)}
                       </span>
                       {r.signal === 'buy' ? (
-                        <span className="text-xs font-black text-red-600">↑</span>
+                        <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-red-50 text-[10px] font-black text-red-500">↑</span>
                       ) : r.signal === 'sell' ? (
-                        <span className="text-xs font-black text-emerald-600">↓</span>
+                        <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-emerald-50 text-[10px] font-black text-emerald-600">↓</span>
                       ) : null}
                     </div>
                   </div>
