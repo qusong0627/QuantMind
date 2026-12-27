@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Select } from 'antd';
 import { X } from 'lucide-react';
 import { getSessionGeneration, registerSessionReset } from '../../../store/sessionBoundary';
 import { getVariantContexts, getVariantLedger, resetVariantCooling, type VariantContextPage, type VariantLedger } from '../services-v2/variantApi';
@@ -67,6 +68,11 @@ export const VariantLedgerDialog: React.FC<{ universe: string; initialContextId?
       if (!controller.signal.aborted && generation === getSessionGeneration()) setAction('');
     }
   };
+  const contextOptions = [
+    ...(!contextId ? [{ value: '', label: '暂无已封存环境' }] : []),
+    ...(contextId && !page?.items.some((item) => item.context_id === contextId) ? [{ value: contextId, label: `当前环境 ${contextId.slice(0, 10)}` }] : []),
+    ...(page?.items.map((item) => ({ value: item.context_id, label: `${item.window.mining_start} 至 ${item.window.mining_end} · ${item.context_id.slice(0, 10)}` })) ?? []),
+  ];
   const evidence = ledger?.variants.find((row) => row.key === variant);
 
   return <div role="dialog" aria-modal="true" aria-label="本人变体台账" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
@@ -76,11 +82,14 @@ export const VariantLedgerDialog: React.FC<{ universe: string; initialContextId?
         <p className="rounded-lg bg-indigo-50 p-3 text-xs text-indigo-800">冷却只复用本人在相同股票池、参数、数值算法与冻结数据版本下的证据。数据或配置变化会重新评估；父本受保护，样本不足不会判失败。解除冷却只影响此后封存的任务，已封存任务保持原名单。</p>
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2 text-xs">研究环境
-            <select className="max-w-md rounded border border-slate-200 p-2" value={contextId} onChange={(event) => setContextId(event.target.value)}>
-              {!contextId && <option value="">暂无已封存环境</option>}
-              {contextId && !page?.items.some((item) => item.context_id === contextId) && <option value={contextId}>当前环境 {contextId.slice(0, 10)}</option>}
-              {page?.items.map((item) => <option key={item.context_id} value={item.context_id}>{item.window.mining_start} 至 {item.window.mining_end} · {item.context_id.slice(0, 10)}</option>)}
-            </select>
+            <Select
+              className="qm-config-select qm-select-compact"
+              popupClassName="qm-select-popup"
+              style={{ width: 360, maxWidth: '100%' }}
+              value={contextId}
+              onChange={(value) => setContextId(value)}
+              options={contextOptions}
+            />
           </label>
           <button type="button" disabled={!page || offset === 0} onClick={() => setOffset(Math.max(0, offset - 20))} className="rounded border px-2 py-1 text-xs disabled:opacity-40">上一页</button>
           <button type="button" disabled={!page || offset + 20 >= page.total} onClick={() => setOffset(offset + 20)} className="rounded border px-2 py-1 text-xs disabled:opacity-40">下一页</button>

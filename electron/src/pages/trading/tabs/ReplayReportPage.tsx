@@ -15,6 +15,7 @@ import {
     Download, ChevronUp, ChevronDown, Loader2,
 } from 'lucide-react';
 import ReactECharts from 'echarts-for-react';
+import { Select } from 'antd';
 import {
     getSession, getReport, getTrades, getAttribution,
     type ReplaySession, type TradeRowResponse, type AttributionRowResponse,
@@ -215,15 +216,19 @@ function TradesTable({ sessionId }: { sessionId: string }) {
         <div className="space-y-2">
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                    <select
+                    <Select
                         value={sideFilter}
-                        onChange={e => { setSideFilter(e.target.value); setPage(1); }}
-                        className="px-2 py-1 rounded border border-slate-200 text-xs"
-                    >
-                        <option value="">全部方向</option>
-                        <option value="BUY">买入</option>
-                        <option value="SELL">卖出</option>
-                    </select>
+                        onChange={(value) => { setSideFilter(value); setPage(1); }}
+                        className="qm-config-select qm-select-compact"
+                        popupClassName="qm-select-popup"
+                        popupMatchSelectWidth={false}
+                        style={{ width: 112 }}
+                        options={[
+                            { value: '', label: '全部方向' },
+                            { value: 'BUY', label: '买入' },
+                            { value: 'SELL', label: '卖出' },
+                        ]}
+                    />
                 </div>
                 <button
                     onClick={exportCSV}

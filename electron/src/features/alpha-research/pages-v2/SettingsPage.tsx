@@ -8,7 +8,7 @@ import { getMiningAlgorithms } from '../services-v2/algorithmApi';
 import { apiClient } from '../../../services/aiStrategyClients';
 import { REFERENCE_MINING_DIRECTIONS, getDirectionLabel, type MiningDirectionItem, importFeatureCatalogDirections, fetchMiningDirections } from '../utils-v2/miningDirections';
 import type { DataSummary, UniverseId, UniverseInfo } from '../types-v2';
-import { Modal } from 'antd';
+import { Modal, Select } from 'antd';
 import { getSessionScopedStorageKey } from '../../../store/sessionScopedStorage';
 import { useAppSelector } from '../../../store';
 
@@ -420,32 +420,26 @@ export const SettingsPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-medium mb-2">默认股票池</label>
-                <select
+                <Select
                   value={config.defaultUniverse}
-                  onChange={(e) => updateConfigField('defaultUniverse', e.target.value)}
-                  className="w-full rounded-lg border border-input bg-background px-4 py-2 text-xs focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary transition-all"
-                >
-                  {universes.length > 0 ? (
-                    universes.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.name}
-                        {u.indexSymbol ? ` (${u.indexSymbol})` : ''}
-                        {u.stockCount > 0 ? ` — ${u.stockCount} 只` : ''}
-                      </option>
-                    ))
-                  ) : (
-                    <>
-                      <option value="csi300">沪深300</option>
-                      <option value="csi500">中证500</option>
-                      <option value="csi1000">中证1000</option>
-                      <option value="sse50">上证50</option>
-                      <option value="gem">创业板指</option>
-                      <option value="star">科创50</option>
-                      <option value="csi800">中证800</option>
-                      <option value="all_a">全部A股</option>
-                    </>
-                  )}
-                </select>
+                  onChange={(value) => updateConfigField('defaultUniverse', value)}
+                  className="w-full qm-config-select"
+                  options={universes.length > 0
+                    ? universes.map((u) => ({
+                        value: u.id,
+                        label: `${u.name}${u.indexSymbol ? ` (${u.indexSymbol})` : ''}${u.stockCount > 0 ? ` — ${u.stockCount} 只` : ''}`,
+                      }))
+                    : [
+                        { value: 'csi300', label: '沪深300' },
+                        { value: 'csi500', label: '中证500' },
+                        { value: 'csi1000', label: '中证1000' },
+                        { value: 'sse50', label: '上证50' },
+                        { value: 'gem', label: '创业板指' },
+                        { value: 'star', label: '科创50' },
+                        { value: 'csi800', label: '中证800' },
+                        { value: 'all_a', label: '全部A股' },
+                      ]}
+                />
               </div>
 
               <p className="pt-4 border-t border-border/50 text-xs text-muted-foreground">

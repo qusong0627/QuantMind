@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Plus, Trash2, Play, Activity } from 'lucide-react';
 import ReactECharts from 'echarts-for-react';
+import { DatePicker } from 'antd';
+import dayjs from 'dayjs';
 import { qlibDataService, FactorExpression, FactorCalculationResult } from '../../services/qlib/qlibDataService';
 
 export const FactorExpressionEditor: React.FC = () => {
@@ -130,20 +132,24 @@ export const FactorExpressionEditor: React.FC = () => {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs text-slate-500 mb-1">开始日期</label>
-                  <input
-                    type="date"
-                    value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                  <DatePicker
+                    value={startDate ? dayjs(startDate) : null}
+                    onChange={(d) => setStartDate(d ? d.format('YYYY-MM-DD') : '')}
+                    className="qm-date-picker w-full"
+                    popupClassName="qm-date-popup"
+                    format="YYYY-MM-DD"
+                    allowClear={false}
                   />
                 </div>
                 <div>
                   <label className="block text-xs text-slate-500 mb-1">结束日期</label>
-                  <input
-                    type="date"
-                    value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                  <DatePicker
+                    value={endDate ? dayjs(endDate) : null}
+                    onChange={(d) => setEndDate(d ? d.format('YYYY-MM-DD') : '')}
+                    className="qm-date-picker w-full"
+                    popupClassName="qm-date-popup"
+                    format="YYYY-MM-DD"
+                    allowClear={false}
                   />
                 </div>
               </div>

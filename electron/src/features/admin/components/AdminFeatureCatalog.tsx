@@ -652,9 +652,9 @@ export const AdminFeatureCatalog: React.FC = () => {
             onChange={e => setKeyword(e.target.value)}
             suffix={<SearchOutlined className="text-slate-400" />}
             style={{ width: 260 }}
-            className="feature-search-center"
+            className="feature-search-center qm-input-compact"
           />
-          <Button icon={<ReloadOutlined />} onClick={() => loadCatalog()} loading={loading}>刷新</Button>
+          <Button icon={<ReloadOutlined />} onClick={() => loadCatalog()} loading={loading} style={{ height: 36 }}>刷新</Button>
           <Tooltip title={marketFilter !== 'ALL' ? '当前为市场过滤视图，请先取消胶囊筛选（回到全部）再保存，否则会丢失其他市场数据' : ''}>
             <Button
               type="primary"
@@ -662,6 +662,7 @@ export const AdminFeatureCatalog: React.FC = () => {
               onClick={handleSave}
               loading={saving}
               disabled={!dirty || marketFilter !== 'ALL'}
+              style={{ height: 36 }}
             >
               保存
             </Button>

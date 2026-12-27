@@ -282,10 +282,10 @@ export const AdminTrainingDatasets: React.FC = () => {
       <div><Title level={4} className="!mb-1 !font-black !text-slate-800 flex items-center gap-2"><span className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 text-sm"><DatabaseOutlined /></span>数据发布</Title>
         <Text type="secondary" className="text-xs">仅读取各市场 ML 数据集原始因子；映射草稿发布后才影响新的训练任务。</Text></div>
       <Space wrap>
-        <Select value={market} options={MARKET_OPTIONS} style={{ width: 104 }} onChange={(v) => handleMarketChange(v as SharedAdminMarket)} className="[&_.ant-select-selector]:!rounded-xl" />
-        <Select value={source} options={sourceOptions} style={{ width: 200 }} loading={loading && !sourceOptions.length} onChange={value => { setSource(value); setDraft(null); }} className="[&_.ant-select-selector]:!rounded-xl" />
-        <Button icon={<ReloadOutlined />} loading={loading} onClick={load} className="rounded-xl">刷新</Button>
-        <Button type="primary" icon={<ReloadOutlined />} loading={loading} onClick={refreshDiscovery} className="rounded-xl font-bold shadow-sm">字段发现</Button>
+        <Select value={market} options={MARKET_OPTIONS} style={{ width: 104 }} onChange={(v) => handleMarketChange(v as SharedAdminMarket)} className="qm-config-select qm-select-compact" />
+        <Select value={source} options={sourceOptions} style={{ width: 200 }} loading={loading && !sourceOptions.length} onChange={value => { setSource(value); setDraft(null); }} className="qm-config-select qm-select-compact" />
+        <Button icon={<ReloadOutlined />} loading={loading} onClick={load} className="rounded-xl" style={{ height: 36 }}>刷新</Button>
+        <Button type="primary" icon={<ReloadOutlined />} loading={loading} onClick={refreshDiscovery} className="rounded-xl font-bold shadow-sm" style={{ height: 36 }}>字段发现</Button>
       </Space>
     </div>
 

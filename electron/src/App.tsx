@@ -4,6 +4,7 @@ import { RecoilRoot } from 'recoil';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { App as AntdApp, notification, Button, ConfigProvider } from 'antd';
+import type { ThemeConfig } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import dayjs from 'dayjs';
 import 'dayjs/locale/zh-cn';
@@ -138,6 +139,67 @@ const MARKET_DEFAULT_MODULES: Record<string, DashboardModule[]> = {
     { id: 'charts', title: '智能图表', component: 'charts', size: 'medium', position: { x: 1, y: 1 }, isVisible: true },
     { id: 'ai-quick', title: '信息通知', component: 'ai-quick', size: 'medium', position: { x: 2, y: 1 }, isVisible: true },
   ],
+};
+
+
+// 全局 AntD 控件主题：Select / DatePicker 统一为系统 UI 风格（12px 圆角、indigo 主色、浅灰底）
+const antdSystemTheme: ThemeConfig = {
+  components: {
+    Select: {
+      borderRadius: 12,
+      borderRadiusLG: 12,
+      borderRadiusSM: 8,
+      colorPrimary: '#4f46e5',
+      colorBorder: '#e2e8f0',
+      colorBgContainer: '#f8fafc',
+      colorBgElevated: '#ffffff',
+      optionSelectedBg: '#eef2ff',
+      optionSelectedColor: '#4f46e5',
+      optionActiveBg: '#eef2ff',
+      optionHeight: 34,
+      optionFontSize: 13,
+      optionPadding: '7px 10px',
+      controlHeight: 40,
+    },
+    DatePicker: {
+      borderRadius: 12,
+      borderRadiusLG: 12,
+      borderRadiusSM: 8,
+      colorPrimary: '#4f46e5',
+      colorBorder: '#e2e8f0',
+      colorBgContainer: '#f8fafc',
+      colorBgElevated: '#ffffff',
+      cellHoverBg: '#eef2ff',
+      cellActiveWithRangeBg: '#eef2ff',
+      controlHeight: 40,
+    },
+    Input: {
+      borderRadius: 12,
+      borderRadiusLG: 12,
+      borderRadiusSM: 8,
+      colorPrimary: '#4f46e5',
+      colorBorder: '#e2e8f0',
+      colorBgContainer: '#f8fafc',
+      hoverBorderColor: '#cbd5e1',
+      activeBorderColor: '#818cf8',
+      activeShadow: '0 0 0 2px rgba(79, 70, 229, 0.12)',
+      controlHeight: 40,
+      paddingBlock: 8,
+      paddingInline: 12,
+    },
+    InputNumber: {
+      borderRadius: 12,
+      borderRadiusLG: 12,
+      borderRadiusSM: 8,
+      colorPrimary: '#4f46e5',
+      colorBorder: '#e2e8f0',
+      colorBgContainer: '#f8fafc',
+      hoverBorderColor: '#cbd5e1',
+      activeBorderColor: '#818cf8',
+      activeShadow: '0 0 0 2px rgba(79, 70, 229, 0.12)',
+      controlHeight: 40,
+    },
+  },
 };
 
 export default function App() {
@@ -446,7 +508,7 @@ export default function App() {
     <RecoilRoot>
       <QueryProvider>
         <WebSocketProvider>
-          <ConfigProvider locale={zhCN}>
+          <ConfigProvider locale={zhCN} theme={antdSystemTheme}>
             <AntdApp component={false}>
             <div className={`app-root${shouldShowNavigation ? ' has-dock' : ''}`}>
             <TitleBar />

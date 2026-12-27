@@ -119,6 +119,7 @@ function normalizeKind(v: string): string {
 export const AdminTagManagement: React.FC = () => {
   const [tags, setTags] = useState<LexiconTag[]>([]);
   const [total, setTotal] = useState(0);
+  const [summary, setSummary] = useState<{ enabled: number; kind_counts: Record<string, number> } | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
   const [loading, setLoading] = useState(false);
@@ -147,9 +148,11 @@ export const AdminTagManagement: React.FC = () => {
       });
       setTags(r.items ?? []);
       setTotal(r.total ?? 0);
+      setSummary(r.summary ?? null);
     } catch {
       setTags([]);
       setTotal(0);
+      setSummary(null);
     } finally {
       setLoading(false);
     }
@@ -159,19 +162,21 @@ export const AdminTagManagement: React.FC = () => {
     loadTags();
   }, [loadTags]);
 
-  // 统计概览（基于当前加载列表前端统计；如需全局统计再加后端接口）
+  // 统计概览：优先后端全局汇总，回退到当前页数据（避免只显示当前页 50 条）
   const stats = useMemo(() => {
-    const enabled = tags.filter((t) => t.enabled).length;
-    const kindCount: Record<string, number> = {};
-    tags.forEach((t) => {
-      kindCount[t.kind] = (kindCount[t.kind] || 0) + 1;
-    });
+    const enabled = summary ? summary.enabled : tags.filter((t) => t.enabled).length;
+    const kindCount: Record<string, number> = summary
+      ? summary.kind_counts
+      : tags.reduce((acc, t) => {
+          acc[t.kind] = (acc[t.kind] || 0) + 1;
+          return acc;
+        }, {} as Record<string, number>);
     const topKind = Object.entries(kindCount).sort((a, b) => b[1] - a[1])[0];
     const topKindLabel = topKind
       ? (KIND_OPTIONS.find((o) => o.value === topKind[0])?.label ?? topKind[0])
       : '—';
     return { enabled, disabled: total - enabled, topKind, topKindLabel };
-  }, [tags, total]);
+  }, [summary, tags, total]);
 
   const handleCreate = () => {
     setEditingTag(null);
@@ -397,9 +402,9 @@ export const AdminTagManagement: React.FC = () => {
           </Text>
         </div>
         <Space>
-          <Button icon={<ReloadOutlined />} onClick={loadTags} style={{ borderRadius: 6 }}>刷新</Button>
-          <Button icon={<CloudUploadOutlined />} onClick={() => setImportOpen(true)} style={{ borderRadius: 6 }}>导入 CSV</Button>
-          <Button type="primary" icon={<PlusOutlined />} onClick={handleCreate} style={{ borderRadius: 6 }}>新增词条</Button>
+          <Button icon={<ReloadOutlined />} onClick={loadTags}>刷新</Button>
+          <Button icon={<CloudUploadOutlined />} onClick={() => setImportOpen(true)}>导入 CSV</Button>
+          <Button type="primary" icon={<PlusOutlined />} onClick={handleCreate}>新增词条</Button>
         </Space>
       </div>
 
@@ -424,35 +429,42 @@ export const AdminTagManagement: React.FC = () => {
 
       {/* 筛选栏 */}
       <Card styles={{ body: { padding: 0 } }} style={{ borderRadius: 10, overflow: 'hidden', border: '1px solid #e2e8f0' }}>
-        <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-slate-100 bg-slate-50/50">
+        <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-slate-100 bg-slate-50/50">
           <Select
             allowClear
+            className="qm-config-select qm-select-compact"
             placeholder="按标签类型筛选"
             value={filterEventTag}
             onChange={(v) => { setFilterEventTag(v); setPage(1); }}
             options={EVENT_TAG_OPTIONS}
-            style={{ minWidth: 160 }}
+            style={{ width: 168 }}
           />
           <Select
             allowClear
+            className="qm-config-select qm-select-compact"
             placeholder="按情感/事件筛选"
             value={filterKind}
             onChange={(v) => { setFilterKind(v); setPage(1); }}
             options={KIND_OPTIONS}
-            style={{ minWidth: 160 }}
+            style={{ width: 168 }}
           />
-          {/* antd 5.29 的 Input.Search 内部仍走 addonAfter，触发自身废弃告警；
-              等价改用 Space.Compact 组合，行为（回车/点击搜索）保持不变。 */}
-          <Space.Compact style={{ width: 240 }}>
-            <Input
-              allowClear
-              placeholder="搜索词条..."
-              value={filterKeyword}
-              onChange={(e) => setFilterKeyword(e.target.value)}
-              onPressEnter={() => { setPage(1); loadTags(); }}
-            />
-            <Button icon={<SearchOutlined />} onClick={() => { setPage(1); loadTags(); }} />
-          </Space.Compact>
+          <Input
+            allowClear
+            className="qm-input-compact"
+            placeholder="搜索词条..."
+            value={filterKeyword}
+            onChange={(e) => setFilterKeyword(e.target.value)}
+            onPressEnter={() => { setPage(1); loadTags(); }}
+            style={{ width: 240 }}
+          />
+          <Button
+            type="primary"
+            icon={<SearchOutlined />}
+            onClick={() => { setPage(1); loadTags(); }}
+            style={{ height: 36, paddingInline: 14 }}
+          >
+            搜索
+          </Button>
         </div>
 
         <Table
@@ -479,6 +491,8 @@ export const AdminTagManagement: React.FC = () => {
         onCancel={() => setModalOpen(false)}
         okText="保存"
         cancelText="取消"
+        okButtonProps={{ style: { borderRadius: 10 } }}
+        cancelButtonProps={{ style: { borderRadius: 10 } }}
         destroyOnHidden
         styles={{
           content: { borderRadius: 24, padding: 0, overflow: 'hidden' },
@@ -520,8 +534,8 @@ export const AdminTagManagement: React.FC = () => {
         onCancel={() => { setImportOpen(false); setImportRows([]); setImportFileName(''); }}
         onOk={handleBatchImport}
         okText={`确认导入 ${importRows.length ? `(${importRows.length} 条)` : ''}`}
-        okButtonProps={{ disabled: !importRows.length, loading: importing, className: 'rounded-xl font-bold' }}
-        cancelButtonProps={{ className: 'rounded-xl' }}
+        okButtonProps={{ disabled: !importRows.length, loading: importing, className: 'rounded-xl font-bold', style: { borderRadius: 10 } }}
+        cancelButtonProps={{ className: 'rounded-xl', style: { borderRadius: 10 } }}
         width={860}
         destroyOnHidden
         styles={{

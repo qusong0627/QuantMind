@@ -28,7 +28,8 @@ import {
   X,
 } from 'lucide-react';
 import { useOptimizeParameters, useOptimizationResult } from '../../hooks/useBacktestQueries';
-import { message } from 'antd';
+import { DatePicker, message, Select } from 'antd';
+import dayjs from 'dayjs';
 import type { OptimizationConfig, OptimizationResult } from '../../services/backtestService';
 import { Strategy } from '../../state/atoms';
 
@@ -203,35 +204,41 @@ export const ParameterOptimization: React.FC<ParameterOptimizationProps> = ({
 
               <div>
                 <label className="block text-sm text-slate-600 mb-2">优化目标</label>
-                <select
+                <Select
                   value={config.optimization_target || 'sharpe_ratio'}
-                  onChange={(e) => setConfig({ ...config, optimization_target: e.target.value as any })}
-                  className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-2xl text-slate-800 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
-                >
-                  <option value="sharpe_ratio">夏普比率</option>
-                  <option value="total_return">总收益率</option>
-                  <option value="sortino_ratio">索提诺比率</option>
-                  <option value="calmar_ratio">卡玛比率</option>
-                </select>
+                  onChange={(value) => setConfig({ ...config, optimization_target: value as any })}
+                  className="qm-config-select w-full"
+                  popupClassName="qm-select-popup"
+                  options={[
+                    { value: 'sharpe_ratio', label: '夏普比率' },
+                    { value: 'total_return', label: '总收益率' },
+                    { value: 'sortino_ratio', label: '索提诺比率' },
+                    { value: 'calmar_ratio', label: '卡玛比率' },
+                  ]}
+                />
               </div>
 
               <div>
                 <label className="block text-sm text-slate-600 mb-2">开始日期</label>
-                <input
-                  type="date"
-                  value={config.start_date}
-                  onChange={(e) => setConfig({ ...config, start_date: e.target.value })}
-                  className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-2xl text-slate-800 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                <DatePicker
+                  value={config.start_date ? dayjs(config.start_date) : null}
+                  onChange={(d) => setConfig({ ...config, start_date: d ? d.format('YYYY-MM-DD') : '' })}
+                  className="qm-date-picker w-full"
+                  popupClassName="qm-date-popup"
+                  format="YYYY-MM-DD"
+                  allowClear={false}
                 />
               </div>
 
               <div>
                 <label className="block text-sm text-slate-600 mb-2">结束日期</label>
-                <input
-                  type="date"
-                  value={config.end_date}
-                  onChange={(e) => setConfig({ ...config, end_date: e.target.value })}
-                  className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-2xl text-slate-800 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                <DatePicker
+                  value={config.end_date ? dayjs(config.end_date) : null}
+                  onChange={(d) => setConfig({ ...config, end_date: d ? d.format('YYYY-MM-DD') : '' })}
+                  className="qm-date-picker w-full"
+                  popupClassName="qm-date-popup"
+                  format="YYYY-MM-DD"
+                  allowClear={false}
                 />
               </div>
             </div>

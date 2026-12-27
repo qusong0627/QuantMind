@@ -6,6 +6,8 @@
 import React, { useState } from 'react';
 import { Plus, Trash2, Play, Save, BookOpen, AlertCircle, TrendingUp, RefreshCw } from 'lucide-react';
 import ReactECharts from 'echarts-for-react';
+import { DatePicker } from 'antd';
+import dayjs from 'dayjs';
 import { qlibDataService, FactorExpression, FactorCalculationResult } from '../../services/qlib/qlibDataService';
 import { BACKTEST_CONFIG } from '../../config/backtest';
 import { normalizeSymbol } from '../../utils/portfolioUtils';
@@ -160,11 +162,27 @@ export const FactorExpressionEditor: React.FC = () => {
           </div>
           <div>
             <label className="block text-sm mb-1.5">开始日期</label>
-            <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} min={BACKTEST_CONFIG.QLIB.DATA_START} max={BACKTEST_CONFIG.QLIB.DATA_END} className="w-full px-3 py-2 border rounded-lg" />
+            <DatePicker
+              value={startDate ? dayjs(startDate) : null}
+              onChange={(d) => setStartDate(d ? d.format('YYYY-MM-DD') : '')}
+              disabledDate={(current) => current.isBefore(dayjs(BACKTEST_CONFIG.QLIB.DATA_START), 'day') || current.isAfter(dayjs(BACKTEST_CONFIG.QLIB.DATA_END), 'day')}
+              className="qm-date-picker w-full"
+              popupClassName="qm-date-popup"
+              format="YYYY-MM-DD"
+              allowClear={false}
+            />
           </div>
           <div>
             <label className="block text-sm mb-1.5">结束日期</label>
-            <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} min={BACKTEST_CONFIG.QLIB.DATA_START} max={BACKTEST_CONFIG.QLIB.DATA_END} className="w-full px-3 py-2 border rounded-lg" />
+            <DatePicker
+              value={endDate ? dayjs(endDate) : null}
+              onChange={(d) => setEndDate(d ? d.format('YYYY-MM-DD') : '')}
+              disabledDate={(current) => current.isBefore(dayjs(BACKTEST_CONFIG.QLIB.DATA_START), 'day') || current.isAfter(dayjs(BACKTEST_CONFIG.QLIB.DATA_END), 'day')}
+              className="qm-date-picker w-full"
+              popupClassName="qm-date-popup"
+              format="YYYY-MM-DD"
+              allowClear={false}
+            />
           </div>
         </div>
 

@@ -22,7 +22,8 @@ import { blendBacktestProgress, getBacktestStageMessage } from './progressUtils'
 import { useAppSelector } from '../../store';
 import { selectCurrentMarket } from '../../store/slices/uiSlice';
 import { getMarketConfig } from '../../config/marketConfig';
-import { message } from 'antd';
+import { message, DatePicker } from 'antd';
+import dayjs from 'dayjs';
 
 const MARKET_UNIVERSE_PRESETS: Record<string, { label: string; value: string; custom?: boolean }[]> = {
   CN: [
@@ -400,26 +401,40 @@ export const QlibExpertBacktest: React.FC = () => {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">开始日期</label>
-              <input
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                min={dataMinDate || BACKTEST_CONFIG.QLIB.DATA_START}
-                max={dataMaxDate || BACKTEST_CONFIG.QLIB.DATA_END}
-                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:ring-1 focus:ring-indigo-500 outline-none premium-date-picker"
-                style={{ colorScheme: 'light' }}
+              <DatePicker
+                value={startDate ? dayjs(startDate) : null}
+                onChange={(date) => setStartDate(date ? date.format('YYYY-MM-DD') : '')}
+                format="YYYY-MM-DD"
+                allowClear={false}
+                disabledDate={(current) => {
+                  if (!current) return false;
+                  const text = current.format('YYYY-MM-DD');
+                  const min = dataMinDate || BACKTEST_CONFIG.QLIB.DATA_START;
+                  const max = dataMaxDate || BACKTEST_CONFIG.QLIB.DATA_END;
+                  return text < min || text > max;
+                }}
+                className="w-full qm-date-picker"
+                classNames={{ popup: { root: 'qm-date-popup' } }}
+                placeholder="选择开始日期"
               />
             </div>
             <div>
               <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">结束日期</label>
-              <input
-                type="date"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                min={dataMinDate || BACKTEST_CONFIG.QLIB.DATA_START}
-                max={dataMaxDate || BACKTEST_CONFIG.QLIB.DATA_END}
-                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:ring-1 focus:ring-indigo-500 outline-none premium-date-picker"
-                style={{ colorScheme: 'light' }}
+              <DatePicker
+                value={endDate ? dayjs(endDate) : null}
+                onChange={(date) => setEndDate(date ? date.format('YYYY-MM-DD') : '')}
+                format="YYYY-MM-DD"
+                allowClear={false}
+                disabledDate={(current) => {
+                  if (!current) return false;
+                  const text = current.format('YYYY-MM-DD');
+                  const min = dataMinDate || BACKTEST_CONFIG.QLIB.DATA_START;
+                  const max = dataMaxDate || BACKTEST_CONFIG.QLIB.DATA_END;
+                  return text < min || text > max;
+                }}
+                className="w-full qm-date-picker"
+                classNames={{ popup: { root: 'qm-date-popup' } }}
+                placeholder="选择结束日期"
               />
             </div>
           </div>

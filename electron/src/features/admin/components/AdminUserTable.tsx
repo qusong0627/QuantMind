@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Table, Tag, Button, Space, message, Popconfirm, Input } from 'antd';
+import { SearchOutlined } from '@ant-design/icons';
 import { adminService } from '../services/adminService';
 import { AdminUser } from '../types';
 
@@ -106,20 +107,27 @@ export const AdminUserTable: React.FC = () => {
 
     return (
         <div className="space-y-4">
-            <div className="flex justify-between items-center mb-6">
+            <div className="flex justify-between items-center gap-3 mb-6">
                 <h3 className="text-lg font-bold text-slate-800">用户管理</h3>
-                <Space.Compact style={{ width: 300 }}>
+                <div className="flex items-center gap-2">
                     <Input
+                        className="qm-input-compact"
                         placeholder="搜索用户名/ID"
                         value={searchText}
                         onChange={(e) => setSearchText(e.target.value)}
                         onPressEnter={() => handleSearch(searchText)}
                         allowClear
+                        style={{ width: 240 }}
                     />
-                    <Button onClick={() => handleSearch(searchText)}>
+                    <Button
+                        type="primary"
+                        icon={<SearchOutlined />}
+                        onClick={() => handleSearch(searchText)}
+                        style={{ height: 36, paddingInline: 14 }}
+                    >
                         搜索
                     </Button>
-                </Space.Compact>
+                </div>
             </div>
             <Table
                 columns={columns}

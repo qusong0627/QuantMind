@@ -726,7 +726,7 @@ export const InferenceCenterPage: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate('/model-training')}
-              className="hidden items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-slate-600 transition-colors hover:border-indigo-300 hover:text-indigo-600 lg:inline-flex"
+              className="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-slate-600 transition-colors hover:border-indigo-300 hover:text-indigo-600 lg:inline-flex"
             >
               <Sparkles size={13} />
               模型训练
@@ -734,7 +734,7 @@ export const InferenceCenterPage: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate('/model-registry')}
-              className="hidden items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-slate-600 transition-colors hover:border-indigo-300 hover:text-indigo-600 lg:inline-flex"
+              className="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-slate-600 transition-colors hover:border-indigo-300 hover:text-indigo-600 lg:inline-flex"
             >
               <Database size={13} />
               模型仓库
@@ -859,7 +859,7 @@ export const InferenceCenterPage: React.FC = () => {
                               <div className="flex items-center justify-between gap-2 text-[13px]">
                                 <span className="truncate font-semibold">{modelDisplayName(m)}</span>
                                 {m.is_default && (
-                                  <span className="rounded-md border border-indigo-100 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600">默认</span>
+                                  <span className="inline-flex shrink-0 items-center rounded-md border border-indigo-100 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold leading-none text-indigo-600" style={{ lineHeight: 1 }}>默认</span>
                                 )}
                               </div>
                             ),
@@ -965,7 +965,7 @@ export const InferenceCenterPage: React.FC = () => {
                 <Select
                   value={horizon}
                   onChange={(val) => setHorizon(val)}
-                  style={{ width: '100%', height: 34 }}
+                  className="w-full qm-config-select"
                   options={[
                     { label: 'T+1 次日预期', value: 1 },
                     { label: 'T+3 短线周期', value: 3 },
@@ -983,7 +983,7 @@ export const InferenceCenterPage: React.FC = () => {
                 <DatePicker
                   value={singleStockDate}
                   onChange={(d) => setSingleStockDate(d)}
-                  style={{ width: '100%', height: 34, borderRadius: 10 }}
+                  className="w-full qm-date-picker"
                   allowClear={false}
                 />
                 {prediction?.as_of_date && singleStockDate &&

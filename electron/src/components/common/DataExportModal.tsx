@@ -2,6 +2,8 @@ import React, { useState, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { Download, FileText, Table, BarChart3, Calendar, Filter } from 'lucide-react';
 import { Buffer } from 'buffer';
+import { DatePicker } from 'antd';
+import dayjs from 'dayjs';
 
 interface ExportOptions {
   format: 'csv' | 'xlsx' | 'pdf' | 'json';
@@ -125,26 +127,30 @@ export const DataExportModal: React.FC<DataExportModalProps> = ({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs text-slate-500 mb-1">开始日期</label>
-                <input
-                  type="date"
-                  value={exportOptions.dateRange.start.toISOString().split('T')[0]}
-                  onChange={(e) => (setExportOptions as any)(prev => ({
+                <DatePicker
+                  value={exportOptions.dateRange.start ? dayjs(exportOptions.dateRange.start) : null}
+                  onChange={(d) => d && (setExportOptions as any)(prev => ({
                     ...prev,
-                    dateRange: { ...prev.dateRange, start: new Date(e.target.value) }
+                    dateRange: { ...prev.dateRange, start: d.startOf('day').toDate() }
                   }))}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  className="qm-date-picker w-full"
+                  popupClassName="qm-date-popup"
+                  format="YYYY-MM-DD"
+                  allowClear={false}
                 />
               </div>
               <div>
                 <label className="block text-xs text-slate-500 mb-1">结束日期</label>
-                <input
-                  type="date"
-                  value={exportOptions.dateRange.end.toISOString().split('T')[0]}
-                  onChange={(e) => (setExportOptions as any)(prev => ({
+                <DatePicker
+                  value={exportOptions.dateRange.end ? dayjs(exportOptions.dateRange.end) : null}
+                  onChange={(d) => d && (setExportOptions as any)(prev => ({
                     ...prev,
-                    dateRange: { ...prev.dateRange, end: new Date(e.target.value) }
+                    dateRange: { ...prev.dateRange, end: d.startOf('day').toDate() }
                   }))}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  className="qm-date-picker w-full"
+                  popupClassName="qm-date-popup"
+                  format="YYYY-MM-DD"
+                  allowClear={false}
                 />
               </div>
             </div>

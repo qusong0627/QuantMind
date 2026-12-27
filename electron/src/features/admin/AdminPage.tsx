@@ -211,7 +211,7 @@ const AdminPage: React.FC = () => {
 
                 {/* Content Container */}
                 <main
-                    className={`flex-1 px-6 pt-6 pb-[60px] bg-slate-50/50 ${
+                    className={`qm-admin-scope flex-1 px-6 pt-6 pb-[60px] bg-slate-50/50 ${
                         ['orders', 'risk', 'inference'].includes(currentKey)
                             ? 'overflow-hidden flex flex-col min-h-0'
                             : 'overflow-y-auto'

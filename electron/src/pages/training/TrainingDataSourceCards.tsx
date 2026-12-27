@@ -125,7 +125,7 @@ export const TrainingDataSourceCards: React.FC<Props> = ({
       </div>
       <div
         ref={trackRef}
-        className="flex gap-3 overflow-x-auto scroll-smooth pb-1"
+        className="flex gap-3 overflow-x-auto scroll-smooth pb-1 qm-scrollbar-hidden"
       >
         {sources.map((item) => {
           const active = item.id === value;

@@ -163,22 +163,8 @@ export const EnhancedAdvancedAnalysisModule: React.FC = () => {
             onChange={(value) => setBacktestId(String(value))}
             options={backtestOptions}
             placeholder="请选择回测结果"
-            className="w-full"
-            size="large"
-            variant="outlined"
-            popupMatchSelectWidth
-            getPopupContainer={(triggerNode) => triggerNode.parentElement ?? document.body}
-            styles={{
-              root: {
-                borderRadius: 16,
-              },
-              popup: {
-                root: {
-                  borderRadius: 16,
-                  overflow: 'hidden',
-                },
-              },
-            }}
+            className="w-full qm-config-select"
+            popupClassName="qm-select-popup"
           />
         </div>
 

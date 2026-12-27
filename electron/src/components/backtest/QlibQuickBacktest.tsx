@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { Select } from 'antd';
+import { DatePicker, Select } from 'antd';
 import { motion } from 'framer-motion';
 import {
   Play, RefreshCw, BarChart3, Settings2, Info, AlertCircle, Copy, Check, ExternalLink, CalendarRange, Cpu,
@@ -520,14 +520,15 @@ export const QlibQuickBacktest: React.FC = () => {
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.25, delay: 0.1 }}
-            className="rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm space-y-2.5"
+            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-2.5"
           >
-            <div className="flex items-center gap-2 text-base font-bold text-slate-800 tracking-tight">
-              <span className="w-8 h-8 rounded-xl bg-indigo-50 flex items-center justify-center">
+            <h3 className="flex items-center gap-2 text-base font-bold text-slate-800 tracking-tight">
+              <span className="w-8 h-8 rounded-xl bg-indigo-500/10 flex items-center justify-center">
                 <Cpu className="w-4 h-4 text-indigo-600" />
               </span>
               模型选择
-            </div>
+              <span className="px-2 py-0.5 bg-indigo-50 text-indigo-600 rounded text-[11px] font-bold uppercase">Model Selection</span>
+            </h3>
             <Select
               value={selectedModelId || undefined}
               onChange={(value) => setSelectedModelId(value || '')}
@@ -535,7 +536,7 @@ export const QlibQuickBacktest: React.FC = () => {
               disabled={modelsLoading}
               placeholder={modelsLoading ? '加载中...' : '暂无可用模型'}
               popupMatchSelectWidth
-              className="w-full [&_.ant-select-selector]:!rounded-xl [&_.ant-select-selector]:!bg-slate-50 [&_.ant-select-selector]:!border-slate-200 [&_.ant-select-selector]:!h-10 [&_.ant-select-selection-item]:!leading-[38px]"
+              className="w-full !h-10 [&_.ant-select-selector]:!rounded-xl [&_.ant-select-selector]:!bg-slate-50 [&_.ant-select-selector]:!border-slate-200 [&_.ant-select-selector]:!h-10 [&_.ant-select-selection-item]:!leading-[38px]"
               dropdownStyle={{ borderRadius: 12, padding: 4 }}
               optionLabelProp="label"
               options={filteredModels.map((m) => {
@@ -558,7 +559,6 @@ export const QlibQuickBacktest: React.FC = () => {
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.25, delay: 0.15 }}
-            className="rounded-2xl border border-slate-200 bg-white p-1 shadow-sm"
           >
             <StrategyPicker
               onStrategySelected={handleStrategySelected}
@@ -574,12 +574,11 @@ export const QlibQuickBacktest: React.FC = () => {
             className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
           >
             <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Run Setup</div>
-                <h3 className="flex items-center gap-2 text-lg font-bold text-slate-800 tracking-tight">
-                  <span className="w-8 h-8 rounded-xl bg-indigo-500/10 flex items-center justify-center"><Settings2 className="w-4 h-4 text-indigo-600" /></span> 基础配置
-                </h3>
-              </div>
+              <h3 className="flex items-center gap-2 text-base font-bold text-slate-800 tracking-tight">
+                <span className="w-8 h-8 rounded-xl bg-indigo-500/10 flex items-center justify-center"><Settings2 className="w-4 h-4 text-indigo-600" /></span>
+                基础配置
+                <span className="px-2 py-0.5 bg-indigo-50 text-indigo-600 rounded text-[11px] font-bold uppercase">Run Setup</span>
+              </h3>
             </div>
 
             <div>
@@ -638,26 +637,38 @@ export const QlibQuickBacktest: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-slate-600 mb-2">开始日期 (Start Date)</label>
-                <input
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  min={dataMinDate || BACKTEST_CONFIG.QLIB.DATA_START}
-                  max={dataMaxDate || BACKTEST_CONFIG.QLIB.DATA_END}
-                  className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-indigo-500 premium-date-picker"
-                  style={{ colorScheme: 'light' }}
+                <DatePicker
+                  value={startDate ? dayjs(startDate) : null}
+                  onChange={(date) => setStartDate(date ? date.format('YYYY-MM-DD') : '')}
+                  format="YYYY-MM-DD"
+                  allowClear={false}
+                  disabledDate={(current) => {
+                    const text = current.format('YYYY-MM-DD');
+                    if (dataMinDate && text < dataMinDate) return true;
+                    if (dataMaxDate && text > dataMaxDate) return true;
+                    return false;
+                  }}
+                  className="w-full qm-date-picker"
+                  classNames={{ popup: { root: 'qm-date-popup' } }}
+                  placeholder="选择开始日期"
                 />
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-600 mb-2">结束日期 (End Date)</label>
-                <input
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  min={dataMinDate || BACKTEST_CONFIG.QLIB.DATA_START}
-                  max={dataMaxDate || BACKTEST_CONFIG.QLIB.DATA_END}
-                  className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-indigo-500 premium-date-picker"
-                  style={{ colorScheme: 'light' }}
+                <DatePicker
+                  value={endDate ? dayjs(endDate) : null}
+                  onChange={(date) => setEndDate(date ? date.format('YYYY-MM-DD') : '')}
+                  format="YYYY-MM-DD"
+                  allowClear={false}
+                  disabledDate={(current) => {
+                    const text = current.format('YYYY-MM-DD');
+                    if (dataMinDate && text < dataMinDate) return true;
+                    if (dataMaxDate && text > dataMaxDate) return true;
+                    return false;
+                  }}
+                  className="w-full qm-date-picker"
+                  classNames={{ popup: { root: 'qm-date-popup' } }}
+                  placeholder="选择结束日期"
                 />
               </div>
             </div>
@@ -674,41 +685,44 @@ export const QlibQuickBacktest: React.FC = () => {
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-600 mb-2">调仓周期 (Rebalance)</label>
-                <select
+                <Select
                   value={strategyParams.rebalance_days ?? DEFAULT_REBALANCE_DAYS}
-                  onChange={(e) => setStrategyParams({ ...strategyParams, rebalance_days: Number(e.target.value) })}
-                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-indigo-500"
-                >
-                  {QLIB_REBALANCE_DAY_OPTIONS.map((item) => (
-                    <option key={item.value} value={item.value}>
-                      {item.label} ({item.labelEn})
-                    </option>
-                  ))}
-                </select>
+                  onChange={(value) => setStrategyParams({ ...strategyParams, rebalance_days: Number(value) })}
+                  options={QLIB_REBALANCE_DAY_OPTIONS.map((item) => ({
+                    value: item.value,
+                    label: `${item.label} (${item.labelEn})`,
+                  }))}
+                  className="w-full qm-config-select"
+                  popupClassName="qm-select-popup"
+                />
               </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-slate-600 mb-2">基准指数 (Benchmark)</label>
-                <select value={benchmark} onChange={(e) => setBenchmark(e.target.value)} className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-indigo-500">
-                  {MARKET_BENCHMARKS.map((bm) => (
-                    <option key={bm.code} value={bm.code}>{bm.name} ({bm.code})</option>
-                  ))}
-                </select>
+                <Select
+                  value={benchmark}
+                  onChange={(value) => setBenchmark(value)}
+                  options={MARKET_BENCHMARKS.map((bm) => ({ value: bm.code, label: `${bm.name} (${bm.code})` }))}
+                  className="w-full qm-config-select"
+                  popupClassName="qm-select-popup"
+                />
               </div>
               <div>
                 <div className="flex items-center gap-2 mb-2">
                   <label className="text-sm font-medium text-slate-600">成交价格 (Deal Price)</label>
                 </div>
-                <select
+                <Select
                   value={dealPrice}
-                  onChange={(e) => setDealPrice(e.target.value as 'open' | 'close')}
-                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-indigo-500"
-                >
-                  <option value="open">开盘价成交 (Open)</option>
-                  <option value="close">收盘价成交 (Close)</option>
-                </select>
+                  onChange={(value) => setDealPrice(value as 'open' | 'close')}
+                  options={[
+                    { value: 'open', label: '开盘价成交 (Open)' },
+                    { value: 'close', label: '收盘价成交 (Close)' },
+                  ]}
+                  className="w-full qm-config-select"
+                  popupClassName="qm-select-popup"
+                />
               </div>
             </div>
           </motion.div>
@@ -717,7 +731,6 @@ export const QlibQuickBacktest: React.FC = () => {
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.25, delay: 0.25 }}
-            className="rounded-2xl border border-slate-200 bg-white p-1 shadow-sm"
           >
             <QlibStrategyConfigurator
               strategyType={strategyType as QlibStrategyType}

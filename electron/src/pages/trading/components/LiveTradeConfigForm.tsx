@@ -1,4 +1,5 @@
 import React from 'react';
+import { Select } from 'antd';
 import { DEFAULT_REBALANCE_DAYS } from '../../../shared/qlib/rebalance';
 import type { ExecutionConfig, LiveTradeConfig, TradeWeekday, TradingSession } from '../../../types/liveTrading';
 import type { ValidationIssue } from '../utils/liveTradeConfigValidation';
@@ -104,30 +105,28 @@ const LiveTradeConfigForm: React.FC<Props> = ({
           <div className="grid grid-cols-2 gap-2">
             <label>
               <div className="mb-0.5 text-[11px] text-slate-500">调度方式</div>
-              <select
-                className={controlClassName}
+              <Select
+                className="qm-config-select qm-select-compact w-full"
+                popupClassName="qm-select-popup"
                 value={liveTradeConfig.schedule_type}
-                onChange={(e) => handleScheduleTypeChange(e.target.value as LiveTradeConfig['schedule_type'])}
-              >
-                <option value="interval">按交易日间隔</option>
-                <option value="weekly">按周执行</option>
-              </select>
+                onChange={(value) => handleScheduleTypeChange(value as LiveTradeConfig['schedule_type'])}
+                options={[
+                  { value: 'interval', label: '按交易日间隔' },
+                  { value: 'weekly', label: '按周执行' },
+                ]}
+              />
             </label>
 
             {liveTradeConfig.schedule_type === 'interval' ? (
               <label>
                 <div className="mb-0.5 text-[11px] text-slate-500">调仓周期</div>
-                <select
-                  className={controlClassName}
+                <Select
+                  className="qm-config-select qm-select-compact w-full"
+                  popupClassName="qm-select-popup"
                   value={liveTradeConfig.rebalance_days ?? DEFAULT_REBALANCE_DAYS}
-                  onChange={(e) => updateLive({ rebalance_days: Number(e.target.value) as 1 | 3 | 5 | 10 | 20 })}
-                >
-                  {[1, 3, 5, 10, 20].map((v) => (
-                    <option key={v} value={v}>
-                      每 {v} 个交易日
-                    </option>
-                  ))}
-                </select>
+                  onChange={(value) => updateLive({ rebalance_days: Number(value) as 1 | 3 | 5 | 10 | 20 })}
+                  options={[1, 3, 5, 10, 20].map((v) => ({ value: v, label: `每 ${v} 个交易日` }))}
+                />
                 {fieldError(validationIssues, 'rebalance_days') && (
                   <div className="text-[10px] text-red-500 mt-0.5">{fieldError(validationIssues, 'rebalance_days')}</div>
                 )}
@@ -275,14 +274,16 @@ const LiveTradeConfigForm: React.FC<Props> = ({
               <div className="grid grid-cols-3 gap-1.5">
                 <label>
                   <div className="mb-0.5 text-[11px] text-slate-500">方式</div>
-                  <select
-                    className={controlClassName}
+                  <Select
+                    className="qm-config-select qm-select-compact w-full"
+                    popupClassName="qm-select-popup"
                     value={liveTradeConfig.order_type}
-                    onChange={(e) => updateLive({ order_type: e.target.value as LiveTradeConfig['order_type'] })}
-                  >
-                    <option value="LIMIT">限价</option>
-                    <option value="MARKET">市价</option>
-                  </select>
+                    onChange={(value) => updateLive({ order_type: value as LiveTradeConfig['order_type'] })}
+                    options={[
+                      { value: 'LIMIT', label: '限价' },
+                      { value: 'MARKET', label: '市价' },
+                    ]}
+                  />
                 </label>
                 <label>
                   <div className="mb-0.5 text-[11px] text-slate-500">偏离</div>

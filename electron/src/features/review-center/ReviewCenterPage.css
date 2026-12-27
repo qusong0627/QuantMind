@@ -3,12 +3,15 @@
 .review-batch{padding:9px 12px;margin-bottom:5px}.review-batch p{margin:5px 0 6px}
 .review-batch-tabs{justify-content:flex-start;gap:18px;border-bottom:1px solid #edf1f6;margin-bottom:10px}.review-batch-tabs button{position:relative;border:0;background:none;padding:0 0 10px;color:#9aa9bd;font-size:11px;font-weight:700;white-space:nowrap}.review-batch-tabs button.active{color:#426cf5}.review-batch-tabs button.active:after{position:absolute;content:"";height:2px;border-radius:2px;background:#426cf5;left:0;right:0;bottom:-1px}.review-batch-tabs button span{font-size:10px;color:#aab7c9}.review-batch-wrap{position:relative}.review-batch-wrap .review-batch-tag{margin-right:25px}.review-favorite{position:absolute;right:10px;top:9px;display:grid;place-items:center;width:22px;height:22px;border:0;background:transparent;color:#bcc8d8;border-radius:6px}.review-favorite:hover{background:#fff7e5;color:#e4a629}.review-favorite.is-favorite{color:#e4a629}.review-favorites-empty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:36px 8px;text-align:center;color:#a5b4c7;font-size:12px}.review-favorites-empty svg{color:#c9d5e5}.review-favorites-empty small{color:#b2bfd0;font-size:10px}
 .review-controls select{text-align:center;text-align-last:center}
+.review-controls .review-benchmark-select{min-width:125px}
+.review-controls .review-benchmark-select .ant-select-selection-item,.review-controls .review-benchmark-select .ant-select-selection-placeholder{padding-inline-end:0;text-align:center;line-height:34px!important}
+.review-controls .review-benchmark-select .ant-select-arrow{inset-inline-end:6px}
 .review-table-card th,.review-table-card td{text-align:center}
 .review-metric strong, .review-metric small { text-align: center; }
 
 /* 模型选择：antd Select，触发器与侧栏同宽，弹层同宽且圆角 */
 .review-sidebar .review-model-select{display:block;width:100%}
-.review-sidebar .review-model-select .ant-select-selector{height:36px!important;padding:0 10px!important;background:#fff!important;border:1px solid #e5ebf4!important;border-radius:9px!important;color:#34435f!important;font-size:12px!important;box-shadow:none!important}
+.review-sidebar .review-model-select .ant-select-selector{height:36px!important;padding:0 10px!important;background:#f8fafc!important;border:1px solid #e2e8f0!important;border-radius:10px!important;color:#0f172a!important;font-size:12px!important;box-shadow:none!important}
 .review-sidebar .review-model-select.ant-select-focused .ant-select-selector,.review-sidebar .review-model-select:hover .ant-select-selector{border-color:#818cf8!important;box-shadow:0 0 0 2px rgba(99,102,241,.12)!important}
 .review-sidebar .review-model-select .ant-select-selection-item,.review-sidebar .review-model-select .ant-select-selection-placeholder{line-height:34px!important;font-size:12px!important;color:#34435f}
 .review-sidebar .review-model-select .ant-select-selection-placeholder{color:#94a3b8}

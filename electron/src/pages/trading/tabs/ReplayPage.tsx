@@ -12,6 +12,8 @@
 import { useAppSelector } from '../../../store';
 import { selectCurrentMarket } from '../../../store/slices/uiSlice';
 import React, { useState, useEffect, useCallback, useReducer } from 'react';
+import { DatePicker, Select } from 'antd';
+import dayjs from 'dayjs';
 import {
     Clock, Play, Trash2, Plus, Loader2, AlertTriangle,
     SkipForward, CheckSquare, Square, Shield, ChevronDown, ChevronUp,
@@ -459,11 +461,25 @@ function CreateSessionForm({ onCreate }: { onCreate: (s: ReplaySession) => void 
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                     <div>
                         <label className="block text-xs font-semibold text-slate-600 mb-1.5">起始日</label>
-                        <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className={inputClass} />
+                        <DatePicker
+                            value={startDate ? dayjs(startDate) : null}
+                            onChange={d => setStartDate(d ? d.format('YYYY-MM-DD') : '')}
+                            className="qm-date-picker w-full"
+                            popupClassName="qm-date-popup"
+                            format="YYYY-MM-DD"
+                            allowClear={false}
+                        />
                     </div>
                     <div>
                         <label className="block text-xs font-semibold text-slate-600 mb-1.5">结束日</label>
-                        <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} className={inputClass} />
+                        <DatePicker
+                            value={endDate ? dayjs(endDate) : null}
+                            onChange={d => setEndDate(d ? d.format('YYYY-MM-DD') : '')}
+                            className="qm-date-picker w-full"
+                            popupClassName="qm-date-popup"
+                            format="YYYY-MM-DD"
+                            allowClear={false}
+                        />
                     </div>
                     <div>
                         <label className="block text-xs font-semibold text-slate-600 mb-1.5">初始资金</label>
@@ -1129,16 +1145,20 @@ function SessionCard({
                     )}
                     {/* Speed selector */}
                     {!isManual && (autoAdvance.state === 'running' || autoAdvance.state === 'paused') && (
-                        <select
+                        <Select
                             value={autoAdvance.speed}
-                            onChange={e => autoAdvance.setSpeed(e.target.value as AutoAdvanceSpeed)}
-                            className="px-2 py-1 rounded border border-slate-200 text-xs"
-                        >
-                            <option value="slow">慢 (2s)</option>
-                            <option value="medium">中 (1s)</option>
-                            <option value="fast">快 (0.3s)</option>
-                            <option value="instant">极速</option>
-                        </select>
+                            onChange={(value) => autoAdvance.setSpeed(value as AutoAdvanceSpeed)}
+                            className="qm-config-select qm-select-compact"
+                            popupClassName="qm-select-popup"
+                            popupMatchSelectWidth={false}
+                            style={{ width: 104 }}
+                            options={[
+                                { value: 'slow', label: '慢 (2s)' },
+                                { value: 'medium', label: '中 (1s)' },
+                                { value: 'fast', label: '快 (0.3s)' },
+                                { value: 'instant', label: '极速' },
+                            ]}
+                        />
                     )}
                     {/* Manual mode: propose button */}
                     {isManual && !proposal && (

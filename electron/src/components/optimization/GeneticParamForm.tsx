@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Settings, AlertCircle, RefreshCw } from 'lucide-react';
-import { DatePicker } from 'antd';
+import { DatePicker, Select } from 'antd';
 import dayjs from 'dayjs';
 import { BACKTEST_CONFIG } from '../../config/backtest';
 
@@ -228,17 +228,19 @@ export const GeneticParamForm: React.FC<Props> = ({ onStartOptimization, isRunni
                         <label className="block text-sm font-medium text-slate-700 mb-2">
                             优化目标指标
                         </label>
-                        <select
+                        <Select
                             value={metric}
-                            onChange={(e) => setMetric(e.target.value as GeneticConfig['metric'])}
+                            onChange={(value) => setMetric(value as GeneticConfig['metric'])}
                             disabled={isRunning}
-                            className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                        >
-                            <option value="sharpe_ratio">夏普比率 (Sharpe Ratio)</option>
-                            <option value="annual_return">年化收益率 (Annual Return)</option>
-                            <option value="information_ratio">信息比率 (Information Ratio)</option>
-                            <option value="max_drawdown">最大回撤 (Max Drawdown - 越小越好)</option>
-                        </select>
+                            className="qm-config-select w-full"
+                            popupClassName="qm-select-popup"
+                            options={[
+                                { value: 'sharpe_ratio', label: '夏普比率 (Sharpe Ratio)' },
+                                { value: 'annual_return', label: '年化收益率 (Annual Return)' },
+                                { value: 'information_ratio', label: '信息比率 (Information Ratio)' },
+                                { value: 'max_drawdown', label: '最大回撤 (Max Drawdown - 越小越好)' },
+                            ]}
+                        />
                     </div>
 
                     {/* Qlib 数据范围选择 */}

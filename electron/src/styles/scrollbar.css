@@ -1,4 +1,4 @@
 /* 滚动条样式已全局统一收敛到 styles/global.css：
-   - 宽/高 4px，隐藏轨道，滑块颜色统一（#b4bfcd / hover #939eae）
+   - 宽/高 4px，隐藏轨道，滑块颜色统一（#cbd2dc / hover #b3bbc6），横向滚动条常显
    - 滚动停止 3 秒后由 utils/scrollbarAutoHide.ts 自动隐藏
    请勿在此文件或页面模块中再单独覆盖滚动条样式。 */

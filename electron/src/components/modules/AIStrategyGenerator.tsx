@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Sparkles, Settings, ChevronDown, ChevronUp, Loader2, CheckCircle, AlertCircle, Code2 } from 'lucide-react';
+import { Select } from 'antd';
 import { aiStrategyService } from '../../services/aiStrategyService';
 import { Strategy, StrategyParams } from '../../types/strategy';
 
@@ -129,45 +130,51 @@ export const AIStrategyGenerator: React.FC<AIStrategyGeneratorProps> = ({
             <div className="grid grid-cols-3 gap-4">
               <div>
                 <label className="block text-sm text-slate-600 mb-2">市场</label>
-                <select
+                <Select
                   value={market}
-                  onChange={(e) => setMarket(e.target.value as any)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-slate-800"
+                  onChange={(value) => setMarket(value as any)}
+                  className="qm-config-select w-full"
+                  popupClassName="qm-select-popup"
                   disabled={isGenerating}
-                >
-                  <option value="CN">中国A股</option>
-                  <option value="US">美股</option>
-                  <option value="HK">港股</option>
-                  <option value="GLOBAL">全球</option>
-                </select>
+                  options={[
+                    { value: 'CN', label: '中国A股' },
+                    { value: 'US', label: '美股' },
+                    { value: 'HK', label: '港股' },
+                    { value: 'GLOBAL', label: '全球' },
+                  ]}
+                />
               </div>
 
               <div>
                 <label className="block text-sm text-slate-600 mb-2">风险等级</label>
-                <select
+                <Select
                   value={riskLevel}
-                  onChange={(e) => setRiskLevel(e.target.value as any)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-slate-800"
+                  onChange={(value) => setRiskLevel(value as any)}
+                  className="qm-config-select w-full"
+                  popupClassName="qm-select-popup"
                   disabled={isGenerating}
-                >
-                  <option value="low">低风险</option>
-                  <option value="medium">中风险</option>
-                  <option value="high">高风险</option>
-                </select>
+                  options={[
+                    { value: 'low', label: '低风险' },
+                    { value: 'medium', label: '中风险' },
+                    { value: 'high', label: '高风险' },
+                  ]}
+                />
               </div>
 
               <div>
                 <label className="block text-sm text-slate-600 mb-2">时间周期</label>
-                <select
+                <Select
                   value={timeframe}
-                  onChange={(e) => setTimeframe(e.target.value as any)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-slate-800"
+                  onChange={(value) => setTimeframe(value as any)}
+                  className="qm-config-select w-full"
+                  popupClassName="qm-select-popup"
                   disabled={isGenerating}
-                >
-                  <option value="15m">15分钟</option>
-                  <option value="1h">1小时</option>
-                  <option value="1d">日线</option>
-                </select>
+                  options={[
+                    { value: '15m', label: '15分钟' },
+                    { value: '1h', label: '1小时' },
+                    { value: '1d', label: '日线' },
+                  ]}
+                />
               </div>
             </div>
           </div>

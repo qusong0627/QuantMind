@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { DatePicker, Select } from 'antd';
+import dayjs from 'dayjs';
 import { AlertCircle, BarChart3, CheckCircle2, Clock3, FileDown, Loader2, RefreshCw, Square, Trash2 } from 'lucide-react';
 import { useAppSelector } from '../../../store';
 import { getSessionGeneration, registerSessionReset } from '../../../store/sessionBoundary';
@@ -384,59 +386,62 @@ export const BacktestPage: React.FC<{ initialFactorId?: string }> = ({ initialFa
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <label className="text-xs font-medium space-y-2">
               <span>运行类型</span>
-              <select
-                className="w-full rounded-lg border border-input bg-background px-3 py-2"
+              <Select
+                className="w-full qm-config-select"
                 value={jobKind}
-                onChange={(event) => setJobKind(event.target.value as 'backtest' | 'validate')}
-              >
-                <option value="backtest">回测</option>
-                <option value="validate">样本外验证</option>
-              </select>
+                onChange={(value) => setJobKind(value as 'backtest' | 'validate')}
+                options={[
+                  { value: 'backtest', label: '回测' },
+                  { value: 'validate', label: '样本外验证' },
+                ]}
+              />
             </label>
             {!batchMode && <label className="text-xs font-medium space-y-2">
               <span>本人因子</span>
-              <select
-                className="w-full rounded-lg border border-input bg-background px-3 py-2"
-                value={factorId}
-                onChange={(event) => setFactorId(event.target.value)}
+              <Select
+                className="w-full qm-config-select"
+                value={factorId || undefined}
+                onChange={(value) => setFactorId(value ?? '')}
                 disabled={submitting || (!factors.length && !factorId)}
-              >
-                {!factorId && <option value="">请选择本人因子</option>}
-                {factorId && !factors.some((factor) => factor.factorId === factorId) && <option value={factorId}>{selectedFactor?.factorName || factorId}（当前页外已选）</option>}
-                {factors.map((factor) => (
-                  <option key={factor.factorId} value={factor.factorId}>
-                    {factor.factorName} · {factor.factorId}
-                  </option>
-                ))}
-              </select>
+                placeholder="请选择本人因子"
+                allowClear
+                options={[
+                  ...(factorId && !factors.some((factor) => factor.factorId === factorId)
+                    ? [{ value: factorId, label: `${selectedFactor?.factorName || factorId}（当前页外已选）` }]
+                    : []),
+                  ...factors.map((factor) => ({
+                    value: factor.factorId,
+                    label: `${factor.factorName} · ${factor.factorId}`,
+                  })),
+                ]}
+              />
             </label>}
             <label className="text-xs font-medium space-y-2">
               <span>A 股股票池</span>
-              <select
-                className="w-full rounded-lg border border-input bg-background px-3 py-2"
+              <Select
+                className="w-full qm-config-select"
                 value={universe}
-                onChange={(event) => setUniverse(event.target.value)}
-              >
-                {UNIVERSES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
+                onChange={(value) => setUniverse(value)}
+                options={UNIVERSES.map(([value, label]) => ({ value, label }))}
+              />
             </label>
             <label className="text-xs font-medium space-y-2">
               <span>开始日期（{jobKind === 'validate' ? '必填' : '可留空'}）</span>
-              <input
-                className="w-full rounded-lg border border-input bg-background px-3 py-2"
-                type="date"
-                value={startDate}
-                onChange={(event) => setStartDate(event.target.value)}
+              <DatePicker
+                className="w-full qm-date-picker"
+                value={startDate ? dayjs(startDate) : null}
+                onChange={(d) => setStartDate(d ? d.format('YYYY-MM-DD') : '')}
+                placeholder="开始日期"
               />
             </label>
             <label className="text-xs font-medium space-y-2">
               <span>结束日期（{jobKind === 'validate' ? '必填' : '可留空'}）</span>
-              <input
-                className="w-full rounded-lg border border-input bg-background px-3 py-2"
-                type="date"
-                min={startDate || undefined}
-                value={endDate}
-                onChange={(event) => setEndDate(event.target.value)}
+              <DatePicker
+                className="w-full qm-date-picker"
+                value={endDate ? dayjs(endDate) : null}
+                onChange={(d) => setEndDate(d ? d.format('YYYY-MM-DD') : '')}
+                placeholder="结束日期"
+                disabledDate={(current) => Boolean(startDate && current && current.format('YYYY-MM-DD') < startDate)}
               />
             </label>
             <label className="text-xs font-medium space-y-2">

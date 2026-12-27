@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Select } from 'antd';
 import { AlertCircle, ArchiveRestore, ClipboardList, FileText, FileX, Loader2, RefreshCw, Square } from 'lucide-react';
 import { useAppSelector } from '../../../store';
 import { getSessionGeneration, registerSessionReset } from '../../../store/sessionBoundary';
@@ -332,14 +333,15 @@ export const TaskCenterPage: React.FC = () => {
         <CardContent className="p-3 flex flex-wrap items-center justify-between gap-3">
           <label className="text-xs flex items-center gap-2">
             状态
-            <select
+            <Select
               value={statusFilter}
-              onChange={(event) => { setOffset(0); setFactorJobOffset(0); setStatusFilter(event.target.value); }}
-              className="rounded-md border border-border bg-background px-2 py-1.5 text-xs"
-            >
-              <option value="">全部</option>
-              {Object.entries(STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
+              onChange={(value) => { setOffset(0); setFactorJobOffset(0); setStatusFilter(value ?? ''); }}
+              className="w-36"
+              options={[
+                { value: '', label: '全部' },
+                ...Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label })),
+              ]}
+            />
           </label>
           <span className="text-xs text-muted-foreground">共 {page.total} 条 · 第 {Math.floor(offset / PAGE_SIZE) + 1} 页</span>
           <Button variant="outline" size="sm" onClick={() => { setOffset(0); setShowArchived(!showArchived); }}>

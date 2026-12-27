@@ -1001,7 +1001,7 @@ export const InferenceCenterPanel: React.FC<{
                         <div className="flex items-center justify-between gap-2 text-[13px]">
                           <span className="truncate font-semibold">{modelDisplayName(m)}</span>
                           {m.is_default && (
-                            <span className="rounded-md border border-indigo-100 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600">默认</span>
+                            <span className="inline-flex shrink-0 items-center rounded-md border border-indigo-100 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold leading-none text-indigo-600" style={{ lineHeight: 1 }}>默认</span>
                           )}
                         </div>
                       ),

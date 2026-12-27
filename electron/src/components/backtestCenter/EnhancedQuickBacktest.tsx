@@ -34,7 +34,8 @@ import { DEFAULT_REBALANCE_DAYS, QLIB_REBALANCE_DAY_OPTIONS } from '../../shared
 import { useWebSocket } from '../../utils/websocket';
 import { strategyTemplates, getTemplateById } from '../../constants/strategyTemplates';
 import { blendBacktestProgress, getBacktestStageMessage } from '../backtest/progressUtils';
-import { Modal } from 'antd';
+import { DatePicker, Modal, Select } from 'antd';
+import dayjs from 'dayjs';
 import type { StockPoolOption } from '../../services/stockPoolOptionService';
 import { StockPoolPickerModal } from '../backtest/StockPoolPickerModal';
 import { normalizeSymbol } from '../../utils/portfolioUtils';
@@ -441,54 +442,76 @@ export const EnhancedQuickBacktest: React.FC = () => {
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <InputField label="开始日期" type="date" value={backtestConfig.start_date || ''} onChange={(v) => updateBacktestConfig({ start_date: v })} />
-                <InputField label="结束日期" type="date" value={backtestConfig.end_date || ''} onChange={(v) => updateBacktestConfig({ end_date: v })} />
+                <div className="space-y-1">
+                  <label className="text-sm font-medium text-slate-700">开始日期</label>
+                  <DatePicker
+                    className="qm-date-picker w-full"
+                    popupClassName="qm-date-popup"
+                    format="YYYY-MM-DD"
+                    allowClear={false}
+                    value={backtestConfig.start_date ? dayjs(backtestConfig.start_date) : null}
+                    onChange={(d) => updateBacktestConfig({ start_date: d ? d.format('YYYY-MM-DD') : '' })}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-sm font-medium text-slate-700">结束日期</label>
+                  <DatePicker
+                    className="qm-date-picker w-full"
+                    popupClassName="qm-date-popup"
+                    format="YYYY-MM-DD"
+                    allowClear={false}
+                    value={backtestConfig.end_date ? dayjs(backtestConfig.end_date) : null}
+                    onChange={(d) => updateBacktestConfig({ end_date: d ? d.format('YYYY-MM-DD') : '' })}
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <InputField label="初始资金" type="number" value={backtestConfig.initial_capital?.toString() || '1000000'} onChange={(v) => updateBacktestConfig({ initial_capital: parseFloat(v) })} />
                 <div className="space-y-1">
                   <label className="text-sm font-medium text-slate-700">调仓周期</label>
-                  <select
+                  <Select
                     value={backtestConfig.strategy_params?.rebalance_days ?? DEFAULT_REBALANCE_DAYS}
-                    onChange={(e) => updateBacktestConfig({
-                      strategy_params: { ...backtestConfig.strategy_params, rebalance_days: Number(e.target.value) }
+                    onChange={(value) => updateBacktestConfig({
+                      strategy_params: { ...backtestConfig.strategy_params, rebalance_days: Number(value) }
                     })}
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
-                  >
-                    {QLIB_REBALANCE_DAY_OPTIONS.map(({ value, label, labelEn }) => (
-                      <option key={value} value={value}>{label} ({labelEn})</option>
-                    ))}
-                  </select>
+                    className="qm-config-select w-full"
+                    popupClassName="qm-select-popup"
+                    options={QLIB_REBALANCE_DAY_OPTIONS.map(({ value, label, labelEn }) => ({ value, label: `${label} (${labelEn})` }))}
+                  />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="text-sm font-medium text-slate-700">基准指数</label>
-                  <select
+                  <Select
                     value={backtestConfig.benchmark_symbol || '000300.SH'}
-                    onChange={(e) => updateBacktestConfig({ benchmark_symbol: e.target.value })}
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
-                  >
-                    <option value="000300.SH">沪深300</option>
-                    <option value="000905.SH">中证500</option>
-                    <option value="000852.SH">中证1000</option>
-                    <option value="399006.SZ">创业板指</option>
-                  </select>
+                    onChange={(value) => updateBacktestConfig({ benchmark_symbol: value })}
+                    className="qm-config-select w-full"
+                    popupClassName="qm-select-popup"
+                    options={[
+                      { value: '000300.SH', label: '沪深300' },
+                      { value: '000905.SH', label: '中证500' },
+                      { value: '000852.SH', label: '中证1000' },
+                      { value: '399006.SZ', label: '创业板指' },
+                    ]}
+                  />
                 </div>
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <label className="text-sm font-medium text-slate-700">基准价格</label>
                   </div>
-                  <select
+                  <Select
                     value={backtestConfig.deal_price || 'open'}
-                    onChange={(e) => updateBacktestConfig({ deal_price: e.target.value as any })}
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
-                  >
-                    <option value="open">开盘价 (Open)</option>
-                    <option value="close">收盘价 (Close)</option>
-                  </select>
+                    onChange={(value) => updateBacktestConfig({ deal_price: value as any })}
+                    className="qm-config-select w-full"
+                    popupClassName="qm-select-popup"
+                    options={[
+                      { value: 'open', label: '开盘价 (Open)' },
+                      { value: 'close', label: '收盘价 (Close)' },
+                    ]}
+                  />
                 </div>
               </div>
             </div>

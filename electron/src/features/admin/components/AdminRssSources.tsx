@@ -340,18 +340,18 @@ export const AdminRssSources: React.FC = () => {
       render: (_, row) => (
         <Space size="middle">
           <Tooltip title="编辑属性">
-            <Button type="text" size="small" icon={<EditOutlined />} onClick={() => openEdit(row)} style={{ borderRadius: 4 }} />
+            <Button type="text" size="small" icon={<EditOutlined />} onClick={() => openEdit(row)} />
           </Tooltip>
           <Popconfirm
             title={`确定删除「${row.name || row.id}」吗？`}
             okText="删除"
-            okButtonProps={{ danger: true, style: { borderRadius: 4 } }}
+            okButtonProps={{ danger: true, style: { borderRadius: 8 } }}
             cancelText="取消"
-            cancelButtonProps={{ style: { borderRadius: 4 } }}
+            cancelButtonProps={{ style: { borderRadius: 8 } }}
             onConfirm={() => handleDelete(row)}
           >
             <Tooltip title="删除订阅">
-              <Button type="text" danger size="small" icon={<DeleteOutlined />} style={{ borderRadius: 4 }} />
+              <Button type="text" danger size="small" icon={<DeleteOutlined />} />
             </Tooltip>
           </Popconfirm>
         </Space>
@@ -373,16 +373,15 @@ export const AdminRssSources: React.FC = () => {
           </Text>
         </div>
         <Space>
-          <Button icon={<ReloadOutlined />} onClick={refresh} style={{ borderRadius: 6 }}>
+          <Button icon={<ReloadOutlined />} onClick={refresh}>
             刷新状态
           </Button>
-          <Button icon={<FolderOpenOutlined />} onClick={() => setFolderOpen(true)} style={{ borderRadius: 6 }}>
+          <Button icon={<FolderOpenOutlined />} onClick={() => setFolderOpen(true)}>
             分类管理
           </Button>
           <Button
             type="primary"
             icon={<PlusOutlined />}
-            style={{ borderRadius: 6 }}
             onClick={() => {
               setPreviewData(null);
               setAddOpen(true);
@@ -465,8 +464,8 @@ export const AdminRssSources: React.FC = () => {
         onOk={handleAddSubmit}
         okText="确认添加"
         cancelText="取消"
-        okButtonProps={{ style: { borderRadius: 6 } }}
-        cancelButtonProps={{ style: { borderRadius: 6 } }}
+        okButtonProps={{ style: { borderRadius: 10 } }}
+        cancelButtonProps={{ style: { borderRadius: 10 } }}
         width={620}
         style={{ borderRadius: 12, overflow: 'hidden' }}
         styles={{ body: { padding: '14px 20px' } }}
@@ -499,7 +498,7 @@ export const AdminRssSources: React.FC = () => {
           >
             <Input
               placeholder="https://example.com/feed.xml 或 http://quantmind-rsshub:1200/..."
-              style={{ height: 36, borderRadius: 6 }}
+              style={{ height: 36, borderRadius: 10 }}
               suffix={
                 <Button
                   type="link"
@@ -525,7 +524,7 @@ export const AdminRssSources: React.FC = () => {
               <Col span={8}>
                 <Input
                   placeholder="Twitter 用户名"
-                  style={{ height: 34, borderRadius: 6, background: '#ffffff', borderColor: '#bae6fd' }}
+                  style={{ height: 34, borderRadius: 10, background: '#ffffff', borderColor: '#bae6fd' }}
                   onPressEnter={(e) => {
                     const u = (e.target as HTMLInputElement).value.trim().replace(/^@/, '');
                     if (u) addForm.setFieldValue('subscribe_url', `http://quantmind-rsshub:1200/twitter/user/${u}`);
@@ -535,7 +534,7 @@ export const AdminRssSources: React.FC = () => {
               <Col span={8}>
                 <Input
                   placeholder="微博用户 UID"
-                  style={{ height: 34, borderRadius: 6, background: '#ffffff', borderColor: '#bae6fd' }}
+                  style={{ height: 34, borderRadius: 10, background: '#ffffff', borderColor: '#bae6fd' }}
                   onPressEnter={(e) => {
                     const u = (e.target as HTMLInputElement).value.trim();
                     if (u) addForm.setFieldValue('subscribe_url', `http://quantmind-rsshub:1200/weibo/user/${u}`);
@@ -545,7 +544,7 @@ export const AdminRssSources: React.FC = () => {
               <Col span={8}>
                 <Input
                   placeholder="雪球用户 ID"
-                  style={{ height: 34, borderRadius: 6, background: '#ffffff', borderColor: '#bae6fd' }}
+                  style={{ height: 34, borderRadius: 10, background: '#ffffff', borderColor: '#bae6fd' }}
                   onPressEnter={(e) => {
                     const u = (e.target as HTMLInputElement).value.trim();
                     if (u) addForm.setFieldValue('subscribe_url', `http://quantmind-rsshub:1200/xueqiu/user/${u}`);
@@ -581,12 +580,12 @@ export const AdminRssSources: React.FC = () => {
           <Row gutter={12}>
             <Col span={12}>
               <Form.Item name="name" label={<span style={{ fontSize: 13 }}>自定义源名称 (可选)</span>} style={{ marginBottom: 4 }}>
-                <Input placeholder="留空则自动提取源标题" style={{ height: 36, borderRadius: 6 }} />
+                <Input className="qm-input-compact" placeholder="留空则自动提取源标题" />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item name="folder_id" label={<span style={{ fontSize: 13 }}>归入分类目录</span>} initialValue={0} style={{ marginBottom: 4 }}>
-                <Select options={folderOptions} style={{ width: '100%', height: 36, borderRadius: 6 }} />
+                <Select className="qm-config-select qm-select-compact" options={folderOptions} style={{ width: '100%' }} />
               </Form.Item>
             </Col>
           </Row>
@@ -601,28 +600,28 @@ export const AdminRssSources: React.FC = () => {
         onOk={handleEditSubmit}
         okText="保存"
         cancelText="取消"
-        okButtonProps={{ style: { borderRadius: 6 } }}
-        cancelButtonProps={{ style: { borderRadius: 6 } }}
+        okButtonProps={{ style: { borderRadius: 10 } }}
+        cancelButtonProps={{ style: { borderRadius: 10 } }}
         width={560}
         style={{ borderRadius: 12, overflow: 'hidden' }}
         styles={{ body: { padding: '14px 20px' } }}
       >
         <Form form={editForm} layout="vertical">
           <Form.Item name="subscribe_url" label="订阅地址" style={{ marginBottom: 10 }}>
-            <Input disabled style={{ height: 36, borderRadius: 6 }} />
+            <Input disabled className="qm-input-compact" />
           </Form.Item>
           <Form.Item name="name" label="名称" rules={[{ required: true, message: '请输入名称' }]} style={{ marginBottom: 10 }}>
-            <Input style={{ height: 36, borderRadius: 6 }} />
+            <Input className="qm-input-compact" />
           </Form.Item>
           <Form.Item name="folder_id" label="所在分类目录" style={{ marginBottom: 10 }}>
-            <Select options={folderOptions} style={{ height: 36, borderRadius: 6 }} />
+            <Select className="qm-config-select qm-select-compact" options={folderOptions} style={{ width: '100%' }} />
           </Form.Item>
           <Form.Item
             name="fetch_interval_minutes"
             label="抓取间隔（分钟）"
             style={{ marginBottom: 10 }}
           >
-            <InputNumber min={1} max={1440} style={{ width: '100%', height: 36, borderRadius: 6 }} />
+            <InputNumber min={1} max={1440} style={{ width: '100%', height: 36, borderRadius: 10 }} />
           </Form.Item>
           <Space size="large">
             <Form.Item name="enabled" label="启用抓取" valuePropName="checked" style={{ marginBottom: 0 }}>
@@ -656,18 +655,19 @@ export const AdminRssSources: React.FC = () => {
         style={{ borderRadius: 12, overflow: 'hidden' }}
         styles={{ body: { padding: '14px 20px' } }}
       >
-        <Space.Compact style={{ width: '100%', marginBottom: 14 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
           <Input
+            className="qm-input-compact"
             placeholder="输入新分类名称 (如：A股快讯、量化研究)"
             value={folderName}
             onChange={(e) => setFolderName(e.target.value)}
             onPressEnter={handleAddFolder}
-            style={{ height: 36, borderRadius: '6px 0 0 6px' }}
+            style={{ flex: 1, minWidth: 0 }}
           />
-          <Button type="primary" icon={<FolderAddOutlined />} onClick={handleAddFolder} style={{ height: 36, borderRadius: '0 6px 6px 0' }}>
+          <Button type="primary" icon={<FolderAddOutlined />} onClick={handleAddFolder} style={{ height: 36, paddingInline: 14 }}>
             新建分类
           </Button>
-        </Space.Compact>
+        </div>
 
         <Table<HuntlyFolder>
           rowKey={(f) => String(f.id ?? 0)}
@@ -702,9 +702,9 @@ export const AdminRssSources: React.FC = () => {
                     title={`确定删除分类「${f.name}」？所属订阅源将移入「未分组」`}
                     onConfirm={() => handleDeleteFolder(f)}
                     okText="删除"
-                    okButtonProps={{ danger: true, style: { borderRadius: 4 } }}
+                    okButtonProps={{ danger: true, style: { borderRadius: 8 } }}
                     cancelText="取消"
-                    cancelButtonProps={{ style: { borderRadius: 4 } }}
+                    cancelButtonProps={{ style: { borderRadius: 8 } }}
                   >
                     <Button size="small" type="link" danger>
                       删除

@@ -344,8 +344,14 @@ export const StrategyPicker: React.FC<StrategyPickerProps> = ({
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm">
       {/* 标题栏 */}
-      <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-        <h3 className="font-medium text-slate-800">策略选择</h3>
+      <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 className="flex items-center gap-2 text-base font-bold text-slate-800 tracking-tight">
+          <span className="w-8 h-8 rounded-xl bg-indigo-500/10 flex items-center justify-center">
+            <BookOpen className="w-4 h-4 text-indigo-600" />
+          </span>
+          策略选择
+          <span className="px-2 py-0.5 bg-indigo-50 text-indigo-600 rounded text-[11px] font-bold uppercase">Strategy Selection</span>
+        </h3>
         {uploadedFile && validationResult?.is_valid && (
           <button
             onClick={() => setSaveDialogOpen(true)}

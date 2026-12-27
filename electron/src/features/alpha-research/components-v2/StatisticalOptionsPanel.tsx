@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Select } from 'antd';
 import type { StatisticalMiningOptions } from '../types-v2';
 
 const numberFields = [
@@ -103,9 +104,18 @@ export const StatisticalOptionsPanel: React.FC<{
               }} />
           </label>
           <label className="space-y-1 text-slate-500">中性化
-            <select aria-label="中性化" className={inputClass} value={value.neutralize ?? 'industry'} onChange={(event) => onChange({ ...value, neutralize: event.target.value as StatisticalMiningOptions['neutralize'] })}>
-              <option value="none">不进行中性化</option><option value="industry">行业中性</option><option value="industry_size">行业与市值中性</option>
-            </select>
+            <Select
+              aria-label="中性化"
+              className="w-full qm-config-select"
+              value={value.neutralize ?? 'industry'}
+              disabled={disabled}
+              onChange={(next) => onChange({ ...value, neutralize: next as StatisticalMiningOptions['neutralize'] })}
+              options={[
+                { value: 'none', label: '不进行中性化' },
+                { value: 'industry', label: '行业中性' },
+                { value: 'industry_size', label: '行业与市值中性' },
+              ]}
+            />
           </label>
           {numberFields.map((field) => (
             <label key={field.key} className="space-y-1 text-slate-500">{field.label}

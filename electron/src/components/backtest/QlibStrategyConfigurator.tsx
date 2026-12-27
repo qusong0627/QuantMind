@@ -4,7 +4,8 @@
  */
 import React from 'react';
 import { QlibStrategyParams } from '../../types/backtest/qlib';
-import { HelpCircle } from 'lucide-react';
+import { HelpCircle, SlidersHorizontal } from 'lucide-react';
+import { Select } from 'antd';
 import { shouldShowNDrop } from '../../shared/qlib/strategyParams';
 
 interface Props {
@@ -138,9 +139,14 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-7">
-      <div className="flex items-center gap-2 pb-2 border-b border-slate-50">
-        <h3 className="font-bold text-slate-800 text-base tracking-tight">策略动态参数</h3>
-        <div className="px-2 py-0.5 bg-indigo-50 text-indigo-600 rounded text-[11px] font-bold uppercase">{strategyType}</div>
+      <div className="pb-3 border-b border-slate-100">
+        <h3 className="flex items-center gap-2 text-base font-bold text-slate-800 tracking-tight">
+          <span className="w-8 h-8 rounded-xl bg-indigo-500/10 flex items-center justify-center">
+            <SlidersHorizontal className="w-4 h-4 text-indigo-600" />
+          </span>
+          策略动态参数
+          <span className="px-2 py-0.5 bg-indigo-50 text-indigo-600 rounded text-[11px] font-bold uppercase">{strategyType}</span>
+        </h3>
       </div>
 
       <div className="space-y-7">
@@ -312,14 +318,16 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
             {renderTopK("超配选股数量", 10, 100)}
             <div>
               <label className="text-sm text-slate-700 block mb-2">跟踪基准市场</label>
-              <select
+              <Select
                 value={params.market || 'csi300'}
-                onChange={(e) => onChange({ ...params, market: e.target.value })}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-indigo-500"
-              >
-                <option value="csi300">沪深300 (csi300)</option>
-                <option value="csi500">中证500 (csi500)</option>
-              </select>
+                onChange={(value) => onChange({ ...params, market: String(value) })}
+                options={[
+                  { value: 'csi300', label: '沪深300 (csi300)' },
+                  { value: 'csi500', label: '中证500 (csi500)' },
+                ]}
+                className="w-full qm-config-select"
+                popupClassName="qm-select-popup"
+              />
             </div>
           </>
         )}

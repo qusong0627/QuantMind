@@ -10,6 +10,9 @@
   --font-secondary: 'Inter', 'Noto Sans SC', "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 
+  /* Tailwind 圆角基准：rounded-sm/md/lg 均基于该变量，缺失时会导致这些圆角退化为直角 */
+  --radius: 0.5rem;
+
   /* 核心品牌色：电光感升级 */
   --primary-blue: #2563eb;
   --primary-blue-glow: rgba(37, 99, 235, 0.4);
@@ -814,10 +817,13 @@ html.platform-win32.os-win10 .module-grid-container {
 }
 
 /* 全局滚动条统一规范：4px 细条（原 3px 加粗约 30%）、隐藏轨道、
-   统一滑块颜色（原色减淡 30%）；滚动停止 3 秒后由 scrollbarAutoHide.ts 移除 .qm-scroll-active 自动隐藏 */
+   统一滑块颜色（在当前基础上再减淡 30%）；纵向滚动停止 3 秒后由 scrollbarAutoHide.ts 移除 .qm-scroll-active 自动隐藏，
+   横向滚动条始终保持显示便于拖动 */
 :root {
-  --scrollbar-thumb: #b4bfcd;
-  --scrollbar-thumb-hover: #939eae;
+  --scrollbar-thumb: #cbd2dc;
+  --scrollbar-thumb-hover: #b3bbc6;
+  /* AntD Select/TreeSelect 等 rc-virtual-list 弹层使用独立滚动条 DOM，这里让滑块继承系统滚动条颜色 */
+  --rc-virtual-list-scrollbar-bg: var(--scrollbar-thumb);
 }
 
 ::-webkit-scrollbar {
@@ -854,6 +860,24 @@ html.platform-win32.os-win10 .module-grid-container {
 
 .qm-scroll-active::-webkit-scrollbar-thumb:hover {
   background-color: var(--scrollbar-thumb-hover) !important;
+}
+
+/* 横向滚动条：由 scrollbarAutoHide.ts 给存在横向溢出的滚动容器标记 .qm-scroll-x，
+   仅横向滑块常显不隐藏（纵向滑块仍走 3 秒自动隐藏）；:horizontal 修饰伪类已在真实渲染中验证有效 */
+.qm-scroll-x::-webkit-scrollbar-thumb:horizontal {
+  background-color: var(--scrollbar-thumb) !important;
+}
+.qm-scroll-x::-webkit-scrollbar-thumb:horizontal:hover {
+  background-color: var(--scrollbar-thumb-hover) !important;
+}
+
+/* 虚拟列表自绘滚动条（下拉弹层）：宽度/位置与系统 4px 细滚动条保持一致 */
+.rc-virtual-list-scrollbar-vertical {
+  width: 4px !important;
+  right: 2px !important;
+}
+.rc-virtual-list-scrollbar-vertical .rc-virtual-list-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover) !important;
 }
 
 /* ǿ��С�ֺ��ı�ʹ�ô�Ҫ����ջ������������ */
@@ -1059,4 +1083,599 @@ html.platform-win32.os-win10 .module-grid-container {
 .manual-task-typography {
   font-family: 'Inter', 'Noto Sans SC', ui-sans-serif, system-ui, -apple-system,
     'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif;
+}
+
+
+/* ==================== 快速回测日期选择器（对齐系统 UI：42px 高 / 12px 圆角 / indigo 聚焦） ==================== */
+.qm-date-picker.ant-picker {
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: none;
+  font-family: var(--font-secondary);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.qm-date-picker.ant-picker:hover {
+  border-color: #cbd5e1;
+}
+.qm-date-picker.ant-picker-focused {
+  border-color: #818cf8;
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.12);
+}
+.qm-date-picker .ant-picker-input > input {
+  font-size: 14px;
+  font-weight: 500;
+  color: #0f172a;
+  font-family: var(--font-secondary);
+}
+.qm-date-picker .ant-picker-input > input::placeholder {
+  color: #94a3b8;
+  font-weight: 400;
+}
+.qm-date-picker .ant-picker-suffix {
+  color: #64748b;
+  font-size: 14px;
+}
+.qm-date-picker .ant-picker-clear {
+  background: #fff;
+  color: #94a3b8;
+}
+
+/* 日期悬浮面板：圆角卡片 + indigo 主题选中态 */
+.ant-picker-dropdown .ant-picker-panel-container {
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+  overflow: hidden;
+}
+.ant-picker-dropdown .ant-picker-header {
+  border-bottom: 1px solid #f1f5f9;
+  color: #334155;
+}
+.ant-picker-dropdown .ant-picker-header button {
+  color: #64748b;
+}
+.ant-picker-dropdown .ant-picker-header button:hover {
+  color: #4f46e5;
+}
+.ant-picker-dropdown .ant-picker-content th {
+  color: #94a3b8;
+  font-weight: 700;
+}
+.ant-picker-dropdown .ant-picker-cell {
+  padding: 2px 0;
+}
+.ant-picker-dropdown .ant-picker-cell .ant-picker-cell-inner {
+  border-radius: 8px;
+  font-size: 12px;
+  color: #475569;
+}
+.ant-picker-dropdown .ant-picker-cell-in-view.ant-picker-cell-today .ant-picker-cell-inner::before {
+  border-color: #818cf8 !important;
+}
+.ant-picker-dropdown .ant-picker-cell-in-view.ant-picker-cell-selected .ant-picker-cell-inner {
+  background: #4f46e5 !important;
+  color: #fff !important;
+  font-weight: 700;
+}
+.ant-picker-dropdown .ant-picker-cell-in-view.ant-picker-cell-selected:hover .ant-picker-cell-inner {
+  background: #4338ca !important;
+  color: #fff !important;
+}
+.ant-picker-dropdown .ant-picker-cell:hover:not(.ant-picker-cell-selected):not(.ant-picker-cell-disabled) .ant-picker-cell-inner {
+  background: #eef2ff !important;
+}
+.ant-picker-dropdown .ant-picker-footer {
+  border-top: 1px solid #f1f5f9;
+}
+.ant-picker-dropdown .ant-picker-today-btn {
+  color: #4f46e5;
+  font-weight: 700;
+}
+
+/* 日历弹层紧凑尺寸（较默认缩小约 20%） */
+.ant-picker-dropdown .ant-picker-panel-container {
+  width: 232px;
+}
+.ant-picker-dropdown .ant-picker-date-panel,
+.ant-picker-dropdown .ant-picker-year-panel,
+.ant-picker-dropdown .ant-picker-month-panel,
+.ant-picker-dropdown .ant-picker-date-panel .ant-picker-content,
+.ant-picker-dropdown .ant-picker-year-panel .ant-picker-content,
+.ant-picker-dropdown .ant-picker-month-panel .ant-picker-content {
+  width: 100%;
+}
+.ant-picker-dropdown .ant-picker-year-panel .ant-picker-content,
+.ant-picker-dropdown .ant-picker-month-panel .ant-picker-content {
+  height: auto;
+}
+.ant-picker-dropdown .ant-picker-header {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 6px;
+}
+/* 仅导航箭头按钮固定为 26px；年月切换按钮保持自适应宽度，避免文字被挤压重叠 */
+.ant-picker-dropdown .ant-picker-header > button {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  line-height: 26px;
+  font-size: 11px;
+  color: #64748b;
+}
+.ant-picker-dropdown .ant-picker-header-view {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 32px;
+  line-height: 32px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ant-picker-dropdown .ant-picker-header-view button {
+  flex: none;
+  width: auto;
+  height: 30px;
+  line-height: 30px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+  white-space: nowrap;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+.ant-picker-dropdown .ant-picker-header-view button:hover {
+  color: #4f46e5;
+  background: #eef2ff;
+}
+.ant-picker-dropdown .ant-picker-body {
+  padding: 4px 8px 6px;
+}
+.ant-picker-dropdown .ant-picker-content th {
+  height: 22px;
+  font-size: 11px;
+}
+.ant-picker-dropdown .ant-picker-cell {
+  padding: 1px 0;
+}
+.ant-picker-dropdown .ant-picker-cell .ant-picker-cell-inner {
+  min-width: 22px;
+  height: 22px;
+  line-height: 22px;
+  font-size: 12px;
+}
+.ant-picker-dropdown .ant-picker-cell-disabled .ant-picker-cell-inner {
+  color: #cbd5e1;
+  background: transparent;
+}
+/* 年份 / 月份选择视图：三列网格 + 足够点击区域 */
+.ant-picker-dropdown .ant-picker-year-panel .ant-picker-body,
+.ant-picker-dropdown .ant-picker-month-panel .ant-picker-body {
+  padding: 6px 8px 8px;
+}
+.ant-picker-dropdown .ant-picker-year-panel .ant-picker-cell,
+.ant-picker-dropdown .ant-picker-month-panel .ant-picker-cell {
+  padding: 6px 0;
+}
+.ant-picker-dropdown .ant-picker-year-panel .ant-picker-cell .ant-picker-cell-inner,
+.ant-picker-dropdown .ant-picker-month-panel .ant-picker-cell .ant-picker-cell-inner {
+  min-width: 58px;
+  height: 28px;
+  line-height: 28px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+.ant-picker-dropdown .ant-picker-footer {
+  line-height: 30px;
+}
+.ant-picker-dropdown .ant-picker-today-btn {
+  font-size: 12px;
+  padding: 0 8px;
+}
+
+/* 范围日期选择器（RangePicker）：与单日日历统一字号、头部高度与单元格规格，双月紧凑布局 */
+.qm-date-picker.qm-range-picker.ant-picker {
+  padding: 0 10px;
+}
+.qm-date-picker.qm-range-picker .ant-picker-input > input {
+  font-size: 13px;
+}
+.ant-picker-dropdown.ant-picker-dropdown-range .ant-picker-panel-container {
+  width: auto;
+  padding: 4px;
+}
+.ant-picker-dropdown.ant-picker-dropdown-range .ant-picker-date-panel,
+.ant-picker-dropdown.ant-picker-dropdown-range .ant-picker-year-panel,
+.ant-picker-dropdown.ant-picker-dropdown-range .ant-picker-month-panel {
+  width: 204px;
+}
+.ant-picker-dropdown.ant-picker-dropdown-range .ant-picker-date-panel .ant-picker-content,
+.ant-picker-dropdown.ant-picker-dropdown-range .ant-picker-year-panel .ant-picker-content,
+.ant-picker-dropdown.ant-picker-dropdown-range .ant-picker-month-panel .ant-picker-content {
+  width: 100%;
+}
+.ant-picker-dropdown.ant-picker-dropdown-range .ant-picker-header {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 4px;
+}
+.ant-picker-dropdown.ant-picker-dropdown-range .ant-picker-header > button {
+  flex: none;
+  width: 20px;
+  height: 26px;
+  line-height: 26px;
+  font-size: 11px;
+  color: #64748b;
+}
+.ant-picker-dropdown.ant-picker-dropdown-range .ant-picker-header-view {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  height: 32px;
+  line-height: 32px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ant-picker-dropdown.ant-picker-dropdown-range .ant-picker-header-view button {
+  flex: none;
+  width: auto;
+  height: 30px;
+  line-height: 30px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+  white-space: nowrap;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+.ant-picker-dropdown.ant-picker-dropdown-range .ant-picker-header-view button:hover {
+  color: #4f46e5;
+  background: #eef2ff;
+}
+.ant-picker-dropdown.ant-picker-dropdown-range .ant-picker-body {
+  padding: 4px 8px 6px;
+}
+.ant-picker-dropdown.ant-picker-dropdown-range .ant-picker-content th {
+  height: 22px;
+  font-size: 11px;
+}
+.ant-picker-dropdown.ant-picker-dropdown-range .ant-picker-cell {
+  padding: 1px 0;
+}
+.ant-picker-dropdown.ant-picker-dropdown-range .ant-picker-cell .ant-picker-cell-inner {
+  min-width: 22px;
+  height: 22px;
+  line-height: 22px;
+  font-size: 12px;
+}
+.ant-picker-dropdown.ant-picker-dropdown-range .ant-picker-year-panel .ant-picker-body,
+.ant-picker-dropdown.ant-picker-dropdown-range .ant-picker-month-panel .ant-picker-body {
+  padding: 6px 6px 8px;
+}
+.ant-picker-dropdown.ant-picker-dropdown-range .ant-picker-year-panel .ant-picker-cell,
+.ant-picker-dropdown.ant-picker-dropdown-range .ant-picker-month-panel .ant-picker-cell {
+  padding: 6px 0;
+}
+.ant-picker-dropdown.ant-picker-dropdown-range .ant-picker-year-panel .ant-picker-cell .ant-picker-cell-inner,
+.ant-picker-dropdown.ant-picker-dropdown-range .ant-picker-month-panel .ant-picker-cell .ant-picker-cell-inner {
+  min-width: 54px;
+  height: 28px;
+  line-height: 28px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+/* 范围选中态统一为 indigo 主题色 */
+.ant-picker-dropdown .ant-picker-cell-in-view.ant-picker-cell-in-range::before {
+  background: #eef2ff !important;
+}
+.ant-picker-dropdown .ant-picker-cell-in-view.ant-picker-cell-range-start::before,
+.ant-picker-dropdown .ant-picker-cell-in-view.ant-picker-cell-range-end::before {
+  background: transparent !important;
+}
+.ant-picker-dropdown .ant-picker-cell-in-view.ant-picker-cell-range-start .ant-picker-cell-inner,
+.ant-picker-dropdown .ant-picker-cell-in-view.ant-picker-cell-range-end .ant-picker-cell-inner {
+  background: #4f46e5 !important;
+  color: #fff !important;
+  font-weight: 700;
+}
+
+
+/* ==================== 快速回测基础配置下拉框（与输入框/日期框统一：42px 高 / 12px 圆角） ==================== */
+.qm-config-select.ant-select {
+  width: 100%;
+  height: 42px;
+}
+.qm-config-select .ant-select-selector {
+  height: 42px !important;
+  padding: 0 12px !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 12px !important;
+  background: #f8fafc !important;
+  box-shadow: none !important;
+  font-family: var(--font-secondary);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.qm-config-select:hover .ant-select-selector {
+  border-color: #cbd5e1 !important;
+}
+.qm-config-select.ant-select-focused .ant-select-selector {
+  border-color: #818cf8 !important;
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.12) !important;
+}
+.qm-config-select .ant-select-selection-item,
+.qm-config-select .ant-select-selection-placeholder {
+  line-height: 40px !important;
+  font-size: 14px;
+  color: #0f172a;
+}
+.qm-config-select .ant-select-arrow {
+  color: #64748b;
+  font-size: 12px;
+}
+.qm-config-select.qm-select-compact.ant-select {
+  height: 36px;
+}
+.qm-config-select.qm-select-compact .ant-select-selector {
+  height: 36px !important;
+  padding: 0 10px !important;
+  border-radius: 10px !important;
+}
+.qm-config-select.qm-select-compact .ant-select-selection-item,
+.qm-config-select.qm-select-compact .ant-select-selection-placeholder {
+  line-height: 34px !important;
+  font-size: 12px;
+}
+.qm-config-select.qm-select-compact .ant-select-arrow {
+  font-size: 10px;
+}
+/* 紧凑型系统日期选择器（侧栏/筛选等小控件区域） */
+.qm-date-picker.qm-date-compact.ant-picker {
+  width: 100%;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 10px;
+}
+.qm-date-picker.qm-date-compact .ant-picker-input > input {
+  font-size: 12px;
+}
+.ant-select-dropdown.ant-select-dropdown {
+  padding: 4px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+  background: #fff;
+}
+.ant-select-dropdown .ant-select-item {
+  min-height: 34px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #334155;
+  font-family: var(--font-secondary);
+}
+.ant-select-dropdown .ant-select-item-option-active:not(.ant-select-item-option-disabled) {
+  background: #eef2ff;
+  color: #4338ca;
+}
+.ant-select-dropdown .ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
+  background: #eef2ff;
+  color: #4f46e5;
+  font-weight: 700;
+}
+
+/* ==================== 管理后台统一控件（紧凑输入框 / 按钮圆角与对齐） ==================== */
+.qm-input-compact.ant-input,
+.qm-input-compact.ant-input-affix-wrapper {
+  height: 36px !important;
+  padding: 0 10px !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 10px !important;
+  background: #f8fafc !important;
+  font-size: 12px !important;
+  font-family: var(--font-secondary);
+  box-shadow: none !important;
+}
+.qm-input-compact.ant-input {
+  line-height: 34px !important;
+}
+.qm-input-compact.ant-input-affix-wrapper > .ant-input {
+  height: auto !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  font-size: 12px !important;
+  line-height: normal !important;
+  box-shadow: none !important;
+}
+.qm-input-compact.ant-input:hover,
+.qm-input-compact.ant-input-affix-wrapper:hover {
+  border-color: #cbd5e1 !important;
+}
+.qm-input-compact.ant-input:focus,
+.qm-input-compact.ant-input-affix-wrapper-focused {
+  border-color: #818cf8 !important;
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.12) !important;
+}
+.qm-input-compact .ant-input-clear-icon {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+/* 管理后台范围内按钮统一四角圆角，图标/文字居中，消除组合按钮直角 */
+.qm-admin-scope .ant-btn:not(.ant-btn-round):not(.ant-btn-circle):not(.rounded-full) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+}
+.qm-admin-scope .ant-btn-sm:not(.ant-btn-round):not(.ant-btn-circle):not(.rounded-full) {
+  border-radius: 8px;
+}
+
+/* ==================== 全站输入框系统化（输入框 / 数字输入 / 文本域） ==================== */
+/* 原生表单控件：覆盖 @tailwindcss/forms 的 gray-500 默认边框，统一为系统浅灰；
+   单独指定了边框色工具类的控件（如错误态）仍由工具类生效。 */
+@layer base {
+  [type='text'],
+  input:where(:not([type])),
+  [type='email'],
+  [type='url'],
+  [type='password'],
+  [type='number'],
+  [type='date'],
+  [type='datetime-local'],
+  [type='month'],
+  [type='search'],
+  [type='tel'],
+  [type='time'],
+  [type='week'],
+  textarea,
+  select {
+    border-color: #e2e8f0;
+  }
+  [type='text']:focus,
+  input:where(:not([type])):focus,
+  [type='email']:focus,
+  [type='url']:focus,
+  [type='password']:focus,
+  [type='number']:focus,
+  [type='date']:focus,
+  [type='datetime-local']:focus,
+  [type='month']:focus,
+  [type='search']:focus,
+  [type='tel']:focus,
+  [type='time']:focus,
+  [type='week']:focus,
+  textarea:focus,
+  select:focus {
+    border-color: #818cf8;
+    --tw-ring-color: rgba(99, 102, 241, 0.25);
+    --tw-ring-shadow: 0 0 0 2px rgba(99, 102, 241, 0.12);
+  }
+}
+
+/* AntD 描边输入框：与系统下拉框/日期框一致（1px #e2e8f0、12px 圆角、#f8fafc 底、indigo 聚焦） */
+.ant-input.ant-input-outlined,
+.ant-input-affix-wrapper.ant-input-outlined,
+.ant-input-number.ant-input-number-outlined,
+.ant-input-number-affix-wrapper,
+textarea.ant-input.ant-input-outlined {
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background-color: #f8fafc;
+  color: #0f172a;
+  box-shadow: none;
+  font-family: var(--font-secondary);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.ant-input.ant-input-outlined:hover,
+.ant-input-affix-wrapper.ant-input-outlined:hover,
+.ant-input-number.ant-input-number-outlined:hover,
+.ant-input-number-affix-wrapper:hover,
+textarea.ant-input.ant-input-outlined:hover {
+  border-color: #cbd5e1;
+}
+.ant-input.ant-input-outlined:focus,
+.ant-input.ant-input-outlined-focused,
+.ant-input-affix-wrapper.ant-input-outlined-focused,
+.ant-input-affix-wrapper.ant-input-outlined:focus-within,
+.ant-input-number.ant-input-number-outlined-focused,
+.ant-input-number.ant-input-number-outlined:focus-within,
+textarea.ant-input.ant-input-outlined:focus {
+  border-color: #818cf8;
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.12);
+}
+/* 内层真实 input 不重复绘制边框/底色（affix 包裹、InputNumber） */
+.ant-input-affix-wrapper > .ant-input,
+.ant-input-number .ant-input-number-input {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+.ant-input.ant-input-outlined::placeholder,
+.ant-input-affix-wrapper .ant-input::placeholder,
+.ant-input-number .ant-input-number-input::placeholder,
+textarea.ant-input.ant-input-outlined::placeholder {
+  color: #94a3b8;
+}
+.ant-input.ant-input-outlined.ant-input-sm,
+.ant-input-affix-wrapper.ant-input-outlined.ant-input-affix-wrapper-sm,
+.ant-input-number.ant-input-number-outlined.ant-input-number-sm,
+.ant-picker-small.ant-picker-outlined {
+  border-radius: 10px;
+}
+.ant-input-clear-icon,
+.ant-input-prefix,
+.ant-input-suffix,
+.ant-input-number-handler-wrap {
+  color: #94a3b8;
+}
+.ant-input-affix-wrapper-focused .ant-input-prefix,
+.ant-input-affix-wrapper:focus-within .ant-input-prefix,
+.ant-input-affix-wrapper-focused .ant-input-suffix,
+.ant-input-affix-wrapper:focus-within .ant-input-suffix {
+  color: #4f46e5;
+}
+/* 输入框搜索/组合按钮保持系统圆角与主色 */
+.ant-input-search .ant-input-group-addon .ant-btn {
+  border-radius: 0 12px 12px 0;
+  border-color: #e2e8f0;
+  background: #f8fafc;
+  color: #4f46e5;
+}
+.ant-input-search .ant-input-group-addon .ant-btn:hover {
+  border-color: #c7d2fe;
+  background: #eef2ff;
+  color: #4338ca;
+}
+
+/* AntD 分页快跳输入框与系统紧凑输入框统一 */
+.ant-pagination-options-quick-jumper input {
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 8px !important;
+  background: #f8fafc !important;
+  color: #0f172a;
+  box-shadow: none !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.ant-pagination-options-quick-jumper input:hover {
+  border-color: #cbd5e1 !important;
+}
+.ant-pagination-options-quick-jumper input:focus {
+  border-color: #818cf8 !important;
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.12) !important;
+}
+
+/* 通用隐藏滚动条工具类：用于已提供翻页按钮等替代导航的横向滚动容器 */
+.qm-scrollbar-hidden {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+.qm-scrollbar-hidden::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+/* AntD 5.29+ 为表格（scrollbar-color）、Splitter/日期面板（scrollbar-width: thin）等设置了标准滚动条属性。
+   标准属性一旦为非初始值，::-webkit-scrollbar 系统全局样式即对该元素整体失效（滑轨变粗、带箭头）。
+   这里全局重置为初始值以恢复统一 4px 系统滚动条；.qm-scrollbar-hidden 因选择器特异性更高仍可正常隐藏 */
+* {
+  scrollbar-width: auto !important;
+  scrollbar-color: auto !important;
 }

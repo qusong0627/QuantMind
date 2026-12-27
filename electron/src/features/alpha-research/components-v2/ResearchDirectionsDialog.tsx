@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { isAxiosError } from 'axios';
 import { Loader2, WandSparkles, X } from 'lucide-react';
+import { Select } from 'antd';
 import { getSessionGeneration, registerSessionReset } from '../../../store/sessionBoundary';
 import type { TaskConfig } from '../types-v2';
 import { UNIVERSE_LABELS } from '../services-v2/api';
@@ -198,7 +199,7 @@ export const ResearchDirectionsDialog: React.FC<ResearchDirectionsDialogProps> =
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-4">
-            <label className="text-xs text-slate-600">假设卡数量 <select value={maxCards} disabled={Boolean(busy) || frozen} onChange={(event) => setMaxCards(Number(event.target.value))} className="ml-2 rounded-lg border border-slate-200 p-1.5">{[3, 6, 10].map((count) => <option key={count} value={count}>{count}</option>)}</select></label>
+            <label className="inline-flex items-center text-xs text-slate-600">假设卡数量 <Select value={maxCards} disabled={Boolean(busy) || frozen} onChange={(value) => setMaxCards(Number(value))} className="qm-config-select qm-select-compact" popupClassName="qm-select-popup" popupMatchSelectWidth={false} style={{ width: 72, marginLeft: 8 }} options={[3, 6, 10].map((count) => ({ value: count, label: String(count) }))} /></label>
             <label className="text-xs text-slate-600">每个方向演化轮数 <input type="number" min={1} max={20} value={rounds} disabled={Boolean(busy) || frozen} onChange={(event) => setRounds(Number(event.target.value))} className="ml-2 w-16 rounded-lg border border-slate-200 p-1.5" /></label>
             <button type="button" onClick={() => void decompose()} disabled={Boolean(busy) || frozen || !direction.trim()} className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 disabled:opacity-40">{busy === 'decompose' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <WandSparkles className="h-3.5 w-3.5" />}{cards.length ? '重新拆解' : '拆解为假设卡'}</button>
           </div>
@@ -208,7 +209,7 @@ export const ResearchDirectionsDialog: React.FC<ResearchDirectionsDialogProps> =
             <div key={index} className="rounded-xl border border-slate-200 p-3">
               <label className="flex items-center gap-2 text-xs font-semibold"><input type="checkbox" checked={card.selected} disabled={Boolean(busy) || frozen} onChange={(event) => editCard(index, { selected: event.target.checked })} />{index + 1}. {card.title}</label>
               <textarea rows={5} value={card.text} maxLength={20_000} disabled={Boolean(busy) || frozen} onChange={(event) => editCard(index, { text: event.target.value })} className="mt-2 w-full rounded-lg border border-slate-200 p-2 text-xs disabled:bg-slate-50" />
-              {selectedParents.length > 0 && <label className="text-xs text-slate-600">本方向父因子 <select value={card.seedFactorId ?? ''} disabled={Boolean(busy) || frozen} onChange={(event) => editCard(index, { seedFactorId: event.target.value || null })} className="ml-2 max-w-full rounded-lg border border-slate-200 p-1.5"><option value="">不指定父因子</option>{parents.filter((parent) => selectedParents.includes(parent.factor_id)).map((parent) => <option key={parent.factor_id} value={parent.factor_id}>{parent.factor_name}</option>)}</select></label>}
+              {selectedParents.length > 0 && <label className="inline-flex items-center text-xs text-slate-600">本方向父因子 <Select value={card.seedFactorId ?? ''} disabled={Boolean(busy) || frozen} onChange={(value) => editCard(index, { seedFactorId: value || null })} className="qm-config-select qm-select-compact" popupClassName="qm-select-popup" popupMatchSelectWidth={false} style={{ width: 180, maxWidth: '100%', marginLeft: 8 }} options={[{ value: '', label: '不指定父因子' }, ...parents.filter((parent) => selectedParents.includes(parent.factor_id)).map((parent) => ({ value: parent.factor_id, label: parent.factor_name }))]} /></label>}
             </div>
           ))}
           {receipt && (

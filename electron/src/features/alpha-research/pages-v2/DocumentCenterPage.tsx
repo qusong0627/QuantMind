@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Input, Modal } from 'antd';
+import { Input, Modal, Select } from 'antd';
 import { AlertCircle, Download, Eye, FileText, Pencil, RefreshCw, Save, Trash2, UploadCloud, WandSparkles, CircleStop, Play } from 'lucide-react';
 import { useAppSelector } from '../../../store';
 import { getSessionGeneration, registerSessionReset } from '../../../store/sessionBoundary';
@@ -660,10 +660,15 @@ export const DocumentCenterPage: React.FC<{ hideHeader?: boolean; refreshToken?:
           <CardHeader><CardTitle className="text-sm">整理文档 · {organizeTarget.filename}</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             <label className="block text-xs">整理口径
-              <select className="mt-1 w-full rounded-md border border-border bg-background p-2" value={organizeKind} onChange={(event) => setOrganizeKind(event.target.value as 'free' | 'paper')}>
-                <option value="free">自由挖掘简报</option>
-                <option value="paper">论文复现卡</option>
-              </select>
+              <Select
+                className="mt-1 w-full qm-config-select"
+                value={organizeKind}
+                onChange={(value) => setOrganizeKind(value as 'free' | 'paper')}
+                options={[
+                  { value: 'free', label: '自由挖掘简报' },
+                  { value: 'paper', label: '论文复现卡' },
+                ]}
+              />
             </label>
             <label className="block text-xs">补充要求（可选）
               <textarea className="mt-1 min-h-20 w-full rounded-md border border-border bg-background p-2" maxLength={2000} value={organizeExtra} onChange={(event) => setOrganizeExtra(event.target.value)} placeholder="例如：关注 A 股日频数据和可验证的价量信号" />
@@ -771,21 +776,23 @@ export const DocumentCenterPage: React.FC<{ hideHeader?: boolean; refreshToken?:
                     </div>
                     {selectedSeedIds.length > 0 && (
                       <label className="mt-2 block text-xs">变异父本
-                        <select
-                          className="mt-1 w-full rounded-md border border-border bg-background p-2"
+                        <Select
+                          className="mt-1 w-full qm-config-select"
                           value={directionSeedIds[index] || ''}
                           disabled={!!busyId}
-                          onChange={(event) => {
-                            setDirectionSeedIds(directionSeedIds.map((id, itemIndex) => itemIndex === index ? event.target.value || null : id));
+                          onChange={(value) => {
+                            setDirectionSeedIds(directionSeedIds.map((id, itemIndex) => itemIndex === index ? value || null : id));
                             setDirectionBatchId(null);
                             setDirectionBatchReceipt(null);
                           }}
-                        >
-                          <option value="">不关联父本</option>
-                          {seedCandidates.filter((entry) => selectedSeedIds.includes(entry.factor_id)).map((entry) => (
-                            <option key={entry.factor_id} value={entry.factor_id}>{entry.factor_name || entry.factor_id}</option>
-                          ))}
-                        </select>
+                          options={[
+                            { value: '', label: '不关联父本' },
+                            ...seedCandidates.filter((entry) => selectedSeedIds.includes(entry.factor_id)).map((entry) => ({
+                              value: entry.factor_id,
+                              label: entry.factor_name || entry.factor_id,
+                            })),
+                          ]}
+                        />
                       </label>
                     )}
                   </div>

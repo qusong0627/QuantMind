@@ -1,4 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { DatePicker, Select } from 'antd';
+import dayjs from 'dayjs';
 import { Send, Square, Compass, WandSparkles, BookOpen, CalendarDays, ChevronDown, Loader2 } from 'lucide-react';
 import { useAppSelector } from '../../../store';
 import { getSessionGeneration, registerSessionReset } from '../../../store/sessionBoundary';
@@ -245,22 +247,24 @@ export const ChatInput: React.FC<ChatInputProps> = ({
           </div>
           <label className="flex min-w-0 max-w-full items-center gap-2 text-xs text-slate-500">
             <span className="shrink-0">股票池</span>
-            <select
+            <Select
               aria-label="选择因子挖掘的股票池"
               value={universe}
-              onChange={(e) => setUniverse(e.target.value as UniverseId)}
+              onChange={(value) => setUniverse(value as UniverseId)}
               disabled={isRunning}
-              className="min-w-0 max-w-52 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-200 disabled:opacity-40"
+              className="qm-config-select"
+              style={{ width: 200, minWidth: 0 }}
               title="选择因子挖掘的股票池"
-            >
-              {universes.length > 0
-                ? universes.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.isSystem === false ? '★ ' : ''}{u.name}{u.stockCount > 0 ? ` (${u.stockCount})` : ''}
-                    </option>
-                  ))
-                : <option value={universe}>{universe === 'all_a' ? '全部A股' : universe === 'csi500' ? '中证500' : universe === 'csi300' ? '沪深300' : universe}</option>}
-            </select>
+              options={universes.length > 0
+                ? universes.map((u) => ({
+                    value: u.id,
+                    label: `${u.isSystem === false ? '★ ' : ''}${u.name}${u.stockCount > 0 ? ` (${u.stockCount})` : ''}`,
+                  }))
+                : [{
+                    value: universe,
+                    label: universe === 'all_a' ? '全部A股' : universe === 'csi500' ? '中证500' : universe === 'csi300' ? '沪深300' : universe,
+                  }]}
+            />
             <span className="shrink-0 rounded-md bg-indigo-50 px-2 py-1 text-[11px] font-medium text-indigo-600">A股</span>
           </label>
           {!algorithmsReady && isAuthenticated && (
@@ -367,17 +371,45 @@ export const ChatInput: React.FC<ChatInputProps> = ({
               <fieldset className="min-w-0">
                 <legend className="mb-2 text-xs font-medium text-slate-600">挖掘区间{algorithm === 'statistical' ? '（必填）' : '（可选）'}</legend>
                 <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 text-xs text-slate-400">
-                  <input aria-label={`${algorithm === 'statistical' ? '统计' : 'RD-Agent'}挖掘开始日期`} type="date" value={miningStart} onChange={(event) => setMiningStart(event.target.value)} disabled={isRunning} className="w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:opacity-50" />
+                  <DatePicker
+                    aria-label={`${algorithm === 'statistical' ? '统计' : 'RD-Agent'}挖掘开始日期`}
+                    value={miningStart ? dayjs(miningStart) : null}
+                    onChange={(d) => setMiningStart(d ? d.format('YYYY-MM-DD') : '')}
+                    disabled={isRunning}
+                    placeholder="开始日期"
+                    className="w-full qm-date-picker"
+                  />
                   <span>至</span>
-                  <input aria-label={`${algorithm === 'statistical' ? '统计' : 'RD-Agent'}挖掘结束日期`} type="date" value={miningEnd} onChange={(event) => setMiningEnd(event.target.value)} disabled={isRunning} className="w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:opacity-50" />
+                  <DatePicker
+                    aria-label={`${algorithm === 'statistical' ? '统计' : 'RD-Agent'}挖掘结束日期`}
+                    value={miningEnd ? dayjs(miningEnd) : null}
+                    onChange={(d) => setMiningEnd(d ? d.format('YYYY-MM-DD') : '')}
+                    disabled={isRunning}
+                    placeholder="结束日期"
+                    className="w-full qm-date-picker"
+                  />
                 </div>
               </fieldset>
               <fieldset className="min-w-0">
                 <legend className="mb-2 text-xs font-medium text-slate-600">样本外检验 OOS（可选）</legend>
                 <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 text-xs text-slate-400">
-                  <input aria-label={`${algorithm === 'statistical' ? '统计' : 'RD-Agent'}验证开始日期`} type="date" value={validStart} onChange={(event) => setValidStart(event.target.value)} disabled={isRunning} className="w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:opacity-50" />
+                  <DatePicker
+                    aria-label={`${algorithm === 'statistical' ? '统计' : 'RD-Agent'}验证开始日期`}
+                    value={validStart ? dayjs(validStart) : null}
+                    onChange={(d) => setValidStart(d ? d.format('YYYY-MM-DD') : '')}
+                    disabled={isRunning}
+                    placeholder="开始日期"
+                    className="w-full qm-date-picker"
+                  />
                   <span>至</span>
-                  <input aria-label={`${algorithm === 'statistical' ? '统计' : 'RD-Agent'}验证结束日期`} type="date" value={validEnd} onChange={(event) => setValidEnd(event.target.value)} disabled={isRunning} className="w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:opacity-50" />
+                  <DatePicker
+                    aria-label={`${algorithm === 'statistical' ? '统计' : 'RD-Agent'}验证结束日期`}
+                    value={validEnd ? dayjs(validEnd) : null}
+                    onChange={(d) => setValidEnd(d ? d.format('YYYY-MM-DD') : '')}
+                    disabled={isRunning}
+                    placeholder="结束日期"
+                    className="w-full qm-date-picker"
+                  />
                 </div>
               </fieldset>
             </div>

@@ -96,7 +96,7 @@ export const TrainingTargetConfig: React.FC<TrainingTargetConfigProps> = ({
             <Select
               value={target.mode}
               onChange={(value) => onTargetChange({ ...target, mode: value as TargetMode })}
-              className="w-full"
+              className="w-full qm-config-select"
               options={[
                 { label: '回归目标（未来收益率）', value: 'return' },
                 { label: '分类目标（涨跌方向）', value: 'classification' },
@@ -295,7 +295,7 @@ export const TrainingTargetConfig: React.FC<TrainingTargetConfigProps> = ({
                 <RangePicker
                   value={range as [Dayjs, Dayjs]}
                   onChange={(values) => handleRangeChange(item.key, values)}
-                  className="mt-3 w-full rounded-xl border-slate-200 shadow-sm"
+                  className="mt-3 w-full qm-date-picker qm-range-picker"
                   allowClear={false}
                   placeholder={['开始日期', '结束日期']}
                   disabledDate={(current) => {

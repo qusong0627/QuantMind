@@ -73,10 +73,10 @@ export const AdminFinbertModel: React.FC = () => {
           </Text>
         </div>
         <Space>
-          <Button icon={<FileTextOutlined />} onClick={() => setGuideOpen(true)} style={{ borderRadius: 6 }}>
+          <Button icon={<FileTextOutlined />} onClick={() => setGuideOpen(true)}>
             完整部署指南
           </Button>
-          <Button icon={<ReloadOutlined />} onClick={loadFinbertStatus} style={{ borderRadius: 6 }}>
+          <Button icon={<ReloadOutlined />} onClick={loadFinbertStatus}>
             重新探测
           </Button>
         </Space>

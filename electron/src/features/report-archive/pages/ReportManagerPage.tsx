@@ -23,7 +23,8 @@ import {
   Search,
 } from 'lucide-react';
 import PdfPreview from '../components/PdfPreview';
-import { Modal } from 'antd';
+import { DatePicker, Modal, Select } from 'antd';
+import dayjs from 'dayjs';
 import { SERVICE_URLS } from '../../../config/services';
 
 // 用前端配置的服务器地址（桌面端设置 / 环境变量），不走 vite 代理，随用户配置 IP 变化
@@ -541,24 +542,40 @@ const ReportManagerPage: React.FC<ReportManagerPageProps> = ({
                 placeholder="搜索股票名 / 代码 / 文件名"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                style={{ width: '100%', boxSizing: 'border-box', border: '1px solid #e2e8f0', borderRadius: 7, padding: '5px 8px 5px 26px', fontSize: 11, outline: 'none' }}
+                style={{ width: '100%', boxSizing: 'border-box', height: 36, border: '1px solid #e2e8f0', borderRadius: 10, background: '#f8fafc', padding: '5px 8px 5px 26px', fontSize: 12, color: '#0f172a', outline: 'none' }}
               />
             </div>
-            <select
+            <Select
               aria-label="报告类型"
               value={kindFilter}
-              onChange={(e) => setKindFilter(e.target.value)}
-              style={{ width: '100%', marginTop: 6, border: '1px solid #e2e8f0', borderRadius: 7, padding: '4px 6px', fontSize: 11, background: '#fff' }}
-            >
-              <option value="all">全部类型</option>
-              {allKinds.map((k) => (
-                <option key={k} value={k}>{k}</option>
-              ))}
-            </select>
+              onChange={(value) => setKindFilter(value)}
+              className="qm-config-select qm-select-compact w-full"
+              popupClassName="qm-select-popup"
+              style={{ marginTop: 6 }}
+              options={[{ value: 'all', label: '全部类型' }, ...allKinds.map((k) => ({ value: k, label: k }))]}
+            />
             <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 6 }}>
-              <input type="date" aria-label="开始日期" value={dateStart} onChange={(e) => setDateStart(e.target.value)} style={{ flex: 1, minWidth: 0, border: '1px solid #e2e8f0', borderRadius: 7, padding: '3px 4px', fontSize: 10.5 }} />
+              <DatePicker
+                value={dateStart ? dayjs(dateStart) : null}
+                onChange={(d) => setDateStart(d ? d.format('YYYY-MM-DD') : '')}
+                className="qm-date-picker qm-date-compact"
+                popupClassName="qm-date-popup"
+                format="YYYY-MM-DD"
+                placeholder="开始日期"
+                allowClear={false}
+                style={{ flex: 1, minWidth: 0, width: 'auto' }}
+              />
               <span style={{ fontSize: 10, color: '#94a3b8' }}>至</span>
-              <input type="date" aria-label="结束日期" value={dateEnd} onChange={(e) => setDateEnd(e.target.value)} style={{ flex: 1, minWidth: 0, border: '1px solid #e2e8f0', borderRadius: 7, padding: '3px 4px', fontSize: 10.5 }} />
+              <DatePicker
+                value={dateEnd ? dayjs(dateEnd) : null}
+                onChange={(d) => setDateEnd(d ? d.format('YYYY-MM-DD') : '')}
+                className="qm-date-picker qm-date-compact"
+                popupClassName="qm-date-popup"
+                format="YYYY-MM-DD"
+                placeholder="结束日期"
+                allowClear={false}
+                style={{ flex: 1, minWidth: 0, width: 'auto' }}
+              />
             </div>
             {filtering && (
               <button

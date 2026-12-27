@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { DatePicker } from 'antd';
+import dayjs from 'dayjs';
 import { getSessionGeneration, registerSessionReset } from '../../../store/sessionBoundary';
 import { getRecoveryHistory, getRecoveryJob, submitFactorRecovery, type RecoverySubmission, type RecoveryAttempt } from '../services-v2/factorRecoveryApi';
 import { cancelFactorJob, type FactorJob } from '../services-v2/factorJobsApi';
@@ -95,7 +97,7 @@ export const FactorRecoveryDialog: React.FC<{
       <div className="flex justify-between"><h3 className="font-semibold">补码并评估 · {factors.length} 个本人因子</h3><button type="button" onClick={() => { onChanged(); onClose(); }} aria-label="关闭代码恢复"><X className="h-4 w-4" /></button></div>
       <p className="text-sm text-muted-foreground">缺码因子会调用系统 AI，最多两次生成尝试，并保存为新的代码版本后运行沙箱评估。它是按公式重新实现，不能视为找回历史原代码。已有代码只评估；连续三个因子失败后停止批次。</p>
       <ul className="max-h-32 overflow-auto text-sm list-disc pl-5">{factors.map((factor) => <li key={factor.factorId}>{factor.factorName}</li>)}</ul>
-      <div className="grid gap-2 sm:grid-cols-3 text-xs"><label>股票池<input className="block w-full border rounded p-2 bg-background" value={selectedUniverse} disabled={locked} onChange={(event) => setSelectedUniverse(event.target.value)} /></label><label>开始日期（留空用默认）<input type="date" className="block w-full border rounded p-2 bg-background" value={start} disabled={locked} onChange={(event) => setStart(event.target.value)} /></label><label>结束日期（留空用默认）<input type="date" className="block w-full border rounded p-2 bg-background" value={end} disabled={locked} onChange={(event) => setEnd(event.target.value)} /></label></div>
+      <div className="grid gap-2 sm:grid-cols-3 text-xs"><label>股票池<input className="block w-full border rounded p-2 bg-background" value={selectedUniverse} disabled={locked} onChange={(event) => setSelectedUniverse(event.target.value)} /></label><label>开始日期（留空用默认）<DatePicker className="w-full qm-date-picker" value={start ? dayjs(start) : null} disabled={locked} placeholder="开始日期" onChange={(d) => setStart(d ? d.format('YYYY-MM-DD') : '')} /></label><label>结束日期（留空用默认）<DatePicker className="w-full qm-date-picker" value={end ? dayjs(end) : null} disabled={locked} placeholder="结束日期" onChange={(d) => setEnd(d ? d.format('YYYY-MM-DD') : '')} disabledDate={(current) => Boolean(start && current && current.format('YYYY-MM-DD') < start)} /></label></div>
       {!job && <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />我确认恢复上述因子，并同意缺码时调用系统 AI；已保存代码不会因停止或评估失败而撤回。</label>}
       {error && <p className="text-sm text-destructive">{error}</p>}
       {job ? <div className="text-sm space-y-2"><p>作业 {job.job_id} · {job.status}</p><p>{String(job.progress_snapshot?.stage || '')}</p>{job.result_snapshot && <p>评估成功 {String(job.result_snapshot.completed ?? 0)} · 失败 {String(job.result_snapshot.failed ?? 0)} · 未处理 {Array.isArray(job.result_snapshot.unprocessed) ? job.result_snapshot.unprocessed.length : 0}</p>}{job.error_message && <p className="text-destructive">{job.error_message}</p>}{active && <Button disabled={busy || job.status === 'stopping'} onClick={() => void stop()}>停止恢复作业</Button>}</div>

@@ -794,6 +794,7 @@ const AdminStockPool: React.FC = () => {
                                     >
                                         <Select
                                             allowClear
+                                            className="qm-config-select qm-select-compact"
                                             placeholder="市场"
                                             style={{ width: 120 }}
                                             value={filters.market}
@@ -802,6 +803,7 @@ const AdminStockPool: React.FC = () => {
                                         />
                                         <Select
                                             allowClear
+                                            className="qm-config-select qm-select-compact"
                                             placeholder="类型"
                                             style={{ width: 150 }}
                                             value={filters.pool_type}
@@ -810,6 +812,7 @@ const AdminStockPool: React.FC = () => {
                                         />
                                         <Select
                                             allowClear
+                                            className="qm-config-select qm-select-compact"
                                             placeholder="状态"
                                             style={{ width: 120 }}
                                             value={filters.status}
@@ -817,7 +820,7 @@ const AdminStockPool: React.FC = () => {
                                             options={(meta?.statuses || []).map((s) => ({ value: s, label: s }))}
                                         />
                                         <Input
-                                            className="stock-pool-search"
+                                            className="stock-pool-search qm-input-compact"
                                             placeholder="代码 / 名称（回车搜索）"
                                             style={{ width: 220 }}
                                             allowClear
@@ -1372,25 +1375,24 @@ const AdminStockPool: React.FC = () => {
                         <Text code className="text-xs">file:/path/x.txt</Text>、<Text code className="text-xs">all</Text>。
                     </Text>
                 </div>
-                <Space.Compact style={{ width: '100%' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <Input
                         value={resolveRef}
                         onChange={(e) => setResolveRef(e.target.value)}
                         placeholder="pool:csi300"
                         onPressEnter={handleResolve}
-                        className="rounded-l-xl"
-                        style={{ height: 40, fontSize: 13 }}
+                        className="qm-input-compact"
+                        style={{ flex: 1, height: 36 }}
                     />
                     <Button
                         type="primary"
                         loading={resolving}
                         onClick={handleResolve}
-                        className="rounded-r-xl font-bold"
-                        style={{ height: 40, padding: '0 20px' }}
+                        style={{ height: 36, padding: '0 18px', fontWeight: 700 }}
                     >
                         解析
                     </Button>
-                </Space.Compact>
+                </div>
 
                 {resolveResult && (
                     <div className="mt-4 space-y-3">

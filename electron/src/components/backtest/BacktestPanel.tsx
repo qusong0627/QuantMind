@@ -4,6 +4,8 @@
  */
 
 import React, { useState } from 'react';
+import { DatePicker } from 'antd';
+import dayjs from 'dayjs';
 import type { Strategy, BacktestConfig, BacktestResult, OHLCV } from '../../types/backtest';
 import { BacktestEngine } from '../../services/backtest';
 import { StrategyEditor } from './StrategyEditor';
@@ -111,18 +113,24 @@ export const BacktestPanel: React.FC = () => {
           </div>
           <div className="config-item">
             <label>开始日期</label>
-            <input
-              type="date"
-              value={config.startDate ? new Date(config.startDate).toISOString().split('T')[0] : ''}
-              onChange={e => handleConfigChange('startDate', e.target.value)}
+            <DatePicker
+              value={config.startDate ? dayjs(config.startDate) : null}
+              onChange={d => handleConfigChange('startDate', d ? d.format('YYYY-MM-DD') : '')}
+              className="qm-date-picker w-full"
+              popupClassName="qm-date-popup"
+              format="YYYY-MM-DD"
+              allowClear={false}
             />
           </div>
           <div className="config-item">
             <label>结束日期</label>
-            <input
-              type="date"
-              value={config.endDate ? new Date(config.endDate).toISOString().split('T')[0] : ''}
-              onChange={e => handleConfigChange('endDate', e.target.value)}
+            <DatePicker
+              value={config.endDate ? dayjs(config.endDate) : null}
+              onChange={d => handleConfigChange('endDate', d ? d.format('YYYY-MM-DD') : '')}
+              className="qm-date-picker w-full"
+              popupClassName="qm-date-popup"
+              format="YYYY-MM-DD"
+              allowClear={false}
             />
           </div>
           <div className="config-item">

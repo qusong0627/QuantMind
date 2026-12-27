@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Play, Settings, AlertCircle } from 'lucide-react';
-import { DatePicker } from 'antd';
+import { DatePicker, Select } from 'antd';
 import dayjs from 'dayjs';
 import { BACKTEST_CONFIG } from '../../config/backtest';
 
@@ -241,15 +241,17 @@ export const ParameterGrid: React.FC<Props> = ({ onStartOptimization, isRunning,
           <label className="block text-sm font-medium text-slate-700 mb-2">
             优化目标指标
           </label>
-          <select
+          <Select
             value={metric}
-            onChange={(e) => setMetric(e.target.value as GridSearchConfig['metric'])}
+            onChange={(value) => setMetric(value as GridSearchConfig['metric'])}
             disabled={isRunning}
-            className="w-full px-3 py-2 border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
-          >
-            <option value="sharpe_ratio">夏普比率 (Sharpe Ratio)</option>
-            <option value="annual_return">年化收益率 (Annual Return)</option>
-          </select>
+            options={[
+              { value: 'sharpe_ratio', label: '夏普比率 (Sharpe Ratio)' },
+              { value: 'annual_return', label: '年化收益率 (Annual Return)' },
+            ]}
+            className="w-full qm-config-select"
+            popupClassName="qm-select-popup"
+          />
         </div>
         <div>
           <label className="block text-sm font-medium text-slate-700 mb-2">
@@ -308,8 +310,9 @@ export const ParameterGrid: React.FC<Props> = ({ onStartOptimization, isRunning,
             onChange={(dates) => dates && setDateRange([dates[0] as dayjs.Dayjs, dates[1] as dayjs.Dayjs])}
             disabled={isRunning}
             disabledDate={disabledDate}
-            className="w-full rounded-2xl"
-            style={{ padding: '8px 12px' }}
+            format="YYYY-MM-DD"
+            className="w-full qm-date-picker qm-range-picker"
+            classNames={{ popup: { root: 'qm-date-popup qm-range-popup' } }}
           />
           <p className="text-xs text-amber-700 mt-1">
             * 系统完整数据覆盖范围: {BACKTEST_CONFIG.QLIB.DATA_START} 至 {BACKTEST_CONFIG.QLIB.DATA_END}

@@ -4,6 +4,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { Select } from 'antd';
 import ReactECharts from 'echarts-for-react';
 import {
   Activity,
@@ -31,7 +32,7 @@ export const BacktestHistoryModule: React.FC = () => {
   const [selectedBacktest, setSelectedBacktest] = useState<BacktestResult | null>(null);
 
   return (
-    <div className="flex h-full min-h-0 flex-col p-4 pb-16">
+    <div className="flex h-full min-h-0 flex-col p-4 pb-9">
       <motion.div
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
@@ -300,10 +301,21 @@ export const BacktestDetailModal: React.FC<BacktestDetailModalProps> = ({
               {!detail.equity_curve?.length && <p className="text-slate-500 mb-4">此记录未保存权益曲线。</p>}
               <h3 className="text-lg font-bold text-slate-800 mb-3">成交记录 · {detail.trades?.length || 0} 笔</h3>
               <div className="flex gap-3 mb-3">
-                <input aria-label="搜索成交记录" placeholder="股票代码或交易日期" value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} className="border rounded-lg px-3 py-2 flex-1 min-w-0" />
-                <select aria-label="成交方向" value={side} onChange={(e) => { setSide(e.target.value); setPage(1); }} className="border rounded-lg px-3">
-                  <option value="all">全部买卖</option><option value="buy">买入</option><option value="sell">卖出</option>
-                </select>
+                <input aria-label="搜索成交记录" placeholder="股票代码或交易日期" value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} className="h-[42px] flex-1 min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 placeholder:text-slate-400 outline-none transition-colors focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/10" />
+                <div className="w-36 shrink-0">
+                  <Select
+                    aria-label="成交方向"
+                    value={side}
+                    onChange={(value) => { setSide(value); setPage(1); }}
+                    options={[
+                      { value: 'all', label: '全部买卖' },
+                      { value: 'buy', label: '买入' },
+                      { value: 'sell', label: '卖出' },
+                    ]}
+                    className="w-full qm-config-select"
+                    popupClassName="qm-select-popup"
+                  />
+                </div>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm whitespace-nowrap">

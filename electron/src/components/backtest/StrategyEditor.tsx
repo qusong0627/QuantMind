@@ -6,6 +6,7 @@
 import React, { useState, useRef } from 'react';
 import Editor from '@monaco-editor/react';
 import { AlertCircle } from 'lucide-react';
+import { Select } from 'antd';
 import { Strategy, StrategyParameter } from '../../types/backtest';
 import { getAllStrategyTemplates } from '../../services/backtest';
 
@@ -121,15 +122,14 @@ export const StrategyEditor: React.FC<StrategyEditorProps> = ({
         </div>
 
         <div className="editor-actions">
-          <select
-            onChange={e => handleLoadTemplate(e.target.value)}
-            className="template-select"
-          >
-            <option value="">选择模板...</option>
-            {getAllStrategyTemplates().map(t => (
-              <option key={t.name} value={t.name}>{t.name}</option>
-            ))}
-          </select>
+          <Select
+            placeholder="选择模板..."
+            onChange={(value) => handleLoadTemplate(value)}
+            className="qm-config-select qm-select-compact template-select"
+            popupClassName="qm-select-popup"
+            popupMatchSelectWidth={false}
+            options={getAllStrategyTemplates().map(t => ({ value: t.name, label: t.name }))}
+          />
 
           <button onClick={handleTest} className="btn-test">
             测试策略
@@ -247,15 +247,19 @@ export const StrategyEditor: React.FC<StrategyEditorProps> = ({
                       className="param-name"
                     />
 
-                    <select
+                    <Select
                       value={param.type}
-                      onChange={e => handleParameterChange(index, 'type', e.target.value)}
-                      className="param-type"
-                    >
-                      <option value="number">数字</option>
-                      <option value="string">字符串</option>
-                      <option value="boolean">布尔值</option>
-                    </select>
+                      onChange={(value) => handleParameterChange(index, 'type', value)}
+                      className="qm-config-select qm-select-compact param-type"
+                      popupClassName="qm-select-popup"
+                      popupMatchSelectWidth={false}
+                      style={{ width: 96 }}
+                      options={[
+                        { value: 'number', label: '数字' },
+                        { value: 'string', label: '字符串' },
+                        { value: 'boolean', label: '布尔值' },
+                      ]}
+                    />
 
                     {param.type === 'number' && (
                       <>
