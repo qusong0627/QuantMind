@@ -714,6 +714,75 @@ def _ensure_storage_quota_reconcile() -> None:
         logger.warning("存储配额启动对账失败（准入保持关闭，不影响启动）: %s", e)
 
 
+def _ensure_news_lexicon_seed():
+    """启动期确保新闻标签词典（finance_lexicon / stock_aliases / stocks）已导入。
+
+    全新部署时数据库为空，仅执行建表 SQL 不会灌入词表，导致新闻快讯全部为「中性」、
+    标签词典页 0 条。这里复用仓库内可复现的 seed 脚本做幂等自愈：
+      - import_sentiment_lexicon.py  51k 情绪词（本地 TSV，无网络）
+      - seed_event_categories.py     事件分类词
+      - seed_geo_entities.py         国家/地区/省份/城市/领导人/调研/部门
+      - seed_a_share_stocks.py       A股主表 + 别名 + 板块词 + 内置情感/事件词（本地 parquet 离线优先）
+    失败仅告警，不影响主流程启动。
+    """
+    import subprocess
+    import sys
+
+    if os.getenv("QM_NEWS_SEED_ON_STARTUP", "true").strip().lower() in {"0", "false", "no", "off"}:
+        logger.info("新闻词典启动自愈已跳过（QM_NEWS_SEED_ON_STARTUP）")
+        return
+    try:
+        import psycopg2
+
+        conn = psycopg2.connect(
+            host=os.getenv("DB_HOST", os.getenv("POSTGRES_HOST", "quantmind-db")),
+            port=int(os.getenv("DB_PORT", os.getenv("POSTGRES_PORT", "5432"))),
+            user=os.getenv("DB_USER", os.getenv("POSTGRES_USER", "quantmind")),
+            password=os.getenv("DB_PASSWORD", os.getenv("POSTGRES_PASSWORD", "quantmind2026")),
+            dbname=os.getenv("DB_NAME", os.getenv("POSTGRES_DB", "quantmind")),
+        )
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM finance_lexicon")
+            lex_n = int(cur.fetchone()[0] or 0)
+            cur.execute("SELECT COUNT(*) FROM stock_aliases")
+            alias_n = int(cur.fetchone()[0] or 0)
+            cur.execute("SELECT COUNT(*) FROM stocks")
+            stock_n = int(cur.fetchone()[0] or 0)
+        conn.close()
+        if lex_n >= 1000 and alias_n > 0 and stock_n > 0:
+            logger.info("新闻词典已就绪: lexicon=%d aliases=%d stocks=%d", lex_n, alias_n, stock_n)
+            return
+        logger.info(
+            "检测到新闻词典不完整(lexicon=%d aliases=%d stocks=%d)，开始自愈导入…",
+            lex_n, alias_n, stock_n,
+        )
+        script_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts")
+        scripts = []
+        if lex_n < 1000:
+            scripts += ["import_sentiment_lexicon.py", "seed_event_categories.py", "seed_geo_entities.py"]
+        if alias_n == 0 or stock_n == 0:
+            scripts.append("seed_a_share_stocks.py")
+        for name in scripts:
+            path = os.path.join(script_dir, name)
+            if not os.path.isfile(path):
+                logger.warning("新闻词典种子脚本不存在: %s", path)
+                continue
+            try:
+                r = subprocess.run(
+                    [sys.executable, path],
+                    capture_output=True, text=True, timeout=180,
+                    env={**os.environ, "PYTHONPATH": os.path.dirname(script_dir)},
+                )
+                if r.returncode == 0:
+                    logger.info("新闻词典种子完成: %s", name)
+                else:
+                    logger.warning("新闻词典种子失败 %s: %s", name, (r.stderr or r.stdout or "")[-300:])
+            except Exception as se:  # noqa: BLE001
+                logger.warning("新闻词典种子异常 %s: %s", name, se)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("新闻词典启动自愈失败（不影响启动）: %s", e)
+
+
 def main():
     """主入口"""
     # 启动前确保数据库表结构完整
@@ -724,6 +793,8 @@ def main():
     _ensure_stock_pool()
     # 启动期重建存储配额台账（幂等；失败时准入保持关闭）
     _ensure_storage_quota_reconcile()
+    # 启动期确保新闻情绪/标签词典已导入（幂等；失败不影响启动）
+    _ensure_news_lexicon_seed()
 
     service_mode = os.getenv("SERVICE_MODE", "all").lower().strip()
     ports = get_service_ports()

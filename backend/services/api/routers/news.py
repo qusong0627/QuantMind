@@ -1834,6 +1834,11 @@ async def admin_list_tags(
                 tuple(params) + (page_size, offset),
             )
             rows = cur.fetchall()
+            # 全局统计（不受分页/筛选影响），供管理页顶部概览卡片展示
+            cur.execute("SELECT kind, COUNT(*) FROM finance_lexicon GROUP BY kind")
+            kind_counts = {str(k): int(v) for k, v in cur.fetchall()}
+            cur.execute("SELECT COUNT(*) FROM finance_lexicon WHERE enabled = TRUE")
+            enabled_total = int(cur.fetchone()[0] or 0)
         items = [
             {
                 "id": r[0], "term": r[1], "kind": r[2], "event_tag": r[3],
@@ -1843,7 +1848,10 @@ async def admin_list_tags(
             }
             for r in rows
         ]
-        return {"items": items, "total": total, "page": page, "page_size": page_size}
+        return {
+            "items": items, "total": total, "page": page, "page_size": page_size,
+            "summary": {"enabled": enabled_total, "kind_counts": kind_counts},
+        }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"list tags failed: {e}")
 

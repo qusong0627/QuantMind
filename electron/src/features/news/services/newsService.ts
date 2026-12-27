@@ -315,7 +315,13 @@ class NewsService {
     event_tag?: string;
     kind?: string;
     keyword?: string;
-  } = {}): Promise<{ items: LexiconTag[]; total: number; page: number; page_size: number }> {
+  } = {}): Promise<{
+    items: LexiconTag[];
+    total: number;
+    page: number;
+    page_size: number;
+    summary?: { enabled: number; kind_counts: Record<string, number> };
+  }> {
     const r = await apiClient.get('/news/admin/tags', { params });
     return (r as any).data ?? (r as any);
   }

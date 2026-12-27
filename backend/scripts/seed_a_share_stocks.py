@@ -122,6 +122,77 @@ def fetch_stocks_baostock() -> list[dict]:
         bs.logout()
 
 
+# ---------- 本地证券主表（离线优先） ----------
+
+_LOCAL_INSTRUMENT_CANDIDATES = (
+    os.getenv("QM_INSTRUMENT_LIST", ""),
+    "/data/quantdb/2_base_sector/instrument_detail/instrument_list.parquet",
+    "/opt/quantmind/data/quantdb/2_base_sector/instrument_detail/instrument_list.parquet",
+)
+
+
+def _local_instrument_path():
+    for raw in _LOCAL_INSTRUMENT_CANDIDATES:
+        if raw and os.path.isfile(raw):
+            return raw
+    return None
+
+
+def fetch_stocks_local() -> list[dict]:
+    """从本地 QuantDB 证券主表 parquet 构建 A 股列表（无网络依赖）。"""
+    path = _local_instrument_path()
+    if not path:
+        return []
+    import re
+    import pandas as pd
+
+    df = pd.read_parquet(path)
+    if "Symbol" not in df.columns or "Name" not in df.columns:
+        return []
+    out: list[dict] = []
+    sym_re = re.compile(r"^\d{6}\.(SH|SZ|BJ)$")
+    for _, row in df.iterrows():
+        ticker = str(row.get("Symbol") or "").strip().upper()
+        if not sym_re.match(ticker):
+            continue
+        name = str(row.get("Name") or "").strip()
+        if not name:
+            continue
+        industry = ""
+        for col in ("sw_l1_name", "rs_hyname", "sw_l2_name"):
+            v = row.get(col)
+            if v is not None and str(v).strip() and str(v).strip().lower() != "nan":
+                industry = str(v).strip()
+                break
+        out.append({
+            "code": ticker.split(".")[0],
+            "ticker": ticker,
+            "name": name,
+            "exchange": _classify_exchange(ticker),
+            "industry": industry or None,
+            "industry_raw": industry or None,
+        })
+    return out
+
+
+def fetch_board_names_local(stocks: list[dict]) -> tuple[list[str], list[str]]:
+    """离线板块名：用证券主表的申万行业名兜底。"""
+    path = _local_instrument_path()
+    industries: set[str] = set()
+    if path:
+        import pandas as pd
+
+        df = pd.read_parquet(path)
+        for col in ("sw_l1_name", "sw_l2_name", "rs_hyname"):
+            if col in df.columns:
+                for v in df[col].dropna().astype(str):
+                    v = v.strip()
+                    if 1 < len(v) <= 20 and v.lower() != "nan":
+                        industries.add(v)
+    industries.update(s.get("industry") for s in stocks if s.get("industry"))
+    return sorted(industries), []
+
+
 # ---------- THS 行业 / 概念板块名称 ----------
 
 def fetch_board_names() -> tuple[list[str], list[str]]:
@@ -362,13 +433,30 @@ def upsert_builtin_lexicon(conn):
 def main():
     logger.info("=== 开始 A 股基础信息种子 ===")
 
-    stocks = fetch_stocks_baostock()
+    # 离线优先：本地 QuantDB 证券主表已包含全部 A 股代码/名称/行业，
+    # 不依赖 baostock / 同花顺外网接口（外网不可达时也能幂等重建词典）。
+    stocks = fetch_stocks_local()
+    source = "local_parquet"
     if not stocks:
-        logger.error("baostock 返回空，终止")
+        try:
+            stocks = fetch_stocks_baostock()
+            source = "baostock"
+        except Exception as e:
+            logger.warning("baostock 拉取失败: %s", e)
+            stocks = []
+    if not stocks:
+        logger.error("本地证券主表与 baostock 均无数据，终止")
         sys.exit(1)
-    logger.info("有效股票数: %d", len(stocks))
+    logger.info("有效股票数: %d (来源: %s)", len(stocks), source)
 
-    industries_ths, concepts_ths = fetch_board_names()
+    if source == "local_parquet":
+        industries_ths, concepts_ths = fetch_board_names_local(stocks)
+    else:
+        try:
+            industries_ths, concepts_ths = fetch_board_names()
+        except Exception as e:
+            logger.warning("THS 板块拉取失败，改用本地行业兜底: %s", e)
+            industries_ths, concepts_ths = fetch_board_names_local(stocks)
     stock_industries = {s["industry"] for s in stocks if s.get("industry")}
 
     with _conn() as conn:
