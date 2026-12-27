@@ -280,13 +280,55 @@ export const DecisionOverview: React.FC<DecisionOverviewProps> = ({
                     </section>
                 ) : (
                     <section className="flex min-h-fit flex-1 flex-col rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
-                        <div className="flex items-center gap-2">
-                            <span className={TAG}>EXPOSURE</span>
-                            <h3 className="text-sm font-bold leading-5 text-slate-800">决策仓位</h3>
+                        <div className="flex items-center justify-between gap-1.5">
+                            <div className="flex shrink-0 items-center gap-2">
+                                <span className={TAG}>EXPOSURE</span>
+                                <h3 className="shrink-0 text-sm font-bold leading-5 text-slate-800">决策仓位</h3>
+                            </div>
+                            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-bold leading-4 text-slate-400">
+                                待生成
+                            </span>
                         </div>
-                        <div className="mt-3 flex items-center justify-center gap-2 rounded-xl border border-dashed border-slate-200 py-10 text-xs text-slate-400">
-                            {loading && <Loader2 size={14} className="animate-spin text-indigo-500" />}
-                            {loading ? '正在生成预案…' : '暂无预案结果'}
+                        <div className="mt-3 flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-200 bg-slate-50/40 px-4 py-8 text-center">
+                            {loading ? (
+                                <Loader2 size={20} className="animate-spin text-indigo-500" />
+                            ) : (
+                                <ShieldCheck size={22} className="text-slate-300" strokeWidth={1.8} />
+                            )}
+                            <span className="text-xs font-bold text-slate-500">
+                                {loading ? '正在生成预案…' : '暂无裁决方案'}
+                            </span>
+                            <span className="max-w-[240px] text-[11px] leading-4 text-slate-400">
+                                {loading
+                                    ? '正在结合最新行情与推理批次计算仓位方案，请稍候'
+                                    : '尚未生成可评估的调仓预案：请确认已完成最新推理并选择了可用策略，或点击下方重新评估'}
+                            </span>
+                        </div>
+                        <div className="mt-4 grid grid-cols-2 gap-2">
+                            <ActionButton onClick={onRefresh} disabled={loading} title="重新评估">
+                                <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />重新评估
+                            </ActionButton>
+                            <ActionButton onClick={onOpenRecords}>
+                                <History size={14} />执行记录
+                            </ActionButton>
+                        </div>
+                        <div className="mt-auto pt-3">
+                            <button
+                                type="button"
+                                onClick={onOpenGates}
+                                disabled={!evaluation}
+                                title={evaluation ? '查看计划级闸门' : '暂无裁决方案，计划闸门待生成'}
+                                className="group flex h-9 w-full shrink-0 items-center justify-between gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-slate-50/50 px-3 text-xs font-bold text-slate-400 transition-colors disabled:cursor-not-allowed disabled:opacity-70"
+                            >
+                                <span className="inline-flex shrink-0 items-center gap-1.5">
+                                    <ShieldCheck size={14} className="text-slate-300" />
+                                    计划闸门
+                                </span>
+                                <span className="inline-flex shrink-0 items-center gap-1.5 text-slate-400">
+                                    待生成
+                                    <ChevronRight size={14} className="-mr-0.5 text-slate-300" />
+                                </span>
+                            </button>
                         </div>
                     </section>
                 )}

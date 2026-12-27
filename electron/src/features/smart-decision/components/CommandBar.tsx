@@ -54,6 +54,8 @@ export const CommandBar: React.FC<CommandBarProps> = ({
             <div className="flex shrink-0 items-center gap-2">
                 <ActionButton
                     size="sm"
+                    variant="primary"
+                    className="shadow-sm shadow-indigo-200"
                     onClick={onOpenAlerts}
                     title={unreadAlerts > 0 ? `${unreadAlerts} 条未读告警` : '告警中心（任务失败 / 风控拦截 / 闸门阻断 / 数据滞后）'}
                 >

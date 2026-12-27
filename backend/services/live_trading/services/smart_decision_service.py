@@ -236,12 +236,14 @@ class SmartDecisionService:
                 model_id = str(row.get("model_id") or "")
         if not model_id:
             raise SmartDecisionError("no_model", "未绑定模型：请先在决策中心选择模型与策略")
-        if not run_id:
-            run = await manual_execution_service._load_latest_default_model_inference_run(
-                tenant_id=tenant_id, user_id=user_id, model_id=model_id
-            )
-            if run:
-                run_id = str(run.get("run_id") or "")
+        # 推理批次默认始终跟随该模型最新的已完成批次：
+        # 新推理完成后，即使历史绑定里还留着旧 run_id，也自动切到新批次，避免决策误判“信号落后”。
+        latest_run = await manual_execution_service._load_latest_default_model_inference_run(
+            tenant_id=tenant_id, user_id=user_id, model_id=model_id
+        )
+        latest_run_id = str((latest_run or {}).get("run_id") or "").strip()
+        if latest_run_id:
+            run_id = latest_run_id
         if not run_id:
             raise SmartDecisionError("no_run", "模型暂无已完成的推理批次")
         if not strategy_id:
@@ -380,6 +382,19 @@ class SmartDecisionService:
         binding = await self._resolve_binding(
             tenant_id=tenant_id, user_id=user_id, binding=stored.get("binding") or {}
         )
+        # 绑定解析已自动跟随最新推理批次；若与历史持久化绑定不一致，顺手回写，避免后续读取仍拿旧 run_id
+        stored_binding = stored.get("binding") or {}
+        if any(str(stored_binding.get(key) or "") != str(binding.get(key) or "") for key in ("model_id", "strategy_id", "run_id")):
+            try:
+                await smart_decision_persistence.save_config(
+                    tenant_id=tenant_id,
+                    user_id=user_id,
+                    config=stored["config"],
+                    binding=binding,
+                    merge_binding=True,
+                )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("smart decision binding auto refresh failed: %s", exc)
         result = await self._evaluate_core(
             tenant_id=tenant_id,
             user_id=user_id,

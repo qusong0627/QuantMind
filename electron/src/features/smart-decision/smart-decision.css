@@ -97,3 +97,97 @@
     color: #4f46e5;
     font-weight: 700;
 }
+
+/* 决策日志日期范围：对齐系统控件 32px 高 / 10px 圆角 / 主题色聚焦 */
+.sd-journal-range.ant-picker {
+    height: 32px;
+    padding: 0 8px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: none;
+    font-family: var(--font-secondary);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.sd-journal-range.ant-picker:hover {
+    border-color: #cbd5e1;
+}
+.sd-journal-range.ant-picker-focused {
+    border-color: #818cf8;
+    box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.12);
+}
+.sd-journal-range .ant-picker-input > input {
+    font-size: 12px;
+    font-weight: 600;
+    color: #475569;
+    font-family: var(--font-secondary);
+}
+.sd-journal-range .ant-picker-input > input::placeholder {
+    color: #94a3b8;
+    font-weight: 500;
+}
+.sd-journal-range .ant-picker-range-separator {
+    padding: 0 2px;
+    line-height: 30px;
+}
+.sd-journal-range .ant-picker-suffix {
+    color: #94a3b8;
+    font-size: 12px;
+}
+.sd-journal-range .ant-picker-clear {
+    background: #fff;
+    color: #94a3b8;
+}
+
+/* 日期范围悬浮面板：圆角卡片 + indigo 主题选中态，与系统弹层一致 */
+.sd-journal-date-popup.ant-picker-dropdown .ant-picker-panel-container {
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+    overflow: hidden;
+}
+.sd-journal-date-popup .ant-picker-header {
+    border-bottom: 1px solid #f1f5f9;
+    color: #334155;
+}
+.sd-journal-date-popup .ant-picker-header button {
+    color: #64748b;
+}
+.sd-journal-date-popup .ant-picker-header button:hover {
+    color: #4f46e5;
+}
+.sd-journal-date-popup .ant-picker-content th {
+    color: #94a3b8;
+    font-weight: 700;
+}
+.sd-journal-date-popup .ant-picker-cell {
+    padding: 2px 0;
+}
+.sd-journal-date-popup .ant-picker-cell .ant-picker-cell-inner {
+    border-radius: 8px;
+    font-size: 12px;
+    color: #475569;
+}
+.sd-journal-date-popup .ant-picker-cell-in-view.ant-picker-cell-today .ant-picker-cell-inner::before {
+    border-color: #818cf8;
+}
+.sd-journal-date-popup .ant-picker-cell-in-view.ant-picker-cell-in-range::before {
+    background: #eef2ff;
+}
+.sd-journal-date-popup .ant-picker-cell-in-view.ant-picker-cell-range-start .ant-picker-cell-inner,
+.sd-journal-date-popup .ant-picker-cell-in-view.ant-picker-cell-range-end .ant-picker-cell-inner,
+.sd-journal-date-popup .ant-picker-cell-in-view.ant-picker-cell-selected .ant-picker-cell-inner {
+    background: #4f46e5;
+    color: #fff;
+    font-weight: 700;
+}
+.sd-journal-date-popup .ant-picker-cell-in-view.ant-picker-cell-in-range .ant-picker-cell-inner:hover {
+    background: #e0e7ff;
+}
+.sd-journal-date-popup .ant-picker-footer {
+    border-top: 1px solid #f1f5f9;
+}
+.sd-journal-date-popup .ant-picker-today-btn {
+    color: #4f46e5;
+    font-weight: 700;
+}

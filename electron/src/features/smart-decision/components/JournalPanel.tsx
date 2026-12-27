@@ -1,4 +1,6 @@
 import React from 'react';
+import { DatePicker } from 'antd';
+import dayjs from 'dayjs';
 import { Download, Loader2 } from 'lucide-react';
 import type { JournalEntry } from '../types';
 import { fmtMoney } from '../policy';
@@ -45,8 +47,6 @@ const TASK_STATUS_STYLE: Record<string, { label: string; className: string }> = 
     cancelled: { label: '已取消', className: 'border-slate-200 bg-slate-100 text-slate-600' },
 };
 
-const DATE_INPUT = 'h-8 rounded-lg border border-slate-200 bg-white px-2 font-mono sd-mono text-xs font-semibold text-slate-600 outline-none transition-colors focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100';
-
 /** 决策与执行日志工作区（服务端筛选 / 分页 / 导出） */
 export const JournalPanel: React.FC<JournalPanelProps> = ({
     entries,
@@ -78,20 +78,20 @@ export const JournalPanel: React.FC<JournalPanelProps> = ({
                 <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                         <span className="text-xs font-bold text-slate-500">日期</span>
-                        <input
-                            type="date"
-                            value={start}
-                            onChange={(event) => onStartChange?.(event.target.value)}
-                            className={DATE_INPUT}
-                            aria-label="日志起始日期"
-                        />
-                        <span className="text-xs text-slate-400">至</span>
-                        <input
-                            type="date"
-                            value={end}
-                            onChange={(event) => onEndChange?.(event.target.value)}
-                            className={DATE_INPUT}
-                            aria-label="日志截止日期"
+                        <DatePicker.RangePicker
+                            value={[start ? dayjs(start) : null, end ? dayjs(end) : null] as any}
+                            onChange={(dates) => {
+                                onStartChange?.(dates?.[0]?.format('YYYY-MM-DD') || '');
+                                onEndChange?.(dates?.[1]?.format('YYYY-MM-DD') || '');
+                            }}
+                            allowEmpty={[true, true]}
+                            format="YYYY-MM-DD"
+                            size="small"
+                            separator={<span className="px-1 text-xs font-medium text-slate-400">至</span>}
+                            placeholder={['开始日期', '结束日期']}
+                            className="sd-journal-range"
+                            classNames={{ popup: { root: 'sd-journal-date-popup' } }}
+                            aria-label="日志日期范围"
                         />
                         {(start || end) && (
                             <button

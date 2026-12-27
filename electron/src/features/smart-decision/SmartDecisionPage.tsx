@@ -162,6 +162,8 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
     const decisionSeenRef = useRef<Set<string>>(new Set());
     const submittingRef = useRef(false);
     const bindingRef = useRef<BindingState>({ model_id: '', strategy_id: '', run_id: '' });
+    // 仅记录用户在本会话里手动挑选的推理批次；未手选时自动跟随模型最新已完成批次
+    const manualRunRef = useRef<string>('');
     const modelIdRef = useRef(selectedModelId);
     const strategyIdRef = useRef(selectedStrategyId);
     const journalQueryRef = useRef({ filter: journalFilter, start: journalStart, end: journalEnd });
@@ -451,10 +453,21 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
                 if (cancelled) return;
                 const items = Array.isArray(resp?.items) ? resp.items : [];
                 setRuns(items);
-                const preferredRunId = bindingRef.current.model_id === selectedModelId ? bindingRef.current.run_id : '';
-                const targetRun = (preferredRunId && items.find((item) => item.run_id === preferredRunId))
-                    || items.find((item) => item.signals_count > 0)
-                    || items[0];
+                // 默认跟随最新预测日的已完成批次（优先有信号明细的批次），新推理完成后自动切换；
+                // 只有用户本会话手动选择了历史批次时才保留手选结果。
+                const ordered = [...items].sort((a, b) => {
+                    const byDate = String(b.prediction_trade_date || b.target_date || b.inference_date || '')
+                        .localeCompare(String(a.prediction_trade_date || a.target_date || a.inference_date || ''));
+                    if (byDate !== 0) return byDate;
+                    // 同一预测日多次推理时，优先取有信号明细的批次
+                    const bySignals = Number(b.signals_count || 0) > 0 ? 1 : 0;
+                    const aSignals = Number(a.signals_count || 0) > 0 ? 1 : 0;
+                    if (bySignals !== aSignals) return bySignals - aSignals;
+                    return String(b.run_id || '').localeCompare(String(a.run_id || ''));
+                });
+                const manualRunId = manualRunRef.current;
+                const targetRun = (manualRunId && ordered.find((item) => item.run_id === manualRunId))
+                    || ordered[0];
                 if (targetRun?.run_id) {
                     setSelectedRunId(targetRun.run_id);
                     if (targetRun.run_id !== bindingRef.current.run_id) {
@@ -1063,10 +1076,12 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
                 lastPlanAt={lastPlanAt}
                 onModelChange={(value) => {
                     localStorage.setItem(MODEL_STORAGE_KEY, value);
+                    manualRunRef.current = '';
                     setSelectedModelId(value);
                     persistBinding({ model_id: value, run_id: '' });
                 }}
                 onRunChange={(value) => {
+                    manualRunRef.current = value;
                     setSelectedRunId(value);
                     persistBinding({ run_id: value });
                 }}
