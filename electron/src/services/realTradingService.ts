@@ -235,6 +235,105 @@ export interface ManualExecutionLogsResponse {
     task?: ManualExecutionTaskRecord;
 }
 
+export interface DecisionJournalApiEntry {
+    id: string;
+    at: string;
+    kind: 'decision' | 'auto_execute' | 'manual_execute' | string;
+    decision: 'EXECUTE' | 'REVIEW' | 'HOLD' | string;
+    regime: 'attack' | 'shock' | 'defense' | 'crisis' | string;
+    prediction_date?: string;
+    preview_hash?: string;
+    strategy_name?: string;
+    buy_count?: number;
+    sell_count?: number;
+    skipped_count?: number;
+    buy_amount?: number;
+    sell_amount?: number;
+    task_id?: string | null;
+    error?: string | null;
+    note?: string | null;
+    task_status?: string | null;
+    task_stage?: string | null;
+    task_error_message?: string | null;
+    task_progress?: number | null;
+}
+
+export interface DecisionJournalQueryOptions {
+    offset?: number;
+    filter?: string;
+    decision?: string;
+    start?: string;
+    end?: string;
+}
+
+export interface DecisionJournalCreatePayload {
+    id: string;
+    at: string;
+    kind: string;
+    decision: string;
+    regime: string;
+    prediction_date?: string;
+    preview_hash?: string;
+    strategy_name?: string;
+    buy_count?: number;
+    sell_count?: number;
+    skipped_count?: number;
+    buy_amount?: number;
+    sell_amount?: number;
+    task_id?: string | null;
+    error?: string | null;
+    note?: string | null;
+}
+
+export interface SmartDecisionBinding {
+    model_id: string;
+    strategy_id: string;
+    run_id: string;
+}
+
+export interface SmartDecisionStatus {
+    server_time: string;
+    window_open: boolean;
+    auto_enabled: boolean;
+    last_run_at?: string | null;
+    last_run_summary?: Record<string, any> | null;
+    unread_alerts: number;
+}
+
+export interface SmartDecisionConfigResponse {
+    config: {
+        indexCode: string;
+        exposure: Record<'attack' | 'shock' | 'defense' | 'crisis', number>;
+        exposureTolerance: number;
+        maxSingleWeight: number;
+        drawdownLimit: number;
+        liquidityWarnRatio: number;
+        liquidityBlockRatio: number;
+        priceGapWarn: number;
+        staleTradingDays: number;
+        autoEnabled: boolean;
+        excludeSt: boolean;
+    };
+    binding: SmartDecisionBinding;
+    last_run_at?: string | null;
+    last_run_summary?: Record<string, any> | null;
+    status: SmartDecisionStatus;
+    updated_at?: string | null;
+}
+
+export interface SmartDecisionAlert {
+    id: string;
+    category: string;
+    level: 'error' | 'warn' | 'info' | string;
+    title: string;
+    message: string;
+    task_id?: string | null;
+    journal_id?: string | null;
+    preview_hash?: string | null;
+    created_at: string;
+    read_at?: string | null;
+}
+
 export interface ManualExecutionPreviewOrder {
     symbol: string;
     name?: string;
@@ -256,6 +355,23 @@ export interface ManualExecutionPreviewSkippedItem {
     action: 'BUY' | 'SELL' | string;
     reason: string;
     source?: string;
+}
+
+export interface ManualExecutionRiskScaling {
+    applied: boolean;
+    target_exposure: number;
+    raw_post_exposure: number;
+    post_exposure: number;
+    raw_buy_amount: number;
+    scaled_buy_amount: number;
+    scale: number;
+    raw_buy_count?: number;
+    scaled_buy_count?: number;
+    dropped_buy_orders?: Array<{ symbol: string; quantity: number; reason: string }>;
+    /** 受 100 股整手约束，调仓后未达目标 */
+    lot_limited?: boolean;
+    lot_capped?: boolean;
+    target_gap?: number;
 }
 
 export interface ManualExecutionPreview {
@@ -297,6 +413,7 @@ export interface ManualExecutionPreview {
         topk?: number;
         n_drop?: number;
     };
+    risk_scaling?: ManualExecutionRiskScaling | null;
 }
 
 
@@ -655,6 +772,7 @@ export const realTradingService = {
         run_id: string;
         strategy_id: string;
         trading_mode?: 'REAL' | 'SHADOW' | 'SIMULATION';
+        target_exposure?: number;
         note?: string;
     }): Promise<ManualExecutionPreview> => {
         return await requestRealTradingWithFallback<ManualExecutionPreview>({
@@ -673,8 +791,10 @@ export const realTradingService = {
         strategy_id: string;
         trading_mode?: 'REAL' | 'SHADOW' | 'SIMULATION';
         preview_hash?: string;
+        target_exposure?: number;
         note?: string;
-    }): Promise<{ status: string; task_id: string; task?: ManualExecutionTaskRecord; preview_summary?: Record<string, unknown> }> => {
+        idempotency_key?: string;
+    }): Promise<{ status: string; task_id: string; task?: ManualExecutionTaskRecord; preview_summary?: Record<string, unknown>; deduped?: boolean }> => {
         return await requestRealTradingWithFallback<{
             status: string;
             task_id: string;
@@ -724,6 +844,110 @@ export const realTradingService = {
         return await requestRealTradingWithFallback<ManualExecutionTaskRecord>({
             method: 'get',
             url: `/manual-executions/${taskId}`,
+        });
+    },
+
+    listDecisionJournal: async (
+        limit: number = 100,
+        options?: DecisionJournalQueryOptions,
+    ): Promise<{ items: DecisionJournalApiEntry[]; total: number; limit?: number; offset?: number; has_more?: boolean }> => {
+        const params: Record<string, unknown> = { limit };
+        if (options?.offset) params.offset = options.offset;
+        if (options?.filter && options.filter !== 'all') params.filter = options.filter;
+        if (options?.decision) params.decision = options.decision;
+        if (options?.start) params.start = options.start;
+        if (options?.end) params.end = options.end;
+        return await requestRealTradingWithFallback<{ items: DecisionJournalApiEntry[]; total: number; limit?: number; offset?: number; has_more?: boolean }>({
+            method: 'get',
+            url: '/decision-journal',
+            params,
+        });
+    },
+
+    downloadDecisionJournal: async (options?: DecisionJournalQueryOptions): Promise<string> => {
+        const params: Record<string, unknown> = {};
+        if (options?.filter && options.filter !== 'all') params.filter = options.filter;
+        if (options?.decision) params.decision = options.decision;
+        if (options?.start) params.start = options.start;
+        if (options?.end) params.end = options.end;
+        const http = createHttpClient(getRuntimeRealTradingApiBase());
+        const response = await http.get('/decision-journal/export', {
+            params,
+            responseType: 'blob',
+            timeout: 60000,
+        });
+        const disposition = String(response.headers?.['content-disposition'] || '');
+        const matched = disposition.match(/filename="?([^";]+)"?/i);
+        const filename = matched?.[1] || `decision_journal_${Date.now()}.csv`;
+        const blob = new Blob([response.data], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 3000);
+        return filename;
+    },
+
+    getSmartDecisionConfig: async (): Promise<SmartDecisionConfigResponse> => {
+        return await requestRealTradingWithFallback<SmartDecisionConfigResponse>({
+            method: 'get',
+            url: '/smart-decision/config',
+        });
+    },
+
+    updateSmartDecisionConfig: async (payload: {
+        config?: Record<string, unknown>;
+        binding?: Partial<SmartDecisionBinding>;
+    }): Promise<SmartDecisionConfigResponse> => {
+        return await requestRealTradingWithFallback<SmartDecisionConfigResponse>({
+            method: 'put',
+            url: '/smart-decision/config',
+            data: payload,
+        });
+    },
+
+    getSmartDecisionStatus: async (): Promise<SmartDecisionStatus> => {
+        return await requestRealTradingWithFallback<SmartDecisionStatus>({
+            method: 'get',
+            url: '/smart-decision/status',
+        });
+    },
+
+    listSmartDecisionAlerts: async (
+        limit: number = 50,
+        unreadOnly: boolean = false,
+    ): Promise<{ items: SmartDecisionAlert[]; unread: number }> => {
+        return await requestRealTradingWithFallback<{ items: SmartDecisionAlert[]; unread: number }>({
+            method: 'get',
+            url: '/smart-decision/alerts',
+            params: { limit, unread_only: unreadOnly },
+        });
+    },
+
+    markSmartDecisionAlertsRead: async (ids?: string[]): Promise<{ updated: number; unread: number }> => {
+        return await requestRealTradingWithFallback<{ updated: number; unread: number }>({
+            method: 'post',
+            url: '/smart-decision/alerts/read',
+            data: { ids: ids ?? null },
+        });
+    },
+
+    getDecisionStreamUrl: (): string | null => {
+        const token = authService.getAccessToken();
+        if (!token) return null;
+        return `${getRuntimeRealTradingApiBase()}/manual-executions/stream?token=${encodeURIComponent(token)}`;
+    },
+
+    createDecisionJournal: async (
+        payload: DecisionJournalCreatePayload,
+    ): Promise<{ status: string; item: DecisionJournalApiEntry }> => {
+        return await requestRealTradingWithFallback<{ status: string; item: DecisionJournalApiEntry }>({
+            method: 'post',
+            url: '/decision-journal',
+            data: payload,
         });
     },
 

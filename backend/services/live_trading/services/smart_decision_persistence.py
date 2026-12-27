@@ -1,0 +1,691 @@
+from __future__ import annotations
+
+import json
+import logging
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from sqlalchemy import text
+
+from backend.shared.database_manager_v2 import get_session
+
+logger = logging.getLogger(__name__)
+
+_CN_TZ = timezone(timedelta(hours=8))
+
+ALERT_CATEGORIES = {"task_failed", "risk_blocked", "gate_blocked", "data_stale", "auto_failed", "system"}
+
+
+class SmartDecisionPersistence:
+    """决策中心：日志、配置、告警与执行状态关联查询持久化。"""
+
+    async def ensure_tables(self) -> None:
+        statements = [
+            """
+            CREATE TABLE IF NOT EXISTS trade_smart_decision_journal (
+              id TEXT NOT NULL,
+              tenant_id TEXT NOT NULL DEFAULT 'default',
+              user_id TEXT NOT NULL,
+              entry_at TIMESTAMPTZ NOT NULL,
+              kind TEXT NOT NULL,
+              decision TEXT NOT NULL,
+              regime TEXT NOT NULL,
+              prediction_date TEXT NOT NULL DEFAULT '',
+              preview_hash TEXT NOT NULL DEFAULT '',
+              strategy_name TEXT NOT NULL DEFAULT '',
+              buy_count INTEGER NOT NULL DEFAULT 0,
+              sell_count INTEGER NOT NULL DEFAULT 0,
+              buy_amount DOUBLE PRECISION NOT NULL DEFAULT 0,
+              sell_amount DOUBLE PRECISION NOT NULL DEFAULT 0,
+              task_id TEXT,
+              error TEXT,
+              note TEXT,
+              created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+              updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+              PRIMARY KEY (tenant_id, user_id, id)
+            );
+            """,
+            """
+            ALTER TABLE trade_smart_decision_journal
+            ADD COLUMN IF NOT EXISTS skipped_count INTEGER NOT NULL DEFAULT 0;
+            """,
+            """
+            CREATE INDEX IF NOT EXISTS idx_trade_smart_decision_journal_owner_time
+              ON trade_smart_decision_journal(tenant_id, user_id, entry_at DESC);
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS trade_smart_decision_config (
+              tenant_id TEXT NOT NULL DEFAULT 'default',
+              user_id TEXT NOT NULL,
+              config_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+              binding_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+              auto_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+              last_run_at TIMESTAMPTZ,
+              last_run_summary JSONB,
+              updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+              PRIMARY KEY (tenant_id, user_id)
+            );
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS trade_smart_decision_alerts (
+              id TEXT NOT NULL,
+              tenant_id TEXT NOT NULL DEFAULT 'default',
+              user_id TEXT NOT NULL,
+              category TEXT NOT NULL,
+              level TEXT NOT NULL DEFAULT 'warn',
+              title TEXT NOT NULL,
+              message TEXT NOT NULL DEFAULT '',
+              task_id TEXT,
+              journal_id TEXT,
+              preview_hash TEXT,
+              dedupe_key TEXT NOT NULL,
+              created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+              read_at TIMESTAMPTZ,
+              PRIMARY KEY (tenant_id, user_id, id),
+              UNIQUE (tenant_id, user_id, dedupe_key)
+            );
+            """,
+            """
+            CREATE INDEX IF NOT EXISTS idx_trade_smart_decision_alerts_owner_time
+              ON trade_smart_decision_alerts(tenant_id, user_id, created_at DESC);
+            """,
+        ]
+        async with get_session() as session:
+            for stmt in statements:
+                await session.execute(text(stmt))
+
+    # ── 通用格式化 ────────────────────────────────────────────────
+
+    @staticmethod
+    def _format_dt(value: Any) -> str:
+        if value is None:
+            return ""
+        if isinstance(value, datetime):
+            dt = value
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return dt.astimezone(timezone.utc).isoformat()
+        return str(value)
+
+    @staticmethod
+    def _parse_json(value: Any) -> Any:
+        if isinstance(value, (dict, list)):
+            return value
+        if isinstance(value, str) and value.strip():
+            try:
+                return json.loads(value)
+            except Exception:
+                return {}
+        return {}
+
+    # ── 决策日志 ─────────────────────────────────────────────────
+
+    @staticmethod
+    def _row_to_entry(row: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": str(row.get("id") or ""),
+            "at": SmartDecisionPersistence._format_dt(row.get("entry_at")),
+            "kind": str(row.get("kind") or "decision"),
+            "decision": str(row.get("decision") or "HOLD"),
+            "regime": str(row.get("regime") or "shock"),
+            "prediction_date": str(row.get("prediction_date") or ""),
+            "preview_hash": str(row.get("preview_hash") or ""),
+            "strategy_name": str(row.get("strategy_name") or ""),
+            "buy_count": int(row.get("buy_count") or 0),
+            "sell_count": int(row.get("sell_count") or 0),
+            "skipped_count": int(row.get("skipped_count") or 0),
+            "buy_amount": float(row.get("buy_amount") or 0.0),
+            "sell_amount": float(row.get("sell_amount") or 0.0),
+            "task_id": row.get("task_id"),
+            "error": row.get("error"),
+            "note": row.get("note"),
+            "task_status": row.get("task_status"),
+            "task_stage": row.get("task_stage"),
+            "task_error_message": row.get("task_error_message"),
+            "task_progress": row.get("task_progress"),
+        }
+
+    async def upsert_entry(self, *, tenant_id: str, user_id: str, entry: dict[str, Any]) -> dict[str, Any]:
+        async with get_session() as session:
+            await session.execute(
+                text(
+                    """
+                    INSERT INTO trade_smart_decision_journal (
+                      id, tenant_id, user_id, entry_at, kind, decision, regime,
+                      prediction_date, preview_hash, strategy_name,
+                      buy_count, sell_count, skipped_count, buy_amount, sell_amount,
+                      task_id, error, note, created_at, updated_at
+                    ) VALUES (
+                      :id, :tenant_id, :user_id, :entry_at, :kind, :decision, :regime,
+                      :prediction_date, :preview_hash, :strategy_name,
+                      :buy_count, :sell_count, :skipped_count, :buy_amount, :sell_amount,
+                      :task_id, :error, :note, NOW(), NOW()
+                    )
+                    ON CONFLICT (tenant_id, user_id, id) DO UPDATE SET
+                      entry_at = EXCLUDED.entry_at,
+                      kind = EXCLUDED.kind,
+                      decision = EXCLUDED.decision,
+                      regime = EXCLUDED.regime,
+                      prediction_date = EXCLUDED.prediction_date,
+                      preview_hash = EXCLUDED.preview_hash,
+                      strategy_name = EXCLUDED.strategy_name,
+                      buy_count = EXCLUDED.buy_count,
+                      sell_count = EXCLUDED.sell_count,
+                      skipped_count = EXCLUDED.skipped_count,
+                      buy_amount = EXCLUDED.buy_amount,
+                      sell_amount = EXCLUDED.sell_amount,
+                      task_id = EXCLUDED.task_id,
+                      error = EXCLUDED.error,
+                      note = EXCLUDED.note,
+                      updated_at = NOW()
+                    """
+                ),
+                {
+                    "id": str(entry.get("id") or ""),
+                    "tenant_id": tenant_id,
+                    "user_id": user_id,
+                    "entry_at": entry.get("at") or datetime.now(timezone.utc),
+                    "kind": str(entry.get("kind") or "decision"),
+                    "decision": str(entry.get("decision") or "HOLD"),
+                    "regime": str(entry.get("regime") or "shock"),
+                    "prediction_date": str(entry.get("prediction_date") or ""),
+                    "preview_hash": str(entry.get("preview_hash") or ""),
+                    "strategy_name": str(entry.get("strategy_name") or ""),
+                    "buy_count": int(entry.get("buy_count") or 0),
+                    "sell_count": int(entry.get("sell_count") or 0),
+                    "skipped_count": int(entry.get("skipped_count") or 0),
+                    "buy_amount": float(entry.get("buy_amount") or 0.0),
+                    "sell_amount": float(entry.get("sell_amount") or 0.0),
+                    "task_id": entry.get("task_id") or None,
+                    "error": entry.get("error") or None,
+                    "note": entry.get("note") or None,
+                },
+            )
+            await session.commit()
+        return {
+            **entry,
+            "at": self._format_dt(entry.get("at")),
+            "skipped_count": int(entry.get("skipped_count") or 0),
+            "task_status": None,
+            "task_stage": None,
+            "task_error_message": None,
+            "task_progress": None,
+        }
+
+    @staticmethod
+    def _journal_filters(
+        *,
+        tenant_id: str,
+        user_id: str,
+        filter_key: str | None = None,
+        decision: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
+    ) -> tuple[str, dict[str, Any]]:
+        conditions = ["j.tenant_id = :tenant_id", "j.user_id = :user_id"]
+        params: dict[str, Any] = {"tenant_id": tenant_id, "user_id": user_id}
+        key = str(filter_key or "all").strip().lower()
+        if key == "auto":
+            conditions.append("j.kind = 'auto_execute' AND j.task_id IS NOT NULL")
+        elif key == "manual":
+            conditions.append("j.kind = 'manual_execute' AND j.task_id IS NOT NULL")
+        elif key == "hold":
+            conditions.append("j.kind = 'decision' AND j.decision = 'HOLD'")
+        elif key == "decision":
+            conditions.append("j.kind = 'decision'")
+        elif key == "executed":
+            conditions.append("j.kind <> 'decision' AND j.task_id IS NOT NULL")
+        dec = str(decision or "").strip().upper()
+        if dec in {"EXECUTE", "REVIEW", "HOLD"}:
+            conditions.append("j.decision = :decision")
+            params["decision"] = dec
+        st = str(start or "").strip()[:10]
+        if st:
+            try:
+                start_dt = datetime.strptime(st, "%Y-%m-%d").replace(tzinfo=_CN_TZ)
+                conditions.append("j.entry_at >= :start")
+                params["start"] = start_dt
+            except ValueError:
+                pass
+        en = str(end or "").strip()[:10]
+        if en:
+            try:
+                end_dt = datetime.strptime(en, "%Y-%m-%d").replace(tzinfo=_CN_TZ) + timedelta(days=1)
+                conditions.append("j.entry_at < :end")
+                params["end"] = end_dt
+            except ValueError:
+                pass
+        return " AND ".join(conditions), params
+
+    async def list_entries(
+        self,
+        *,
+        tenant_id: str,
+        user_id: str,
+        limit: int = 100,
+        offset: int = 0,
+        filter_key: str | None = None,
+        decision: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        with_total: bool = False,
+    ) -> Any:
+        safe_limit = max(1, min(2000, int(limit or 100)))
+        safe_offset = max(0, int(offset or 0))
+        where_sql, params = self._journal_filters(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            filter_key=filter_key,
+            decision=decision,
+            start=start,
+            end=end,
+        )
+        params.update({"limit": safe_limit, "offset": safe_offset})
+        async with get_session(read_only=True) as session:
+            rows = (
+                await session.execute(
+                    text(
+                        f"""
+                        SELECT j.*,
+                               t.status AS task_status,
+                               t.stage AS task_stage,
+                               t.error_message AS task_error_message,
+                               t.progress AS task_progress
+                        FROM trade_smart_decision_journal j
+                        LEFT JOIN trade_manual_execution_tasks t
+                          ON t.task_id = j.task_id
+                         AND t.tenant_id = j.tenant_id
+                         AND t.user_id = j.user_id
+                        WHERE {where_sql}
+                        ORDER BY j.entry_at DESC, j.created_at DESC
+                        LIMIT :limit OFFSET :offset
+                        """
+                    ),
+                    params,
+                )
+            ).mappings().all()
+            items = [self._row_to_entry(dict(row)) for row in rows]
+            if not with_total:
+                return items
+            total = (
+                await session.execute(
+                    text(
+                        f"""
+                        SELECT COUNT(*) AS cnt
+                        FROM trade_smart_decision_journal j
+                        WHERE {where_sql}
+                        """
+                    ),
+                    {k: v for k, v in params.items() if k not in {"limit", "offset"}},
+                )
+            ).scalar()
+        return items, int(total or 0)
+
+    async def has_entry(
+        self,
+        *,
+        tenant_id: str,
+        user_id: str,
+        kind: str,
+        preview_hash: str,
+        decision: str | None = None,
+        regime: str | None = None,
+        task_id: str | None = None,
+        ok_only: bool = False,
+    ) -> bool:
+        """存在性判定：用于自动执行去重（同一预案同类型日志不重复写）。"""
+        conditions = [
+            "tenant_id = :tenant_id",
+            "user_id = :user_id",
+            "kind = :kind",
+            "preview_hash = :preview_hash",
+        ]
+        params: dict[str, Any] = {
+            "tenant_id": tenant_id,
+            "user_id": user_id,
+            "kind": kind,
+            "preview_hash": preview_hash,
+        }
+        if decision:
+            conditions.append("decision = :decision")
+            params["decision"] = decision
+        if regime:
+            conditions.append("regime = :regime")
+            params["regime"] = regime
+        if task_id:
+            conditions.append("task_id = :task_id")
+            params["task_id"] = task_id
+        if ok_only:
+            conditions.append("task_id IS NOT NULL AND (error IS NULL OR error = '')")
+        async with get_session(read_only=True) as session:
+            found = (
+                await session.execute(
+                    text(
+                        f"""
+                        SELECT 1 FROM trade_smart_decision_journal
+                        WHERE {" AND ".join(conditions)}
+                        LIMIT 1
+                        """
+                    ),
+                    params,
+                )
+            ).scalar()
+        return bool(found)
+
+    # ── 配置 ─────────────────────────────────────────────────────
+
+    async def get_config(self, *, tenant_id: str, user_id: str) -> dict[str, Any] | None:
+        async with get_session(read_only=True) as session:
+            row = (
+                await session.execute(
+                    text(
+                        """
+                        SELECT * FROM trade_smart_decision_config
+                        WHERE tenant_id = :tenant_id AND user_id = :user_id
+                        LIMIT 1
+                        """
+                    ),
+                    {"tenant_id": tenant_id, "user_id": user_id},
+                )
+            ).mappings().first()
+        if not row:
+            return None
+        data = dict(row)
+        return {
+            "config": self._parse_json(data.get("config_json")),
+            "binding": self._parse_json(data.get("binding_json")),
+            "auto_enabled": bool(data.get("auto_enabled")),
+            "last_run_at": self._format_dt(data.get("last_run_at")) or None,
+            "last_run_summary": self._parse_json(data.get("last_run_summary")) or None,
+            "updated_at": self._format_dt(data.get("updated_at")),
+        }
+
+    async def save_config(
+        self,
+        *,
+        tenant_id: str,
+        user_id: str,
+        config: dict[str, Any],
+        binding: dict[str, Any] | None = None,
+        merge_binding: bool = True,
+    ) -> dict[str, Any]:
+        existing_binding: dict[str, Any] = {}
+        if merge_binding:
+            current = await self.get_config(tenant_id=tenant_id, user_id=user_id)
+            existing_binding = (current or {}).get("binding") or {}
+        merged_binding = {**existing_binding, **(binding or {})} if merge_binding else dict(binding or {})
+        auto_enabled = bool(config.get("autoEnabled") or config.get("auto_enabled"))
+        async with get_session() as session:
+            await session.execute(
+                text(
+                    """
+                    INSERT INTO trade_smart_decision_config (
+                      tenant_id, user_id, config_json, binding_json, auto_enabled, updated_at
+                    ) VALUES (
+                      :tenant_id, :user_id, CAST(:config_json AS jsonb),
+                      CAST(:binding_json AS jsonb), :auto_enabled, NOW()
+                    )
+                    ON CONFLICT (tenant_id, user_id) DO UPDATE SET
+                      config_json = EXCLUDED.config_json,
+                      binding_json = EXCLUDED.binding_json,
+                      auto_enabled = EXCLUDED.auto_enabled,
+                      updated_at = NOW()
+                    """
+                ),
+                {
+                    "tenant_id": tenant_id,
+                    "user_id": user_id,
+                    "config_json": json.dumps(config or {}, ensure_ascii=False),
+                    "binding_json": json.dumps(merged_binding, ensure_ascii=False),
+                    "auto_enabled": auto_enabled,
+                },
+            )
+            await session.commit()
+        saved = await self.get_config(tenant_id=tenant_id, user_id=user_id)
+        return saved or {"config": config, "binding": merged_binding, "auto_enabled": auto_enabled}
+
+    async def list_auto_configs(self) -> list[dict[str, Any]]:
+        async with get_session(read_only=True) as session:
+            rows = (
+                await session.execute(
+                    text(
+                        """
+                        SELECT * FROM trade_smart_decision_config
+                        WHERE auto_enabled = TRUE
+                        ORDER BY updated_at ASC
+                        """
+                    )
+                )
+            ).mappings().all()
+        out: list[dict[str, Any]] = []
+        for row in rows:
+            data = dict(row)
+            out.append(
+                {
+                    "tenant_id": str(data.get("tenant_id") or "default"),
+                    "user_id": str(data.get("user_id") or ""),
+                    "config": self._parse_json(data.get("config_json")),
+                    "binding": self._parse_json(data.get("binding_json")),
+                    "last_run_at": self._format_dt(data.get("last_run_at")) or None,
+                    "last_run_summary": self._parse_json(data.get("last_run_summary")) or None,
+                }
+            )
+        return out
+
+    async def update_run_state(
+        self,
+        *,
+        tenant_id: str,
+        user_id: str,
+        summary: dict[str, Any] | None = None,
+    ) -> None:
+        async with get_session() as session:
+            await session.execute(
+                text(
+                    """
+                    UPDATE trade_smart_decision_config
+                    SET last_run_at = NOW(),
+                        last_run_summary = CAST(:summary AS jsonb)
+                    WHERE tenant_id = :tenant_id AND user_id = :user_id
+                    """
+                ),
+                {
+                    "tenant_id": tenant_id,
+                    "user_id": user_id,
+                    "summary": json.dumps(summary or {}, ensure_ascii=False),
+                },
+            )
+            await session.commit()
+
+    # ── 告警 ─────────────────────────────────────────────────────
+
+    @staticmethod
+    def _row_to_alert(row: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": str(row.get("id") or ""),
+            "category": str(row.get("category") or "system"),
+            "level": str(row.get("level") or "warn"),
+            "title": str(row.get("title") or ""),
+            "message": str(row.get("message") or ""),
+            "task_id": row.get("task_id"),
+            "journal_id": row.get("journal_id"),
+            "preview_hash": row.get("preview_hash"),
+            "created_at": SmartDecisionPersistence._format_dt(row.get("created_at")),
+            "read_at": SmartDecisionPersistence._format_dt(row.get("read_at")) or None,
+        }
+
+    async def create_alert(
+        self,
+        *,
+        tenant_id: str,
+        user_id: str,
+        category: str,
+        level: str,
+        title: str,
+        message: str = "",
+        dedupe_key: str,
+        task_id: str | None = None,
+        journal_id: str | None = None,
+        preview_hash: str | None = None,
+    ) -> dict[str, Any] | None:
+        """写入告警；同一 dedupe_key 只保留一条（重复触发不刷屏）。"""
+        import uuid
+
+        alert_id = f"alt_{uuid.uuid4().hex[:16]}"
+        async with get_session() as session:
+            row = (
+                await session.execute(
+                    text(
+                        """
+                        INSERT INTO trade_smart_decision_alerts (
+                          id, tenant_id, user_id, category, level, title, message,
+                          task_id, journal_id, preview_hash, dedupe_key, created_at
+                        ) VALUES (
+                          :id, :tenant_id, :user_id, :category, :level, :title, :message,
+                          :task_id, :journal_id, :preview_hash, :dedupe_key, NOW()
+                        )
+                        ON CONFLICT (tenant_id, user_id, dedupe_key) DO NOTHING
+                        RETURNING *
+                        """
+                    ),
+                    {
+                        "id": alert_id,
+                        "tenant_id": tenant_id,
+                        "user_id": user_id,
+                        "category": category if category in ALERT_CATEGORIES else "system",
+                        "level": level if level in {"error", "warn", "info"} else "warn",
+                        "title": title[:200],
+                        "message": message[:2000],
+                        "task_id": task_id,
+                        "journal_id": journal_id,
+                        "preview_hash": preview_hash,
+                        "dedupe_key": dedupe_key[:240],
+                    },
+                )
+            ).mappings().first()
+            await session.commit()
+        return self._row_to_alert(dict(row)) if row else None
+
+    async def list_alerts(
+        self,
+        *,
+        tenant_id: str,
+        user_id: str,
+        limit: int = 50,
+        unread_only: bool = False,
+    ) -> list[dict[str, Any]]:
+        safe_limit = max(1, min(200, int(limit or 50)))
+        where = "tenant_id = :tenant_id AND user_id = :user_id"
+        if unread_only:
+            where += " AND read_at IS NULL"
+        async with get_session(read_only=True) as session:
+            rows = (
+                await session.execute(
+                    text(
+                        f"""
+                        SELECT * FROM trade_smart_decision_alerts
+                        WHERE {where}
+                        ORDER BY created_at DESC
+                        LIMIT :limit
+                        """
+                    ),
+                    {"tenant_id": tenant_id, "user_id": user_id, "limit": safe_limit},
+                )
+            ).mappings().all()
+        return [self._row_to_alert(dict(row)) for row in rows]
+
+    async def count_unread_alerts(self, *, tenant_id: str, user_id: str) -> int:
+        async with get_session(read_only=True) as session:
+            cnt = (
+                await session.execute(
+                    text(
+                        """
+                        SELECT COUNT(*) FROM trade_smart_decision_alerts
+                        WHERE tenant_id = :tenant_id AND user_id = :user_id
+                          AND read_at IS NULL
+                        """
+                    ),
+                    {"tenant_id": tenant_id, "user_id": user_id},
+                )
+            ).scalar()
+        return int(cnt or 0)
+
+    async def stream_versions(self, *, tenant_id: str, user_id: str) -> dict[str, int]:
+        """SSE 版本戳：日志 / 任务 / 告警三处的最近更新时间 + 条数。"""
+        async with get_session(read_only=True) as session:
+            def _sig(row: Any) -> int:
+                if not row:
+                    return 0
+                ts = int(row.get("ts") or 0)
+                cnt = int(row.get("cnt") or 0)
+                return ts * 100000 + cnt
+
+            j = (
+                await session.execute(
+                    text(
+                        """
+                        SELECT COALESCE(EXTRACT(EPOCH FROM MAX(updated_at))::bigint, 0) AS ts,
+                               COUNT(*) AS cnt
+                        FROM trade_smart_decision_journal
+                        WHERE tenant_id = :tenant_id AND user_id = :user_id
+                        """
+                    ),
+                    {"tenant_id": tenant_id, "user_id": user_id},
+                )
+            ).mappings().first()
+            t = (
+                await session.execute(
+                    text(
+                        """
+                        SELECT COALESCE(EXTRACT(EPOCH FROM MAX(updated_at))::bigint, 0) AS ts,
+                               COUNT(*) AS cnt
+                        FROM trade_manual_execution_tasks
+                        WHERE tenant_id = :tenant_id AND user_id = :user_id
+                        """
+                    ),
+                    {"tenant_id": tenant_id, "user_id": user_id},
+                )
+            ).mappings().first()
+            a = (
+                await session.execute(
+                    text(
+                        """
+                        SELECT COALESCE(EXTRACT(EPOCH FROM MAX(created_at))::bigint, 0) AS ts,
+                               COUNT(*) FILTER (WHERE read_at IS NULL) AS cnt,
+                               COUNT(*) AS total_cnt
+                        FROM trade_smart_decision_alerts
+                        WHERE tenant_id = :tenant_id AND user_id = :user_id
+                        """
+                    ),
+                    {"tenant_id": tenant_id, "user_id": user_id},
+                )
+            ).mappings().first()
+        return {
+            "journal": _sig(dict(j) if j else None),
+            "tasks": _sig(dict(t) if t else None),
+            "alerts": int((a or {}).get("ts") or 0) * 100000 + int((a or {}).get("total_cnt") or 0),
+            "alerts_unread": int((a or {}).get("cnt") or 0),
+        }
+
+    async def mark_alerts_read(
+        self,
+        *,
+        tenant_id: str,
+        user_id: str,
+        alert_ids: list[str] | None = None,
+    ) -> int:
+        params: dict[str, Any] = {"tenant_id": tenant_id, "user_id": user_id}
+        where = "tenant_id = :tenant_id AND user_id = :user_id AND read_at IS NULL"
+        if alert_ids:
+            where += " AND id = ANY(:ids)"
+            params["ids"] = list(alert_ids)
+        async with get_session() as session:
+            result = await session.execute(
+                text(f"UPDATE trade_smart_decision_alerts SET read_at = NOW() WHERE {where}"),
+                params,
+            )
+            await session.commit()
+            return int(result.rowcount or 0)
+
+
+smart_decision_persistence = SmartDecisionPersistence()

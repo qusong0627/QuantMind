@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { LayoutDashboard, PieChart, FileText, Settings, User, ClipboardList, Clock, ShieldCheck } from 'lucide-react';
+import { LayoutDashboard, PieChart, FileText, Settings, User, ClipboardList, Clock, ShieldCheck, BrainCircuit } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Button, Collapse, Modal, Spin, Tag, message } from 'antd';
 import TopBar from './components/TopBar';
@@ -12,6 +12,8 @@ import TradingHistory from './tabs/TradingHistory';
 import SettingsCenter from './tabs/SettingsCenter';
 import RiskControlTab from './tabs/RiskControl';
 import ReplayPage from './tabs/ReplayPage';
+import SmartDecisionPage from '../../features/smart-decision/SmartDecisionPage';
+import { realTradingService } from '../../services/realTradingService';
 import type { RealTradingStatus, AccountInfo, PreflightCheckResponse, PreflightCheckItem } from '../../services/realTradingService';
 import { authService } from '../../features/auth/services/authService';
 import type { StrategyFile } from '../../types/backtest/strategy';
@@ -23,7 +25,7 @@ import LiveTradeConfigWizard from './components/LiveTradeConfigWizard';
 import type { DeployMode, ExecutionConfig, LiveTradeConfig } from '../../types/liveTrading';
 
 type TradingMode = 'real' | 'simulation'; // 仅保留模拟交易：实盘入口已隐藏，store 被强制为 simulation（恢复见 git 历史）
-type ActiveTab = 'manage' | 'manual-task' | 'personal' | 'position' | 'history' | 'settings' | 'replay' | 'risk';
+type ActiveTab = 'manage' | 'manual-task' | 'smart-decision' | 'personal' | 'position' | 'history' | 'settings' | 'replay' | 'risk';
 type PreflightStage = 'trading-readiness' | 'preflight';
 type PendingDeploy = {
     strategyId: string;
@@ -495,6 +497,7 @@ const RealTradingPage: React.FC = () => {
         // 时光回放功能尚存多处问题，暂时隐藏入口，完善后取消注释即可恢复（ReplayPage 渲染分支保留）
         // { id: 'replay', label: '时光回放', icon: Clock },
         { id: 'manual-task', label: '手动任务', icon: ClipboardList },
+        { id: 'smart-decision', label: '决策中心', icon: BrainCircuit },
         { id: 'position', label: '持仓监控', icon: PieChart },
         { id: 'history', label: '交易记录', icon: FileText },
         { id: 'risk', label: '风险控制', icon: ShieldCheck },
@@ -504,7 +507,7 @@ const RealTradingPage: React.FC = () => {
 
     // 侧边栏分组（顺序与上方 tabs 对应；增删 tab 时同步维护）
     const tabSections: Array<{ label: string; ids: ActiveTab[] }> = [
-        { label: '交易', ids: ['manage', 'manual-task'] },
+        { label: '交易', ids: ['manage', 'manual-task', 'smart-decision'] },
         { label: '组合与风控', ids: ['position', 'history', 'risk'] },
         { label: '账户', ids: ['personal', 'settings'] },
     ];
@@ -576,13 +579,13 @@ const RealTradingPage: React.FC = () => {
                             })}
                         </nav>
 
-                        <div className="mx-3 mb-4 rounded-[22px] border border-white/80 bg-[#f6f8fa] p-5 shadow-sm">
-                            <div className="flex items-center justify-between">
-                                <span className="text-[12px] font-bold text-slate-500">SIMULATION</span>
+                        <div className="mx-3 mb-3 rounded-[18px] border border-white/80 bg-[#f6f8fa] p-3.5 shadow-sm">
+                            <div className="flex items-center justify-between leading-[18px]">
+                                <span className="text-[11px] font-bold text-slate-500">SIMULATION</span>
                                 <span className={`h-1.5 w-1.5 rounded-full ${status ? 'bg-emerald-500' : 'bg-slate-300'}`} />
                             </div>
-                            <div className="mt-1.5 truncate font-mono text-[12px] text-slate-400" title={userId}>{userId}</div>
-                            <div className="mt-2 flex items-center gap-1.5 text-[12px] font-medium text-slate-400">
+                            <div className="mt-1 truncate font-mono text-[11px] leading-[18px] text-slate-400" title={userId}>{userId}</div>
+                            <div className="mt-1.5 flex items-center gap-1.5 text-[11px] font-medium leading-[18px] text-slate-400">
                                 <span className="rounded bg-slate-100 px-1.5 py-0.5">A 股</span>
                                 <span>本地安全沙箱</span>
                             </div>
@@ -604,6 +607,13 @@ const RealTradingPage: React.FC = () => {
                         )}
                         {activeTab === 'manual-task' && (
                             <ManualTaskPage tenantId={tenantId} userId={userId} tradingMode={tradingMode} onBack={() => setActiveTab('manage')} />
+                        )}
+                        {activeTab === 'smart-decision' && (
+                            <SmartDecisionPage
+                                currentMarket={currentMarket}
+                                userId={userId}
+                                isActive={activeTab === 'smart-decision'}
+                            />
                         )}
                         {activeTab === 'personal' && (
                             <PersonalCenter

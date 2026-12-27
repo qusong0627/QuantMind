@@ -11,6 +11,7 @@ from typing import Optional
 
 import httpx
 from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import StreamingResponse
 
 from backend.services.api.routers.proxy_error_mapping import map_upstream_http_error
 from backend.services.api.user_app.middleware.auth import get_optional_user
@@ -50,6 +51,41 @@ def _resolve_proxy_timeout(path: str) -> httpx.Timeout:
     return httpx.Timeout(10.0, connect=3.0)
 
 
+async def _do_stream_proxy(request: Request, url: str, headers: dict[str, str]) -> Response:
+    """SSE / 长连接透传：逐块转发上游字节流，避免等待完整响应导致事件流被缓冲。"""
+    client = _get_proxy_client()
+    upstream_headers = {k: v for k, v in headers.items() if k.lower() not in {"accept-encoding"}}
+    upstream_req = client.build_request(
+        request.method,
+        url,
+        headers=upstream_headers,
+        timeout=httpx.Timeout(None, connect=3.0),
+    )
+    upstream = await client.send(upstream_req, stream=True)
+    resp_headers = {
+        k: v
+        for k, v in upstream.headers.items()
+        if k.lower() not in {"content-encoding", "content-length", "transfer-encoding", "connection"}
+    }
+
+    async def _body_iter():
+        try:
+            async for chunk in upstream.aiter_raw():
+                if chunk:
+                    yield chunk
+        except Exception:  # noqa: BLE001
+            pass
+        finally:
+            await upstream.aclose()
+
+    return StreamingResponse(
+        _body_iter(),
+        status_code=upstream.status_code,
+        headers=resp_headers,
+        media_type=upstream.headers.get("content-type"),
+    )
+
+
 async def _do_proxy(request: Request, user: dict | None = None) -> Response:
     path = request.url.path
 
@@ -75,6 +111,11 @@ async def _do_proxy(request: Request, user: dict | None = None) -> Response:
         if user_from_state:
             headers["X-User-Id"] = str(user_from_state.get("user_id") or "")
             headers["X-Tenant-Id"] = str(user_from_state.get("tenant_id") or "default")
+
+    # SSE 事件流：不走缓冲式代理
+    accept = str(request.headers.get("accept") or "").lower()
+    if request.method == "GET" and (path.endswith("/stream") or "text/event-stream" in accept):
+        return await _do_stream_proxy(request, url, headers)
 
     body = await request.body()
 

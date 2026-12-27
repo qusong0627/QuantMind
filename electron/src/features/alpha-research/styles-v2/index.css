@@ -51,26 +51,6 @@
   border-color: hsl(var(--border));
 }
 
-/* Custom scrollbar — limited to the alpha-research tree so the rest of the
-   dashboard keeps its own scrollbar styling. */
-[data-theme="alpha-research"] ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-[data-theme="alpha-research"] ::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-[data-theme="alpha-research"] ::-webkit-scrollbar-thumb {
-  background: hsl(var(--muted-foreground) / 0.2);
-  border-radius: 9999px;
-}
-
-[data-theme="alpha-research"] ::-webkit-scrollbar-thumb:hover {
-  background: hsl(var(--muted-foreground) / 0.4);
-}
-
 /* ---------- Visual utilities — class-namespaced, safe to be global ---------- */
 
 .qa-glass {

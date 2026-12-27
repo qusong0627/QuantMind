@@ -14,6 +14,7 @@ import './utils/electronCompat';
 
 import './monaco/setup';
 import { preloadAiIdeResources } from './features/auth/utils/lazyLoad';
+import { installScrollbarAutoHide } from './utils/scrollbarAutoHide';
 
 import './styles/global.css';
 import './styles/mac-theme.css';
@@ -54,6 +55,9 @@ if (platform) {
   }
 }
 document.documentElement.classList.add('qm-rounded');
+
+// 全局滚动条：滚动时显示滑块，停止滚动 3 秒后自动隐藏
+installScrollbarAutoHide();
 
 // 启动即预加载 AI-IDE 资源（不等待路由/登录页）
 void preloadAiIdeResources();

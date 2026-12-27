@@ -404,7 +404,7 @@ const TradingHistory: React.FC<TradingHistoryProps> = ({ userId, isActive, tradi
     if (!isActive) return null;
 
     return (
-        <div className="h-full flex flex-col p-6 pb-[65px]">
+        <div className="h-full flex flex-col p-6">
             {/* Header with Filters */}
             <div className="flex flex-wrap items-center gap-4 mb-4">
                 <h3 className="text-base font-bold text-slate-800 flex items-center whitespace-nowrap">

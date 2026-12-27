@@ -31,12 +31,12 @@ export const BacktestHistoryModule: React.FC = () => {
   const [selectedBacktest, setSelectedBacktest] = useState<BacktestResult | null>(null);
 
   return (
-    <div className="h-full p-4">
+    <div className="flex h-full min-h-0 flex-col p-4 pb-16">
       <motion.div
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.25 }}
-        className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4"
+        className="flex min-h-0 flex-1 flex-col overflow-hidden"
       >
         <BacktestHistory
           userId={userId}

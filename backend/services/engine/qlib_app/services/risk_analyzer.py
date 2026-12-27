@@ -13,6 +13,7 @@ from backend.services.engine.qlib_app.schemas.backtest import (
     QlibBacktestResult,
     QlibPortfolioMetrics,
 )
+from backend.services.engine.qlib_app.services.model_display import resolve_model_display_name
 from backend.services.engine.qlib_app.utils.benchmark_symbol import benchmark_candidates
 from backend.services.engine.qlib_app.utils.qlib_utils import D
 from backend.services.engine.qlib_app.utils.structured_logger import StructuredTaskLogger
@@ -1412,14 +1413,19 @@ class RiskAnalyzer:
             effective_model_id = signal_meta.get("effective_model_id")
         if not effective_model_id and hasattr(request, "model_id") and request.model_id:
             effective_model_id = request.model_id
+        # 写入人类可读的模型展示名，避免历史记录里直接暴露内部 model_id
+        model_display_name = await resolve_model_display_name(effective_model_id)
+        config_payload = cls._build_config_payload(request, signal_meta=signal_meta)
+        if model_display_name:
+            config_payload["model_display_name"] = model_display_name
         return QlibBacktestResult(
             backtest_id=backtest_id,
             tenant_id=request.tenant_id,
             status="completed",
             created_at=created_at,
             completed_at=datetime.now(),
-            config=cls._build_config_payload(request, signal_meta=signal_meta),
-            model_name=effective_model_id,
+            config=config_payload,
+            model_name=model_display_name or effective_model_id,
             analysis_ready=True,
             signal_lag_days=getattr(request, "signal_lag_days", None),
             deal_price=getattr(request, "deal_price", None),

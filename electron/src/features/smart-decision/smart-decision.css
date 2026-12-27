@@ -1,0 +1,99 @@
+/* 智能决策页等宽字体栈：数字/英文走系统 JetBrains Mono，
+   中文回退到系统正文字体（Noto Sans SC / 思源黑体 / 系统黑体），
+   避免 Windows 下 CJK 落到 generic monospace 的宋体（SimSun）。 */
+.sd-mono.font-mono {
+    font-family: 'JetBrains Mono', 'Noto Sans SC', 'Source Han Sans SC', '思源黑体',
+        var(--font-secondary, 'Microsoft YaHei', 'PingFang SC', sans-serif), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+        'Liberation Mono', 'Courier New', monospace;
+}
+
+/* 系统 antd Select 外观（决策配置弹窗 / 策略候选状态筛选共用） */
+.sd-config-select.ant-select-single {
+    height: 36px;
+}
+.sd-config-select.ant-select .ant-select-selector {
+    height: 36px !important;
+    padding: 0 11px !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 12px !important;
+    background: #fff !important;
+    box-shadow: none !important;
+    font-family: var(--font-secondary) !important;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.sd-config-select.ant-select:hover .ant-select-selector {
+    border-color: #cbd5e1 !important;
+}
+.sd-config-select.ant-select-focused .ant-select-selector,
+.sd-config-select.ant-select-open .ant-select-selector {
+    border-color: #818cf8 !important;
+    box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.12) !important;
+}
+.ant-modal .sd-config-select .ant-select-selection-item,
+.ant-modal .sd-config-select .ant-select-selection-placeholder {
+    line-height: 34px !important;
+    font-size: 12px !important;
+    font-family: var(--font-secondary) !important;
+}
+.ant-modal .sd-config-select .ant-select-selection-item {
+    color: #334155;
+    font-weight: 700;
+}
+.ant-modal .sd-config-select .ant-select-selection-placeholder {
+    color: #94a3b8;
+    font-weight: 500;
+}
+.ant-modal .sd-config-select .ant-select-selection-search-input {
+    font-family: var(--font-secondary) !important;
+    font-size: 12px !important;
+}
+.ant-modal .sd-config-select .ant-select-arrow {
+    inset-inline-end: 11px;
+    color: #94a3b8;
+    font-size: 11px;
+}
+.sd-config-select.ant-select-disabled .ant-select-selector {
+    background: #f8fafc !important;
+    cursor: not-allowed;
+}
+/* 窄屏折叠筛选：与左侧页签胶囊组同高、同圆角、同字号 */
+.sd-config-select.sd-order-select.ant-select-single {
+    width: 96px;
+    flex: none;
+    height: 36px;
+}
+.sd-config-select.sd-order-select.ant-select .ant-select-selector {
+    height: 36px !important;
+    padding: 0 10px !important;
+    border-radius: 999px !important;
+    background: #f1f5f9 !important;
+}
+.sd-config-select.sd-order-select.ant-select .ant-select-selection-item,
+.sd-config-select.sd-order-select.ant-select .ant-select-selection-placeholder {
+    line-height: 34px !important;
+    font-size: 12px !important;
+}
+.sd-config-select-popup.ant-select-dropdown {
+    padding: 4px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.1);
+}
+.sd-config-select-popup .ant-select-item {
+    min-height: 32px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    color: #334155;
+    font-family: var(--font-secondary);
+    font-size: 12px;
+    line-height: 18px;
+}
+.sd-config-select-popup .ant-select-item-option-active:not(.ant-select-item-option-disabled) {
+    background: #f1f5f9;
+}
+.sd-config-select-popup .ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
+    background: #eef2ff;
+    color: #4f46e5;
+    font-weight: 700;
+}

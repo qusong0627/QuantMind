@@ -171,7 +171,7 @@ def test_manual_topk_initial_purchase_is_not_limited_to_dropout_count():
     assert len(plan["buy_orders"]) == 50
 
 
-def test_manual_topk_does_not_buy_when_existing_topk_holdings_are_unchanged():
+def test_manual_topk_tops_up_existing_target_holdings_without_new_symbols():
     rows, account = _topk_rotation_case()
     account["positions"] = account["positions"][:6]
     plan = _build_execution_plan_from_signals(
@@ -179,8 +179,13 @@ def test_manual_topk_does_not_buy_when_existing_topk_holdings_are_unchanged():
         strategy_params={"strategy_type": "standard_topk", "topk": 50, "n_drop": 10},
         account_snapshot=account,
     )
+    held = {position["symbol"] for position in account["positions"]}
     assert plan["sell_orders"] == []
-    assert plan["buy_orders"] == []
+    # 持仓仍在目标范围内且低于等权目标：仅对已有持仓加仓，不买入新标的
+    assert {order["symbol"] for order in plan["buy_orders"]} == held
+    assert all(order["current_volume"] == 1000 for order in plan["buy_orders"])
+    assert all(order["quantity"] > 0 for order in plan["buy_orders"])
+    assert plan["skipped_items"] == []
 
 
 def test_manual_strategy_config_is_parsed_without_executing_code():

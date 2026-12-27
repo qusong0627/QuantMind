@@ -12,23 +12,7 @@ html, body, #root {
     -moz-osx-font-smoothing: grayscale;
 }
 
-/* 添加自定义滚动条样式 */
-::-webkit-scrollbar {
-    width: 8px;
-}
-
-::-webkit-scrollbar-track {
-    background: #f1f1f1;
-}
-
-::-webkit-scrollbar-thumb {
-    background: #e0e0e0;
-    border-radius: 10px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-    background: #c0c0c0;
-}
+/* 滚动条样式统一由 styles/global.css 全局控制，此处不再覆盖 */
 
 /* 优化日期选择器图标样式 */
 .premium-date-picker::-webkit-calendar-picker-indicator {

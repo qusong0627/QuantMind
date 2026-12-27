@@ -625,9 +625,12 @@ def _filter_signal_rows(
     inferred = False
     buy_candidates: list[dict[str, Any]]
     sell_candidates: list[dict[str, Any]] = []
+    target_rows: list[dict[str, Any]] = []
 
     if explicit_buys or explicit_sells:
         buy_candidates = explicit_buys[:topk]
+        # 目标持仓范围：显式买入信号前 topk，持仓中属于该范围的个股可加仓到等权目标
+        target_rows = list(buy_candidates)
         sell_candidates = explicit_sells
         if strategy_type in _TOPK_STYLE_STRATEGIES and n_drop > 0:
             sell_candidates = sorted(
@@ -668,6 +671,7 @@ def _filter_signal_rows(
     else:
         inferred = True
         ranked = sorted_rows[:topk]
+        target_rows = list(ranked)
         target_symbols = {
             str(row.get("symbol") or "").strip().upper() for row in ranked
         }
@@ -701,6 +705,9 @@ def _filter_signal_rows(
         "rows": sorted_rows,
         "buy_candidates": buy_candidates,
         "sell_candidates": sell_candidates,
+        "target_symbols": [
+            str(row.get("symbol") or "").strip().upper() for row in target_rows
+        ],
         "inferred": inferred,
     }
 
@@ -832,14 +839,7 @@ def _build_execution_plan_from_signals(
         if not symbol:
             continue
         if symbol in positions:
-            skipped_items.append(
-                {
-                    "symbol": symbol,
-                    "action": "BUY",
-                    "reason": "当前已持仓，首版预案不做加仓",
-                    "source": "buy_signal",
-                }
-            )
+            # 已持仓且仍在策略目标范围内：在下方按等权缺口生成加仓单，避免重复下单
             continue
         reference_price = _to_float(row.get("expected_price"), 0.0)
         if reference_price <= 0:
@@ -848,48 +848,156 @@ def _build_execution_plan_from_signals(
             dict(row, symbol=symbol, reference_price=reference_price)
         )
 
-    for index, row in enumerate(valid_candidates):
-        slots = max(1, len(valid_candidates) - index)
-        per_slot_budget = sequential_budget / slots
-
-        ref_price = row.get("reference_price", 0.0)
+    # 持仓加仓：已持仓且仍在目标范围内的个股，按目标等权缺口补足
+    target_symbols = {
+        str(symbol or "").strip().upper()
+        for symbol in (signal_plan.get("target_symbols") or [])
+        if str(symbol or "").strip()
+    }
+    row_by_symbol: dict[str, dict[str, Any]] = {}
+    for row in signal_plan.get("rows") or []:
+        symbol = str(row.get("symbol") or "").strip().upper()
+        if symbol:
+            row_by_symbol[symbol] = row
+    sold_symbols = {
+        str(order.get("symbol") or "").strip().upper() for order in sell_orders
+    }
+    kept_targets: list[dict[str, Any]] = []
+    for symbol, position in positions.items():
+        if symbol not in target_symbols or symbol in sold_symbols:
+            continue
+        if _to_int(position.get("volume"), 0) <= 0:
+            continue
+        row = row_by_symbol.get(symbol, {})
+        ref_price = _to_float(row.get("expected_price"), 0.0)
+        if ref_price <= 0:
+            ref_price = _to_float(position.get("last_price"), 0.0)
+        if ref_price <= 0:
+            ref_price = _get_realtime_price(symbol) or 0.0
         if ref_price <= 0:
             skipped_items.append(
                 {
+                    "symbol": symbol,
+                    "action": "BUY",
+                    "reason": "缺少加仓参考价格",
+                    "source": "buy_signal",
+                }
+            )
+            continue
+        market_value = _to_float(position.get("market_value"), 0.0)
+        if market_value <= 0:
+            market_value = _to_float(position.get("volume"), 0.0) * ref_price
+        kept_targets.append(
+            {
+                "symbol": symbol,
+                "name": position.get("name") or "",
+                "price": ref_price,
+                "current_volume": _to_int(position.get("volume"), 0),
+                "current_value": max(0.0, market_value),
+                "fusion_score": _to_float(row.get("fusion_score"), 0.0),
+                "row": row,
+            }
+        )
+
+    # 已保留目标持仓与新建仓候选共享同一份可用资金，按统一等权槽位分配；
+    # 存在待卖出候选（调仓换股阶段）时保持原有轮动节奏，不在基准预案里加仓，
+    # 仅在环境目标调仓阶段按目标仓位补足低配持仓。
+    sell_pending = bool(signal_plan.get("sell_candidates")) or bool(sell_orders)
+    kept_targets_for_allocation = [] if sell_pending else kept_targets
+    target_slots = len(kept_targets_for_allocation) + len(valid_candidates)
+    allocation_candidates: list[dict[str, Any]] = []
+    if target_slots > 0:
+        target_capital = sequential_budget + sum(
+            _to_float(item.get("current_value"), 0.0)
+            for item in kept_targets_for_allocation
+        )
+        slot_budget = target_capital / target_slots
+        for item in kept_targets_for_allocation:
+            gap_budget = slot_budget - _to_float(item.get("current_value"), 0.0)
+            lot_size = _resolve_board_lot_size(item["symbol"])
+            min_notional = lot_size * _to_float(item.get("price"), 0.0)
+            if gap_budget <= 0:
+                continue
+            if min_notional > 0 and gap_budget + 0.01 < min_notional + _est_fee(min_notional, False):
+                continue
+            allocation_candidates.append(
+                {
+                    "kind": "topup",
+                    "symbol": item["symbol"],
+                    "name": item["name"],
+                    "price": _to_float(item.get("price"), 0.0),
+                    "cap_budget": gap_budget,
+                    "fusion_score": _to_float(item.get("fusion_score"), 0.0),
+                    "current_volume": item["current_volume"],
+                    "current_market_value": round(item["current_value"], 2),
+                    "reason": "持仓低于等权目标，加仓至目标权重",
+                }
+            )
+        for row in valid_candidates:
+            allocation_candidates.append(
+                {
+                    "kind": "new",
                     "symbol": row["symbol"],
+                    "name": "",
+                    "price": _to_float(row.get("reference_price"), 0.0),
+                    "cap_budget": slot_budget,
+                    "fusion_score": _to_float(row.get("fusion_score"), 0.0),
+                    "current_volume": 0,
+                    "current_market_value": 0.0,
+                    "reason": "按预估可用资金等额分配买入预算",
+                }
+            )
+        allocation_candidates.sort(
+            key=lambda item: (
+                -_to_float(item.get("fusion_score"), float("-inf")),
+                item["symbol"],
+            )
+        )
+
+    for item in allocation_candidates:
+        symbol = item["symbol"]
+        ref_price = _to_float(item.get("price"), 0.0)
+        if ref_price <= 0:
+            skipped_items.append(
+                {
+                    "symbol": symbol,
                     "action": "BUY",
                     "reason": "缺少实时价格，无法估算买入数量",
                     "source": "buy_signal",
                 }
             )
             continue
-        lot_size = _resolve_board_lot_size(str(row["symbol"]))
-        quantity = _floor_board_lot(per_slot_budget / ref_price, lot_size)
+        lot_size = _resolve_board_lot_size(symbol)
+        allow_budget = min(_to_float(item.get("cap_budget"), 0.0), sequential_budget)
+        quantity = _floor_board_lot(allow_budget / ref_price, lot_size)
         # 预留佣金：本金+费用不超过当前槽位预算，否则逐手递减，
         # 避免等额分仓打满现金后成交扣费导致现金不足。
         while quantity > 0:
             _notional = quantity * ref_price
-            if _notional + _est_fee(_notional, False) <= per_slot_budget + 0.01:
+            if _notional + _est_fee(_notional, False) <= allow_budget + 0.01:
                 break
             quantity -= lot_size
         if quantity <= 0:
+            if item["kind"] == "topup":
+                reason = f"加仓预算不足以买入最小手数 {lot_size} 股"
+            else:
+                reason = f"预算不足以买入最小手数 {lot_size} 股"
             skipped_items.append(
                 {
-                    "symbol": row["symbol"],
+                    "symbol": symbol,
                     "action": "BUY",
-                    "reason": f"预算不足以买入最小手数 {lot_size} 股",
+                    "reason": reason,
                     "source": "buy_signal",
                 }
             )
             continue
         estimated_notional = round(quantity * ref_price, 2)
         sequential_budget = max(0.0, sequential_budget - estimated_notional)
-        reason = "按预估可用资金等额分配买入预算"
 
         buy_orders.append(
             {
-                "symbol": row["symbol"],
-                "name": "",
+                "symbol": symbol,
+                "name": item["name"],
                 "side": "BUY",
                 "trade_action": "BUY_TO_OPEN",
                 "quantity": quantity,
@@ -897,17 +1005,35 @@ def _build_execution_plan_from_signals(
                 "price": ref_price,
                 "reference_price": ref_price,
                 "estimated_notional": estimated_notional,
-                "current_volume": 0,
-                "current_market_value": 0.0,
-                "reason": reason,
-                "fusion_score": _to_float(row.get("fusion_score"), 0.0),
+                "current_volume": item["current_volume"],
+                "current_market_value": item["current_market_value"],
+                "reason": item["reason"],
+                "fusion_score": item["fusion_score"],
             }
         )
 
+    signal_scores = {
+        str(item.get("symbol") or "").strip().upper(): _to_float(item.get("fusion_score"), -999999.0)
+        for item in signal_plan["rows"]
+    }
     return {
         "sell_orders": sell_orders,
         "buy_orders": buy_orders,
         "skipped_items": skipped_items,
+        "signal_scores": {
+            key: _to_float(value, 0.0) for key, value in signal_scores.items() if key
+        },
+        "target_holdings": [
+            {
+                "symbol": item["symbol"],
+                "name": item["name"],
+                "price": item["price"],
+                "current_volume": item["current_volume"],
+                "current_value": round(_to_float(item.get("current_value"), 0.0), 2),
+                "fusion_score": item["fusion_score"],
+            }
+            for item in kept_targets
+        ],
         "summary": {
             "signal_count": len(filtered_rows),
             "raw_signal_count": len(signal_rows),
@@ -933,6 +1059,312 @@ def _build_execution_plan_from_signals(
             "n_drop": signal_plan["n_drop"],
         },
     }
+
+
+def _apply_target_exposure(
+    *,
+    plan: dict[str, Any],
+    account_snapshot: dict[str, Any],
+    target_exposure: float,
+    signal_scores: dict[str, float] | None = None,
+) -> dict[str, Any]:
+    """按市场环境目标仓位自动调整预案（卖出优先、买入择优）。
+
+    1. 保留策略原始卖出单（掉出 TopK / 卖出信号）；
+    2. 若卖出后持仓市值仍高于目标，对剩余持仓按推理分从低到高补卖，
+       直到压到目标仓位以内（T+1 可卖数量内整仓卖出）；
+    3. 买入预算锁定为 ``目标 × 总资产 − 保留持仓市值`` 且不超过可用现金，
+       在策略过滤后的买入候选里按分数从高到低依次分配，优先买满高分股，
+       每只上限为目标仓位按目标持股数均分后的等权份额，整手向下取整并预留费用。
+    """
+    target = max(0.0, min(1.0, _to_float(target_exposure, 1.0)))
+    total_asset = _to_float(account_snapshot.get("total_asset"), 0.0)
+    market_value = _to_float(account_snapshot.get("market_value"), 0.0)
+    raw_sell_orders = [dict(o) for o in (plan.get("sell_orders") or [])]
+    raw_buy_orders = [dict(o) for o in (plan.get("buy_orders") or [])]
+    scores = {
+        str(key or "").strip().upper(): _to_float(value, float("-inf"))
+        for key, value in (signal_scores or {}).items()
+    }
+    raw_buy_amount = sum(_to_float(o.get("estimated_notional"), 0.0) for o in raw_buy_orders)
+    raw_sell_amount = sum(_to_float(o.get("estimated_notional"), 0.0) for o in raw_sell_orders)
+    raw_post = (
+        (market_value + raw_buy_amount - raw_sell_amount) / total_asset
+        if total_asset > 0
+        else 0.0
+    )
+    result: dict[str, Any] = {
+        "applied": False,
+        "target_exposure": round(target, 6),
+        "raw_post_exposure": round(raw_post, 6),
+        "post_exposure": round(raw_post, 6),
+        "raw_buy_amount": round(raw_buy_amount, 2),
+        "scaled_buy_amount": round(raw_buy_amount, 2),
+        "scale": 1.0,
+        "raw_buy_count": len(raw_buy_orders),
+        "scaled_buy_count": len(raw_buy_orders),
+        "dropped_buy_orders": [],
+        "supplemental_sell_count": 0,
+        "supplemental_sell_amount": 0.0,
+        "lot_limited": False,
+        "lot_capped": False,
+        "target_gap": 0.0,
+    }
+    if total_asset <= 0:
+        return result
+
+    _fee_rate = float(settings.SIMULATION_COMMISSION_RATE)
+    _fee_min = float(settings.SIMULATION_COMMISSION_MIN)
+    _stamp_rate = float(settings.SIMULATION_STAMP_DUTY_RATE)
+
+    def _est_fee(notional: float, is_sell: bool) -> float:
+        if notional <= 0:
+            return 0.0
+        fee = max(notional * _fee_rate, _fee_min)
+        if is_sell:
+            fee += notional * _stamp_rate
+        return round(fee, 2)
+
+    positions = _normalize_positions(account_snapshot.get("positions"))
+    sell_orders = list(raw_sell_orders)
+    sold_symbols = {str(o.get("symbol") or "").strip().upper() for o in sell_orders}
+    target_value = target * total_asset
+    retained_value = market_value - raw_sell_amount
+    supplemental: list[dict[str, Any]] = []
+
+    # 1) 卖出优先：现有持仓高于目标时，按推理分从低到高补卖（无信号/掉榜的分最低）
+    if retained_value > target_value + 1e-6 and positions:
+        candidates: list[tuple[float, str, dict[str, Any], int, float]] = []
+        for symbol, position in positions.items():
+            sym_upper = symbol.upper()
+            if sym_upper in sold_symbols:
+                continue
+            available = _to_int(position.get("available_volume"), 0)
+            price = _to_float(position.get("last_price"), 0.0)
+            if available <= 0 or price <= 0:
+                continue
+            candidates.append((scores.get(sym_upper, float("-inf")), sym_upper, position, available, price))
+        candidates.sort(key=lambda item: (item[0], item[1]))
+        for score, symbol, position, available, price in candidates:
+            if retained_value <= target_value + 1e-6:
+                break
+            notional = round(available * price, 2)
+            if notional <= 0:
+                continue
+            order = {
+                "symbol": symbol,
+                "name": position.get("name") or "",
+                "side": "SELL",
+                "trade_action": "SELL_TO_CLOSE",
+                "quantity": available,
+                "order_type": "LIMIT",
+                "price": price,
+                "reference_price": price,
+                "estimated_notional": notional,
+                "current_volume": _to_int(position.get("volume"), 0),
+                "current_market_value": round(_to_float(position.get("market_value"), notional), 2),
+                "reason": f"环境目标 {target * 100:.0f}% 降仓：优先剔除推理分靠后的持仓",
+                "fusion_score": score if score > -1e18 else 0.0,
+            }
+            sell_orders.append(order)
+            supplemental.append(order)
+            retained_value = max(0.0, retained_value - notional)
+            sold_symbols.add(symbol)
+
+    sell_total_amount = sum(_to_float(o.get("estimated_notional"), 0.0) for o in sell_orders)
+    net_sell_proceeds = sum(
+        max(
+            _to_float(o.get("estimated_notional"), 0.0)
+            - _est_fee(_to_float(o.get("estimated_notional"), 0.0), True),
+            0.0,
+        )
+        for o in sell_orders
+    )
+    cash = _to_float(account_snapshot.get("available_cash") or account_snapshot.get("cash"), 0.0)
+    cash_available = cash + net_sell_proceeds
+    retained_value = max(0.0, market_value - sell_total_amount)
+    buy_budget = max(0.0, min(cash_available, target_value - retained_value))
+
+    # 2) 买入择优：按分数从高到低依次分配预算，高分股先买满单只等权份额，余量顺延
+    sold_out_symbols = {
+        str(o.get("symbol") or "").strip().upper()
+        for o in sell_orders
+        if _to_int(o.get("quantity"), 0) >= _to_int(o.get("current_volume"), 0) > 0
+    }
+    sold_symbols_all = {
+        str(o.get("symbol") or "").strip().upper() for o in sell_orders
+    }
+    # 已被卖出（含环境目标补卖）的个股不再保留买入/加仓单
+    active_buy_orders = [
+        o
+        for o in raw_buy_orders
+        if str(o.get("symbol") or "").strip().upper() not in sold_symbols_all
+    ]
+    kept_position_count = sum(1 for s in positions if s.upper() not in sold_out_symbols)
+    new_order_count = sum(
+        1
+        for o in active_buy_orders
+        if str(o.get("symbol") or "").strip().upper() not in positions
+    )
+    slots = max(1, kept_position_count + new_order_count)
+    slot_budget = target_value / slots
+    # 目标持仓中低于等权槽位的个股补充加仓单（含基准预案未加仓的保留持仓）
+    candidate_orders = list(active_buy_orders)
+    seen_buy_symbols = {
+        str(o.get("symbol") or "").strip().upper() for o in candidate_orders
+    }
+    for holding in plan.get("target_holdings") or []:
+        symbol = str(holding.get("symbol") or "").strip().upper()
+        if not symbol or symbol in sold_symbols_all or symbol in seen_buy_symbols:
+            continue
+        position = positions.get(symbol)
+        if not position or _to_int(position.get("volume"), 0) <= 0:
+            continue
+        price = _to_float(holding.get("price"), 0.0) or _to_float(
+            position.get("last_price"), 0.0
+        )
+        if price <= 0:
+            continue
+        position_value = _to_float(holding.get("current_value"), 0.0)
+        if position_value <= 0:
+            position_value = _to_float(position.get("market_value"), 0.0)
+        lot = _resolve_board_lot_size(symbol)
+        gap_budget = slot_budget - position_value
+        min_notional = lot * price
+        if gap_budget <= 0:
+            continue
+        if gap_budget + 0.01 < min_notional + _est_fee(min_notional, False):
+            continue
+        candidate_orders.append(
+            {
+                "symbol": symbol,
+                "name": holding.get("name") or position.get("name") or "",
+                "side": "BUY",
+                "trade_action": "BUY_TO_OPEN",
+                "quantity": max(lot, _floor_board_lot(gap_budget / price, lot)),
+                "order_type": "LIMIT",
+                "price": price,
+                "reference_price": price,
+                "estimated_notional": 0.0,
+                "current_volume": _to_int(position.get("volume"), 0),
+                "current_market_value": round(position_value, 2),
+                "reason": f"环境目标 {target * 100:.0f}% 加仓低配持仓至等权目标",
+                "fusion_score": _to_float(holding.get("fusion_score"), 0.0),
+            }
+        )
+        seen_buy_symbols.add(symbol)
+    candidate_orders.sort(
+        key=lambda o: (
+            -_to_float(o.get("fusion_score"), float("-inf")),
+            str(o.get("symbol") or ""),
+        )
+    )
+    buy_orders: list[dict[str, Any]] = []
+    skipped = list(plan.get("skipped_items") or [])
+    dropped: list[dict[str, Any]] = []
+    remaining = buy_budget
+    lot_bound = False
+    for order in candidate_orders:
+        symbol = str(order.get("symbol") or "").strip().upper()
+        price = _to_float(order.get("reference_price") or order.get("price"), 0.0)
+        original_qty = _to_int(order.get("quantity"), 0)
+        lot = _resolve_board_lot_size(symbol)
+        is_topup = symbol in positions
+        if is_topup:
+            position_value = _to_float(order.get("current_market_value"), 0.0)
+            if position_value <= 0:
+                position = positions.get(symbol) or {}
+                position_value = _to_float(position.get("market_value"), 0.0)
+            cap_budget = max(0.0, slot_budget - position_value)
+            if cap_budget <= 0:
+                # 目标仓位下该持仓已达到等权上限，无需加仓
+                continue
+        else:
+            cap_budget = slot_budget
+        allow = min(cap_budget, remaining)
+        if price <= 0 or original_qty <= 0 or allow <= 0:
+            dropped.append({"symbol": symbol, "quantity": original_qty, "reason": "环境目标缩仓后未分配到买入预算"})
+            continue
+        qty = min(original_qty, _floor_board_lot(allow / price, lot))
+        while qty > 0:
+            notional = qty * price
+            if notional + _est_fee(notional, False) <= allow + 0.01:
+                break
+            qty -= lot
+        if qty <= 0:
+            lot_bound = True
+            if is_topup:
+                reason = f"环境目标加仓预算不足以买入最小手数 {lot} 股"
+            else:
+                reason = f"环境目标预算不足以买入最小手数 {lot} 股"
+            dropped.append(
+                {"symbol": symbol, "quantity": original_qty, "reason": reason}
+            )
+            continue
+        notional = round(qty * price, 2)
+        if allow - notional < lot * price - 0.01:
+            # 预算余量不足一手：再多给预算也只能整手买入，属整手约束导致无法更贴近目标
+            lot_bound = True
+        filled = dict(order)
+        filled["quantity"] = qty
+        filled["estimated_notional"] = notional
+        if is_topup:
+            filled["reason"] = f"环境目标 {target * 100:.0f}% 加仓低配持仓至等权目标"
+        else:
+            filled["reason"] = f"环境目标 {target * 100:.0f}% 按推理分优先分配买入预算"
+        buy_orders.append(filled)
+        remaining = max(0.0, remaining - notional)
+
+    for item in dropped:
+        skipped.append(
+            {
+                "symbol": item["symbol"],
+                "action": "BUY",
+                "reason": item["reason"],
+                "source": "target_exposure_scale",
+            }
+        )
+    scaled_buy_amount = sum(_to_float(o.get("estimated_notional"), 0.0) for o in buy_orders)
+    plan["sell_orders"] = sell_orders
+    plan["buy_orders"] = buy_orders
+    plan["skipped_items"] = skipped
+    summary = dict(plan.get("summary") or {})
+    summary.update(
+        {
+            "sell_order_count": len(sell_orders),
+            "buy_order_count": len(buy_orders),
+            "estimated_sell_proceeds": round(net_sell_proceeds, 2),
+            "estimated_buy_amount": round(scaled_buy_amount, 2),
+            "estimated_remaining_cash": round(max(0.0, cash_available - scaled_buy_amount), 2),
+            "skipped_count": len(skipped),
+        }
+    )
+    plan["summary"] = summary
+    post = (market_value + scaled_buy_amount - sell_total_amount) / total_asset
+    target_gap = max(0.0, target - post)
+    applied = (
+        bool(supplemental)
+        or len(buy_orders) != len(raw_buy_orders)
+        or abs(scaled_buy_amount - raw_buy_amount) > 0.01
+    )
+    result.update(
+        {
+            "applied": applied,
+            "post_exposure": round(post, 6),
+            "lot_limited": bool(target_gap > 0.002 and lot_bound),
+            "lot_capped": bool(lot_bound),
+            "target_gap": round(target_gap, 6),
+            "scaled_buy_amount": round(scaled_buy_amount, 2),
+            "scale": round((scaled_buy_amount / raw_buy_amount) if raw_buy_amount > 0 else 0.0, 6),
+            "scaled_buy_count": len(buy_orders),
+            "dropped_buy_orders": dropped,
+            "supplemental_sell_count": len(supplemental),
+            "supplemental_sell_amount": round(
+                sum(_to_float(o.get("estimated_notional"), 0.0) for o in supplemental), 2
+            ),
+        }
+    )
+    return result
 
 
 def _normalize_hosted_signal_rows(
@@ -1181,6 +1613,7 @@ class ManualExecutionService:
         stage: str = "queued",
         result_payload: dict[str, Any] | None = None,
         progress: int = 0,
+        idempotency_key: str | None = None,
     ) -> dict[str, Any]:
         await manual_execution_persistence.create_task(
             task_id=task_id,
@@ -1200,6 +1633,7 @@ class ManualExecutionService:
             trigger_context=trigger_context,
             strategy_snapshot=strategy_snapshot,
             parent_runtime_id=parent_runtime_id,
+            idempotency_key=idempotency_key,
         )
         if status != "queued" or stage != "queued" or result_payload is not None:
             await manual_execution_persistence.update_task(
@@ -1756,6 +2190,7 @@ class ManualExecutionService:
         run_id: str,
         strategy_id: str,
         trading_mode: Any,
+        target_exposure: float | None = None,
         note: str | None = None,
     ) -> dict[str, Any]:
         mode = _normalize_trading_mode(trading_mode)
@@ -1814,6 +2249,14 @@ class ManualExecutionService:
             account_snapshot=account_snapshot,
             trade_date=prepared.prediction_trade_date,
         )
+        risk_scaling: dict[str, Any] | None = None
+        if target_exposure is not None:
+            risk_scaling = _apply_target_exposure(
+                plan=plan,
+                account_snapshot=account_snapshot,
+                target_exposure=target_exposure,
+                signal_scores=plan.get("signal_scores") or {},
+            )
         if not plan["sell_orders"] and not plan["buy_orders"]:
             raise HTTPException(status_code=400, detail="策略计算后无可执行调仓动作")
 
@@ -1855,6 +2298,8 @@ class ManualExecutionService:
             "skipped_items": plan["skipped_items"],
             "summary": plan["summary"],
         }
+        if risk_scaling is not None:
+            preview["risk_scaling"] = risk_scaling
         preview["preview_hash"] = _build_preview_hash(preview)
         return preview
 
@@ -1868,8 +2313,15 @@ class ManualExecutionService:
         strategy_id: str,
         trading_mode: Any,
         preview_hash: str | None = None,
+        target_exposure: float | None = None,
         note: str | None = None,
+        task_source: str = "manual_page",
+        trigger_mode: str = "manual",
+        idempotency_key: str | None = None,
+        allow_review: bool = True,
+        actor: str = "user",
     ) -> dict[str, Any]:
+        del actor  # 仅用于审计标注，保留关键字兼容调用方
         if preview_hash:
             return await self.submit_execution_plan(
                 tenant_id=tenant_id,
@@ -1879,7 +2331,12 @@ class ManualExecutionService:
                 strategy_id=strategy_id,
                 trading_mode=trading_mode,
                 preview_hash=preview_hash,
+                target_exposure=target_exposure,
                 note=note,
+                task_source=task_source,
+                trigger_mode=trigger_mode,
+                idempotency_key=idempotency_key,
+                allow_review=allow_review,
             )
 
         prepared = await self.prepare_manual_execution(
@@ -2023,24 +2480,54 @@ class ManualExecutionService:
         strategy_id: str,
         trading_mode: Any,
         preview_hash: str,
+        target_exposure: float | None = None,
         note: str | None = None,
+        task_source: str = "manual_page",
+        trigger_mode: str = "manual",
+        idempotency_key: str | None = None,
+        allow_review: bool = True,
     ) -> dict[str, Any]:
-        preview = await self.build_execution_preview(
-            tenant_id=tenant_id,
-            user_id=user_id,
-            model_id=model_id,
-            run_id=run_id,
-            strategy_id=strategy_id,
-            trading_mode=trading_mode,
-            note=note,
+        from backend.services.live_trading.services.smart_decision_service import (
+            SmartDecisionError,
+            smart_decision_service,
         )
-        if (
-            str(preview.get("preview_hash") or "").strip()
-            != str(preview_hash or "").strip()
-        ):
-            raise HTTPException(
-                status_code=409, detail="预览结果已失效，请重新计算调仓预案后再提交"
+
+        idem_key = str(idempotency_key or "").strip() or None
+        if idem_key:
+            existing = await manual_execution_persistence.get_task_by_idempotency_key(
+                tenant_id=tenant_id, user_id=user_id, idempotency_key=idem_key
             )
+            if existing:
+                existing_status = str(existing.get("status") or "")
+                if existing_status not in {"failed", "cancelled"}:
+                    existing_plan = (existing.get("request_json") or {}).get("execution_plan") or {}
+                    return {
+                        "task_id": existing.get("task_id"),
+                        "status": existing_status or "queued",
+                        "task": existing,
+                        "preview_summary": existing_plan.get("summary") or {},
+                        "deduped": True,
+                    }
+                idem_key = f"{idem_key}:{uuid4().hex[:6]}"
+
+        # 服务端闸门复核：用服务端行情/环境/配置重算预案（比对 preview_hash）
+        # 并评估闸门；HOLD 一律拒绝，REVIEW 仅允许人工提交（allow_review）。
+        try:
+            gate = await smart_decision_service.verify_submission(
+                tenant_id=tenant_id,
+                user_id=user_id,
+                model_id=model_id,
+                run_id=run_id,
+                strategy_id=strategy_id,
+                trading_mode=trading_mode,
+                target_exposure=target_exposure,
+                preview_hash=preview_hash,
+                allow_review=allow_review,
+            )
+        except SmartDecisionError as exc:
+            status_code = 409 if exc.code in {"gate_blocked", "preview_stale"} else 400
+            raise HTTPException(status_code=status_code, detail=exc.message) from exc
+        preview = gate["preview"]
 
         prepared = await self.prepare_manual_execution(
             tenant_id=tenant_id,
@@ -2079,9 +2566,10 @@ class ManualExecutionService:
             request_payload=request_payload,
             created_at=created_at,
             task_type="manual",
-            task_source="manual_page",
-            trigger_mode="manual",
+            task_source=task_source,
+            trigger_mode=trigger_mode,
             strategy_snapshot=self._build_strategy_snapshot(strategy=prepared.strategy),
+            idempotency_key=idem_key,
             initial_summary={
                 "run_id": prepared.run_id,
                 "model_id": prepared.model_id,

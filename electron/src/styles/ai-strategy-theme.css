@@ -307,26 +307,7 @@
   }
 }
 
-/* 滚动条样式 */
-.ai-scrollbar::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-.ai-scrollbar::-webkit-scrollbar-track {
-  background: var(--ai-bg-secondary);
-  border-radius: var(--ai-radius-sm);
-}
-
-.ai-scrollbar::-webkit-scrollbar-thumb {
-  background: var(--ai-bg-tertiary);
-  border-radius: var(--ai-radius-sm);
-  transition: background 0.3s;
-}
-
-.ai-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: var(--ai-border-accent);
-}
+/* 滚动条样式已统一收敛到 styles/global.css（3px、隐藏轨道、滚动 3 秒后自动隐藏），此处不再单独覆盖 */
 
 /* 工具提示 */
 .ai-tooltip {

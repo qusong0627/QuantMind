@@ -128,12 +128,8 @@ export const NewBacktestCenterPage: React.FC = () => {
             </div>
 
             {/* 内容区域（可滚动） */}
-              <div
+            <div
               className={`${PAGE_LAYOUT.scrollContainerClass} ${activeModule === 'parameter-optimize' ? 'overflow-hidden' : 'overflow-y-auto overflow-x-hidden'}`}
-              style={{
-                scrollbarWidth: 'thin',
-                scrollbarColor: '#cbd5e1 #f1f5f9'
-              }}
             >
               <div className={`${activeModule === 'parameter-optimize' ? 'h-full' : PAGE_LAYOUT.contentOuterClass} h-full`}>
                 <AnimatePresence mode="wait">

@@ -25,7 +25,7 @@ import type { BacktestResult, ComparisonResult } from '../../services/backtestSe
 import { format } from 'date-fns';
 import { zhCN } from 'date-fns/locale';
 import { resolveStrategyName, resolveBacktestPeriod } from './BacktestHistory';
-import { modelIdToDisplayName } from '../../pages/modelRegistryUtils';
+import { resolveBacktestModelName } from './backtestModelName';
 
 interface BacktestComparisonProps {
   userId: string;
@@ -625,32 +625,6 @@ function buildMetricRow(
 }
 
 export function resolveModelName(backtest: BacktestResult): string | null {
-  const config = backtest.config || {};
-  const params = config.strategy_params || {};
-
-  // 优先取 human-readable 展示名（按可读性由高到低排序）
-  const nameRaw =
-    config.model_display_name ||
-    config.model_name ||
-    config.display_name ||
-    params.model_display_name ||
-    params.model_name ||
-    params.signal_name ||
-    config.model_id ||
-    params.model_id;
-
-  if (!nameRaw) return null;
-  const raw = String(nameRaw).trim();
-
-  // 尝试通过映射表转换为展示名（MODEL_ID_NAME_MAP）
-  const resolved = modelIdToDisplayName(raw);
-
-  // 若映射表未命中，且仍是原始 model_id 格式，做友好截断（取末两段 hash）
-  if (resolved === raw && /^mdl_train_|^sys-/.test(raw)) {
-    const parts = raw.split('_');
-    const shortId = parts.length >= 4 ? parts.slice(-2).join('_') : raw.slice(-12);
-    return shortId;
-  }
-
-  return resolved;
+  const name = resolveBacktestModelName(backtest);
+  return name && name !== '-' ? name : null;
 }

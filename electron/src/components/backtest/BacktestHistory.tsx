@@ -35,6 +35,7 @@ import type { BacktestResult, HistoryFilter } from '../../services/backtestServi
 import { format } from 'date-fns';
 import { zhCN } from 'date-fns/locale';
 import { Modal, message } from 'antd';
+import { resolveBacktestModelName } from './backtestModelName';
 
 interface BacktestHistoryProps {
   userId: string;
@@ -228,9 +229,9 @@ export const BacktestHistory: React.FC<BacktestHistoryProps> = ({
 
   // ========== 渲染 ==========
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       {/* 头部 */}
-      <div className="p-6 border-b border-slate-200">
+      <div className="flex-shrink-0 p-6 border-b border-slate-200">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
             <History className="w-6 h-6 text-indigo-500" />
@@ -289,7 +290,7 @@ export const BacktestHistory: React.FC<BacktestHistoryProps> = ({
       </div>
 
       {/* 列表内容 */}
-      <div className="overflow-auto max-h-[600px]">
+      <div className="min-h-0 flex-1 overflow-auto">
         {isLoading ? (
           <div className="flex items-center justify-center py-20">
             <RefreshCw className="w-8 h-8 text-indigo-400 animate-spin" />
@@ -489,7 +490,7 @@ export const BacktestHistory: React.FC<BacktestHistoryProps> = ({
 
       {/* 分页 */}
       {totalPages > 1 && (
-        <div className="px-6 py-4 border-t border-slate-200 flex items-center justify-between">
+        <div className="flex-shrink-0 px-6 py-4 border-t border-slate-200 flex items-center justify-between">
           <div className="text-sm text-slate-600">
             第 {filter.page} / {totalPages} 页，共 {totalCount} 条记录
           </div>
@@ -650,11 +651,13 @@ const BacktestHistoryRow: React.FC<BacktestHistoryRowProps> = ({
   const initialCapital = resolveInitialCapital(backtest);
   const isProfit = totalReturn > 0;
   const isLoss = totalReturn < 0;
-  const modelDisplayName =
+  const modelDisplayName = resolveBacktestModelName(backtest);
+  const rawModelId = String(
     (backtest as any).model_name ||
     (backtest as any).config?.model_id ||
     (backtest as any).config?.effective_model_id ||
-    '-';
+    ''
+  ).trim();
 
   return (
     <tr className="hover:bg-slate-50 transition-colors">
@@ -693,8 +696,11 @@ const BacktestHistoryRow: React.FC<BacktestHistoryRowProps> = ({
       </td>
 
       {/* 模型 */}
-      <td className="px-6 py-4 whitespace-nowrap text-center">
-        <span className="text-sm text-slate-700" title={modelDisplayName === '-' ? '' : modelDisplayName}>
+      <td className="px-6 py-4 text-center">
+        <span
+          className="block max-w-[280px] truncate text-sm text-slate-700"
+          title={modelDisplayName === '-' ? '' : (rawModelId && rawModelId !== modelDisplayName ? `${modelDisplayName}（${rawModelId}）` : modelDisplayName)}
+        >
           {modelDisplayName}
         </span>
       </td>

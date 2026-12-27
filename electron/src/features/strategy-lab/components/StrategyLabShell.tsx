@@ -88,10 +88,6 @@ export const StrategyLabShell: React.FC<Props> = ({
 
             <div
               className="flex-1 overflow-auto custom-scrollbar overflow-x-hidden"
-              style={{
-                scrollbarWidth: 'thin',
-                scrollbarColor: '#cbd5e1 #f1f5f9',
-              }}
             >
               <div className="px-6 py-4 h-full">
                 <AnimatePresence mode="wait">

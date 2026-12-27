@@ -1,39 +1,4 @@
-/* 自定义滚动条样式 - 全局样式 */
-
-/* 回测中心自定义滚动条 */
-.custom-scrollbar::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-.custom-scrollbar::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.2);
-  border-radius: 3px;
-}
-
-.custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.3);
-}
-
-/* 细滚动条样式 */
-.thin-scrollbar::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
-}
-
-.thin-scrollbar::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.thin-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 2px;
-}
-
-.thin-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.2);
-}
+/* 滚动条样式已全局统一收敛到 styles/global.css：
+   - 宽/高 4px，隐藏轨道，滑块颜色统一（#b4bfcd / hover #939eae）
+   - 滚动停止 3 秒后由 utils/scrollbarAutoHide.ts 自动隐藏
+   请勿在此文件或页面模块中再单独覆盖滚动条样式。 */

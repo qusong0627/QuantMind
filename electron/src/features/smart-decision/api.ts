@@ -1,0 +1,160 @@
+import axios from 'axios';
+import { SERVICE_URLS } from '../../config/services';
+import { authService } from '../../features/auth/services/authService';
+import type {
+    AccountSnapshot,
+    BreadthSnapshot,
+    IndexSeries,
+    InferenceSignalItem,
+    KlineBar,
+    PositionSnapshot,
+} from './types';
+
+const client = axios.create({
+    timeout: 60000,
+    headers: { 'Content-Type': 'application/json' },
+});
+
+client.interceptors.request.use((config) => {
+    config.baseURL = String(SERVICE_URLS.API_GATEWAY || '').replace(/\/+$/, '');
+    const token = authService.getAccessToken();
+    if (token) {
+        config.headers.Authorization = `Bearer ${token}`;
+    }
+    const tenantId = authService.getTenantId?.() || localStorage.getItem('tenant_id') || 'default';
+    config.headers['X-Tenant-Id'] = tenantId;
+    return config;
+});
+
+client.interceptors.response.use(
+    (response) => response,
+    async (error) => authService.handle401Error(error, client),
+);
+
+function num(value: unknown, fallback = 0): number {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : fallback;
+}
+
+function unwrap<T>(body: any): T {
+    return (body?.data ?? body) as T;
+}
+
+export async function fetchInferenceSignals(params: {
+    modelId: string;
+    runId: string;
+    date: string;
+    pageSize?: number;
+}): Promise<{ items: InferenceSignalItem[]; total: number }> {
+    const response = await client.get('/api/v1/models/inference/signals', {
+        params: {
+            date: params.date,
+            model_id: params.modelId,
+            run_id: params.runId,
+            page: 1,
+            page_size: params.pageSize ?? 300,
+        },
+        timeout: 45000,
+    });
+    const data = response.data || {};
+    const items: InferenceSignalItem[] = Array.isArray(data.items) ? data.items : [];
+    return { items, total: num(data.total, items.length) };
+}
+
+function normalizePosition(raw: any): PositionSnapshot | null {
+    if (!raw || typeof raw !== 'object') return null;
+    const symbol = String(raw.symbol || raw.code || raw.security_code || '').trim();
+    if (!symbol) return null;
+    const volume = num(raw.volume ?? raw.total_volume ?? raw.quantity ?? raw.shares, 0);
+    const availableVolume = num(raw.available_volume ?? raw.available ?? raw.can_sell_volume ?? raw.sellable_volume ?? volume, volume);
+    const price = num(raw.last_price ?? raw.price ?? raw.current_price ?? raw.close, 0);
+    const marketValue = num(raw.market_value ?? raw.marketValue ?? volume * price, 0);
+    return { symbol, volume, availableVolume, marketValue, price };
+}
+
+export async function fetchSimulationAccount(market = 'CN'): Promise<AccountSnapshot> {
+    const response = await client.get('/api/v1/simulation/account', {
+        params: { market },
+        timeout: 30000,
+    });
+    const payload = unwrap<any>(response.data) || {};
+    const rawPositions = payload.positions;
+    const positions: PositionSnapshot[] = [];
+    if (Array.isArray(rawPositions)) {
+        rawPositions.forEach((item) => {
+            const normalized = normalizePosition(item);
+            if (normalized) positions.push(normalized);
+        });
+    } else if (rawPositions && typeof rawPositions === 'object') {
+        Object.entries(rawPositions).forEach(([symbol, item]) => {
+            const normalized = normalizePosition({ ...(item as object), symbol });
+            if (normalized) positions.push(normalized);
+        });
+    }
+    return {
+        totalAsset: num(payload.total_asset ?? payload.totalAsset ?? payload.equity, 0),
+        availableCash: num(payload.available_cash ?? payload.availableCash ?? payload.cash, 0),
+        marketValue: num(payload.market_value ?? payload.marketValue, 0),
+        positionCount: num(payload.position_count ?? payload.positionCount, positions.length),
+        positions,
+    };
+}
+
+export async function fetchStockKline(symbol: string, days = 60): Promise<KlineBar[]> {
+    const response = await client.get(`/api/v1/market/kline/${encodeURIComponent(symbol)}`, {
+        params: { days, market: 'A' },
+        timeout: 20000,
+    });
+    const payload = unwrap<any>(response.data) || {};
+    const rawItems = Array.isArray(payload.items) ? payload.items : [];
+    const bars: KlineBar[] = [];
+    rawItems.forEach((item: any) => {
+        const close = num(item.close, NaN);
+        if (!Number.isFinite(close)) return;
+        bars.push({
+            date: String(item.date || ''),
+            open: num(item.open, close),
+            high: num(item.high, close),
+            low: num(item.low, close),
+            close,
+            volume: num(item.volume, 0),
+            amount: num(item.amount, 0),
+        });
+    });
+    return bars;
+}
+
+export async function fetchIndexSeries(code: string, days = 500): Promise<IndexSeries> {
+    const response = await client.get('/api/v1/market/index-kline', {
+        params: { symbol: code, days },
+        timeout: 20000,
+    });
+    const payload = unwrap<any>(response.data) || {};
+    const dates: string[] = Array.isArray(payload.dates) ? payload.dates.map((d: unknown) => String(d)) : [];
+    const closes: number[] = Array.isArray(payload.close) ? payload.close.map((c: unknown) => num(c, NaN)) : [];
+    const pairs = dates
+        .map((date, index) => ({ date, close: closes[index] }))
+        .filter((pair) => Number.isFinite(pair.close));
+    return {
+        code,
+        dates: pairs.map((pair) => pair.date),
+        closes: pairs.map((pair) => pair.close),
+    };
+}
+
+export async function fetchLatestBreadth(): Promise<BreadthSnapshot | null> {
+    const response = await client.get('/api/v1/market-analysis/breadth');
+    const body = response.data || {};
+    if (!body.trade_date) return null;
+    return {
+        tradeDate: String(body.trade_date).slice(0, 10),
+        advance: num(body.advance_count, 0),
+        decline: num(body.decline_count, 0),
+        flat: num(body.flat_count, 0),
+        limitUp: num(body.limit_up_count, 0),
+        limitDown: num(body.limit_down_count, 0),
+        turnoverYi: num(body.total_turnover_yi, 0),
+        brokenRatioPct: num(body.limit_up_broken_ratio ?? body.exploded_ratio, 0),
+        profitEffectPct: num(body.profit_effect, 0),
+    };
+}

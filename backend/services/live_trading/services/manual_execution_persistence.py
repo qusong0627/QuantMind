@@ -70,6 +70,15 @@ class ManualExecutionPersistence:
             ADD COLUMN IF NOT EXISTS parent_runtime_id TEXT;
             """,
             """
+            ALTER TABLE trade_manual_execution_tasks
+            ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
+            """,
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_trade_manual_execution_tasks_idempotency
+              ON trade_manual_execution_tasks(tenant_id, user_id, idempotency_key)
+              WHERE idempotency_key IS NOT NULL;
+            """,
+            """
             CREATE INDEX IF NOT EXISTS idx_trade_manual_execution_tasks_owner_created
               ON trade_manual_execution_tasks(tenant_id, user_id, created_at DESC);
             """,
@@ -137,6 +146,7 @@ class ManualExecutionPersistence:
         parent_runtime_id: str | None = None,
         status: str = "queued",
         stage: str | None = None,
+        idempotency_key: str | None = None,
     ) -> None:
         async with get_session() as session:
             await session.execute(
@@ -149,7 +159,8 @@ class ManualExecutionPersistence:
                       strategy_snapshot_json, parent_runtime_id,
                       status, stage, error_stage, error_message,
                       signal_count, order_count, success_count, failed_count,
-                      request_json, result_json, created_at, updated_at
+                      request_json, result_json, created_at, updated_at,
+                      idempotency_key
                     ) VALUES (
                       :task_id, :tenant_id, :user_id, :strategy_id, :strategy_name,
                       :run_id, :model_id, :prediction_trade_date, :trading_mode,
@@ -159,7 +170,8 @@ class ManualExecutionPersistence:
                       :parent_runtime_id,
                       :status, :stage, NULL, NULL,
                       0, 0, 0, 0,
-                      CAST(:request_json AS jsonb), NULL, :created_at, :created_at
+                      CAST(:request_json AS jsonb), NULL, :created_at, :created_at,
+                      :idempotency_key
                     )
                     ON CONFLICT (task_id) DO UPDATE SET
                       tenant_id = EXCLUDED.tenant_id,
@@ -179,7 +191,8 @@ class ManualExecutionPersistence:
                       status = EXCLUDED.status,
                       stage = EXCLUDED.stage,
                       updated_at = EXCLUDED.updated_at,
-                      request_json = EXCLUDED.request_json
+                      request_json = EXCLUDED.request_json,
+                      idempotency_key = COALESCE(EXCLUDED.idempotency_key, trade_manual_execution_tasks.idempotency_key)
                     """
                 ),
                 {
@@ -210,6 +223,7 @@ class ManualExecutionPersistence:
                     "stage": stage or status,
                     "request_json": json.dumps(request_payload, ensure_ascii=False),
                     "created_at": created_at,
+                    "idempotency_key": (str(idempotency_key).strip() or None) if idempotency_key else None,
                 },
             )
 
@@ -312,6 +326,71 @@ class ManualExecutionPersistence:
                 )
             ).mappings().first()
         return self._row_to_task(dict(row)) if row else None
+
+    async def get_task_by_idempotency_key(
+        self,
+        *,
+        tenant_id: str,
+        user_id: str,
+        idempotency_key: str,
+    ) -> dict[str, Any] | None:
+        key = str(idempotency_key or "").strip()
+        if not key:
+            return None
+        async with get_session(read_only=True) as session:
+            row = (
+                await session.execute(
+                    text(
+                        """
+                        SELECT *
+                        FROM trade_manual_execution_tasks
+                        WHERE tenant_id = :tenant_id
+                          AND user_id = :user_id
+                          AND idempotency_key = :idempotency_key
+                        ORDER BY created_at DESC
+                        LIMIT 1
+                        """
+                    ),
+                    {"tenant_id": tenant_id, "user_id": user_id, "idempotency_key": key},
+                )
+            ).mappings().first()
+        return self._row_to_task(dict(row)) if row else None
+
+    async def list_tasks_since(
+        self,
+        *,
+        tenant_id: str,
+        user_id: str,
+        since: datetime,
+        limit: int = 100,
+        task_types: tuple[str, ...] = ("manual",),
+    ) -> list[dict[str, Any]]:
+        """近期任务列表（按 updated_at 倒序），供失败/取消告警扫描。"""
+        async with get_session(read_only=True) as session:
+            rows = (
+                await session.execute(
+                    text(
+                        """
+                        SELECT *
+                        FROM trade_manual_execution_tasks
+                        WHERE tenant_id = :tenant_id
+                          AND user_id = :user_id
+                          AND updated_at >= :since
+                          AND task_type = ANY(:task_types)
+                        ORDER BY updated_at DESC
+                        LIMIT :limit
+                        """
+                    ),
+                    {
+                        "tenant_id": tenant_id,
+                        "user_id": user_id,
+                        "since": since,
+                        "task_types": list(task_types),
+                        "limit": int(limit),
+                    },
+                )
+            ).mappings().all()
+        return [self._row_to_task(dict(row)) for row in rows]
 
     async def get_task_any(self, task_id: str) -> dict[str, Any] | None:
         async with get_session(read_only=True) as session:
