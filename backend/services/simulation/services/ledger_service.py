@@ -49,21 +49,51 @@ class SimulationLedgerService:
         self.db = db
 
     @staticmethod
-    def build_account_id(tenant_id: str, user_id: str | int) -> str:
-        return f"sim:{str(tenant_id or 'default').strip() or 'default'}:{str(user_id).strip()}"
+    def build_account_id(
+        tenant_id: str, user_id: str | int, task_id: str | None = None
+    ) -> str:
+        from backend.shared.simulation_task_ids import is_legacy_task, normalize_task_id
+
+        tenant = str(tenant_id or "default").strip() or "default"
+        user = str(user_id).strip()
+        tid = normalize_task_id(task_id)
+        if is_legacy_task(tid):
+            return f"sim:{tenant}:{user}"
+        return f"sim:{tenant}:{user}:{tid}"
 
     @staticmethod
-    def build_cash_entries(*, side: str, trade_value: float, commission: float, stamp_duty: float, transfer_fee: float) -> list[CashLedgerEntry]:
+    def build_cash_entries(
+        *,
+        side: str,
+        trade_value: float,
+        commission: float,
+        stamp_duty: float,
+        transfer_fee: float,
+    ) -> list[CashLedgerEntry]:
         normalized_side = str(side or "").strip().lower()
-        principal_event = "BUY_SETTLEMENT" if normalized_side == "buy" else "SELL_PROCEEDS"
-        principal_amount = -abs(float(trade_value or 0.0)) if normalized_side == "buy" else abs(float(trade_value or 0.0))
+        principal_event = (
+            "BUY_SETTLEMENT" if normalized_side == "buy" else "SELL_PROCEEDS"
+        )
+        principal_amount = (
+            -abs(float(trade_value or 0.0))
+            if normalized_side == "buy"
+            else abs(float(trade_value or 0.0))
+        )
         entries = [CashLedgerEntry(event_type=principal_event, amount=principal_amount)]
         if commission:
-            entries.append(CashLedgerEntry(event_type="COMMISSION", amount=-abs(float(commission))))
+            entries.append(
+                CashLedgerEntry(event_type="COMMISSION", amount=-abs(float(commission)))
+            )
         if stamp_duty:
-            entries.append(CashLedgerEntry(event_type="STAMP_DUTY", amount=-abs(float(stamp_duty))))
+            entries.append(
+                CashLedgerEntry(event_type="STAMP_DUTY", amount=-abs(float(stamp_duty)))
+            )
         if transfer_fee:
-            entries.append(CashLedgerEntry(event_type="TRANSFER_FEE", amount=-abs(float(transfer_fee))))
+            entries.append(
+                CashLedgerEntry(
+                    event_type="TRANSFER_FEE", amount=-abs(float(transfer_fee))
+                )
+            )
         return entries
 
     @staticmethod
@@ -80,22 +110,41 @@ class SimulationLedgerService:
         liabilities = float(snapshot.get("liabilities") or 0.0)
         short_market_value = float(snapshot.get("short_market_value") or 0.0)
 
-        side = str(getattr(getattr(trade, "side", None), "value", getattr(trade, "side", "")) or "").strip().lower()
+        side = (
+            str(
+                getattr(
+                    getattr(trade, "side", None), "value", getattr(trade, "side", "")
+                )
+                or ""
+            )
+            .strip()
+            .lower()
+        )
         # position_side/trade_action 在订单上（SimTrade 无这两列）。不取订单会
         # 让融券成交落进多头分支（把卖空所得直接记进现金），口径与撮合侧不符。
-        position_side = str(
-            getattr(order, "position_side", None)
-            or getattr(trade, "position_side", None)
-            or "long"
-        ).strip().lower()
-        trade_action = str(
-            getattr(order, "trade_action", None)
-            or getattr(trade, "trade_action", None)
-            or ""
-        ).strip().lower()
-        symbol = str(
-            getattr(order, "symbol", None) or getattr(trade, "symbol", None) or ""
-        ).strip().upper()
+        position_side = (
+            str(
+                getattr(order, "position_side", None)
+                or getattr(trade, "position_side", None)
+                or "long"
+            )
+            .strip()
+            .lower()
+        )
+        trade_action = (
+            str(
+                getattr(order, "trade_action", None)
+                or getattr(trade, "trade_action", None)
+                or ""
+            )
+            .strip()
+            .lower()
+        )
+        symbol = (
+            str(getattr(order, "symbol", None) or getattr(trade, "symbol", None) or "")
+            .strip()
+            .upper()
+        )
         gross = float(getattr(trade, "trade_value", 0.0) or 0.0)
         total_fee = float(getattr(trade, "total_fee", 0.0) or 0.0)
         quantity = float(getattr(trade, "quantity", 0.0) or 0.0)
@@ -140,13 +189,33 @@ class SimulationLedgerService:
         trade: Any,
         account_snapshot: dict[str, Any] | None,
     ) -> None:
-        tenant_id = str(getattr(order, "tenant_id", None) or "default").strip() or "default"
+        tenant_id = (
+            str(getattr(order, "tenant_id", None) or "default").strip() or "default"
+        )
         user_id = str(getattr(order, "user_id", None) or "").strip()
         if not user_id:
             return
-        account_id = self.build_account_id(tenant_id, user_id)
+        from backend.shared.simulation_task_ids import normalize_task_id
+
+        task_id = normalize_task_id(getattr(order, "task_id", None))
+        account_id = str(
+            getattr(order, "account_id", None) or ""
+        ).strip() or self.build_account_id(tenant_id, user_id, task_id)
         before_snapshot = dict(account_snapshot or {})
-        account = await self._ensure_account(account_id=account_id, tenant_id=tenant_id, user_id=user_id, account_snapshot=before_snapshot)
+        account = await self._ensure_account(
+            account_id=account_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            account_snapshot=before_snapshot,
+            task_id=task_id,
+            model_id=str(getattr(order, "model_id", None) or "") or None,
+            strategy_id=str(
+                getattr(order, "strategy_key", None)
+                or getattr(order, "strategy_id", None)
+                or ""
+            )
+            or None,
+        )
         after_snapshot = self.apply_trade_to_account_snapshot(
             trade=trade,
             account_snapshot=before_snapshot,
@@ -187,12 +256,19 @@ class SimulationLedgerService:
         tenant_id: str,
         user_id: str,
         account_snapshot: dict[str, Any],
+        task_id: str = "legacy",
+        model_id: str | None = None,
+        strategy_id: str | None = None,
     ) -> SimulationAccount:
         account = await self.db.get(SimulationAccount, account_id)
         if account is None:
             initial_equity = float(
                 account_snapshot.get("initial_equity")
-                or ((account_snapshot.get("baseline") or {}).get("initial_equity") if isinstance(account_snapshot.get("baseline"), dict) else 0.0)
+                or (
+                    (account_snapshot.get("baseline") or {}).get("initial_equity")
+                    if isinstance(account_snapshot.get("baseline"), dict)
+                    else 0.0
+                )
                 or account_snapshot.get("total_asset")
                 or account_snapshot.get("cash")
                 or 0.0
@@ -201,15 +277,30 @@ class SimulationLedgerService:
                 account_id=account_id,
                 tenant_id=tenant_id,
                 user_id=user_id,
+                task_id=task_id or "legacy",
+                model_id=model_id,
+                strategy_id=strategy_id,
                 initial_equity=initial_equity,
                 cash=float(account_snapshot.get("cash") or 0.0),
-                available_cash=float(account_snapshot.get("available_cash") or account_snapshot.get("cash") or 0.0),
-                total_asset=float(account_snapshot.get("total_asset") or initial_equity),
+                available_cash=float(
+                    account_snapshot.get("available_cash")
+                    or account_snapshot.get("cash")
+                    or 0.0
+                ),
+                total_asset=float(
+                    account_snapshot.get("total_asset") or initial_equity
+                ),
                 equity=float(account_snapshot.get("total_asset") or initial_equity),
-                long_market_value=max(0.0, float(account_snapshot.get("market_value") or 0.0)),
-                short_market_value=max(0.0, float(account_snapshot.get("short_market_value") or 0.0)),
+                long_market_value=max(
+                    0.0, float(account_snapshot.get("market_value") or 0.0)
+                ),
+                short_market_value=max(
+                    0.0, float(account_snapshot.get("short_market_value") or 0.0)
+                ),
                 liabilities=float(account_snapshot.get("liabilities") or 0.0),
-                maintenance_margin_ratio=float(account_snapshot.get("maintenance_margin_ratio") or 0.0),
+                maintenance_margin_ratio=float(
+                    account_snapshot.get("maintenance_margin_ratio") or 0.0
+                ),
             )
             self.db.add(account)
             await self.db.flush()
@@ -234,6 +325,7 @@ class SimulationLedgerService:
             self.db.add(
                 SimulationCashLedger(
                     account_id=account.account_id,
+                    task_id=getattr(account, "task_id", None) or "legacy",
                     tenant_id=tenant_id,
                     user_id=user_id,
                     event_type=entry.event_type,
@@ -264,9 +356,20 @@ class SimulationLedgerService:
             return
         price = float(getattr(trade, "price", 0.0) or 0.0)
         total_fee = float(getattr(trade, "total_fee", 0.0) or 0.0)
-        side = str(getattr(getattr(order, "side", None), "value", getattr(order, "side", "")) or "").strip().lower()
+        side = (
+            str(
+                getattr(
+                    getattr(order, "side", None), "value", getattr(order, "side", "")
+                )
+                or ""
+            )
+            .strip()
+            .lower()
+        )
         trade_action = str(getattr(order, "trade_action", None) or "").strip().lower()
-        position_side = str(getattr(order, "position_side", None) or "long").strip().lower()
+        position_side = (
+            str(getattr(order, "position_side", None) or "long").strip().lower()
+        )
         occurred_at = _naive_utc(getattr(trade, "executed_at", None))
         fill_id = str(getattr(trade, "trade_id", "") or "")
 
@@ -275,6 +378,7 @@ class SimulationLedgerService:
                 self.db.add(
                     SimulationPositionLot(
                         account_id=account_id,
+                        task_id=str(getattr(order, "task_id", None) or "legacy"),
                         tenant_id=tenant_id,
                         user_id=user_id,
                         symbol=symbol,
@@ -303,6 +407,7 @@ class SimulationLedgerService:
             self.db.add(
                 SimulationPositionLot(
                     account_id=account_id,
+                    task_id=str(getattr(order, "task_id", None) or "legacy"),
                     tenant_id=tenant_id,
                     user_id=user_id,
                     symbol=symbol,
@@ -311,7 +416,9 @@ class SimulationLedgerService:
                     open_date=occurred_at,
                     quantity_open=quantity,
                     quantity_remaining=quantity,
-                    cost_price=((price * quantity) + total_fee) / quantity if quantity > 0 else price,
+                    cost_price=((price * quantity) + total_fee) / quantity
+                    if quantity > 0
+                    else price,
                     cost_amount=(price * quantity) + total_fee,
                     status="open",
                 )
@@ -381,9 +488,15 @@ class SimulationLedgerService:
         account.frozen_cash = 0.0
         account.long_market_value = max(0.0, market_value)
         account.short_market_value = max(0.0, short_market_value)
-        account.total_asset = float(account_snapshot.get("total_asset") or account.total_asset or 0.0)
-        account.liabilities = float(account_snapshot.get("liabilities") or account.liabilities or 0.0)
-        account.equity = float(account_snapshot.get("total_asset") or account.equity or 0.0)
+        account.total_asset = float(
+            account_snapshot.get("total_asset") or account.total_asset or 0.0
+        )
+        account.liabilities = float(
+            account_snapshot.get("liabilities") or account.liabilities or 0.0
+        )
+        account.equity = float(
+            account_snapshot.get("total_asset") or account.equity or 0.0
+        )
         account.maintenance_margin_ratio = maintenance_margin_ratio(
             account.equity,
             account.short_market_value,

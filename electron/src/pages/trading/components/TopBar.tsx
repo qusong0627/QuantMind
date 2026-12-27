@@ -1,8 +1,10 @@
 import React from 'react';
+import { Select } from 'antd';
 import {
     Activity,
     ArrowDownRight,
     ArrowUpRight,
+    ChevronDown,
     Layers,
     PieChart,
     Wallet,
@@ -28,6 +30,18 @@ interface AccountInfo {
     position_count: number;
 }
 
+export interface TopBarLiveTaskOption {
+    task_id: string;
+    label: string;
+    detail?: string;
+    status?: string;
+    trading_permission?: string;
+    task_name?: string;
+    strategy_name?: string;
+    model_id?: string;
+    model_label?: string;
+}
+
 interface TopBarProps {
     accountInfo?: AccountInfo;
     isConnected: boolean;
@@ -35,6 +49,10 @@ interface TopBarProps {
     tradingMode?: 'real' | 'simulation';
     runMode?: DeployMode;
     orchestrationMode?: 'docker' | 'k8s';
+    /** 模拟多任务：当前选中的任务 */
+    selectedTaskId?: string;
+    liveTasks?: TopBarLiveTaskOption[];
+    onSelectTask?: (taskId: string) => void;
 }
 
 /**
@@ -50,6 +68,9 @@ const TopBar: React.FC<TopBarProps> = ({
     tradingMode,
     runMode,
     orchestrationMode,
+    selectedTaskId,
+    liveTasks = [],
+    onSelectTask,
 }) => {
     const info = accountInfo;
     const isLive = tradingMode === 'real';
@@ -140,6 +161,73 @@ const TopBar: React.FC<TopBarProps> = ({
                         <Layers size={12} />
                         {isLive ? '实盘账户' : '模拟账户'}
                     </span>
+                    {!isLive && onSelectTask && (
+                        <div className="ml-1 min-w-[260px] max-w-[420px]">
+                            <Select
+                                value={selectedTaskId || undefined}
+                                onChange={(value) => onSelectTask(String(value))}
+                                placeholder={liveTasks.length ? '选择要展示的任务' : '暂无任务'}
+                                disabled={liveTasks.length === 0}
+                                className="w-full"
+                                size="middle"
+                                showSearch
+                                optionFilterProp="label"
+                                suffixIcon={<ChevronDown size={14} className="text-slate-400" />}
+                                options={liveTasks.map((task) => {
+                                    const strategy = task.strategy_name || task.label;
+                                    const taskName = (task.task_name || '').trim();
+                                    return {
+                                        value: task.task_id,
+                                        label: taskName ? `${strategy} · ${taskName}` : strategy,
+                                        strategy,
+                                        taskName: taskName || '未命名',
+                                        model: task.model_label || task.model_id || '默认模型',
+                                        taskId: task.task_id,
+                                        status: task.status || 'running',
+                                    };
+                                })}
+                                optionRender={(option) => {
+                                    const data = option.data as {
+                                        strategy?: string;
+                                        taskName?: string;
+                                        model?: string;
+                                        taskId?: string;
+                                        status?: string;
+                                    };
+                                    const status = String(data.status || 'running').toLowerCase();
+                                    const statusLabel = status === 'removed' || status === 'stopped'
+                                        ? '已移除'
+                                        : '运行中';
+                                    const statusClass = status === 'removed' || status === 'stopped'
+                                        ? 'border-slate-200 bg-slate-50 text-slate-500'
+                                        : 'border-emerald-200 bg-emerald-50 text-emerald-700';
+                                    return (
+                                        <div className="flex min-h-[88px] flex-col justify-center gap-0.5 py-1.5">
+                                            <div className="truncate text-[14px] font-bold text-slate-800">
+                                                {data.strategy || option.label}
+                                            </div>
+                                            <div className="truncate text-[12px] text-slate-600">
+                                                {data.taskName || '未命名'}
+                                            </div>
+                                            <div className="truncate text-[12px] text-slate-500">
+                                                {data.model || '默认模型'}
+                                            </div>
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className="truncate font-mono text-[11px] text-slate-400">
+                                                    {data.taskId}
+                                                </span>
+                                                <span className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${statusClass}`}>
+                                                    {statusLabel}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    );
+                                }}
+                                popupMatchSelectWidth={400}
+                                listHeight={360}
+                            />
+                        </div>
+                    )}
                 </div>
                 <div className="flex items-center gap-2.5 text-[12px] font-semibold">
                     <div className="flex items-center gap-2 rounded-full border border-slate-200/80 bg-slate-50/80 px-3 py-1.5 text-slate-500">

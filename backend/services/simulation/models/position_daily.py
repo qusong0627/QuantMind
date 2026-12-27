@@ -14,7 +14,10 @@ class SimulationPositionDaily(Base, TimestampMixin):
     __tablename__ = "simulation_position_daily"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    account_id: Mapped[str] = mapped_column(String(96), nullable=False, index=True)
+    account_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    task_id: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="legacy", index=True
+    )
     tenant_id: Mapped[str] = mapped_column(
         String(64), nullable=False, default="default", index=True
     )
@@ -28,7 +31,9 @@ class SimulationPositionDaily(Base, TimestampMixin):
         String(16), nullable=False, default="long", index=True
     )
     quantity: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    available_quantity: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    available_quantity: Mapped[float] = mapped_column(
+        Float, nullable=False, default=0.0
+    )
     frozen_quantity: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     cost_price: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     close_price: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)

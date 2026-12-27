@@ -111,7 +111,10 @@ def hosted_trade_enabled(*configs: dict[str, Any] | None) -> bool:
             return False
         enabled = config.get("auto_trade_enabled")
         if enabled is not None and str(enabled).strip().lower() in {
-            "false", "0", "no", "off",
+            "false",
+            "0",
+            "no",
+            "off",
         }:
             return False
     return True
@@ -153,6 +156,7 @@ def report_to_hosted_result(report: Any) -> dict[str, Any]:
 async def _resolve_hosted_signal_run_id(
     tenant_id: str,
     user_id: str,
+    model_id: str | None = None,
 ) -> tuple[str | None, str | None]:
     """解析本轮托管模拟要消费的推理批次。
 
@@ -172,6 +176,7 @@ async def _resolve_hosted_signal_run_id(
         status = await manual_execution_service.get_default_model_hosted_status(
             tenant_id=tenant_id,
             user_id=user_id,
+            model_id=model_id,
         )
     except Exception as exc:  # noqa: BLE001
         return None, f"signal_batch_resolve_failed: {exc}"[:300]
@@ -299,6 +304,8 @@ async def run_simulation_cycle_for_active(
     run_id: str | None = None,
     strategy_name: str | None = None,
     trigger_context: dict[str, Any] | None = None,
+    sim_task_id: str | None = None,
+    model_id: str | None = None,
 ) -> dict[str, Any]:
     """托管模拟盘唯一执行入口：RebalanceCalculator + ashare_matcher。"""
     from backend.services.simulation.engine import simulation_engine
@@ -321,11 +328,13 @@ async def run_simulation_cycle_for_active(
     if cfg.get("pool_id"):
         params_override["pool_id"] = cfg["pool_id"]
     signal_run_id, gate_error = await _resolve_hosted_signal_run_id(
-        tenant_id, user_id
+        tenant_id, user_id, model_id=model_id
     )
     if not signal_run_id:
         # 拿不到可用批次时按严格模式不下单；strict=0 可退回旧行为（仅告警）。
-        strict = os.getenv("SIM_HOSTED_STRICT_SIGNAL_BATCH", "1").strip().lower() not in {
+        strict = os.getenv(
+            "SIM_HOSTED_STRICT_SIGNAL_BATCH", "1"
+        ).strip().lower() not in {
             "0",
             "false",
             "no",
@@ -369,6 +378,8 @@ async def run_simulation_cycle_for_active(
             pool_id=cfg.get("pool_id"),
             signal_run_id=signal_run_id,
             max_orders=int(cfg.get("max_orders_per_cycle") or 0) or None,
+            task_id=sim_task_id,
+            model_id=model_id,
         )
     except Exception as exc:  # noqa: BLE001
         await _sync_hosted_sim_task(
@@ -470,7 +481,9 @@ def _matches_trigger_window(
 def _resolve_phase(local_now: datetime, live_trade_config: dict[str, Any]) -> str:
     sell_time = str(live_trade_config.get("sell_time") or "14:45")
     buy_time = str(live_trade_config.get("buy_time") or "14:50")
-    window_seconds = max(30, _to_int(live_trade_config.get("trigger_window_seconds"), 90))
+    window_seconds = max(
+        30, _to_int(live_trade_config.get("trigger_window_seconds"), 90)
+    )
     sell_hit = _matches_trigger_window(
         local_now,
         sell_time,
@@ -535,7 +548,9 @@ def _should_trigger(
     return SimulationScheduleDecision(True, phase, trade_date, "matched")
 
 
-def _is_time_in_enabled_session(target_hhmm: str, live_trade_config: dict[str, Any]) -> bool:
+def _is_time_in_enabled_session(
+    target_hhmm: str, live_trade_config: dict[str, Any]
+) -> bool:
     return _is_enabled_session(str(target_hhmm or "").strip(), live_trade_config)
 
 
@@ -657,10 +672,12 @@ def _lock_key(
     strategy_id: str,
     trade_date: str,
     phase: str,
+    task_id: str | None = None,
 ) -> str:
-    return (
-        f"qm:hosted:simulation:{tenant_id}:{user_id}:{strategy_id}:{trade_date}:{phase}"
-    )
+    from backend.shared.simulation_task_ids import normalize_task_id
+
+    tid = normalize_task_id(task_id)
+    return f"qm:hosted:simulation:{tenant_id}:{user_id}:{tid}:{strategy_id}:{trade_date}:{phase}"
 
 
 class SimulationHostedScheduler:
@@ -717,20 +734,19 @@ class SimulationHostedScheduler:
         await SimulationRebalanceJobService.expire_outdated_jobs(
             now=current.astimezone(_SH_TZ).replace(microsecond=0, tzinfo=None)
         )
-        for raw_key in self.redis.client.scan_iter(
-            match="trade:active_strategy:*", count=500
-        ):
-            try:
-                did_trigger = await self._process_key(str(raw_key), now=current)
-                if did_trigger:
-                    triggered += 1
-            except Exception as exc:
-                logger.warning(
-                    "simulation hosted scheduler skipped key=%s error=%s",
-                    raw_key,
-                    exc,
-                    exc_info=True,
-                )
+        for pattern in ("trade:active_strategy:*", "trade:sim_task:*"):
+            for raw_key in self.redis.client.scan_iter(match=pattern, count=500):
+                try:
+                    did_trigger = await self._process_key(str(raw_key), now=current)
+                    if did_trigger:
+                        triggered += 1
+                except Exception as exc:
+                    logger.warning(
+                        "simulation hosted scheduler skipped key=%s error=%s",
+                        raw_key,
+                        exc,
+                        exc_info=True,
+                    )
         return triggered
 
     async def _process_key(self, key: str, *, now: datetime) -> bool:
@@ -749,11 +765,21 @@ class SimulationHostedScheduler:
         parts = key.split(":")
         if len(parts) < 4:
             return False
-        from backend.shared.simulation_account_keys import resolve_active_identity
-
-        tenant_id, user_id = resolve_active_identity(
-            tenant_suffix=parts[-2], user_suffix=parts[-1], payload=active_data
+        from backend.shared.simulation_account_keys import (
+            parse_sim_task_key,
+            resolve_active_identity,
         )
+        from backend.shared.simulation_task_ids import LEGACY_TASK_ID
+
+        parsed_task = parse_sim_task_key(key)
+        if parsed_task:
+            tenant_id, user_id, sim_task_id = parsed_task
+        else:
+            tenant_id, user_id = resolve_active_identity(
+                tenant_suffix=parts[-2], user_suffix=parts[-1], payload=active_data
+            )
+            sim_task_id = str(active_data.get("task_id") or LEGACY_TASK_ID)
+        model_id = str(active_data.get("model_id") or "").strip() or None
 
         # 启动快照里的 trading_permission 可能停在 window_pending（前一天启动），
         # 也可能在可执行窗口过期后仍写着 trade_enabled。每轮按最新窗口重算并回写，
@@ -813,6 +839,7 @@ class SimulationHostedScheduler:
             strategy_id=strategy_id,
             trade_date=decision.trade_date,
             phase=decision.phase,
+            task_id=sim_task_id,
         )
         task_id = _task_id(
             tenant_id=tenant_id,
@@ -837,7 +864,9 @@ class SimulationHostedScheduler:
                 strategy_id=strategy_id,
                 schedule_type=str(live_trade_config.get("schedule_type") or "interval"),
                 # TIMESTAMP WITHOUT TIME ZONE：写入 naive 上海墙钟。
-                planned_run_at=now.astimezone(_SH_TZ).replace(microsecond=0, tzinfo=None),
+                planned_run_at=now.astimezone(_SH_TZ).replace(
+                    microsecond=0, tzinfo=None
+                ),
                 window_seconds=max(
                     30, _to_int(live_trade_config.get("trigger_window_seconds"), 90)
                 ),
@@ -857,7 +886,10 @@ class SimulationHostedScheduler:
                     "phase": decision.phase,
                     "trade_date": decision.trade_date,
                     "trigger": "hosted_scheduler",
+                    "sim_task_id": sim_task_id,
                 },
+                sim_task_id=sim_task_id,
+                model_id=model_id,
             )
             if result.get("status") == "skipped":
                 # 没有可用信号批次：本轮不建仓，作业标记为 skipped 而非失败。
@@ -886,7 +918,9 @@ class SimulationHostedScheduler:
                 )
                 return False
             if result.get("status") != "succeeded":
-                raise RuntimeError(str(result.get("error") or "simulation cycle failed"))
+                raise RuntimeError(
+                    str(result.get("error") or "simulation cycle failed")
+                )
             logger.info(
                 "simulation hosted cycle finished: tenant=%s user=%s strategy=%s phase=%s task=%s status=%s filled=%s",
                 tenant_id,

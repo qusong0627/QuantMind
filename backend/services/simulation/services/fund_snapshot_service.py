@@ -144,16 +144,23 @@ class SimulationFundSnapshotService:
         user_id: str,
         initial_capital: Decimal,
         as_of=None,
+        task_id: str | None = None,
     ) -> dict[str, Decimal]:
         """计算日初/月初权益基线。
 
         取「as_of（默认今日）之前」「本月初之前」最近一条日快照的总资产作为基线；
         无历史快照（新账户/刚重置）时回退初始资金，保证开盘口径盈亏为 0。
+
+        必须按 task_id 隔离：多任务并行时若混用其他任务快照，新任务无成交也会
+        算出虚假今日盈亏。
         """
+        from backend.shared.simulation_task_ids import normalize_task_id
+
         today = as_of or _local_today()
         month_start = today.replace(day=1)
         day_open = initial_capital
         month_open = initial_capital
+        tid = normalize_task_id(task_id)
         try:
             from backend.shared.simulation_account_keys import ledger_user_id_candidates
 
@@ -165,6 +172,7 @@ class SimulationFundSnapshotService:
                         .where(
                             SimulationFundSnapshot.tenant_id == tenant_id,
                             SimulationFundSnapshot.user_id.in_(user_ids),
+                            SimulationFundSnapshot.task_id == tid,
                             SimulationFundSnapshot.snapshot_date < today,
                         )
                         .order_by(SimulationFundSnapshot.snapshot_date.desc())
@@ -179,6 +187,7 @@ class SimulationFundSnapshotService:
                         .where(
                             SimulationFundSnapshot.tenant_id == tenant_id,
                             SimulationFundSnapshot.user_id.in_(user_ids),
+                            SimulationFundSnapshot.task_id == tid,
                             SimulationFundSnapshot.snapshot_date < month_start,
                         )
                         .order_by(SimulationFundSnapshot.snapshot_date.desc())
@@ -192,12 +201,18 @@ class SimulationFundSnapshotService:
                     month_open = day_open
         except Exception as exc:
             logger.warning(
-                "get_baselines failed tenant=%s user=%s: %s", tenant_id, user_id, exc
+                "get_baselines failed tenant=%s user=%s task=%s: %s",
+                tenant_id,
+                user_id,
+                tid,
+                exc,
             )
         return {"day_open_equity": day_open, "month_open_equity": month_open}
 
     @staticmethod
-    async def _read_ledger_initial_equity(tenant_id: str, user_id: str) -> Decimal:
+    async def _read_ledger_initial_equity(
+        tenant_id: str, user_id: str, task_id: str | None = None
+    ) -> Decimal:
         """从 PG 台账读账户初始权益（live 成交已同步写台账后，此处有真实值）。
 
         settings 缺失时此前直接回退 total_asset，导致 initial=total、盈亏恒为 0。
@@ -207,8 +222,11 @@ class SimulationFundSnapshotService:
             from backend.services.simulation.services.ledger_service import (
                 SimulationLedgerService,
             )
+            from backend.shared.simulation_task_ids import normalize_task_id
 
-            account_id = SimulationLedgerService.build_account_id(tenant_id, user_id)
+            account_id = SimulationLedgerService.build_account_id(
+                tenant_id, user_id, normalize_task_id(task_id)
+            )
             async with get_session(read_only=True) as session:
                 row = (
                     await session.execute(
@@ -297,15 +315,19 @@ class SimulationFundSnapshotService:
         initial_capital: float = 0.0,
         total_pnl: float = 0.0,
         today_pnl: float = 0.0,
+        task_id: str | None = None,
     ) -> None:
         """写入 EOD 日终资金快照（无条件覆盖：EOD 估值永远赢）。
 
         调用方须持有 lock_slot 且已做完成态重查；与 replace_daily_snapshot
         在同一事务内提交，保证日账与资金快照是同一份重估。
         """
+        from backend.shared.simulation_task_ids import normalize_task_id
+
         row = {
             "tenant_id": tenant_id,
             "user_id": str(user_id),
+            "task_id": normalize_task_id(task_id),
             "snapshot_date": snapshot_date,
             "total_asset": total_asset,
             "available_balance": available_balance,
@@ -320,7 +342,7 @@ class SimulationFundSnapshotService:
             pg_insert(SimulationFundSnapshot)
             .values(**row)
             .on_conflict_do_update(
-                index_elements=["tenant_id", "user_id", "snapshot_date"],
+                index_elements=["tenant_id", "user_id", "task_id", "snapshot_date"],
                 set_={
                     "total_asset": row["total_asset"],
                     "available_balance": row["available_balance"],
@@ -354,7 +376,7 @@ class SimulationFundSnapshotService:
         # 同一用户跨市场账户（CN/HK/US/...）合并为一条用户级快照：
         # 资产字段累加，盈亏在合并后的总资产上计算（与台账口径一致）。
         # 另外按 (tenant, user, market) 单独聚一份，写分市场日快照供智能图表取数。
-        grouped: dict[tuple[str, str], dict[str, Decimal]] = {}
+        grouped: dict[tuple[str, str, str], dict[str, Decimal]] = {}
         market_grouped: dict[tuple[str, str, str], dict[str, Decimal]] = {}
 
         def _empty_bucket() -> dict[str, Decimal]:
@@ -376,10 +398,12 @@ class SimulationFundSnapshotService:
             )
 
         for key in keys:
-            parsed = parse_canonical_account_key(str(key))
-            if not parsed:
+            from backend.shared.simulation_account_keys import parse_account_identity
+
+            parsed_id = parse_account_identity(str(key))
+            if not parsed_id:
                 continue
-            tenant_id, user_id, market = parsed
+            tenant_id, user_id, market, task_id = parsed_id
             market = normalize_account_market(market)
             raw = redis.client.get(key)
             if not raw:
@@ -392,7 +416,8 @@ class SimulationFundSnapshotService:
                 continue
 
             _add_account(
-                grouped.setdefault((tenant_id, user_id), _empty_bucket()), account
+                grouped.setdefault((tenant_id, user_id, task_id), _empty_bucket()),
+                account,
             )
             _add_account(
                 market_grouped.setdefault(
@@ -406,7 +431,7 @@ class SimulationFundSnapshotService:
 
         upserted = 0
         async with get_session(read_only=False) as session:
-            for (tenant_id, user_id), bucket in grouped.items():
+            for (tenant_id, user_id, task_id), bucket in grouped.items():
                 # 与 EOD 共用 slot 锁并在锁后重查：已完成日终的账户跳过，
                 # 周期采集永不覆盖 EOD 日终估值。
                 await cls.lock_slot(session, tenant_id, user_id, snap_date)
@@ -414,24 +439,33 @@ class SimulationFundSnapshotService:
                     session, tenant_id, user_id, snap_date
                 ):
                     continue
-                initial_capital = cls._read_settings_initial_cash(
-                    redis, tenant_id, user_id
+                # 任务级初始权益优先台账，避免并行任务共用全局 settings 串盈亏
+                initial_capital = await cls._read_ledger_initial_equity(
+                    tenant_id, user_id, task_id=task_id
                 )
                 if initial_capital == 0:
-                    initial_capital = await cls._read_ledger_initial_equity(
-                        tenant_id, user_id
-                    )
+                    from backend.shared.simulation_task_ids import is_legacy_task
+
+                    if is_legacy_task(task_id):
+                        initial_capital = cls._read_settings_initial_cash(
+                            redis, tenant_id, user_id
+                        )
                 if initial_capital == 0:
                     initial_capital = bucket["total_asset"]
                 # 总盈亏 = 总资产 - 初始资金（手续费已从现金扣减，天然计入）
                 total_pnl = bucket["total_asset"] - initial_capital
                 # 当日盈亏 = 总资产 - 日初权益（snap_date之前最近快照基线）
                 baselines = await cls.get_baselines(
-                    tenant_id, user_id, initial_capital, as_of=snap_date
+                    tenant_id,
+                    user_id,
+                    initial_capital,
+                    as_of=snap_date,
+                    task_id=task_id,
                 )
                 row = {
                     "tenant_id": tenant_id,
                     "user_id": user_id,
+                    "task_id": task_id,
                     "snapshot_date": snap_date,
                     "total_asset": bucket["total_asset"],
                     "available_balance": bucket["available_balance"],
@@ -446,7 +480,12 @@ class SimulationFundSnapshotService:
                     pg_insert(SimulationFundSnapshot)
                     .values(**row)
                     .on_conflict_do_update(
-                        index_elements=["tenant_id", "user_id", "snapshot_date"],
+                        index_elements=[
+                            "tenant_id",
+                            "user_id",
+                            "task_id",
+                            "snapshot_date",
+                        ],
                         set_={
                             "total_asset": row["total_asset"],
                             "available_balance": row["available_balance"],
@@ -469,7 +508,7 @@ class SimulationFundSnapshotService:
                 # 同步轻量日台账行：EOD 未跑时智能图表/审计仍有 account_daily 可读
                 await cls._upsert_account_daily_summary(session, row)
             # 把存量 fund_snapshots 中缺失的 account_daily 补齐（只插缺的，不覆盖当日已写行以外的历史）
-            seen_users = {(str(t), str(u)) for (t, u) in grouped}
+            seen_users = {(str(t), str(u)) for (t, u, _tid) in grouped}
             for tenant_id, user_id in seen_users:
                 await cls._backfill_missing_account_daily(session, tenant_id, user_id)
             # 分市场日快照：只服务智能图表按市场取数，与上面的用户级基线互不影响。
@@ -708,14 +747,24 @@ class SimulationFundSnapshotService:
         tenant_id: str,
         user_id: str,
         days: int = 30,
+        task_id: str | None = None,
     ) -> list[SimulationFundSnapshot]:
+        from backend.shared.simulation_account_keys import ledger_user_id_candidates
+        from backend.shared.simulation_task_ids import normalize_task_id
+
+        user_ids = ledger_user_id_candidates(user_id)
+        conditions = [
+            SimulationFundSnapshot.tenant_id == tenant_id,
+            SimulationFundSnapshot.user_id.in_(user_ids),
+        ]
+        if task_id is not None and str(task_id).strip():
+            conditions.append(
+                SimulationFundSnapshot.task_id == normalize_task_id(task_id)
+            )
         async with get_session(read_only=True) as session:
             stmt = (
                 select(SimulationFundSnapshot)
-                .where(
-                    SimulationFundSnapshot.tenant_id == tenant_id,
-                    SimulationFundSnapshot.user_id == user_id,
-                )
+                .where(*conditions)
                 .order_by(SimulationFundSnapshot.snapshot_date.desc())
                 .limit(max(1, min(days, 3650)))
             )

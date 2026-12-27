@@ -303,18 +303,35 @@ return cjson.encode({success=true, unlocked=unlocked})
 
         return normalize_market(market)
 
-    def _get_key(self, user_id: int, tenant_id: str, market: str = "CN") -> str:
+    def _get_key(
+        self,
+        user_id: int,
+        tenant_id: str,
+        market: str = "CN",
+        task_id: str | None = None,
+    ) -> str:
         from backend.shared.simulation_account_keys import (
             account_key,
             canonical_sim_user_suffix,
         )
 
-        return account_key(tenant_id, canonical_sim_user_suffix(user_id), market)
+        return account_key(
+            tenant_id,
+            canonical_sim_user_suffix(user_id),
+            market,
+            task_id=task_id,
+        )
 
-    def _lookup_keys(self, user_id: int, tenant_id: str, market: str = "CN") -> list[str]:
+    def _lookup_keys(
+        self,
+        user_id: int,
+        tenant_id: str,
+        market: str = "CN",
+        task_id: str | None = None,
+    ) -> list[str]:
         from backend.shared.simulation_account_keys import account_lookup_keys
 
-        return account_lookup_keys(tenant_id, user_id, market)
+        return account_lookup_keys(tenant_id, user_id, market, task_id=task_id)
 
     def _settings_lookup_keys(self, user_id: int, tenant_id: str) -> list[str]:
         from backend.shared.simulation_account_keys import settings_lookup_keys
@@ -332,16 +349,20 @@ return cjson.encode({success=true, unlocked=unlocked})
                 return
 
     def _pick_cached_account(
-        self, user_id: int, tenant_id: str, market: str
+        self,
+        user_id: int,
+        tenant_id: str,
+        market: str,
+        task_id: str | None = None,
     ) -> dict[str, Any] | None:
         """在 10000001 / 00000001 / 1 / 0 别名里取最像真实资金的一份，并回写规范键。"""
         from backend.shared.simulation_account_keys import account_payload_score
 
-        canonical = self._get_key(user_id, tenant_id, market)
+        canonical = self._get_key(user_id, tenant_id, market, task_id=task_id)
         best: dict[str, Any] | None = None
         best_score: tuple[int, float, float] | None = None
         best_key: str | None = None
-        for key in self._lookup_keys(user_id, tenant_id, market):
+        for key in self._lookup_keys(user_id, tenant_id, market, task_id=task_id):
             data = read_json_cache(self.redis, key)
             if not data:
                 continue
@@ -587,10 +608,11 @@ return 0
         initial_cash: float = 1_000_000.0,
         tenant_id: str = "default",
         market: str = "CN",
+        task_id: str | None = None,
     ) -> dict[str, Any]:
         """Initialize or reset simulation account."""
         tenant_id = self._normalize_tenant(tenant_id)
-        key = self._get_key(user_id, tenant_id, market)
+        key = self._get_key(user_id, tenant_id, market, task_id=task_id)
 
         account_data = {
             "cash": initial_cash,
@@ -604,6 +626,10 @@ return 0
             "warning_level": "normal",
             "positions": {},
             "market": self._normalize_market(market),
+            # 任务级初始权益：/account 盈亏必须用它，禁止回退到全局 settings
+            "initial_equity": float(initial_cash),
+            "initial_cash": float(initial_cash),
+            "task_id": str(task_id or "legacy"),
         }
 
         self._ensure_client()
@@ -619,7 +645,11 @@ return 0
         return account_data
 
     async def get_account(
-        self, user_id: int, tenant_id: str = "default", market: str = "CN"
+        self,
+        user_id: int,
+        tenant_id: str = "default",
+        market: str = "CN",
+        task_id: str | None = None,
     ) -> dict[str, Any] | None:
         """Get simulation account state. PG 台账为主、Redis 只是缓存。
 
@@ -630,12 +660,14 @@ return 0
             return None
 
         tenant_id = self._normalize_tenant(tenant_id)
-        data = self._pick_cached_account(user_id, tenant_id, market)
+        data = self._pick_cached_account(user_id, tenant_id, market, task_id=task_id)
         if data:
             return data
-        key = self._get_key(user_id, tenant_id, market)
+        key = self._get_key(user_id, tenant_id, market, task_id=task_id)
 
-        rebuilt = await self._rebuild_from_ledger(user_id, tenant_id, market)
+        rebuilt = await self._rebuild_from_ledger(
+            user_id, tenant_id, market, task_id=task_id
+        )
         if rebuilt:
             write_json_cache(self.redis, key, rebuilt)
             logger.warning(
@@ -650,7 +682,11 @@ return 0
         return None
 
     async def _rebuild_from_ledger(
-        self, user_id: int, tenant_id: str, market: str = "CN"
+        self,
+        user_id: int,
+        tenant_id: str,
+        market: str = "CN",
+        task_id: str | None = None,
     ) -> dict[str, Any] | None:
         """确权：PG 台账为主。Redis 缺键时从 ledger 投影重建（lots→持仓+收盘重估）。
 
@@ -678,6 +714,7 @@ return 0
                     latest_price_loader=lambda symbol: _load_close_price(
                         session, symbol
                     ),
+                    task_id=task_id,
                 )
                 projection_account = projection.account
                 if projection_account is None:
@@ -872,7 +909,10 @@ return 0
                     sym = key.split("::", 1)[0]
                     last_px = 0.0
                     try:
-                        for cand in (StockCodeUtil.to_suffix(sym), StockCodeUtil.to_prefix(sym)):
+                        for cand in (
+                            StockCodeUtil.to_suffix(sym),
+                            StockCodeUtil.to_prefix(sym),
+                        ):
                             r = (
                                 await session.execute(
                                     _text(
@@ -926,6 +966,7 @@ return 0
         is_margin_trade: bool = False,
         market: str = "CN",
         t_plus_1: bool = True,
+        task_id: str | None = None,
     ) -> dict[str, Any]:
         """Update account balance after trade execution.
 
@@ -936,13 +977,17 @@ return 0
             return {"success": False, "reason": "REDIS_UNAVAILABLE"}
 
         tenant_id = self._normalize_tenant(tenant_id)
-        cached = self._pick_cached_account(user_id, tenant_id, market)
-        key = self._get_key(user_id, tenant_id, market)
+        cached = self._pick_cached_account(user_id, tenant_id, market, task_id=task_id)
+        key = self._get_key(user_id, tenant_id, market, task_id=task_id)
         if not cached:
             # 交易时需要账户存在。新用户按 100 万建账，但先并入管理员历史别名，
             # 避免把 OSS admin 历史资金覆盖成空账。
             await self.init_account(
-                user_id, initial_cash=1_000_000.0, tenant_id=tenant_id, market=market
+                user_id,
+                initial_cash=1_000_000.0,
+                tenant_id=tenant_id,
+                market=market,
+                task_id=task_id,
             )
 
         if (
@@ -961,6 +1006,7 @@ return 0
                 trade_action=trade_action,
                 quantity=abs(delta_volume),
                 market=market,
+                task_id=task_id,
             )
 
         # T+0 市场买入即可卖；CN 买入锁定（avail_delta=0）
@@ -988,7 +1034,11 @@ return 0
             return {"success": False, "reason": "ATOMIC_UPDATE_FAILED"}
 
     async def unlock_t1(
-        self, user_id: int, tenant_id: str = "default", market: str = "CN"
+        self,
+        user_id: int,
+        tenant_id: str = "default",
+        market: str = "CN",
+        task_id: str | None = None,
     ) -> dict[str, Any]:
         """交易日开盘前解除 T+1 锁定：把所有持仓的可卖量补齐为总量。
 
@@ -999,8 +1049,8 @@ return 0
             return {"success": False, "reason": "REDIS_UNAVAILABLE"}
 
         tenant_id = self._normalize_tenant(tenant_id)
-        self._pick_cached_account(user_id, tenant_id, market)
-        key = self._get_key(user_id, tenant_id, market)
+        self._pick_cached_account(user_id, tenant_id, market, task_id=task_id)
+        key = self._get_key(user_id, tenant_id, market, task_id=task_id)
 
         try:
             result = self.redis.client.eval(self._unlock_t1_lua, 1, key)
@@ -1020,6 +1070,7 @@ return 0
         tenant_id: str = "default",
         market: str = "CN",
         as_of_date=None,
+        task_id: str | None = None,
     ) -> dict[str, Any]:
         """Reconcile Redis sellable quantities from dated PG position lots.
 
@@ -1039,15 +1090,17 @@ return 0
             return {"success": False, "reason": "REDIS_UNAVAILABLE"}
         market_norm = self._normalize_market(market)
         if market_norm != "CN":
-            return await self.unlock_t1(user_id, tenant_id=tenant_id, market=market_norm)
+            return await self.unlock_t1(
+                user_id, tenant_id=tenant_id, market=market_norm, task_id=task_id
+            )
 
         tenant_id = self._normalize_tenant(tenant_id)
-        target_date = as_of_date or _datetime.now(
-            _ZoneInfo("Asia/Shanghai")
-        ).date()
+        target_date = as_of_date or _datetime.now(_ZoneInfo("Asia/Shanghai")).date()
         try:
             async with self.locked_execution(user_id, tenant_id):
-                account = self._pick_cached_account(user_id, tenant_id, market_norm)
+                account = self._pick_cached_account(
+                    user_id, tenant_id, market_norm, task_id=task_id
+                )
                 if not account:
                     return {"success": False, "reason": "ACCOUNT_NOT_FOUND"}
                 async with _get_session(read_only=True) as session:
@@ -1056,11 +1109,12 @@ return 0
                         tenant_id=tenant_id,
                         user_id=user_id,
                         as_of_date=target_date,
+                        task_id=task_id,
                     )
                 # Merge legacy sim_trades reconstruction even when newer lots
                 # exist: migrated and pre-ledger positions can coexist.
                 rebuilt = await self._rebuild_from_ledger(
-                    user_id, tenant_id, market_norm
+                    user_id, tenant_id, market_norm, task_id=task_id
                 )
                 for fallback_key, fallback_pos in (
                     (rebuilt or {}).get("positions") or {}
@@ -1091,13 +1145,9 @@ return 0
                         # Unknown Redis-only holdings retain their current lock
                         # state. Never increase sellable quantity without dated
                         # evidence, but do not permanently relock old accounts.
-                        ledger_value = float(
-                            raw_pos.get("available_volume") or 0.0
-                        )
+                        ledger_value = float(raw_pos.get("available_volume") or 0.0)
                     volume = max(0.0, float(raw_pos.get("volume") or 0.0))
-                    old_value = max(
-                        0.0, float(raw_pos.get("available_volume") or 0.0)
-                    )
+                    old_value = max(0.0, float(raw_pos.get("available_volume") or 0.0))
                     new_value = min(volume, max(0.0, float(ledger_value)))
                     if abs(old_value - new_value) > 1e-6:
                         unlocked += 1
@@ -1117,7 +1167,7 @@ return 0
                 account["t1_settlement_date"] = target_date.isoformat()
                 write_json_cache(
                     self.redis,
-                    self._get_key(user_id, tenant_id, market_norm),
+                    self._get_key(user_id, tenant_id, market_norm, task_id=task_id),
                     account,
                 )
                 return {
@@ -1147,11 +1197,17 @@ return 0
         trade_action: str | None,
         quantity: float,
         market: str = "CN",
+        task_id: str | None = None,
     ) -> dict[str, Any]:
-        key = self._get_key(user_id, tenant_id, market)
+        key = self._get_key(user_id, tenant_id, market, task_id=task_id)
         # NOTE(P0-4): 本函数读-改-写非原子，依赖调用方（撮合入口/强平）持有
         # 同用户执行锁（acquire_exec_lock）来串行化；直接调用方必须先加锁。
-        account = await self.get_account(user_id, tenant_id=tenant_id) or {}
+        account = (
+            await self.get_account(
+                user_id, tenant_id=tenant_id, market=market, task_id=task_id
+            )
+            or {}
+        )
         positions = dict(account.get("positions") or {})
         cash = float(account.get("cash") or 0.0)
         liabilities = float(account.get("liabilities") or 0.0)
@@ -1188,9 +1244,9 @@ return 0
             pos["price"] = float(price)
             pos["market_value"] = new_qty * float(price)
             pos["side"] = "short"
-            pos["borrow_fee"] = float(pos.get("borrow_fee") or 0.0) + deltas[
-                "borrow_fee"
-            ]
+            pos["borrow_fee"] = (
+                float(pos.get("borrow_fee") or 0.0) + deltas["borrow_fee"]
+            )
 
             # 融券所得资金冻结；现金只扣减借券费；负债记卖出金额
             short_proceeds += deltas["short_proceeds"]
@@ -1213,9 +1269,9 @@ return 0
                 pos["volume"] = new_qty
                 pos["price"] = float(price)
                 pos["market_value"] = new_qty * float(price)
-                pos["borrow_fee"] = float(pos.get("borrow_fee") or 0.0) + deltas[
-                    "borrow_fee"
-                ]
+                pos["borrow_fee"] = (
+                    float(pos.get("borrow_fee") or 0.0) + deltas["borrow_fee"]
+                )
                 pos["realized_pnl"] = (
                     float(pos.get("realized_pnl") or 0.0) + deltas["cash"]
                 )

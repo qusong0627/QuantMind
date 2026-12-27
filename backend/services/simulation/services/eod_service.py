@@ -96,7 +96,9 @@ def _resolve_target_trade_date(now: datetime | None = None) -> date:
     return current.date()
 
 
-async def _accounts_with_trades_after(session, trade_date: date) -> set[tuple[str, str]] | None:
+async def _accounts_with_trades_after(
+    session, trade_date: date
+) -> set[tuple[str, str]] | None:
     """查「在 trade_date（上海日历日）之后已有成交」的账户。
 
     EOD 用「当前账户现值」写历史日快照，这个前提只有在该日之后再无成交时
@@ -118,9 +120,7 @@ async def _accounts_with_trades_after(session, trade_date: date) -> set[tuple[st
         ).all()
         return {(str(row.tenant_id), str(row.user_id)) for row in rows}
     except Exception as exc:  # noqa: BLE001
-        logger.warning(
-            "EOD trade-timeline guard failed date=%s: %s", trade_date, exc
-        )
+        logger.warning("EOD trade-timeline guard failed date=%s: %s", trade_date, exc)
         return None
 
 
@@ -250,6 +250,7 @@ async def _write_eod_fund_snapshot(
     short_mv: float,
     total_asset: float,
     initial_equity: float,
+    task_id: str | None = None,
 ) -> None:
     """用 EOD 同一份重估写资金快照（与 replace_daily_snapshot 同一事务）。
 
@@ -264,7 +265,11 @@ async def _write_eod_fund_snapshot(
             initial = total
         try:
             baselines = await SimulationFundSnapshotService.get_baselines(
-                tenant_id, str(user_id), Decimal(str(initial)), as_of=trade_date
+                tenant_id,
+                str(user_id),
+                Decimal(str(initial)),
+                as_of=trade_date,
+                task_id=task_id,
             )
             day_open = float(baselines.get("day_open_equity") or initial)
         except Exception:
@@ -281,6 +286,7 @@ async def _write_eod_fund_snapshot(
             initial_capital=round(initial, 4),
             total_pnl=round(total - initial, 4),
             today_pnl=round(total - day_open, 4),
+            task_id=task_id,
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning(
@@ -465,9 +471,7 @@ async def _execute_eod(trade_date: date) -> bool:
                         trade_date,
                     )
                 else:
-                    logger.debug(
-                        "Simulation EOD still deferred for %s", trade_date
-                    )
+                    logger.debug("Simulation EOD still deferred for %s", trade_date)
                 return False
 
             # 预热本地日线缓存：取价优先 local_market_data（权威日线源），
@@ -619,6 +623,7 @@ async def _execute_eod(trade_date: date) -> bool:
                                 getattr(projection_account, "initial_equity", 0.0)
                                 or 0.0
                             ),
+                            task_id=getattr(account, "task_id", None),
                         )
 
                     await asyncio.to_thread(
@@ -738,9 +743,7 @@ def _rebuild_redis(
     write_trade_account_cache(redis_client, tenant_id, user_id, payload)
 
 
-def _local_close_price_sync(
-    symbol: str, trade_date: date | None = None
-) -> float:
+def _local_close_price_sync(symbol: str, trade_date: date | None = None) -> float:
     """本地 parquet 日线收盘价（同步磁盘 IO，调用方须放线程）。
 
     与权益结算 worker 的兜底口径一致：local_market_data 是模拟盘权威日线源，

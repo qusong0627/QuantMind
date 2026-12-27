@@ -14,7 +14,10 @@ class SimulationCashLedger(Base, TimestampMixin):
     __tablename__ = "simulation_cash_ledger"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    account_id: Mapped[str] = mapped_column(String(96), nullable=False, index=True)
+    account_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    task_id: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="legacy", index=True
+    )
     tenant_id: Mapped[str] = mapped_column(
         String(64), nullable=False, default="default", index=True
     )

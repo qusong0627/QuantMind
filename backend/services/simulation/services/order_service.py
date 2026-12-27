@@ -27,16 +27,29 @@ def build_order_projection(order, *, trigger_source: str):
     status_str = getattr(status, "value", status)
     tenant = str(getattr(order, "tenant_id", "default"))
     user = str(getattr(order, "user_id", ""))
-    strategy_id = getattr(order, "strategy_id", None)
+    strategy_id = getattr(order, "strategy_key", None) or getattr(
+        order, "strategy_id", None
+    )
     side = getattr(order, "side", "")
     order_type = getattr(order, "order_type", "")
     position_side = getattr(order, "position_side", "long")
+    from backend.services.simulation.services.ledger_service import (
+        SimulationLedgerService,
+    )
+    from backend.shared.simulation_task_ids import normalize_task_id
+
+    task_id = normalize_task_id(getattr(order, "task_id", None))
+    account_id = str(getattr(order, "account_id", None) or "").strip() or (
+        SimulationLedgerService.build_account_id(tenant, user, task_id)
+    )
     return SimulationOrderV2(
         order_id=getattr(order, "order_id", None),
         tenant_id=tenant,
         user_id=user,
         strategy_id=str(strategy_id) if strategy_id is not None else None,
-        account_id=f"sim:{tenant}:{user}",
+        account_id=account_id,
+        task_id=task_id,
+        model_id=getattr(order, "model_id", None),
         portfolio_id=int(getattr(order, "portfolio_id", 0) or 0),
         legacy_order_id=getattr(order, "id", None),
         symbol=str(getattr(order, "symbol", "")),
@@ -59,6 +72,8 @@ class SimOrderService:
     async def create_order(
         self, tenant_id: str, user_id: str, data: SimOrderCreate, **kwargs
     ) -> SimOrder:
+        from backend.shared.simulation_task_ids import normalize_task_id
+
         order_value = data.quantity * (data.price or 0)
         try:
             from backend.shared.stock_utils import StockCodeUtil
@@ -66,11 +81,13 @@ class SimOrderService:
             symbol = StockCodeUtil.normalize(data.symbol) or data.symbol.upper()
         except Exception:
             symbol = data.symbol.upper()
+        task_id = normalize_task_id(kwargs.get("task_id"))
         order = SimOrder(
             tenant_id=tenant_id,
             user_id=int(user_id) if str(user_id).isdigit() else user_id,
             portfolio_id=data.portfolio_id or 0,
             strategy_id=data.strategy_id,
+            task_id=task_id,
             symbol=symbol,
             side=data.side,
             order_type=data.order_type,
@@ -91,9 +108,7 @@ class SimOrderService:
                 order, client_order_id=client_order_id
             )
             if projection is not None:
-                projection.time_in_force = str(
-                    data.time_in_force or "DAY"
-                ).upper()
+                projection.time_in_force = str(data.time_in_force or "DAY").upper()
                 projection.expires_at = self._utc_naive(data.expires_at)
                 projection.trade_action = data.trade_action
                 projection.position_side = data.position_side or "long"
@@ -134,6 +149,7 @@ class SimOrderService:
         symbol: str | None = None,
         start_date: datetime | None = None,
         end_date: datetime | None = None,
+        task_id: str | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> list[SimOrder]:
@@ -143,6 +159,10 @@ class SimOrderService:
         ]
         if portfolio_id is not None:
             conditions.append(SimOrder.portfolio_id == portfolio_id)
+        if task_id is not None and str(task_id).strip():
+            from backend.shared.simulation_task_ids import normalize_task_id
+
+            conditions.append(SimOrder.task_id == normalize_task_id(task_id))
         if status:
             # 前端 getOrders 统一 toUpperCase 传大写（如 FILLED），PG 枚举标签为小写；
             # 此处归一化，与实盘 trading_orders 的 normalized_status 同口径。
@@ -232,9 +252,7 @@ class SimOrderService:
             status_str = getattr(status, "value", status)
             resolved_client_order_id = (
                 str(
-                    client_order_id
-                    or getattr(order, "client_order_id", None)
-                    or ""
+                    client_order_id or getattr(order, "client_order_id", None) or ""
                 ).strip()
                 or None
             )

@@ -345,8 +345,7 @@ class SimulationExecutionEngine:
                 age_seconds = self._quote_age_seconds(data)
                 try:
                     max_age_seconds = int(
-                        __import__("os").getenv("SIM_REDIS_QUOTE_MAX_AGE_SEC")
-                        or "300"
+                        __import__("os").getenv("SIM_REDIS_QUOTE_MAX_AGE_SEC") or "300"
                     )
                 except ValueError:
                     max_age_seconds = 300
@@ -411,7 +410,6 @@ class SimulationExecutionEngine:
         # data remains available to valuation code, but is never tradable.
         return MarketSnapshot(price=0.0, price_source="realtime_quote_unavailable")
 
-
     async def execute_order(
         self,
         order: SimOrder,
@@ -470,9 +468,7 @@ class SimulationExecutionEngine:
         rules = rules_for(market or infer_market(order.symbol))
         market_str = rules.market.value
         requested_qty = float(
-            requested_quantity
-            if requested_quantity is not None
-            else order.quantity
+            requested_quantity if requested_quantity is not None else order.quantity
         )
         if requested_qty <= 0:
             return ExecutionResult(success=False, message="quantity must be > 0")
@@ -480,7 +476,10 @@ class SimulationExecutionEngine:
         # 记录更新前的账户快照：供 apply_filled 落库失败时补偿恢复，
         # 保证 Redis 余额/持仓与 sim_orders/sim_trades 的数据一致性（T+1 语义下无法用反向增减安全回退）。
         account_snapshot = await self.manager.get_account(
-            order.user_id, tenant_id=order.tenant_id, market=market_str
+            order.user_id,
+            tenant_id=order.tenant_id,
+            market=market_str,
+            task_id=getattr(order, "task_id", None),
         )
 
         side = str(order.side.value).lower()
@@ -587,6 +586,7 @@ class SimulationExecutionEngine:
             tenant_id=order.tenant_id,
             market=rules.market.value,
             t_plus_1=(False if bypass_t_plus_1 else rules.t_plus_1),
+            task_id=getattr(order, "task_id", None),
         )
         if not update.get("success"):
             reason = update.get("reason", "BALANCE_UPDATE_FAILED")
@@ -621,9 +621,7 @@ class SimulationExecutionEngine:
             quote_timestamp=snapshot.quote_timestamp,
             quote_age_seconds=snapshot.quote_age_seconds,
             message=(
-                "partially_filled"
-                if fill_quantity + 1e-6 < requested_qty
-                else "filled"
+                "partially_filled" if fill_quantity + 1e-6 < requested_qty else "filled"
             ),
         )
 
@@ -636,6 +634,10 @@ class SimulationExecutionEngine:
             tenant_id=order.tenant_id,
             user_id=order.user_id,
             portfolio_id=order.portfolio_id,
+            task_id=str(getattr(order, "task_id", None) or "legacy"),
+            account_id=getattr(order, "account_id", None),
+            model_id=getattr(order, "model_id", None),
+            strategy_key=getattr(order, "strategy_key", None),
             symbol=order.symbol,
             side=order.side,
             quantity=result.quantity,
@@ -745,6 +747,8 @@ class SimulationExecutionEngine:
                         user_id=str(order.user_id),
                         account_id=projection_order.account_id,
                         strategy_id=projection_order.strategy_id,
+                        task_id=str(getattr(order, "task_id", None) or "legacy"),
+                        model_id=getattr(order, "model_id", None),
                         portfolio_id=int(order.portfolio_id or 0),
                         symbol=order.symbol,
                         side=str(order.side.value),
@@ -781,7 +785,10 @@ class SimulationExecutionEngine:
             if self.manager.redis and self.manager.redis.client:
                 try:
                     key = self.manager._get_key(
-                        order.user_id, order.tenant_id, result.market
+                        order.user_id,
+                        order.tenant_id,
+                        result.market,
+                        task_id=getattr(order, "task_id", None),
                     )
                     if result.account_snapshot is not None:
                         write_json_cache(
@@ -792,6 +799,7 @@ class SimulationExecutionEngine:
                             order.user_id,
                             tenant_id=order.tenant_id,
                             market=result.market,
+                            task_id=getattr(order, "task_id", None),
                         )
                         if not healed:
                             logger.error(
@@ -941,12 +949,8 @@ class SimulationExecutionEngine:
         if market.value in {"CN", "HK"}:
             morning_close = (12, 0) if market.value == "HK" else (11, 30)
             afternoon_close = (16, 0) if market.value == "HK" else (15, 0)
-            morning = (
-                (9, 30) <= (local_now.hour, local_now.minute) < morning_close
-            )
-            afternoon = (
-                (13, 0) <= (local_now.hour, local_now.minute) < afternoon_close
-            )
+            morning = (9, 30) <= (local_now.hour, local_now.minute) < morning_close
+            afternoon = (13, 0) <= (local_now.hour, local_now.minute) < afternoon_close
             can_execute = is_session and (morning or afternoon)
         elif market.value == "US":
             can_execute = is_session and (
@@ -957,11 +961,13 @@ class SimulationExecutionEngine:
 
         target_date = today
         market_close = (16, 0) if market.value == "HK" else (15, 0)
-        if not is_session or (
-            market.value in {"CN", "HK"}
-            and (local_now.hour, local_now.minute) >= market_close
-        ) or (
-            market.value == "US" and (local_now.hour, local_now.minute) >= (16, 0)
+        if (
+            not is_session
+            or (
+                market.value in {"CN", "HK"}
+                and (local_now.hour, local_now.minute) >= market_close
+            )
+            or (market.value == "US" and (local_now.hour, local_now.minute) >= (16, 0))
         ):
             target_date = today
             while True:

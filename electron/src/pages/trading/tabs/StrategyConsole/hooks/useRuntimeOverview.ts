@@ -56,6 +56,7 @@ export function useRuntimeOverview(
     tradingMode: ConsoleTradingMode,
     market: string,
     enabled: boolean,
+    selectedTaskId?: string,
 ): RuntimeOverview {
     const [status, setStatus] = useState<RealTradingStatus | null>(null);
     const [precheck, setPrecheck] = useState<TradingPrecheckResult | null>(null);
@@ -91,7 +92,38 @@ export function useRuntimeOverview(
         try {
             const { realTradingService } = await import('../../../../../services/realTradingService');
             const data = await realTradingService.getStatus(userId, tradingMode, tenantId);
-            setStatus(data);
+            let next = data;
+            // 多任务：用选中任务的 Redis payload 覆盖策略/参数/权限，避免一直显示 legacy
+            if (tradingMode === 'simulation' && selectedTaskId && selectedTaskId !== 'legacy') {
+                try {
+                    const task = await realTradingService.getLiveTaskStatus(selectedTaskId);
+                    const taskStatus = String(task.status || 'running').toLowerCase();
+                    const permission = String(task.trading_permission || '');
+                    const runtimeStatus =
+                        taskStatus === 'stopped' || taskStatus === 'stopping' || taskStatus === 'removed'
+                            ? 'stopped'
+                            : 'running';
+                    next = {
+                        ...data,
+                        status: runtimeStatus as RealTradingStatus['status'],
+                        trading_permission: (permission || data.trading_permission) as RealTradingStatus['trading_permission'],
+                        signal_readiness: (task.signal_readiness as RealTradingStatus['signal_readiness'])
+                            || data.signal_readiness,
+                        execution_config: (task.execution_config as RealTradingStatus['execution_config'])
+                            || data.execution_config,
+                        live_trade_config: (task.live_trade_config as RealTradingStatus['live_trade_config'])
+                            || data.live_trade_config,
+                        strategy: {
+                            id: String(task.strategy_id || data.strategy?.id || ''),
+                            name: String(task.strategy_name || data.strategy?.name || ''),
+                            description: data.strategy?.description || '',
+                        },
+                    };
+                } catch (e) {
+                    console.warn('[TopologyConsole] task status failed', e);
+                }
+            }
+            setStatus(next);
             setLastUpdatedAt(new Date().toISOString());
         } catch (e) {
             console.warn('[TopologyConsole] status failed', e);
@@ -99,7 +131,7 @@ export function useRuntimeOverview(
             fetchingRef.current.status = false;
             markReady('status');
         }
-    }, [tenantId, userId, tradingMode]);
+    }, [tenantId, userId, tradingMode, selectedTaskId]);
 
     const loadPrecheck = useCallback(async () => {
         if (fetchingRef.current.precheck) return;
@@ -121,16 +153,45 @@ export function useRuntimeOverview(
         fetchingRef.current.model = true;
         try {
             const { modelTrainingService } = await import('../../../../../services/modelTrainingService');
+            const { realTradingService } = await import('../../../../../services/realTradingService');
+            let preferredModelId = '';
+            if (tradingMode === 'simulation' && selectedTaskId && selectedTaskId !== 'legacy') {
+                try {
+                    const task = await realTradingService.getLiveTaskStatus(selectedTaskId);
+                    preferredModelId = String(task.model_id || '').trim();
+                } catch {
+                    preferredModelId = '';
+                }
+            }
             let model: UserModelRecord | null = null;
             try {
-                model = await modelTrainingService.getDefaultModel(marketRef.current);
+                if (preferredModelId) {
+                    const listed = await modelTrainingService.listUserModels(false);
+                    model = (listed.items || []).find((m) => m.model_id === preferredModelId) || null;
+                    if (!model) {
+                        model = {
+                            tenant_id: tenantId,
+                            user_id: userId,
+                            model_id: preferredModelId,
+                            source_run_id: '',
+                            status: 'ready',
+                            storage_path: '',
+                            model_file: '',
+                            metadata_json: { display_name: preferredModelId },
+                            metrics_json: {},
+                            is_default: false,
+                        };
+                    }
+                } else {
+                    model = await modelTrainingService.getDefaultModel(marketRef.current);
+                }
             } catch (e: unknown) {
                 if ((e as { response?: { status?: number } })?.response?.status !== 404) {
                     console.warn('[TopologyConsole] defaultModel failed', e);
                 }
             }
             setDefaultModel(model || null);
-            const modelId = model?.model_id || '';
+            const modelId = model?.model_id || preferredModelId || '';
             modelIdRef.current = modelId;
             if (modelId) {
                 try {
@@ -147,9 +208,9 @@ export function useRuntimeOverview(
             fetchingRef.current.model = false;
             markReady('model');
         }
-    }, []);
+    }, [selectedTaskId, tradingMode, tenantId, userId]);
 
-    // 最近交易记录：只取 10 条，不进首屏关键路径，独立容错
+    // 最近交易记录：只取 10 条，不进首屏关键路径，独立容错；按选中任务过滤
     const loadRecentOrders = useCallback(async () => {
         if (fetchingRef.current.orders) return;
         fetchingRef.current.orders = true;
@@ -159,7 +220,11 @@ export function useRuntimeOverview(
                 userId,
                 undefined,
                 tradingMode,
-                { limit: 10, offset: 0 },
+                {
+                    limit: 10,
+                    offset: 0,
+                    taskId: tradingMode === 'simulation' ? selectedTaskId : undefined,
+                },
             );
             setRecentOrders(Array.isArray(orders) ? orders : []);
         } catch (e) {
@@ -168,7 +233,7 @@ export function useRuntimeOverview(
             fetchingRef.current.orders = false;
             setOrdersReady(true);
         }
-    }, [userId, tradingMode]);
+    }, [userId, tradingMode, selectedTaskId]);
 
     const refresh = useCallback(() => {
         void loadStatus();
@@ -184,7 +249,7 @@ export function useRuntimeOverview(
         setReady(readyRef.current);
         setError(null);
         refresh();
-    }, [enabled, tenantId, userId, tradingMode, market, refresh]);
+    }, [enabled, tenantId, userId, tradingMode, market, selectedTaskId, refresh]);
 
     // 分级轮询：运行中 status+precheck 10s，空闲 30s；模型链 60s
     useEffect(() => {

@@ -310,7 +310,7 @@ def test_periodic_where_guard_preserves_eod_on_race(monkeypatch):
         pg_insert(SimulationFundSnapshot)
         .values(**row)
         .on_conflict_do_update(
-            index_elements=["tenant_id", "user_id", "snapshot_date"],
+            index_elements=["tenant_id", "user_id", "task_id", "snapshot_date"],
             set_={"total_asset": row["total_asset"], "source": row["source"]},
             where=SimulationFundSnapshot.source != fss.EOD_FUND_SOURCE,
         )

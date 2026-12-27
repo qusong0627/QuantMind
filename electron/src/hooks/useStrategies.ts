@@ -176,9 +176,11 @@ export const useStrategies = (options: UseStrategiesOptions = {}): UseStrategies
         const stoppedStrategies = list.filter(s => s.status === 'stopped').length;
         const errorStrategies = list.filter(s => s.status === 'error').length;
 
-        const totalReturn = list.reduce((sum, s) => sum + s.total_return, 0);
-        const todayReturn = list.reduce((sum, s) => sum + s.today_return, 0);
-        const todayPnL = list.reduce((sum, s) => sum + (s.today_pnl || 0), 0);
+        // 汇总卡只统计运行中/启动中策略，避免已停止策略的回测收益掺进「今日盈亏」
+        const activeList = list.filter((s) => s.status === 'running' || s.status === 'starting');
+        const totalReturn = activeList.reduce((sum, s) => sum + s.total_return, 0);
+        const todayReturn = activeList.reduce((sum, s) => sum + s.today_return, 0);
+        const todayPnL = activeList.reduce((sum, s) => sum + (s.today_pnl || 0), 0);
 
         return {
             totalStrategies,

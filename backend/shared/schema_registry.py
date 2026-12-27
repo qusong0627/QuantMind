@@ -85,6 +85,10 @@ SCHEMA_SPECS: tuple[SchemaSpec, ...] = (
             "backend.services.simulation.models.trade",
             "backend.services.simulation.models.fund_snapshot",
             "backend.services.simulation.models.replay",
+            "backend.services.simulation.models.account",
+            "backend.services.simulation.models.live_task",
+            "backend.services.simulation.models.cash_ledger",
+            "backend.services.simulation.models.position_lot",
         ),
     ),
     SchemaSpec(
