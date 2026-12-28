@@ -818,16 +818,6 @@ export const NewsPanel: React.FC = () => {
               onChange={(e) => updateF({ keyword: e.target.value })}
               style={{ width: 220 }}
             />
-            <PillSegmented
-              value={f.sentiment}
-              onChange={(v) => updateF({ sentiment: v as SentimentFilter })}
-              options={[
-                { value: 'any', label: '全部' },
-                { value: 'bullish', label: '利好', textColor: COLOR_BULLISH },
-                { value: 'bearish', label: '利空', textColor: COLOR_BEARISH },
-                { value: 'neutral', label: '中性', textColor: COLOR_NEUTRAL },
-              ]}
-            />
             <Tooltip title="仅显示强信号 (|情感分|>=0.5)">
               <button
                 type="button"
