@@ -140,6 +140,86 @@ async def _enrich_positions_with_prev_close(
         logger.warning("Enrich sim prev_close failed: %s", exc)
 
 
+async def _enrich_positions_with_trade_time(
+    positions: dict | None,
+    tenant_id: str,
+    user_id: int | str,
+) -> None:
+    """给模拟持仓逐只补 `trade_time`（最近一次买入成交时间，Asia/Shanghai）。
+
+    优先取未平仓批次 `simulation_position_lots.created_at`（带 +08 时区），
+    缺失时回退 `simulation_fills.executed_at`（UTC naive，+8h 转本地时间）。
+    失败静默跳过，不影响主账户接口。
+    """
+    if not isinstance(positions, dict) or not positions:
+        return
+    try:
+        from backend.shared.database_manager_v2 import get_session as _get_session
+
+        tid = str(tenant_id or "default")
+        uid = str(user_id)
+        times: dict[str, str] = {}
+
+        def _norm(s: str) -> str:
+            try:
+                return _to_quantdb_suffix(str(s or "")).upper()
+            except Exception:
+                return str(s or "").upper()
+
+        async with _get_session() as session:
+            rows = (
+                await session.execute(
+                    text(
+                        "SELECT symbol, "
+                        "to_char(MAX(created_at) AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI:SS') AS trade_time "
+                        "FROM simulation_position_lots "
+                        "WHERE tenant_id = :tid AND user_id::text = :uid "
+                        "AND status = 'open' AND quantity_remaining > 0 "
+                        "GROUP BY symbol"
+                    ),
+                    {"tid": tid, "uid": uid},
+                )
+            ).mappings().all()
+        for r in rows:
+            sym = _norm(r["symbol"])
+            if sym and r["trade_time"]:
+                times[sym] = str(r["trade_time"])
+
+        wanted = {
+            _norm(str(pos.get("symbol") or str(key).split("::")[0]))
+            for key, pos in positions.items()
+            if isinstance(pos, dict)
+        } - set(times)
+        if wanted:
+            async with _get_session() as session:
+                fill_rows = (
+                    await session.execute(
+                        text(
+                            "SELECT symbol, "
+                            "to_char(MAX(executed_at + interval '8 hours'), 'YYYY-MM-DD HH24:MI:SS') AS trade_time "
+                            "FROM simulation_fills "
+                            "WHERE tenant_id = :tid AND user_id::text = :uid "
+                            "AND lower(side) = 'buy' "
+                            "GROUP BY symbol"
+                        ),
+                        {"tid": tid, "uid": uid},
+                    )
+                ).mappings().all()
+            for r in fill_rows:
+                sym = _norm(r["symbol"])
+                if sym and sym in wanted and r["trade_time"]:
+                    times[sym] = str(r["trade_time"])
+
+        for key, pos in positions.items():
+            if not isinstance(pos, dict):
+                continue
+            sym = _norm(str(pos.get("symbol") or str(key).split("::")[0]))
+            if sym and times.get(sym):
+                pos["trade_time"] = times[sym]
+    except Exception as exc:
+        logger.warning("Enrich sim trade_time failed: %s", exc)
+
+
 async def _get_latest_close_from_quantdb(symbol: str) -> float:
     """从 QuantDB 未复权 K 线(daily_unadjusted)最新交易日读取收盘价。"""
     try:
@@ -826,6 +906,9 @@ async def get_simulation_account(
     # 持仓自带昨收：WS 断流/快照过期/新订阅无差分时明细当日收益不再全 `--`。
     # 只补缺失键、不覆盖已有值；失败不影响主流程（前端回退 WS）。
     await _enrich_positions_with_prev_close(account.get("positions"))
+    await _enrich_positions_with_trade_time(
+        account.get("positions"), tenant_id=auth.tenant_id, user_id=uid
+    )
 
     # 从 settings 中读取 initial_cash 作为 initial_equity
     settings = await manager.get_settings(

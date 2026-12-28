@@ -23,6 +23,8 @@ export interface NormalizedHolding {
     /** 当日收益 = (现价-昨收)*股数，空头取反；昨收未知时为 null */
     dailyProfit: number | null;
     dailyProfitPercent: number | null;
+    /** 最近一次买入成交时间（YYYY-MM-DD HH:mm:ss，Asia/Shanghai），缺失时为 null */
+    tradeTime: string | null;
 }
 
 export interface PositionSummary {
@@ -161,6 +163,9 @@ export const buildNormalizedHoldings = (
                 prevClose,
                 dailyProfit,
                 dailyProfitPercent,
+                tradeTime: typeof (pos as any).trade_time === 'string' && (pos as any).trade_time.trim()
+                    ? (pos as any).trade_time.trim()
+                    : null,
             };
         })
         .filter((item) => item.shares > 0 || item.value > 0)
