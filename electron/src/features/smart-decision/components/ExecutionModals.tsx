@@ -490,7 +490,7 @@ export const ConfigModal: React.FC<ConfigModalProps> = ({
                     <div className={MODAL_ICON}><Settings2 size={18} /></div>
                     <div>
                         <h3 className={MODAL_TITLE}>决策配置</h3>
-                        <p className={MODAL_SUB}>决策上下文、环境目标仓位与风控阈值</p>
+                        <p className={MODAL_SUB}>基础配置、环境目标仓位与风控阈值</p>
                     </div>
                 </div>
 
@@ -504,7 +504,7 @@ export const ConfigModal: React.FC<ConfigModalProps> = ({
                                 </span>
                             )}
                         >
-                            决策上下文
+                            基础配置
                         </GroupHead>
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                             <ContextSelect label="模型" value={modelId} options={modelOptions} onChange={onModelChange} placeholder="暂无可用模型" />
