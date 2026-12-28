@@ -1057,19 +1057,77 @@ export const NewsPanel: React.FC = () => {
           {stats?.sentiment_counts && (() => {
             const total = (stats.sentiment_counts.bullish || 0) + (stats.sentiment_counts.bearish || 0) + (stats.sentiment_counts.neutral || 0);
             if (total === 0) return null;
-            const pct = (n: number) => `${(n / total * 100).toFixed(0)}%`;
+            const parts: Array<{ key: SentimentFilter; label: string; color: string; barColor: string; activeBg: string; count: number }> = [
+              { key: 'bullish', label: '利好', color: COLOR_BULLISH, barColor: COLOR_BULLISH, activeBg: 'rgba(220,38,38,0.10)', count: stats.sentiment_counts.bullish || 0 },
+              { key: 'bearish', label: '利空', color: COLOR_BEARISH, barColor: COLOR_BEARISH, activeBg: 'rgba(5,150,105,0.10)', count: stats.sentiment_counts.bearish || 0 },
+              { key: 'neutral', label: '中性', color: COLOR_NEUTRAL, barColor: '#cbd5e1', activeBg: 'rgba(100,116,139,0.12)', count: stats.sentiment_counts.neutral || 0 },
+            ];
+            const hasSentimentFilter = f.sentiment !== 'any';
+            const toggleSentiment = (key: SentimentFilter, active: boolean) => updateF({ sentiment: active ? 'any' : key });
             return (
-              <div style={{ padding: '6px 16px', borderBottom: '1px solid rgba(226, 232, 240, 0.8)', background: 'rgba(255, 255, 255, 0.85)', fontSize: 12, display: 'flex', gap: 14, color: '#64748b', alignItems: 'center', flexWrap: 'wrap' }}>
+              <div style={{ padding: '6px 16px', borderBottom: '1px solid rgba(226, 232, 240, 0.8)', background: 'rgba(255, 255, 255, 0.85)', fontSize: 12, display: 'flex', gap: 8, color: '#64748b', alignItems: 'center', flexWrap: 'wrap' }}>
                 {activeFilterCount > 0 && <Tag style={{ ...TAG_TONE_STYLES.indigo, fontSize: 11, margin: 0, borderRadius: 6 }}>已筛选</Tag>}
                 <span>共 <b style={{ color: '#4f46e5' }}>{total.toLocaleString()}</b> 篇</span>
-                <span style={{ color: COLOR_BULLISH }}>利好 {stats.sentiment_counts.bullish || 0}</span>
-                <span style={{ color: COLOR_BEARISH }}>利空 {stats.sentiment_counts.bearish || 0}</span>
-                <span style={{ color: COLOR_NEUTRAL }}>中性 {stats.sentiment_counts.neutral || 0}</span>
-                {/* 情绪分布横条 */}
-                <span style={{ flex: 1, maxWidth: 160, display: 'inline-flex', height: 6, borderRadius: 3, overflow: 'hidden', background: '#e2e8f0', minWidth: 90 }}>
-                  <span style={{ width: pct(stats.sentiment_counts.bullish || 0), background: COLOR_BULLISH, height: '100%' }} />
-                  <span style={{ width: pct(stats.sentiment_counts.bearish || 0), background: COLOR_BEARISH, height: '100%' }} />
-                  <span style={{ flex: 1, background: '#cbd5e1', height: '100%' }} />
+                {/* 情绪计数：与上方「全部/利好/利空/中性」分段筛选联动，点击即筛选，再点取消 */}
+                {parts.map((item) => {
+                  const active = f.sentiment === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      data-sentiment={item.key}
+                      aria-pressed={active}
+                      title={active ? `取消「${item.label}」筛选` : `只看${item.label}资讯`}
+                      onClick={() => toggleSentiment(item.key, active)}
+                      style={{
+                        display: 'inline-flex', alignItems: 'center', gap: 4,
+                        border: `1px solid ${active ? item.color : 'transparent'}`,
+                        background: active ? item.activeBg : 'transparent',
+                        color: item.color,
+                        borderRadius: 9999,
+                        padding: '1px 8px',
+                        fontSize: 12,
+                        lineHeight: '18px',
+                        fontWeight: active ? 700 : 500,
+                        cursor: 'pointer',
+                        transition: 'background 0.15s ease, border-color 0.15s ease',
+                        fontFamily: 'inherit',
+                      }}
+                      onMouseEnter={(e) => { if (!active) e.currentTarget.style.background = 'rgba(15,23,42,0.05)'; }}
+                      onMouseLeave={(e) => { if (!active) e.currentTarget.style.background = 'transparent'; }}
+                    >
+                      {item.label} {item.count}
+                    </button>
+                  );
+                })}
+                {/* 情绪分布横条：各色块可点击筛选，当前筛选色块高亮、其余淡化 */}
+                <span style={{ flex: 1, maxWidth: 160, minWidth: 90, display: 'inline-flex', height: 8, borderRadius: 9999, overflow: 'hidden', background: '#e2e8f0' }}>
+                  {parts.map((item) => {
+                    const active = f.sentiment === item.key;
+                    const dim = hasSentimentFilter && !active;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        data-sentiment-bar={item.key}
+                        title={`${item.label} ${item.count} 篇${active ? '（点击取消筛选）' : '，点击筛选'}`}
+                        onClick={() => toggleSentiment(item.key, active)}
+                        style={{
+                          width: `${(item.count / total * 100).toFixed(2)}%`,
+                          height: '100%',
+                          background: item.barColor,
+                          border: 'none',
+                          padding: 0,
+                          margin: 0,
+                          cursor: 'pointer',
+                          opacity: dim ? 0.25 : 1,
+                          transition: 'opacity 0.15s ease',
+                        }}
+                        onMouseEnter={(e) => { e.currentTarget.style.opacity = '0.75'; }}
+                        onMouseLeave={(e) => { e.currentTarget.style.opacity = dim ? '0.25' : '1'; }}
+                      />
+                    );
+                  })}
                 </span>
               </div>
             );
