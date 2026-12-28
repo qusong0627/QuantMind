@@ -367,7 +367,7 @@ class QlibDataBuilder:
             has_etf_pool = any(p.pool_type == POOL_TYPE_SYSTEM_ETF for p in BUILTIN_POOLS)
             if cn_index_symbols() or has_etf_pool:
                 self._build_universe_instruments(
-                    inst_dir, start_date, end_date, known_set
+                    inst_dir, start_date, end_date, known_set, cal_dates=cal_dates
                 )
             # 两融标的池（宽松口径：出现在 2_base_sector/margin_trading 即纳入，按交易日连续区间写入）
             self._build_margin_instruments(inst_dir, cal_dates, known_set)
@@ -468,17 +468,132 @@ class QlibDataBuilder:
         self._etf_symbol_cache = out
         return out
 
+    @staticmethod
+    def _normalize_enddt_to_iso(series: pd.Series) -> pd.Series:
+        """把 Enddt（20261225 / '20261225' / '2026-12-25' / Timestamp）统一为 YYYY-MM-DD。"""
+        if pd.api.types.is_datetime64_any_dtype(series):
+            return series.dt.strftime("%Y-%m-%d")
+        s = series.astype(str).str.strip()
+        # 8 位纯数字（如 20261225）或带时间前缀
+        digits8 = s.str.fullmatch(r"\d{8}")
+        if digits8.all():
+            return s.str.slice(0, 4) + "-" + s.str.slice(4, 6) + "-" + s.str.slice(6, 8)
+        return pd.to_datetime(s, errors="coerce").dt.strftime("%Y-%m-%d")
+
+    def _build_pit_index_lines(
+        self,
+        index_symbol: str,
+        cal_dates: list[str],
+        known: set[str],
+    ) -> tuple[list[str], int, str | None, str | None]:
+        """从 V1 `index_weights/{index_symbol}.parquet` 构建 PIT 多段区间。
+
+        返回 (lines, symbol_count, min_dt, max_dt)。无历史日期列或文件缺失时返回空列表。
+        若交易日历最新日晚于 `max(Enddt)`，仅将最后一期在榜成分顺延至日历末尾，
+        不向 `min(Enddt)` 之前回填（如科创50始于 2020-07-31）。
+        """
+        import pyarrow.parquet as pq
+
+        parquet_path = self._hub.data_dir / "2_base_sector" / "index_weights" / f"{index_symbol}.parquet"
+        if not parquet_path.is_file():
+            return [], 0, None, None
+
+        names = pq.read_schema(parquet_path).names
+        date_col = next(
+            (c for c in ("Enddt", "enddt", "trade_date", "date", "dt") if c in names),
+            None,
+        )
+        sym_col = next(
+            (c for c in ("Symbol", "symbol", "wind_code", "ConstituentCode") if c in names),
+            None,
+        )
+        if not date_col or not sym_col:
+            return [], 0, None, None
+
+        df = pd.read_parquet(parquet_path, columns=[sym_col, date_col])
+        if df.empty:
+            return [], 0, None, None
+
+        df = df.dropna(subset=[sym_col, date_col]).copy()
+        if df.empty:
+            return [], 0, None, None
+
+        df["_dt"] = self._normalize_enddt_to_iso(df[date_col])
+        df = df.dropna(subset=["_dt"])
+        if df.empty:
+            return [], 0, None, None
+
+        # 先映射 symbol -> qlib 格式（按 unique 值映射以降低 266 万行开销）
+        sym_map = {
+            raw: qs
+            for raw in df[sym_col].unique()
+            if (qs := self._to_qlib_symbol(str(raw))) and (not known or qs in known)
+        }
+        if not sym_map:
+            return [], 0, None, None
+
+        cal_index = {d: i for i, d in enumerate(cal_dates)}
+        dt_map = {d: idx for d in df["_dt"].unique() if (idx := cal_index.get(d)) is not None}
+        if not dt_map:
+            return [], 0, None, None
+
+        df["_qs"] = df[sym_col].map(sym_map)
+        df["_idx"] = df["_dt"].map(dt_map)
+        df = df.dropna(subset=["_qs", "_idx"])
+        if df.empty:
+            return [], 0, None, None
+
+        df["_idx"] = df["_idx"].astype(int)
+        max_snapshot_idx = int(df["_idx"].max())
+        min_snapshot_idx = int(df["_idx"].min())
+        cal_last_idx = len(cal_dates) - 1
+
+        # 去重排序后按连续交易日下标聚合多段区间
+        grouped = df[["_qs", "_idx"]].drop_duplicates().sort_values(["_qs", "_idx"])
+        lines: list[str] = []
+        sym_count = 0
+        for qs, idxs_series in grouped.groupby("_qs", sort=True)["_idx"]:
+            idxs = idxs_series.to_numpy()
+            if len(idxs) == 0:
+                continue
+            sym_count += 1
+            seg_start = int(idxs[0])
+            seg_prev = seg_start
+            for raw_cur in idxs[1:]:
+                cur = int(raw_cur)
+                if cur == seg_prev + 1:
+                    seg_prev = cur
+                else:
+                    end_i = cal_last_idx if seg_prev == max_snapshot_idx else seg_prev
+                    lines.append(f"{qs}\t{cal_dates[seg_start]}\t{cal_dates[end_i]}\n")
+                    seg_start = cur
+                    seg_prev = cur
+            end_i = cal_last_idx if seg_prev == max_snapshot_idx else seg_prev
+            lines.append(f"{qs}\t{cal_dates[seg_start]}\t{cal_dates[end_i]}\n")
+
+        return lines, sym_count, cal_dates[min_snapshot_idx], cal_dates[cal_last_idx]
+
     def _build_universe_instruments(
-        self, inst_dir: Path, start_date: str, end_date: str, known: set[str]
+        self,
+        inst_dir: Path,
+        start_date: str,
+        end_date: str,
+        known: set[str],
+        cal_dates: list[str] | None = None,
     ) -> None:
         """为内置 A 股股票池（指数池 + ETF 池）生成 Qlib instruments 文件。
 
         P2：池目录直读 shared.stock_pool.builtins（唯一事实源），
         不再依赖 hub 上的 UNIVERSE_MAP 属性；只处理 CN 池，
         避免把 HK/US 池写进 A 股 qlib 缓存。
+
+        指数池优先从 V1 `index_weights/{index}.parquet` 的历史 `Enddt`
+        构建 PIT 多段 `(symbol, start_date, end_date)` 区间，消除历史回测前视偏差；
+        无历史日期列或非指数池（all_a / etf_all）回退静态全段写入。
         """
         from backend.shared.stock_pool.builtins import BUILTIN_POOLS
 
+        resolved_cal = cal_dates if cal_dates else self._load_calendar()
         pools = [
             p
             for p in BUILTIN_POOLS
@@ -488,6 +603,27 @@ class QlibDataBuilder:
         for builtin in pools:
             universe = builtin.code
             try:
+                out = inst_dir / f"{universe}.txt"
+                tmp = inst_dir / f"{universe}.txt.tmp"
+                if builtin.index_symbol and resolved_cal:
+                    pit_lines, sym_count, min_dt, max_dt = self._build_pit_index_lines(
+                        builtin.index_symbol, resolved_cal, known
+                    )
+                    if pit_lines:
+                        with open(tmp, "w", encoding="utf-8") as f:
+                            f.writelines(pit_lines)
+                        tmp.replace(out)
+                        logger.info(
+                            "Qlib universe %s (PIT): %d symbols, %d intervals (%s..%s) -> %s",
+                            universe,
+                            sym_count,
+                            len(pit_lines),
+                            min_dt,
+                            max_dt,
+                            out,
+                        )
+                        continue
+
                 df = self._hub.fetch_universe_stocks(universe)
                 if df is None or df.empty or "symbol" not in df.columns:
                     logger.warning("股票池 %s 无成分数据，跳过", universe)
@@ -501,10 +637,10 @@ class QlibDataBuilder:
                 if not syms:
                     logger.warning("股票池 %s 成分与行情数据无交集，跳过", universe)
                     continue
-                out = inst_dir / f"{universe}.txt"
-                with open(out, "w") as f:
+                with open(tmp, "w", encoding="utf-8") as f:
                     for s in sorted(syms):
                         f.write(f"{s}\t{start_date}\t{end_date}\n")
+                tmp.replace(out)
                 logger.info("Qlib universe %s: %d symbols -> %s", universe, len(syms), out)
             except Exception as e:
                 logger.warning("生成股票池 %s 成分文件失败: %s", universe, e)

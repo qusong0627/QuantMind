@@ -509,9 +509,10 @@ export const useIntelligenceCharts = (userId: string = 'current', options?: { au
                 tradingService.getTradeStats(resolvedUserId, '1w', mode, currentMarket),
                 portfolioService.getPositionDistribution(resolvedUserId, mode, currentMarket),
                 realTradingService.getRuntimeAccount(resolvedUserId, 'default', mode, currentMarket).catch(() => null),
+                // 后端按快照行数 LIMIT（含周末/节假日非交易日），取 60 条以确保覆盖完整 30 个交易日窗口
                 isLive 
-                    ? realTradingService.getAccountLedgerDaily(30, resolvedUserId).catch(() => [])
-                    : realTradingService.getSimulationDailySnapshots(30, currentMarket).catch(() => []),
+                    ? realTradingService.getAccountLedgerDaily(60, resolvedUserId).catch(() => [])
+                    : realTradingService.getSimulationDailySnapshots(60, currentMarket).catch(() => []),
                 isLive
                     ? Promise.resolve(null)
                     : tradingService.getSimulationTradeStatsOverview(currentMarket).catch(() => null),
