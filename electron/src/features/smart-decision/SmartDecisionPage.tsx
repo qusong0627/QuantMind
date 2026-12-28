@@ -1281,7 +1281,7 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
                                 </>
                             )}
                             {tab === 'market' && regime && (
-                                <span className="hidden truncate font-mono sd-mono text-[11px] text-slate-400 min-[1400px]:inline">{regime.indexName || regime.indexCode} · {regime.realtime ? `实时 ${regime.quoteTime?.slice(11, 19) || ''}` : `截至 ${regime.asOf}`}</span>
+                                <span className="hidden truncate font-mono sd-mono text-[11px] text-slate-400 min-[1400px]:inline">{regime.indexName || regime.indexCode}{regime.realtime ? ` · 实时 ${regime.quoteTime?.slice(11, 19) || ''}` : ''}</span>
                             )}
                         </div>
                     </div>

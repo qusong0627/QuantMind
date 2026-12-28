@@ -275,7 +275,7 @@ export const MarketEnvironment: React.FC<MarketEnvironmentProps> = ({ regime, br
                         </span>
                         <span className="h-5 w-px bg-slate-200" />
                         <span className="font-mono sd-mono text-xs font-semibold text-slate-600">{regime.indexName || '全市场等权指数'} · {regime.realtime ? '现价' : '收盘'} {regime.latestClose.toFixed(2)}</span>
-                        <span className="font-mono sd-mono text-xs text-slate-400">{regime.realtime ? `实时 ${regime.quoteTime?.slice(11, 19) || ''}` : `截至 ${regime.asOf}`}</span>
+                        {regime.realtime && <span className="font-mono sd-mono text-xs text-slate-400">实时 {regime.quoteTime?.slice(11, 19) || ''}</span>}
                         {regime.reference && (
                             <span
                                 className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400"
