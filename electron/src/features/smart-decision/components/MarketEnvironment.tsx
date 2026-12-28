@@ -363,7 +363,10 @@ export const MarketEnvironment: React.FC<MarketEnvironmentProps> = ({ regime, br
                                             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />宽度未触发降档
                                         </span>
                                     )}
-                                    <span className="font-mono sd-mono text-[11px] text-slate-400">赚钱效应 {breadth.profitEffectPct.toFixed(1)}%</span>
+                                    <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-600">
+                                        <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+                                        赚钱效应 <span className="font-mono sd-mono">{breadth.profitEffectPct.toFixed(1)}%</span>
+                                    </span>
                                 </div>
                             </>
                         )}
