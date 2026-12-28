@@ -813,7 +813,7 @@ export const NewsPanel: React.FC = () => {
               value={f.sort}
               onChange={(v) => updateF({ sort: v as SortMode })}
               options={SORT_OPTIONS.map((o) => ({ value: o.value, label: o.label as any }))}
-              style={{ width: 140 }}
+              style={{ width: 108 }}
             />
             <div style={{ flex: 1 }} />
             <Select
@@ -1094,7 +1094,7 @@ export const NewsPanel: React.FC = () => {
                   );
                 })}
                 {/* 情绪分布能量条：无外框、更细更长，各色块可点击筛选 */}
-                <span style={{ flex: 1, minWidth: 120, display: 'inline-flex', height: 6, borderRadius: 9999, overflow: 'hidden', background: '#e2e8f0' }}>
+                <span style={{ flex: '0 1 240px', maxWidth: 240, minWidth: 120, display: 'inline-flex', height: 6, borderRadius: 9999, overflow: 'hidden', background: '#e2e8f0' }}>
                   {parts.map((item) => {
                     const active = f.sentiment === item.key;
                     const dim = hasSentimentFilter && !active;
