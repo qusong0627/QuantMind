@@ -11,8 +11,8 @@ interface PositionOverviewProps {
     className?: string;
 }
 
-const FULL_LEFT_RATIO = 'w-[24%]';
-const FULL_RIGHT_RATIO = 'w-[76%]';
+const FULL_LEFT_RATIO = 'w-[30%]';
+const FULL_RIGHT_RATIO = 'w-[70%]';
 const COMPACT_LEFT_RATIO = 'w-1/2';
 const COMPACT_RIGHT_RATIO = 'w-1/2';
 
@@ -119,19 +119,28 @@ const PositionOverview: React.FC<PositionOverviewProps> = ({ holdings, summary, 
 
                 <div className="flex-1 overflow-y-auto overflow-x-auto custom-scrollbar pb-2">
                     {currentHoldings.length > 0 ? (
-                        <table className={`w-full table-fixed ${compact ? 'min-w-[520px]' : 'min-w-[760px] [&_td]:!py-[9.5px] [&_th]:!py-[8.5px]'}`}>
+                        <table className={`w-full table-fixed ${compact ? 'min-w-[520px]' : 'min-w-[700px] [&_td]:!py-[8px] [&_th]:!py-[8.5px]'}`}>
                             <thead className="sticky top-0 bg-slate-100 border-b border-slate-200">
                                 <tr>
-                                    {!compact && <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">序号</th>}
-                                    <th className={`px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap ${compact ? 'w-1/4' : ''}`}>股票代码</th>
-                                    {!compact && <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">股票名称</th>}
-                                    <th className={`px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap ${compact ? 'w-1/4' : ''}`}>持仓数量</th>
-                                    {!compact && <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">成本价</th>}
-                                    {!compact && <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">现价</th>}
-                                    <th className={`px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap ${compact ? 'w-1/4' : ''}`}>持仓市值</th>
-                                    {!compact && <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">盈亏金额</th>}
-                                    {!compact && <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap" title="当日收益=(现价-昨收)×股数，昨收与现价同源自Redis快照">当日收益</th>}
-                                    <th className={`px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap ${compact ? 'w-1/4' : ''}`}>盈亏比例</th>
+                                    {compact ? (
+                                        <>
+                                            <th className="w-1/4 px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">股票代码</th>
+                                            <th className="w-1/4 px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">持仓数量</th>
+                                            <th className="w-1/4 px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">持仓市值</th>
+                                            <th className="w-1/4 px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">盈亏比例</th>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">股票</th>
+                                            <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">持仓数量</th>
+                                            <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">成本价</th>
+                                            <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">现价</th>
+                                            <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">持仓市值</th>
+                                            <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">盈亏金额</th>
+                                            <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap" title="当日收益=(现价-昨收)×股数，昨收与现价同源自Redis快照">当日收益</th>
+                                            <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">盈亏比例</th>
+                                        </>
+                                    )}
                                 </tr>
                             </thead>
                             <tbody>
@@ -142,67 +151,71 @@ const PositionOverview: React.FC<PositionOverviewProps> = ({ holdings, summary, 
                                             index % 2 === 0 ? 'bg-white' : 'bg-indigo-50/30'
                                         }`}
                                     >
-                                        {!compact && (
-                                            <td className="px-1.5 py-1.5 text-center text-sm text-slate-900">
-                                                {index + 1}
-                                            </td>
-                                        )}
-                                        <td className="!px-1 py-1.5 text-center text-sm font-mono text-[13px] tracking-tight text-slate-900 overflow-hidden text-ellipsis whitespace-nowrap">
-                                            {holding.code}
-                                        </td>
-                                        {!compact && (
-                                            <td className="px-1.5 py-1.5 text-center text-sm font-medium text-slate-900 overflow-hidden text-ellipsis whitespace-nowrap">
-                                                {holding.name}
-                                            </td>
-                                        )}
-                                        <td className="px-1.5 py-1.5 text-center text-sm text-slate-900">
-                                            {holding.shares.toLocaleString()}
-                                        </td>
-                                        {!compact && (
-                                            <td className="px-1.5 py-1.5 text-center text-sm text-slate-700">
-                                                ¥{holding.cost.toFixed(2)}
-                                            </td>
-                                        )}
-                                        {!compact && (
-                                            <td className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-900">
-                                                ¥{holding.current.toFixed(2)}
-                                            </td>
-                                        )}
-                                        <td className="px-1.5 py-1.5 text-center text-sm font-bold text-slate-900">
-                                            {formatAmount(holding.value)}
-                                        </td>
-                                        {!compact && (
-                                            <td className={`px-1.5 py-1.5 text-center text-sm font-bold ${
-                                                holding.profit > 0 ? 'text-red-500' : holding.profit < 0 ? 'text-emerald-500' : 'text-black'
-                                            }`}>
-                                                <span className="inline-flex items-center justify-center gap-0.5">
+                                        {compact ? (
+                                            <>
+                                                <td className="px-1.5 py-1.5 text-center text-sm font-mono text-slate-900 overflow-hidden text-ellipsis whitespace-nowrap">
+                                                    {holding.code}
+                                                </td>
+                                                <td className="px-1.5 py-1.5 text-center text-sm text-slate-900">
+                                                    {holding.shares.toLocaleString()}
+                                                </td>
+                                                <td className="px-1.5 py-1.5 text-center text-sm font-bold text-slate-900">
+                                                    {formatAmount(holding.value)}
+                                                </td>
+                                                <td className={`px-1.5 py-1.5 text-center text-sm font-semibold ${
+                                                    holding.profitPercent > 0 ? 'text-red-500' : holding.profitPercent < 0 ? 'text-emerald-500' : 'text-black'
+                                                }`}>
+                                                    {holding.profitPercent > 0 ? '+' : ''}{holding.profitPercent.toFixed(2)}%
+                                                </td>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <td className="px-1.5 py-1 text-center">
+                                                    <div className="text-[13px] font-medium text-slate-900 leading-tight whitespace-nowrap overflow-hidden text-ellipsis" title={holding.name}>
+                                                        {holding.name}
+                                                    </div>
+                                                    <div className="mt-0.5 font-mono text-[11px] text-slate-500 leading-tight tracking-tight whitespace-nowrap">
+                                                        {holding.code}
+                                                    </div>
+                                                </td>
+                                                <td className="px-1.5 py-1.5 text-center text-[13px] tabular-nums text-slate-900 whitespace-nowrap">
+                                                    {holding.shares.toLocaleString()}
+                                                </td>
+                                                <td className="px-1.5 py-1.5 text-center text-[13px] tabular-nums text-slate-700 whitespace-nowrap">
+                                                    ¥{holding.cost.toFixed(2)}
+                                                </td>
+                                                <td className="px-1.5 py-1.5 text-center text-[13px] tabular-nums font-semibold text-slate-900 whitespace-nowrap">
+                                                    ¥{holding.current.toFixed(2)}
+                                                </td>
+                                                <td className="px-1.5 py-1.5 text-center text-[13px] tabular-nums font-bold text-slate-900 whitespace-nowrap">
+                                                    {formatAmount(holding.value)}
+                                                </td>
+                                                <td className={`px-1.5 py-1.5 text-center text-[13px] tabular-nums font-bold whitespace-nowrap ${
+                                                    holding.profit > 0 ? 'text-red-500' : holding.profit < 0 ? 'text-emerald-500' : 'text-black'
+                                                }`}>
                                                     {holding.profit > 0 ? '+' : ''}{formatAmount(holding.profit)}
-                                                </span>
-                                            </td>
-                                        )}
-                                        {!compact && (
-                                            <td className={`px-1.5 py-1.5 text-center text-sm font-bold ${
-                                                holding.dailyProfit == null ? 'text-slate-300' : holding.dailyProfit > 0 ? 'text-red-500' : holding.dailyProfit < 0 ? 'text-emerald-500' : 'text-black'
-                                            }`}>
-                                                {holding.dailyProfit == null ? (
-                                                    <span title="昨收缺失（停牌/新股/快照过期）">--</span>
-                                                ) : (
-                                                    <span className="inline-flex flex-col items-center leading-tight">
-                                                        <span className="inline-flex items-center gap-1">
-                                                            {holding.dailyProfit > 0 ? '+' : ''}{formatAmount(holding.dailyProfit)}
+                                                </td>
+                                                <td className={`px-1.5 py-1.5 text-center text-[13px] tabular-nums font-bold whitespace-nowrap ${
+                                                    holding.dailyProfit == null ? 'text-slate-300' : holding.dailyProfit > 0 ? 'text-red-500' : holding.dailyProfit < 0 ? 'text-emerald-500' : 'text-black'
+                                                }`}>
+                                                    {holding.dailyProfit == null ? (
+                                                        <span title="昨收缺失（停牌/新股/快照过期）">--</span>
+                                                    ) : (
+                                                        <span className="inline-flex flex-col items-center leading-tight">
+                                                            <span>{holding.dailyProfit > 0 ? '+' : ''}{formatAmount(holding.dailyProfit)}</span>
+                                                            <span className="text-[11px] font-semibold opacity-80">
+                                                                {holding.dailyProfitPercent != null ? `${holding.dailyProfitPercent > 0 ? '+' : ''}${holding.dailyProfitPercent.toFixed(2)}%` : ''}
+                                                            </span>
                                                         </span>
-                                                        <span className="text-[11px] font-semibold opacity-80">
-                                                            {holding.dailyProfitPercent != null ? `${holding.dailyProfitPercent > 0 ? '+' : ''}${holding.dailyProfitPercent.toFixed(2)}%` : ''}
-                                                        </span>
-                                                    </span>
-                                                )}
-                                            </td>
+                                                    )}
+                                                </td>
+                                                <td className={`px-1.5 py-1.5 text-center text-[13px] tabular-nums font-semibold whitespace-nowrap ${
+                                                    holding.profitPercent > 0 ? 'text-red-500' : holding.profitPercent < 0 ? 'text-emerald-500' : 'text-black'
+                                                }`}>
+                                                    {holding.profitPercent > 0 ? '+' : ''}{holding.profitPercent.toFixed(2)}%
+                                                </td>
+                                            </>
                                         )}
-                                        <td className={`px-1.5 py-1.5 text-center text-sm font-semibold ${
-                                            holding.profitPercent > 0 ? 'text-red-500' : holding.profitPercent < 0 ? 'text-emerald-500' : 'text-black'
-                                        }`}>
-                                            {holding.profitPercent > 0 ? '+' : ''}{holding.profitPercent.toFixed(2)}%
-                                        </td>
                                     </tr>
                                 ))}
                             </tbody>
