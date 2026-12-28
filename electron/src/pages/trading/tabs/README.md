@@ -28,7 +28,7 @@ fetch(`${apiGatewayBase}/api/v1/api-keys/init`, { method: 'POST' });
 - `TradingHistory.tsx` 的 Excel 导出已补齐字段映射：保持界面与 CSV 导出的“委托/成交”细粒度列不变，同时在导出 `.xlsx` 时映射为 `数量/价格/金额` 标准列，避免类型不匹配导致构建失败。
 - `PositionMonitor.tsx` / `positionMetrics.ts` 已修复持仓明细盈亏金额口径：兼容 `positions` 为数组或字典两种结构，优先读取 `symbol/stock_code`、`cost_price/avg_price`、`last_price/current_price`、`unrealized_pnl`，避免展示出股票代码 `0`、成本价 `0` 但盈亏金额异常偏大的问题。
 - 当柜台上报 `last_price=0` 或 `cost_price=0` 时，前端会回退使用 `market_value / volume` 推导现价，并在成本缺失时以推导现价作为临时成本，避免“现价为 0、盈亏金额=持仓市值”的误导展示。
-- `PositionOverview.tsx` 的持仓明细表格已启用横向滚动和最小宽度，列标题及金额列默认不换行，避免窗口较窄时“万”换行和列挤压。
+- `PositionOverview.tsx` 的持仓明细表格不再分页，改为全量展示 + 纵向滚动；各列等宽（table-fixed 均分），列间距收紧，窄窗口保留最小宽度并允许横向滚动避免挤压换行。
 - `PersonalCenter.tsx` 的模拟盘初始金额修改/重置提示已收敛为“已保存并重置，资金快照已更新”，与后端即时采集行为保持一致。
 - `PersonalCenter.tsx` 的按钮提交态文案已同步为“保存并重置中... / 重置并采集中...”，避免用户误解当前操作仅是单纯改配置。
 - `PersonalCenter.tsx` 在保存/重置成功后会短暂显示“今日快照已更新”，用于明确告诉用户历史资金口径已写入当日快照。

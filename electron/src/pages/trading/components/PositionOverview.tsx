@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Minus, PieChart as PieChartIcon, TrendingDown, TrendingUp } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { PieChart as PieChartIcon } from 'lucide-react';
 import { PieChart as RechartsPieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 
 import { NormalizedHolding, PositionSummary } from '../utils/positionMetrics';
@@ -11,8 +11,8 @@ interface PositionOverviewProps {
     className?: string;
 }
 
-const FULL_LEFT_RATIO = 'w-[30%]';
-const FULL_RIGHT_RATIO = 'w-[70%]';
+const FULL_LEFT_RATIO = 'w-[24%]';
+const FULL_RIGHT_RATIO = 'w-[76%]';
 const COMPACT_LEFT_RATIO = 'w-1/2';
 const COMPACT_RIGHT_RATIO = 'w-1/2';
 
@@ -24,8 +24,6 @@ const formatAmount = (val: number) => {
 };
 
 const PositionOverview: React.FC<PositionOverviewProps> = ({ holdings, summary, variant = 'full', className }) => {
-    const [currentPage, setCurrentPage] = useState(1);
-    const itemsPerPage = 10;
     const compact = variant === 'compact';
 
     const totalAsset = summary.totalAsset;
@@ -42,15 +40,8 @@ const PositionOverview: React.FC<PositionOverviewProps> = ({ holdings, summary, 
         return data.filter(item => item.value >= 0);
     }, [cashValue, positionValue]);
 
-    const totalPages = compact ? 1 : Math.max(1, Math.ceil(holdings.length / itemsPerPage));
-    const startIndex = (currentPage - 1) * itemsPerPage;
-    const currentHoldings = compact ? holdings : holdings.slice(startIndex, startIndex + itemsPerPage);
-
-    useEffect(() => {
-        if (!compact && currentPage > totalPages) {
-            setCurrentPage(totalPages);
-        }
-    }, [compact, currentPage, totalPages]);
+    // 持仓明细全部展示、纵向滚动浏览（不再分页）
+    const currentHoldings = holdings;
 
     const hasChartData = positionData.some(item => item.value > 0);
 
@@ -128,19 +119,19 @@ const PositionOverview: React.FC<PositionOverviewProps> = ({ holdings, summary, 
 
                 <div className="flex-1 overflow-y-auto overflow-x-auto custom-scrollbar pb-2">
                     {currentHoldings.length > 0 ? (
-                        <table className={`w-full min-w-[1300px] table-fixed ${compact ? '' : '[&_td]:!py-[9.5px] [&_th]:!py-[8.5px]'}`}>
+                        <table className={`w-full table-fixed ${compact ? 'min-w-[520px]' : 'min-w-[760px] [&_td]:!py-[9.5px] [&_th]:!py-[8.5px]'}`}>
                             <thead className="sticky top-0 bg-slate-100 border-b border-slate-200">
                                 <tr>
-                                    {!compact && <th className="px-3 py-1.5 text-center text-sm font-semibold text-slate-700 w-[5%] whitespace-nowrap">序号</th>}
-                                    <th className={`px-3 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap ${compact ? 'w-1/4' : 'w-[10%]'}`}>股票代码</th>
-                                    {!compact && <th className="px-3 py-1.5 text-center text-sm font-semibold text-slate-700 w-[10%] whitespace-nowrap">股票名称</th>}
-                                    <th className={`px-3 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap ${compact ? 'w-1/4' : 'w-[9%]'}`}>持仓数量</th>
-                                    {!compact && <th className="px-3 py-1.5 text-center text-sm font-semibold text-slate-700 w-[9%] whitespace-nowrap">成本价</th>}
-                                    {!compact && <th className="px-3 py-1.5 text-center text-sm font-semibold text-slate-700 w-[9%] whitespace-nowrap">现价</th>}
-                                    <th className={`px-3 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap ${compact ? 'w-1/4' : 'w-[11%]'}`}>持仓市值</th>
-                                    {!compact && <th className="px-3 py-1.5 text-center text-sm font-semibold text-slate-700 w-[11%] whitespace-nowrap">盈亏金额</th>}
-                                    {!compact && <th className="px-3 py-1.5 text-center text-sm font-semibold text-slate-700 w-[13%] whitespace-nowrap" title="当日收益=(现价-昨收)×股数，昨收与现价同源自Redis快照">当日收益</th>}
-                                    <th className={`px-3 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap ${compact ? 'w-1/4' : 'w-[13%]'}`}>盈亏比例</th>
+                                    {!compact && <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">序号</th>}
+                                    <th className={`px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap ${compact ? 'w-1/4' : ''}`}>股票代码</th>
+                                    {!compact && <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">股票名称</th>}
+                                    <th className={`px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap ${compact ? 'w-1/4' : ''}`}>持仓数量</th>
+                                    {!compact && <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">成本价</th>}
+                                    {!compact && <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">现价</th>}
+                                    <th className={`px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap ${compact ? 'w-1/4' : ''}`}>持仓市值</th>
+                                    {!compact && <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">盈亏金额</th>}
+                                    {!compact && <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap" title="当日收益=(现价-昨收)×股数，昨收与现价同源自Redis快照">当日收益</th>}
+                                    <th className={`px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap ${compact ? 'w-1/4' : ''}`}>盈亏比例</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -152,46 +143,45 @@ const PositionOverview: React.FC<PositionOverviewProps> = ({ holdings, summary, 
                                         }`}
                                     >
                                         {!compact && (
-                                            <td className="px-3 py-1.5 text-center text-sm text-slate-900">
-                                                {startIndex + index + 1}
+                                            <td className="px-1.5 py-1.5 text-center text-sm text-slate-900">
+                                                {index + 1}
                                             </td>
                                         )}
-                                        <td className="px-3 py-1.5 text-center text-sm font-mono text-slate-900 overflow-hidden text-ellipsis whitespace-nowrap">
+                                        <td className="!px-1 py-1.5 text-center text-sm font-mono text-[13px] tracking-tight text-slate-900 overflow-hidden text-ellipsis whitespace-nowrap">
                                             {holding.code}
                                         </td>
                                         {!compact && (
-                                            <td className="px-3 py-1.5 text-center text-sm font-medium text-slate-900 overflow-hidden text-ellipsis whitespace-nowrap">
+                                            <td className="px-1.5 py-1.5 text-center text-sm font-medium text-slate-900 overflow-hidden text-ellipsis whitespace-nowrap">
                                                 {holding.name}
                                             </td>
                                         )}
-                                        <td className="px-3 py-1.5 text-center text-sm text-slate-900">
+                                        <td className="px-1.5 py-1.5 text-center text-sm text-slate-900">
                                             {holding.shares.toLocaleString()}
                                         </td>
                                         {!compact && (
-                                            <td className="px-3 py-1.5 text-center text-sm text-slate-700">
+                                            <td className="px-1.5 py-1.5 text-center text-sm text-slate-700">
                                                 ¥{holding.cost.toFixed(2)}
                                             </td>
                                         )}
                                         {!compact && (
-                                            <td className="px-3 py-1.5 text-center text-sm font-semibold text-slate-900">
+                                            <td className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-900">
                                                 ¥{holding.current.toFixed(2)}
                                             </td>
                                         )}
-                                        <td className="px-3 py-1.5 text-center text-sm font-bold text-slate-900">
+                                        <td className="px-1.5 py-1.5 text-center text-sm font-bold text-slate-900">
                                             {formatAmount(holding.value)}
                                         </td>
                                         {!compact && (
-                                            <td className={`px-3 py-1.5 text-center text-sm font-bold ${
+                                            <td className={`px-1.5 py-1.5 text-center text-sm font-bold ${
                                                 holding.profit > 0 ? 'text-red-500' : holding.profit < 0 ? 'text-emerald-500' : 'text-black'
                                             }`}>
-                                                <span className="inline-flex items-center justify-center gap-1">
-                                                    {holding.profit > 0 ? <TrendingUp size={14} /> : holding.profit < 0 ? <TrendingDown size={14} /> : <Minus size={14} />}
+                                                <span className="inline-flex items-center justify-center gap-0.5">
                                                     {holding.profit > 0 ? '+' : ''}{formatAmount(holding.profit)}
                                                 </span>
                                             </td>
                                         )}
                                         {!compact && (
-                                            <td className={`px-3 py-1.5 text-center text-sm font-bold ${
+                                            <td className={`px-1.5 py-1.5 text-center text-sm font-bold ${
                                                 holding.dailyProfit == null ? 'text-slate-300' : holding.dailyProfit > 0 ? 'text-red-500' : holding.dailyProfit < 0 ? 'text-emerald-500' : 'text-black'
                                             }`}>
                                                 {holding.dailyProfit == null ? (
@@ -199,7 +189,6 @@ const PositionOverview: React.FC<PositionOverviewProps> = ({ holdings, summary, 
                                                 ) : (
                                                     <span className="inline-flex flex-col items-center leading-tight">
                                                         <span className="inline-flex items-center gap-1">
-                                                            {holding.dailyProfit > 0 ? <TrendingUp size={14} /> : holding.dailyProfit < 0 ? <TrendingDown size={14} /> : <Minus size={14} />}
                                                             {holding.dailyProfit > 0 ? '+' : ''}{formatAmount(holding.dailyProfit)}
                                                         </span>
                                                         <span className="text-[11px] font-semibold opacity-80">
@@ -209,7 +198,7 @@ const PositionOverview: React.FC<PositionOverviewProps> = ({ holdings, summary, 
                                                 )}
                                             </td>
                                         )}
-                                        <td className={`px-3 py-1.5 text-center text-sm font-semibold ${
+                                        <td className={`px-1.5 py-1.5 text-center text-sm font-semibold ${
                                             holding.profitPercent > 0 ? 'text-red-500' : holding.profitPercent < 0 ? 'text-emerald-500' : 'text-black'
                                         }`}>
                                             {holding.profitPercent > 0 ? '+' : ''}{holding.profitPercent.toFixed(2)}%
@@ -226,40 +215,6 @@ const PositionOverview: React.FC<PositionOverviewProps> = ({ holdings, summary, 
                     )}
                 </div>
 
-                {!compact && holdings.length > 0 && (
-                    <div className="border-t border-slate-200 bg-slate-50 px-6 py-3 flex items-center justify-between">
-                        <div className="text-sm text-slate-600">
-                            共 {holdings.length} 只股票，当前第 {currentPage}/{totalPages} 页
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <button
-                                onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
-                                disabled={currentPage === 1}
-                                className={`inline-flex items-center justify-center w-8 h-8 rounded-lg transition-colors ${
-                                    currentPage === 1
-                                        ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
-                                        : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-50'
-                                }`}
-                            >
-                                <ChevronLeft size={16} />
-                            </button>
-                            <span className="text-sm text-slate-700 min-w-[60px] text-center">
-                                {currentPage} / {totalPages}
-                            </span>
-                            <button
-                                onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
-                                disabled={currentPage === totalPages}
-                                className={`inline-flex items-center justify-center w-8 h-8 rounded-lg transition-colors ${
-                                    currentPage === totalPages
-                                        ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
-                                        : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-50'
-                                }`}
-                            >
-                                <ChevronRight size={16} />
-                            </button>
-                        </div>
-                    </div>
-                )}
             </div>
         </div>
     );
