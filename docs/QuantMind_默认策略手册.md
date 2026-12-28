@@ -114,7 +114,7 @@
 
 **逻辑**：
 - 在 Top-K 选股基础上叠加**动量因子**：结合过去 **20 日**（`momentum_period`）收益率动量
-- 动量权重 **0.3**（`momentum_weight`），即 30% 动量 + 70% 模型信号
+- 融合公式：`rank_score = zscore_clip(model_score, ±3) + momentum_weight * zscore_clip(momentum_factor, ±3)`（默认 `momentum_weight=0.3`，对齐量纲后作为相对模型分的增强系数）
 - Top-K 30 只，每期最多替换 6 只
 
 **参数**：

@@ -104,7 +104,7 @@ def main() -> int:
     args = parser.parse_args()
     repo_url = args.repo_url or _remote_url(
         args.remote,
-        "https://quantmindai.cn/gitea/qusong0627/QuantMInd.git",
+        "https://git.quantmindai.cn/qusong0627/QuantMInd.git",
     )
     payload = build_from_remote(args.remote, args.ref, repo_url)
     text = json.dumps(payload, ensure_ascii=False, indent=2)

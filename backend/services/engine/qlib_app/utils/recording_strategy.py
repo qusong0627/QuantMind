@@ -59,6 +59,7 @@ _OUR_KWARGS = {
     "rebalance_days",
     # 策略自定义参数（由上层策略类自行 pop 消费，不传给 Qlib BaseStrategy）
     "momentum_period",
+    "momentum_weight",
     "vol_lookback",
     "min_score",
     "short_topk",

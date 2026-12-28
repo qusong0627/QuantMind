@@ -24,7 +24,7 @@ set -euo pipefail
 PROJECT_DIR="${QUANTMIND_PROJECT_DIR:-/opt/quantmind}"
 DOWNLOAD_DIR="${QUANTMIND_DOWNLOAD_DIR:-/opt/quantmind-downloads}"
 STAGING_DIR="${QUANTMIND_STAGING_DIR:-/opt/quantmind-staging}"
-REPO_URL="${QUANTMIND_REPO_URL:-https://quantmindai.cn/gitea/qusong0627/QuantMind.git}"
+REPO_URL="${QUANTMIND_REPO_URL:-https://git.quantmindai.cn/qusong0627/QuantMind.git}"
 REF="${QUANTMIND_REF:-master}"
 COMPOSE_OVERLAY="${QUANTMIND_COMPOSE_OVERLAY:-}"
 DEPLOY_OVERLAY_DIR="${QUANTMIND_DEPLOY_OVERLAY_DIR:-}"
