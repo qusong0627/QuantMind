@@ -70,6 +70,34 @@ export interface BreadthSnapshot {
     down5PctCount?: number;
     amountUpRatio?: number;
     largeAmountUpRatio?: number;
+    // 量能比（按时间进度把盘中累计成交额折算为全天，对比上一交易日）
+    prevTradeDate?: string;
+    prevTurnoverYi?: number;
+    turnoverProgressPct?: number;
+    projectedTurnoverYi?: number;
+    turnoverRatio?: number;
+}
+
+export interface FundBackgroundDay {
+    tradeDate: string;
+    amountYi: number;
+    mainNetYi: number;
+    mainNetRatioPct: number;
+    inflowBreadthPct: number;
+}
+
+export interface FundBackground {
+    tradeDate: string;
+    latestMainNetYi: number;
+    latestMainRatioPct: number;
+    latestInflowBreadthPct: number;
+    latestAmountYi: number;
+    mainNet5dYi: number;
+    mainRatio5dPct: number;
+    inflowBreadth5dPct: number;
+    windowDays: number;
+    score: number;
+    days: FundBackgroundDay[];
 }
 
 export interface IndexSeries {
@@ -124,6 +152,7 @@ export interface RegimeState {
     realtime?: boolean;
     quoteTime?: string;
     indexName?: string;
+    fundBackground?: FundBackground | null;
 }
 
 export interface GuardCheck {

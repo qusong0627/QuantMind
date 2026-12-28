@@ -2,6 +2,7 @@ import type {
     BreadthSnapshot,
     DecisionConfig,
     ForwardStat,
+    FundBackground,
     IndexSeries,
     RegimeDimension,
     RegimeKey,
@@ -36,7 +37,15 @@ export const OVERLAY_RULES = {
     advanceRatioMin: 0.35,
     limitDownMax: 30,
     brokenRatioMaxPct: 40,
+    medianChangeMinPct: -1.5,
+    amountUpRatioMin: 40,
+    largeAmountUpRatioMin: 40,
     minFlags: 2,
+};
+
+export const FUND_RULES = {
+    mainRatio5dMinPct: -1.0,
+    inflowBreadth5dMinPct: 35,
 };
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
@@ -145,6 +154,27 @@ function breadthFlags(breadth: BreadthSnapshot | null): string[] {
     if (breadth.brokenRatioPct >= OVERLAY_RULES.brokenRatioMaxPct) {
         flags.push(`涨停炸板率 ${breadth.brokenRatioPct.toFixed(1)}%，达到 ${OVERLAY_RULES.brokenRatioMaxPct}% 警戒线`);
     }
+    if (breadth.medianChangePct !== undefined && breadth.medianChangePct <= OVERLAY_RULES.medianChangeMinPct) {
+        flags.push(`涨跌中位数 ${breadth.medianChangePct.toFixed(2)}%，个股普遍下跌`);
+    }
+    if (breadth.amountUpRatio !== undefined && breadth.amountUpRatio > 0 && breadth.amountUpRatio < OVERLAY_RULES.amountUpRatioMin) {
+        flags.push(`涨额占比 ${breadth.amountUpRatio.toFixed(1)}%，成交额偏向下跌股`);
+    }
+    if (breadth.largeAmountUpRatio !== undefined && breadth.largeAmountUpRatio > 0 && breadth.largeAmountUpRatio < OVERLAY_RULES.largeAmountUpRatioMin) {
+        flags.push(`大额股上涨占比 ${breadth.largeAmountUpRatio.toFixed(1)}%，大资金偏弱`);
+    }
+    return flags;
+}
+
+function fundFlags(fund: FundBackground | null | undefined): string[] {
+    if (!fund) return [];
+    const flags: string[] = [];
+    if (fund.mainRatio5dPct <= FUND_RULES.mainRatio5dMinPct) {
+        flags.push(`近5日主力净流出占成交额 ${Math.abs(fund.mainRatio5dPct).toFixed(2)}%，大资金持续净流出`);
+    }
+    if (fund.inflowBreadth5dPct < FUND_RULES.inflowBreadth5dMinPct) {
+        flags.push(`主力净流入家数占比 ${fund.inflowBreadth5dPct.toFixed(1)}%，低于 ${FUND_RULES.inflowBreadth5dMinPct}%`);
+    }
     return flags;
 }
 
@@ -152,8 +182,9 @@ export function computeRegime(params: {
     series: IndexSeries;
     breadth: BreadthSnapshot | null;
     config: DecisionConfig;
+    fund?: FundBackground | null;
 }): RegimeState | null {
-    const { series, breadth, config } = params;
+    const { series, breadth, config, fund } = params;
     const closes = series.closes;
     const n = closes.length;
     if (n < MIN_HISTORY + 1) return null;
@@ -190,7 +221,7 @@ export function computeRegime(params: {
         }));
 
     const asOf = series.dates[n - 1];
-    const flags = breadthFlags(breadth);
+    const flags = [...breadthFlags(breadth), ...fundFlags(fund)];
     const overlayApplied = !!breadth && breadth.tradeDate === asOf;
     const overlayTriggered = overlayApplied && flags.length >= OVERLAY_RULES.minFlags;
     const regime = overlayTriggered ? downgrade(latest.regime) : latest.regime;
@@ -248,6 +279,7 @@ export function computeRegime(params: {
         realtime: !!series.realtime,
         quoteTime: series.realtime ? series.quoteTime : undefined,
         indexName: series.realtime ? series.name : undefined,
+        fundBackground: fund ?? null,
     };
 }
 

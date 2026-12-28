@@ -27,7 +27,14 @@ OVERLAY_RULES = {
     "advance_ratio_min": 0.35,
     "limit_down_max": 30,
     "broken_ratio_max_pct": 40.0,
+    "median_change_min_pct": -1.5,
+    "amount_up_ratio_min": 40.0,
+    "large_amount_up_ratio_min": 40.0,
     "min_flags": 2,
+}
+FUND_RULES = {
+    "main_ratio_5d_min_pct": -1.0,
+    "inflow_breadth_5d_min_pct": 35.0,
 }
 CN_TZ = timezone(timedelta(hours=8))
 
@@ -275,6 +282,39 @@ def _breadth_flags(breadth: dict[str, Any] | None) -> list[str]:
         flags.append(
             f"涨停炸板率 {broken:.1f}%，达到 {OVERLAY_RULES['broken_ratio_max_pct']:.0f}% 警戒线"
         )
+    median = breadth.get("median_change_pct")
+    if median is not None and _f(median) <= OVERLAY_RULES["median_change_min_pct"]:
+        flags.append(
+            f"涨跌中位数 {_f(median):.2f}%，个股普遍下跌"
+        )
+    amount_up = _f(breadth.get("amount_up_ratio"))
+    if amount_up > 0 and amount_up < OVERLAY_RULES["amount_up_ratio_min"]:
+        flags.append(
+            f"涨额占比 {amount_up:.1f}%，成交额偏向下跌股"
+        )
+    large_up = _f(breadth.get("large_amount_up_ratio"))
+    if large_up > 0 and large_up < OVERLAY_RULES["large_amount_up_ratio_min"]:
+        flags.append(
+            f"大额股上涨占比 {large_up:.1f}%，大资金偏弱"
+        )
+    return flags
+
+
+def _fund_flags(fund: dict[str, Any] | None) -> list[str]:
+    """资金背景（日频主力资金）降档信号。"""
+    if not fund:
+        return []
+    flags: list[str] = []
+    ratio5 = fund.get("main_ratio_5d_pct")
+    if ratio5 is not None and _f(ratio5) <= FUND_RULES["main_ratio_5d_min_pct"]:
+        flags.append(
+            f"近5日主力净流出占成交额 {abs(_f(ratio5)):.2f}%，大资金持续净流出"
+        )
+    inflow5 = fund.get("inflow_breadth_5d_pct")
+    if inflow5 is not None and _f(inflow5) < FUND_RULES["inflow_breadth_5d_min_pct"]:
+        flags.append(
+            f"主力净流入家数占比 {_f(inflow5):.1f}%，低于 {FUND_RULES['inflow_breadth_5d_min_pct']:.0f}%"
+        )
     return flags
 
 
@@ -285,6 +325,7 @@ def compute_regime(
     breadth: dict[str, Any] | None,
     config: dict[str, Any] | None = None,
     realtime: dict[str, Any] | None = None,
+    fund: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """计算市场环境。返回精简版 RegimeState（前端展示仍由前端自行计算）。"""
     cfg = normalize_config(config)
@@ -296,7 +337,7 @@ def compute_regime(
     if not latest:
         return None
     as_of = str(dates[n - 1])[:10]
-    flags = _breadth_flags(breadth)
+    flags = _breadth_flags(breadth) + _fund_flags(fund)
     trade_date = str((breadth or {}).get("trade_date") or "")[:10]
     overlay_applied = bool(breadth) and trade_date == as_of
     overlay_triggered = overlay_applied and len(flags) >= OVERLAY_RULES["min_flags"]
@@ -339,6 +380,7 @@ def compute_regime(
         "overlay_applied": overlay_applied,
         "dimensions": dimensions,
         "exposure_target": cfg["exposure"].get(regime, 0.4),
+        "fund_background": fund,
     }
     if realtime:
         result.update(

@@ -9,7 +9,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.services.live_trading.services import realtime_market
+from backend.services.live_trading.services import market_context, realtime_market
 from backend.services.live_trading.services import smart_decision_engine as engine
 from backend.services.live_trading.services.smart_decision_persistence import (
     smart_decision_persistence,
@@ -234,6 +234,8 @@ class SmartDecisionService:
         if not closes:
             return None
         breadth = await asyncio.to_thread(self._load_breadth)
+        daily_breadth = breadth
+        fund = await asyncio.to_thread(market_context.load_fund_background)
         realtime_meta: dict[str, Any] | None = None
         if realtime:
             try:
@@ -248,14 +250,19 @@ class SmartDecisionService:
                 idx = rt["index"]
                 dates = [*dates, str(rt["as_of"])]
                 closes = [*closes, round(float(idx["price"]), 2)]
-                breadth = rt["breadth"]
+                breadth = realtime_market.attach_turnover_ratio(rt["breadth"], daily_breadth)
                 realtime_meta = {
                     "quote_time": str(rt["quote_time"]),
                     "index_name": str(idx.get("name") or ""),
                     "index_pct": float(idx["pct"]),
                 }
         return engine.compute_regime(
-            dates=dates, closes=closes, breadth=breadth, config=cfg, realtime=realtime_meta
+            dates=dates,
+            closes=closes,
+            breadth=breadth,
+            config=cfg,
+            realtime=realtime_meta,
+            fund=fund,
         )
 
     # ── 绑定解析 ─────────────────────────────────────────────────

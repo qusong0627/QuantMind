@@ -112,6 +112,26 @@ class MarketBreadthResponse(BaseModel):
     limit_up_broken_ratio: float = 0.0  # 前端字段别名（炸板率 %）
     realtime: bool = False  # true 表示盘中行情 Redis 实时统计口径
     quote_time: str = ""  # 实时快照时间 YYYY-MM-DD HH:MM:SS
+    # 盘中结构细项（实时口径才有值）
+    median_change_pct: float | None = None
+    up_2pct_count: int | None = None
+    down_2pct_count: int | None = None
+    up_5pct_count: int | None = None
+    down_5pct_count: int | None = None
+    up_7pct_count: int | None = None
+    down_7pct_count: int | None = None
+    up_amount_yi: float | None = None
+    down_amount_yi: float | None = None
+    amount_up_ratio: float | None = None
+    large_amount_count: int | None = None
+    large_amount_up_count: int | None = None
+    large_amount_up_ratio: float | None = None
+    # 量能比（对比上一交易日全天成交额，按时间进度折算）
+    prev_trade_date: str | None = None
+    prev_turnover_yi: float | None = None
+    turnover_progress_pct: float | None = None
+    projected_turnover_yi: float | None = None
+    turnover_ratio: float | None = None
 
 
 class HeatmapSectorItem(BaseModel):

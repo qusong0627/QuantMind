@@ -425,6 +425,7 @@ async def load_realtime_breadth(
         "profit_effect_score": profit_effect,
         "realtime": True,
         "quote_time": _fmt_quote_time(max_ts),
+        "quote_ts": max_ts,
         "source": "redis_realtime",
         # 涨幅分布与中位数
         "median_change_pct": round(median_pct, 2),
@@ -473,3 +474,48 @@ async def load_realtime_market(
         "index": index,
         "breadth": breadth,
     }
+
+
+def _trading_progress(quote_ts: int) -> float:
+    """A 股连续竞价已用时间占全天 240 分钟的比例（集合竞价不计）。"""
+    dt = datetime.fromtimestamp(int(quote_ts), tz=_CN_TZ)
+    minutes = dt.hour * 60 + dt.minute + dt.second / 60.0
+    if minutes <= 570:  # 9:30 前
+        elapsed = 0.0
+    elif minutes <= 690:  # 上午
+        elapsed = minutes - 570.0
+    elif minutes < 780:  # 午休
+        elapsed = 120.0
+    elif minutes <= 900:  # 下午
+        elapsed = 120.0 + (minutes - 780.0)
+    else:
+        elapsed = 240.0
+    return max(0.0, min(1.0, elapsed / 240.0))
+
+
+def attach_turnover_ratio(
+    breadth: dict[str, Any] | None,
+    prev_breadth: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    """按时间进度把盘中累计成交额换算为预估全天量能，对比上一交易日全天成交额。"""
+    if not breadth:
+        return breadth
+    out = dict(breadth)
+    prev_date = str((prev_breadth or {}).get("trade_date") or "")[:10]
+    prev_yi = _f((prev_breadth or {}).get("turnover_yi"))
+    if prev_yi <= 0:
+        prev_yi = _f((prev_breadth or {}).get("total_turnover_yi"))
+    cur_date = str(out.get("trade_date") or "")[:10]
+    ts = int(_f(out.get("quote_ts")))
+    if prev_yi <= 0 or not prev_date or prev_date >= cur_date or ts <= 0:
+        return out
+    progress = _trading_progress(ts)
+    out["prev_trade_date"] = prev_date
+    out["prev_turnover_yi"] = round(prev_yi, 1)
+    out["turnover_progress_pct"] = round(progress * 100.0, 1)
+    if progress < 0.08:  # 开盘前 20 分钟不预估，避免失真
+        return out
+    projected = _f(out.get("turnover_yi")) / progress
+    out["projected_turnover_yi"] = round(projected, 1)
+    out["turnover_ratio"] = round(projected / prev_yi, 2)
+    return out

@@ -1,12 +1,13 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { REGIME_LABEL, REGIME_ORDER } from '../regime';
-import type { BreadthSnapshot, RegimeState, RegimeTimelinePoint } from '../types';
+import type { BreadthSnapshot, FundBackground, RegimeState, RegimeTimelinePoint } from '../types';
 import { PILL_SM, REGIME_BADGE, REGIME_DOT, REGIME_HEX, TAG, TrendBar, fmtPct, fmtRatio } from './ui';
 
 interface MarketEnvironmentProps {
     regime: RegimeState | null;
     breadth: BreadthSnapshot | null;
+    fundBackground?: FundBackground | null;
     loading: boolean;
     error: string | null;
 }
@@ -232,7 +233,7 @@ const Panel: React.FC<{ tag: string; title: string; right?: React.ReactNode; chi
 );
 
 /** 市场环境：系统浅灰工作区 + 独立白卡片分组，对齐「风险控制 / 持仓监控」卡片与表格规范 */
-export const MarketEnvironment: React.FC<MarketEnvironmentProps> = ({ regime, breadth, loading, error }) => {
+export const MarketEnvironment: React.FC<MarketEnvironmentProps> = ({ regime, breadth, fundBackground, loading, error }) => {
     if (loading && !regime) {
         return (
             <div className="flex min-h-0 flex-1 items-center justify-center gap-2 text-xs text-slate-400">
@@ -397,7 +398,37 @@ export const MarketEnvironment: React.FC<MarketEnvironmentProps> = ({ regime, br
                                         <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
                                         赚钱效应 <span className="font-mono sd-mono">{breadth.profitEffectPct.toFixed(1)}%</span>
                                     </span>
+                                    {breadth.turnoverRatio !== undefined && (
+                                        <span
+                                            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-600"
+                                            title={`按时间进度 ${breadth.turnoverProgressPct?.toFixed(0) ?? '-'}% 折算预估全天 ${breadth.projectedTurnoverYi?.toFixed(0) ?? '-'} 亿 / 上一交易日 ${breadth.prevTradeDate ?? ''} ${breadth.prevTurnoverYi?.toFixed(0) ?? '-'} 亿`}
+                                        >
+                                            <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+                                            量能比 <span className="font-mono sd-mono">{breadth.turnoverRatio.toFixed(2)}x</span>
+                                        </span>
+                                    )}
                                 </div>
+                                {fundBackground && (
+                                    <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-100 bg-slate-50/70 px-2.5 py-2 text-[11px] text-slate-500">
+                                        <span className="font-bold text-slate-600">资金背景（{fundBackground.tradeDate.slice(5)}）</span>
+                                        <span>
+                                            主力净额
+                                            <span className={`ml-1 font-mono sd-mono font-bold ${fundBackground.latestMainNetYi >= 0 ? 'text-red-600' : 'text-emerald-600'}`}>
+                                                {fundBackground.latestMainNetYi >= 0 ? '+' : ''}{fundBackground.latestMainNetYi.toFixed(1)} 亿
+                                            </span>
+                                        </span>
+                                        <span>
+                                            净流入家数
+                                            <span className="ml-1 font-mono sd-mono font-bold text-slate-700">{fundBackground.latestInflowBreadthPct.toFixed(1)}%</span>
+                                        </span>
+                                        <span>
+                                            近{fundBackground.windowDays}日主力
+                                            <span className={`ml-1 font-mono sd-mono font-bold ${fundBackground.mainNet5dYi >= 0 ? 'text-red-600' : 'text-emerald-600'}`}>
+                                                {fundBackground.mainNet5dYi >= 0 ? '+' : ''}{fundBackground.mainNet5dYi.toFixed(1)} 亿
+                                            </span>
+                                        </span>
+                                    </div>
+                                )}
                             </>
                         )}
                     </Panel>

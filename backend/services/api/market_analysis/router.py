@@ -209,6 +209,12 @@ async def get_market_breadth(
             logger.debug("realtime breadth unavailable: %s", exc)
             rt_breadth = None
         if rt_breadth:
+            try:
+                prev_breadth = _snap.breadth()
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("prev daily breadth unavailable: %s", exc)
+                prev_breadth = None
+            rt_breadth = realtime_market.attach_turnover_ratio(rt_breadth, prev_breadth)
             return MarketBreadthResponse(**rt_breadth)
     if not realtime:
         data = _snap.breadth(date)
@@ -222,6 +228,22 @@ async def get_market_breadth(
                 "exploded_ratio": 0.0, "profit_effect_score": 0.0, "profit_effect": 0.0,
                 "limit_up_broken_ratio": 0.0}
     return MarketBreadthResponse(**data)
+
+
+@router.get("/fund-background")
+async def get_fund_background(
+    current_user: dict = Depends(get_current_user),
+) -> dict:
+    """近 5 个交易日主力资金背景（本地 QuantDB 日频 L2，日频口径）。"""
+    _ = current_user
+    try:
+        from backend.services.live_trading.services import market_context
+
+        fund = await asyncio.to_thread(market_context.load_fund_background)
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("fund background unavailable: %s", exc)
+        fund = None
+    return fund or {}
 
 
 @router.get("/heatmap")

@@ -17,6 +17,7 @@ import {
     fetchIndexSeries,
     fetchInferenceSignals,
     fetchLatestBreadth,
+    fetchFundBackground,
     fetchSimulationAccount,
     fetchStockKline,
 } from './api';
@@ -37,6 +38,7 @@ import {
 import type {
     AccountSnapshot,
     BreadthSnapshot,
+    FundBackground,
     DecisionConfig,
     IndexSeries,
     InferenceSignalItem,
@@ -132,6 +134,7 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
 
     const [indexSeries, setIndexSeries] = useState<IndexSeries | null>(null);
     const [breadth, setBreadth] = useState<BreadthSnapshot | null>(null);
+    const [fundBackground, setFundBackground] = useState<FundBackground | null>(null);
     const [snapshotTotals, setSnapshotTotals] = useState<number[]>([]);
     const [marketLoading, setMarketLoading] = useState(false);
     const [marketError, setMarketError] = useState<string | null>(null);
@@ -507,7 +510,8 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
         Promise.all([
             fetchIndexSeries(config.indexCode, 500, true),
             fetchLatestBreadth(true).catch(() => null),
-        ]).then(async ([series, breadthData]) => {
+            fetchFundBackground().catch(() => null),
+        ]).then(async ([series, breadthData, fundData]) => {
             let nextSeries = series;
             let nextBreadth = breadthData;
             // 与服务端口径保持一致：实时指数与实时宽度必须同时可用才走盘中口径，
@@ -523,6 +527,7 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
             if (cancelled) return;
             setIndexSeries(nextSeries);
             setBreadth(nextBreadth);
+            setFundBackground(fundData);
         }).catch((error) => {
             if (!cancelled) setMarketError(extractError(error, '指数行情加载失败'));
         }).finally(() => {
@@ -546,8 +551,8 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
     }, [isActive, market, refreshTick]);
 
     const regime = useMemo(
-        () => (indexSeries ? computeRegime({ series: indexSeries, breadth, config }) : null),
-        [indexSeries, breadth, config],
+        () => (indexSeries ? computeRegime({ series: indexSeries, breadth, config, fund: fundBackground }) : null),
+        [indexSeries, breadth, config, fundBackground],
     );
     const exposureTarget = regime ? regime.exposureTarget : null;
 
@@ -1110,6 +1115,7 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
                             <MarketEnvironment
                                 regime={regime}
                                 breadth={breadth}
+                                fundBackground={fundBackground}
                                 loading={marketLoading}
                                 error={!regime && marketError ? marketError : null}
                             />

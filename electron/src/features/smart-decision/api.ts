@@ -4,6 +4,7 @@ import { authService } from '../../features/auth/services/authService';
 import type {
     AccountSnapshot,
     BreadthSnapshot,
+    FundBackground,
     IndexSeries,
     InferenceSignalItem,
     KlineBar,
@@ -163,10 +164,42 @@ export async function fetchLatestBreadth(realtime = false): Promise<BreadthSnaps
         profitEffectPct: num(body.profit_effect, 0),
         realtime: body.realtime === true,
         quoteTime: String(body.quote_time || ''),
-        medianChangePct: body.median_change_pct !== undefined ? num(body.median_change_pct, 0) : undefined,
-        up5PctCount: body.up_5pct_count !== undefined ? num(body.up_5pct_count, 0) : undefined,
-        down5PctCount: body.down_5pct_count !== undefined ? num(body.down_5pct_count, 0) : undefined,
-        amountUpRatio: body.amount_up_ratio !== undefined ? num(body.amount_up_ratio, 0) : undefined,
-        largeAmountUpRatio: body.large_amount_up_ratio !== undefined ? num(body.large_amount_up_ratio, 0) : undefined,
+        medianChangePct: body.median_change_pct !== undefined && body.median_change_pct !== null ? num(body.median_change_pct, 0) : undefined,
+        up5PctCount: body.up_5pct_count !== undefined && body.up_5pct_count !== null ? num(body.up_5pct_count, 0) : undefined,
+        down5PctCount: body.down_5pct_count !== undefined && body.down_5pct_count !== null ? num(body.down_5pct_count, 0) : undefined,
+        amountUpRatio: body.amount_up_ratio !== undefined && body.amount_up_ratio !== null ? num(body.amount_up_ratio, 0) : undefined,
+        largeAmountUpRatio: body.large_amount_up_ratio !== undefined && body.large_amount_up_ratio !== null ? num(body.large_amount_up_ratio, 0) : undefined,
+        prevTradeDate: body.prev_trade_date ? String(body.prev_trade_date).slice(0, 10) : undefined,
+        prevTurnoverYi: body.prev_turnover_yi !== undefined && body.prev_turnover_yi !== null ? num(body.prev_turnover_yi, 0) : undefined,
+        turnoverProgressPct: body.turnover_progress_pct !== undefined && body.turnover_progress_pct !== null ? num(body.turnover_progress_pct, 0) : undefined,
+        projectedTurnoverYi: body.projected_turnover_yi !== undefined && body.projected_turnover_yi !== null ? num(body.projected_turnover_yi, 0) : undefined,
+        turnoverRatio: body.turnover_ratio !== undefined && body.turnover_ratio !== null ? num(body.turnover_ratio, 0) : undefined,
+    };
+}
+
+export async function fetchFundBackground(): Promise<FundBackground | null> {
+    const response = await client.get('/api/v1/market-analysis/fund-background');
+    const body = unwrap<any>(response.data) || {};
+    if (!body.trade_date) return null;
+    return {
+        tradeDate: String(body.trade_date).slice(0, 10),
+        latestMainNetYi: num(body.latest_main_net_yi, 0),
+        latestMainRatioPct: num(body.latest_main_ratio_pct, 0),
+        latestInflowBreadthPct: num(body.latest_inflow_breadth_pct, 0),
+        latestAmountYi: num(body.latest_amount_yi, 0),
+        mainNet5dYi: num(body.main_net_5d_yi, 0),
+        mainRatio5dPct: num(body.main_ratio_5d_pct, 0),
+        inflowBreadth5dPct: num(body.inflow_breadth_5d_pct, 0),
+        windowDays: num(body.window_days, 0),
+        score: num(body.score, 0),
+        days: Array.isArray(body.days)
+            ? body.days.map((d: any) => ({
+                tradeDate: String(d.trade_date || '').slice(0, 10),
+                amountYi: num(d.amount_yi, 0),
+                mainNetYi: num(d.main_net_yi, 0),
+                mainNetRatioPct: num(d.main_net_ratio_pct, 0),
+                inflowBreadthPct: num(d.inflow_breadth_pct, 0),
+            }))
+            : [],
     };
 }
