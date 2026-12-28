@@ -966,6 +966,11 @@ html.platform-win32.os-win10 .module-grid-container {
   border-radius: 8px !important;
 }
 
+/* 外层容器高度与内部 32px 选择框一致，避免 40px 默认控件盒里选择框顶对齐、与按钮错位 */
+.admin-page .ant-select.ant-select-single:not(.qm-config-select) {
+  height: 32px;
+}
+
 .admin-page .ant-select .ant-select-selector .ant-select-selection-item,
 .admin-page .ant-select .ant-select-selector .ant-select-selection-placeholder {
   line-height: 30px !important;

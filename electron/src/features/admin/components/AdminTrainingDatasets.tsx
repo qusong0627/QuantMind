@@ -338,22 +338,35 @@ export const AdminTrainingDatasets: React.FC = () => {
         <div className="mb-2.5 text-[11px] text-slate-400 bg-slate-50 border border-slate-100 rounded-xl px-3 py-2">内置字典已依据 300 因子设计方案填充默认分类与中文解释；草稿中的修改优先于字典，发布后才影响新训练任务。</div>
         <Table size="small" rowKey="source_column" dataSource={visibleFactorRows} columns={factorColumns} pagination={{ pageSize: 14, showSizeChanger: false, size: 'small' }} scroll={{ x: 880, y: 460 }} />
       </Card></Col>
-      <Col xs={24} lg={6}><Card size="small" title={<span className="font-bold text-sm">分类映射草稿</span>} extra={draft ? <Tag color="blue" className="rounded-full m-0 font-bold">编辑中</Tag> : <Tag className="rounded-full m-0">未创建</Tag>} className="rounded-2xl border border-slate-100 shadow-sm overflow-hidden" styles={{ header: { padding: '12px 14px' }, body: { padding: 14 } }}>
-        {draft ? <div className="space-y-3">
-          <div className="bg-slate-50 border border-slate-100 rounded-xl px-3 py-2.5"><Text strong className="block truncate text-sm">{draft.version_name}</Text><Text type="secondary" className="text-xs">{mappings.length} 个映射 · {mappings.filter(item => item.enabled).length} 个启用</Text></div>
-          <Alert type="info" showIcon message="在左侧目录完成分类与中文解释" className="rounded-xl text-xs" />
-          <Button block type="primary" icon={<RocketOutlined />} onClick={publish} className="rounded-xl font-bold">发布此草稿</Button>
-        </div> : <Form form={form} layout="vertical" onFinish={createDraft}>
-          <Text type="secondary" className="block mb-2.5 text-xs">新建后自动导入当前数据源全部字段。</Text>
-          <Form.Item name="version_name" rules={[{ required: true, message: '请输入版本名称' }]} className="mb-3"><Input placeholder="例如：2026-08 默认因子集" className="rounded-xl" /></Form.Item>
-          <Button block type="primary" htmlType="submit" loading={creating} icon={<PlusOutlined />} className="rounded-xl font-bold">新建草稿</Button>
-        </Form>}
-      </Card></Col>
+      <Col xs={24} lg={6}>
+        <div className="flex flex-col gap-3">
+          <Card size="small" title={<span className="font-bold text-sm">分类映射草稿</span>} extra={draft ? <Tag color="blue" className="rounded-full m-0 font-bold">编辑中</Tag> : <Tag className="rounded-full m-0">未创建</Tag>} className="rounded-2xl border border-slate-100 shadow-sm overflow-hidden" styles={{ header: { padding: '12px 14px' }, body: { padding: 14 } }}>
+            {draft ? <div className="space-y-3">
+              <div className="bg-slate-50 border border-slate-100 rounded-xl px-3 py-2.5"><Text strong className="block truncate text-sm">{draft.version_name}</Text><Text type="secondary" className="text-xs">{mappings.length} 个映射 · {mappings.filter(item => item.enabled).length} 个启用</Text></div>
+              <Alert type="info" showIcon message="在左侧目录完成分类与中文解释" className="rounded-xl text-xs" />
+              <Button block type="primary" icon={<RocketOutlined />} onClick={publish} className="rounded-xl font-bold">发布此草稿</Button>
+            </div> : <Form form={form} layout="vertical" onFinish={createDraft}>
+              <Text type="secondary" className="block mb-2.5 text-xs">新建后自动导入当前数据源全部字段。</Text>
+              <Form.Item name="version_name" rules={[{ required: true, message: '请输入版本名称' }]} className="mb-3"><Input placeholder="例如：2026-08 默认因子集" className="rounded-xl" /></Form.Item>
+              <Button block type="primary" htmlType="submit" loading={creating} icon={<PlusOutlined />} className="rounded-xl font-bold">新建草稿</Button>
+            </Form>}
+          </Card>
+          <Card size="small" title={<span className="font-bold text-sm">已发布特征集版本</span>} extra={published ? <Tag color="green" className="rounded-full font-bold m-0">当前活动版本</Tag> : <Tag className="rounded-full m-0">未发布</Tag>} className="rounded-2xl border border-slate-100 shadow-sm overflow-hidden" styles={{ header: { padding: '12px 14px' }, body: { padding: 14 } }}>
+            {published ? <div className="space-y-2.5">
+              <div className="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2.5">
+                <Text strong className="block truncate text-sm" title={published.version_name}>{published.version_name}</Text>
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  <Tag className="rounded-full m-0">{published.version_id.slice(0,8)}</Tag>
+                  <Tag className="rounded-full m-0">{published.feature_count} 个映射字段</Tag>
+                </div>
+              </div>
+              <Text type="secondary" className="block text-xs leading-relaxed">发布后不可修改；需要调整时创建新的草稿版本。</Text>
+              <Button block disabled={!!draft} onClick={clonePublished} className="rounded-xl">复制为草稿</Button>
+            </div> : <Text type="secondary" className="block text-xs leading-relaxed">此数据源尚未发布映射版本，训练页不会将它作为 QuantDB 直读训练集。</Text>}
+          </Card>
+        </div>
+      </Col>
     </Row>
-
-    <Card title={<span className="font-bold text-sm">已发布特征集版本</span>} extra={published ? <Space><Tag color="green" className="rounded-full font-bold m-0">当前活动版本</Tag><Button size="small" disabled={!!draft} onClick={clonePublished} className="rounded-xl">复制为草稿</Button></Space> : <Tag className="rounded-full m-0">未发布</Tag>} className="rounded-2xl border border-slate-100 shadow-sm overflow-hidden" styles={{ header: { padding: '12px 16px' }, body: { padding: '14px 16px' } }}>
-      {published ? <Space wrap><Text strong>{published.version_name}</Text><Tag className="rounded-full">{published.version_id.slice(0,8)}</Tag><Tag className="rounded-full">{published.feature_count} 个映射字段</Tag><Text type="secondary" className="text-xs">发布后不可修改；需要调整时创建新的草稿版本。</Text></Space> : <Text type="secondary" className="text-xs">此数据源尚未发布映射版本，训练页不会将它作为 QuantDB 直读训练集。</Text>}
-    </Card>
 
     <Modal title="编辑逻辑映射" open={!!editing} onCancel={() => setEditing(null)} onOk={async () => {
       const values = await form.validateFields(); if (editing) { await saveMapping({ ...editing, ...values }); setEditing(null); }
