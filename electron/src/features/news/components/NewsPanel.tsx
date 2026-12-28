@@ -808,6 +808,13 @@ export const NewsPanel: React.FC = () => {
                 强信号
               </button>
             </Tooltip>
+            <Select
+              className="news-sort-select"
+              value={f.sort}
+              onChange={(v) => updateF({ sort: v as SortMode })}
+              options={SORT_OPTIONS.map((o) => ({ value: o.value, label: o.label as any }))}
+              style={{ width: 140 }}
+            />
             <div style={{ flex: 1 }} />
             <Select
               className="news-sort-select news-date-select"
@@ -1042,18 +1049,7 @@ export const NewsPanel: React.FC = () => {
           {stats?.sentiment_counts && (() => {
             const total = (stats.sentiment_counts.bullish || 0) + (stats.sentiment_counts.bearish || 0) + (stats.sentiment_counts.neutral || 0);
             const rowStyle: React.CSSProperties = { padding: '6px 16px', borderBottom: '1px solid rgba(226, 232, 240, 0.8)', background: 'rgba(255, 255, 255, 0.85)', fontSize: 12, display: 'flex', gap: 8, color: '#64748b', alignItems: 'center', flexWrap: 'wrap' };
-            const sortSelect = (
-              <Select
-                className="news-sort-select"
-                value={f.sort}
-                onChange={(v) => updateF({ sort: v as SortMode })}
-                options={SORT_OPTIONS.map((o) => ({ value: o.value, label: o.label as any }))}
-                style={{ width: 140, marginLeft: 'auto' }}
-              />
-            );
-            if (total === 0) {
-              return <div style={rowStyle}>{sortSelect}</div>;
-            }
+            if (total === 0) return null;
             const parts: Array<{ key: SentimentFilter; label: string; color: string; barColor: string; count: number }> = [
               { key: 'bullish', label: '利好', color: COLOR_BULLISH, barColor: COLOR_BULLISH, count: stats.sentiment_counts.bullish || 0 },
               { key: 'bearish', label: '利空', color: COLOR_BEARISH, barColor: COLOR_BEARISH, count: stats.sentiment_counts.bearish || 0 },
@@ -1102,8 +1098,6 @@ export const NewsPanel: React.FC = () => {
                     })}
                   </span>
                 </span>
-                {/* 排序：位于能量条右侧 */}
-                {sortSelect}
               </div>
             );
           })()}
