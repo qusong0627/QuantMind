@@ -101,7 +101,7 @@ function judgeOrder(params: {
         checks.push({ id: 'limit', label: '涨跌停', status: 'pass', detail: `最近交易日涨跌 ${signedPctText(changePct)}` });
     }
 
-    const isSt = /^\*?ST/i.test(name) || name.includes('退');
+    const isSt = /^(?:S?\*?ST)/i.test(name) || name.includes('退');
     const excludeSt = config.excludeSt !== false;
     if (side === 'BUY' && isSt && excludeSt) {
         checks.push({ id: 'st', label: 'ST 过滤', status: 'block', detail: '风险警示股禁止买入（配置已开启剔除 ST）' });

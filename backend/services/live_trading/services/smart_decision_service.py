@@ -133,6 +133,18 @@ class SmartDecisionService:
             "profit_effect_pct": engine._f(raw.get("profit_effect")),
         }
 
+    @staticmethod
+    def _load_st_symbols() -> frozenset[str]:
+        try:
+            from backend.services.simulation.services.local_market_data import (
+                get_local_market_data,
+            )
+
+            return get_local_market_data(market="CN").st_symbols()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("决策中心加载 ST 名单失败，回退简称判定: %s", exc)
+            return frozenset()
+
     def _load_klines(self, symbols: list[str], days: int = 60) -> dict[str, list[dict[str, Any]]]:
         clean = [str(s or "").strip() for s in symbols if str(s or "").strip()]
         if not clean:
@@ -280,6 +292,8 @@ class SmartDecisionService:
         target = target_exposure
         if target is None:
             target = float(regime.get("exposure_target") or 0.0)
+        exclude_st_cfg = bool(cfg.get("exclude_st", True))
+        st_symbols = await asyncio.to_thread(self._load_st_symbols)
 
         async def _run_once(
             exclude: set[str] | None = None,
@@ -293,6 +307,7 @@ class SmartDecisionService:
                 trading_mode=trading_mode,
                 target_exposure=target,
                 exclude_keys=exclude or None,
+                exclude_st=exclude_st_cfg,
             )
             account: dict[str, Any] | None = None
             if str(trading_mode).upper() == "SIMULATION":
@@ -344,6 +359,7 @@ class SmartDecisionService:
                 config=cfg,
                 drawdown_pct=drawdown_pct,
                 now=now,
+                st_symbols=st_symbols,
             )
             return preview, evaluation
 

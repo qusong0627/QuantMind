@@ -352,8 +352,16 @@ def _worst(statuses: list[str]) -> str:
     return "pass"
 
 
-def limit_pct_for(symbol: str, name: str | None = None) -> float:
-    if re.match(r"^\*?ST", name or "", flags=re.IGNORECASE):
+def limit_pct_for(symbol: str, name: str | None = None, is_st: bool | None = None) -> float:
+    st = (
+        bool(is_st)
+        if is_st is not None
+        else (
+            bool(re.match(r"^(?:S?\*?ST)", name or "", flags=re.IGNORECASE))
+            or "退" in (name or "")
+        )
+    )
+    if st:
         return 0.05
     code = str(symbol or "").split(".")[0]
     if re.match(r"^(300|301|688)", code):
@@ -388,6 +396,7 @@ def judge_order(
     position: dict[str, Any] | None,
     total_asset: float,
     config: dict[str, Any],
+    st_symbols: set[str] | frozenset[str] | None = None,
 ) -> dict[str, Any]:
     cfg = config
     symbol = str(order.get("symbol") or "").strip()
@@ -413,7 +422,15 @@ def judge_order(
     liquidity_ratio = (notional / avg_amount20) if avg_amount20 and notional > 0 else None
 
     checks: list[dict[str, str]] = []
-    limit = limit_pct_for(symbol, name)
+    _sym_key = symbol.strip().upper()
+    _st_set = st_symbols or frozenset()
+    is_st = (
+        bool(re.match(r"^(?:S?\*?ST)", name or "", flags=re.IGNORECASE))
+        or "退" in (name or "")
+        or _sym_key in _st_set
+        or _sym_key.split(".")[0] in _st_set
+    )
+    limit = limit_pct_for(symbol, name, is_st=is_st)
 
     def pct_text(v: float, digits: int = 1) -> str:
         return f"{v * 100:.{digits}f}%"
@@ -432,7 +449,6 @@ def judge_order(
     else:
         checks.append({"id": "limit", "label": "涨跌停", "status": "pass", "detail": f"最近交易日涨跌 {signed_pct(change_pct)}"})
 
-    is_st = bool(re.match(r"^\*?ST", name or "", flags=re.IGNORECASE)) or "退" in (name or "")
     exclude_st = cfg.get("exclude_st", DEFAULT_CONFIG["exclude_st"]) is not False
     if side == "BUY" and is_st and exclude_st:
         checks.append({"id": "st", "label": "ST 过滤", "status": "block", "detail": "风险警示股禁止买入（配置已开启剔除 ST）"})
@@ -508,6 +524,7 @@ def evaluate_plan(
     config: dict[str, Any] | None = None,
     drawdown_pct: float | None = None,
     now: datetime | None = None,
+    st_symbols: set[str] | frozenset[str] | None = None,
 ) -> dict[str, Any]:
     cfg = normalize_config(config)
     now = now or datetime.now(CN_TZ)
@@ -557,6 +574,7 @@ def evaluate_plan(
                 position=_lookup(positions, symbol) or _lookup(positions, code),
                 total_asset=total_asset,
                 config=cfg,
+                st_symbols=st_symbols,
             )
         )
     judged.sort(key=lambda o: (0 if o["side"] == "SELL" else 1, -o["notional"]))

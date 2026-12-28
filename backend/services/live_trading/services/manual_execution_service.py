@@ -7,6 +7,7 @@ import json
 import logging
 import math
 import os
+import re
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from typing import Any
@@ -111,6 +112,40 @@ def _snapshot_price_from_hash(data: dict | None) -> float | None:
         if price > 0:
             return price
     return None
+
+
+_ST_NAME_RE = re.compile(r"^(?:S?\*?ST)", re.IGNORECASE)
+
+
+def _get_cn_st_symbols_sync() -> frozenset[str]:
+    """本地 instrument_detail 权威 ST 名单（IsSTGP 标志 + 简称含 ST）。"""
+    try:
+        from backend.services.simulation.services.local_market_data import (
+            get_local_market_data,
+        )
+
+        return get_local_market_data(market="CN").st_symbols()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("加载 ST 名单失败，回退名称判定: %s", exc)
+        return frozenset()
+
+
+def _is_st_stock(
+    symbol: str,
+    name: str,
+    st_symbols: set[str] | frozenset[str] | None = None,
+) -> bool:
+    """ST/*ST/S*ST/SST/退市风险判定：简称文本 + 权威名单双路。"""
+    nm = str(name or "").strip()
+    if _ST_NAME_RE.match(nm) or "退" in nm:
+        return True
+    sym = str(symbol or "").strip().upper()
+    if not sym or not st_symbols:
+        return False
+    if sym in st_symbols:
+        return True
+    code = sym.split(".")[0]
+    return bool(code and code in st_symbols)
 
 
 def _get_realtime_price(symbol: str) -> float | None:
@@ -718,6 +753,8 @@ def _build_execution_plan_from_signals(
     strategy_params: dict[str, Any],
     account_snapshot: dict[str, Any],
     trade_date: date | None = None,
+    exclude_st: bool = False,
+    st_symbols: set[str] | frozenset[str] | None = None,
 ) -> dict[str, Any]:
     filtered_rows, fundamental_dropped = _apply_fundamental_constraints_to_signal_rows(
         signal_rows,
@@ -731,12 +768,36 @@ def _build_execution_plan_from_signals(
         sym = str(row.get("symbol") or "").strip()
         if sym:
             row["symbol"] = StockCodeUtil.to_suffix(sym)
+    st_skipped_items: list[dict[str, Any]] = []
+    if exclude_st:
+        # 剔除 ST 在候选池入口完成，让后续名次顺延补位（而不是买单生成后再拦截）
+        kept_rows: list[dict[str, Any]] = []
+        for row in filtered_rows:
+            side = str(row.get("signal_side") or "").strip().lower()
+            if side == "sell":
+                kept_rows.append(row)
+                continue
+            symbol = str(row.get("symbol") or "").strip().upper()
+            name = str(row.get("name") or row.get("symbol_name") or "").strip()
+            if _is_st_stock(symbol, name, st_symbols):
+                st_skipped_items.append(
+                    {
+                        "symbol": symbol,
+                        "name": name or symbol,
+                        "action": "BUY",
+                        "reason": "风险警示股（ST/*ST/退市风险），配置已开启剔除 ST",
+                        "source": "st_filter",
+                    }
+                )
+                continue
+            kept_rows.append(row)
+        filtered_rows = kept_rows
     positions = _normalize_positions((account_snapshot or {}).get("positions"))
     cash = _to_float(
         account_snapshot.get("available_cash") or account_snapshot.get("cash"), 0.0
     )
     signal_plan = _filter_signal_rows(filtered_rows, strategy_params, positions)
-    skipped_items: list[dict[str, Any]] = []
+    skipped_items: list[dict[str, Any]] = list(st_skipped_items)
     sell_orders: list[dict[str, Any]] = []
     buy_orders: list[dict[str, Any]] = []
 
@@ -938,7 +999,7 @@ def _build_execution_plan_from_signals(
                 {
                     "kind": "new",
                     "symbol": row["symbol"],
-                    "name": "",
+                    "name": str(row.get("name") or row.get("symbol_name") or "").strip(),
                     "price": _to_float(row.get("reference_price"), 0.0),
                     "cap_budget": slot_budget,
                     "fusion_score": _to_float(row.get("fusion_score"), 0.0),
@@ -1038,6 +1099,7 @@ def _build_execution_plan_from_signals(
             "signal_count": len(filtered_rows),
             "raw_signal_count": len(signal_rows),
             "fundamental_filtered_count": fundamental_dropped,
+            "st_filtered_count": len(st_skipped_items),
             "buy_candidate_count": len(raw_buy_candidates),
             "sell_candidate_count": len(signal_plan["sell_candidates"]),
             "sell_order_count": len(sell_orders),
@@ -2029,6 +2091,49 @@ class ManualExecutionService:
         )
         return outcome.kept
 
+    async def _enrich_signal_names(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """信号表不带证券简称，按 symbol 批量补齐（ST 判定/展示均依赖简称）。"""
+        missing = [
+            r
+            for r in rows
+            if isinstance(r, dict)
+            and not str(r.get("name") or r.get("symbol_name") or "").strip()
+        ]
+        if not missing:
+            return rows
+        symbols = sorted(
+            {
+                str(r.get("symbol") or "").strip().upper()
+                for r in missing
+                if str(r.get("symbol") or "").strip()
+            }
+        )
+        names: dict[str, str] = {}
+        if symbols:
+            try:
+                async with get_session(read_only=True) as session:
+                    for i in range(0, len(symbols), 500):
+                        chunk = symbols[i : i + 500]
+                        res = await session.execute(
+                            text(
+                                "SELECT symbol, name FROM stocks WHERE symbol = ANY(:codes) "
+                                "AND name IS NOT NULL AND name != ''"
+                            ),
+                            {"codes": chunk},
+                        )
+                        for row in res.mappings():
+                            sym = str(row["symbol"] or "").strip().upper()
+                            if sym:
+                                names[sym] = str(row["name"] or "")
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("补齐信号证券简称失败: %s", exc)
+        for r in missing:
+            sym = str(r.get("symbol") or "").strip().upper()
+            nm = names.get(sym)
+            if nm:
+                r["name"] = nm
+        return rows
+
     async def _load_signal_rows_raw(
         self,
         *,
@@ -2068,14 +2173,14 @@ class ManualExecutionService:
                 item["created_at"] = item["created_at"].isoformat()
             normalized.append(item)
         if normalized:
-            return normalized
+            return await self._enrich_signal_names(normalized)
 
         # ── pred.parquet 回退：信号表被后续覆盖清空时，从模型目录读当日截面 ──
         # 历史单股补推曾整桶删除当日全市场信号（已修复），旧批次信号行可能为空；
         # 用模型 pred.parquet 的数据日 T 截面兜底（无 signal_side 时计划构建器
         # 自动走 TopK 推断路径），口径与批次明细接口一致。
         if not model_id or not data_trade_date:
-            return normalized
+            return await self._enrich_signal_names(normalized)
         fallback_rows = await self.load_pred_parquet_signal_rows(
             tenant_id=tenant_id,
             user_id=user_id,
@@ -2093,7 +2198,7 @@ class ManualExecutionService:
                 "手动任务信号回退为空 tenant=%s user=%s model=%s run_id=%s date=%s",
                 tenant_id, user_id, model_id, run_id, str(data_trade_date)[:10],
             )
-        return normalized
+        return await self._enrich_signal_names(normalized)
 
     async def _ensure_active_portfolio_exists(
         self, *, tenant_id: str, user_id: str, strategy_id: str
@@ -2193,6 +2298,7 @@ class ManualExecutionService:
         target_exposure: float | None = None,
         note: str | None = None,
         exclude_keys: set[str] | list[str] | None = None,
+        exclude_st: bool = False,
     ) -> dict[str, Any]:
         mode = _normalize_trading_mode(trading_mode)
 
@@ -2244,11 +2350,16 @@ class ManualExecutionService:
             raise HTTPException(status_code=400, detail="当前推理批次无可用信号明细")
 
         strategy_params = _normalize_strategy_params(prepared.strategy)
+        st_symbols = (
+            await asyncio.to_thread(_get_cn_st_symbols_sync) if exclude_st else None
+        )
         plan = _build_execution_plan_from_signals(
             signal_rows=signal_rows,
             strategy_params=strategy_params,
             account_snapshot=account_snapshot,
             trade_date=prepared.prediction_trade_date,
+            exclude_st=exclude_st,
+            st_symbols=st_symbols,
         )
         risk_scaling: dict[str, Any] | None = None
         if target_exposure is not None:
