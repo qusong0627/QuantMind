@@ -18,8 +18,8 @@
     "build:package": "npm run build:react && npm run build:electron && cross-env CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --publish=never",
     "build:package:win": "cross-env CSC_IDENTITY_AUTO_DISCOVERY=false node scripts/package-win.js",
     "build:package:win:dir": "cross-env CSC_IDENTITY_AUTO_DISCOVERY=false QUANTMIND_WIN_DIR_ONLY=1 node scripts/package-win.js",
-    "build:package:win:builder": "npm run build:react && npm run build:electron && electron-builder --win nsis portable --x64 --publish=never",
-    "build:package:win:publish": "npm run build:react && npm run build:electron && electron-builder --win nsis portable --x64 --publish=always",
+    "build:package:win:builder": "npm run build:react && npm run build:electron && electron-builder --win nsis --x64 --publish=never",
+    "build:package:win:publish": "npm run build:react && npm run build:electron && electron-builder --win nsis --x64 --publish=always",
     "clean": "node scripts/clean.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src --ext .ts,.tsx",
@@ -86,12 +86,6 @@
       "target": [
         {
           "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
-          "target": "portable",
           "arch": [
             "x64"
           ]
