@@ -112,8 +112,8 @@ const PositionOverview: React.FC<PositionOverviewProps> = ({ holdings, summary, 
 
     return (
         <div className={`h-full flex flex-row gap-4 ${className || ''}`}>
-            <div className={`${compact ? COMPACT_LEFT_RATIO : FULL_LEFT_RATIO} bg-white rounded-xl p-6 border border-slate-200 flex flex-col`}>
-                <h3 className="text-base font-bold text-slate-800 mb-6 flex items-center">
+            <div className={`${compact ? COMPACT_LEFT_RATIO : FULL_LEFT_RATIO} bg-white rounded-xl p-5 border border-slate-200 flex flex-col`}>
+                <h3 className="text-base font-bold text-slate-800 mb-4 flex items-center">
                     <PieChartIcon className="mr-2 text-indigo-600" size={18} />
                     持仓分布
                 </h3>
@@ -173,7 +173,7 @@ const PositionOverview: React.FC<PositionOverviewProps> = ({ holdings, summary, 
             </div>
 
             <div className={`${compact ? COMPACT_RIGHT_RATIO : FULL_RIGHT_RATIO} bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col`}>
-                <div className="px-6 py-2 border-b border-slate-200 flex items-center justify-between">
+                <div className="px-5 py-2 border-b border-slate-200 flex items-center justify-between">
                     <h3 className="text-base font-bold text-slate-800">
                         {compact ? '持仓明细' : `持仓明细（按${SORT_LABELS[sortKey]}${sortDir === 'desc' ? '降序' : '升序'}）`}
                     </h3>

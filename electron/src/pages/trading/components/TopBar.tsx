@@ -122,9 +122,9 @@ const TopBar: React.FC<TopBarProps> = ({
     ];
 
     return (
-        <header className="relative shrink-0 overflow-hidden border-b border-slate-200/70 bg-white px-6 pb-5 pt-4">
+        <header className="relative shrink-0 overflow-hidden border-b border-slate-200/70 bg-white px-6 pb-4 pt-4">
             <div className="pointer-events-none absolute -right-20 -top-32 h-72 w-72 rounded-full bg-indigo-100/50 blur-3xl" />
-            <div className="relative mb-4 flex items-center justify-between gap-4">
+            <div className="relative mb-3 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
                     <div>
                         <div className="mb-0.5 flex items-center gap-2 text-[12px] font-extrabold uppercase tracking-[0.24em] text-slate-400">

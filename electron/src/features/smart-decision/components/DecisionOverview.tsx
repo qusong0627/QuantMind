@@ -140,7 +140,7 @@ export const DecisionOverview: React.FC<DecisionOverviewProps> = ({
 
     return (
         <aside className="flex h-full min-h-0 w-[368px] shrink-0 flex-col overflow-hidden 2xl:w-[391px]">
-            <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-0.5">
+            <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-0.5">
                 {/* 决策判定（独立区块） */}
                 <section className="shrink-0 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
                     <div className="flex items-center justify-between gap-2">
@@ -154,7 +154,7 @@ export const DecisionOverview: React.FC<DecisionOverviewProps> = ({
                             </span>
                         )}
                     </div>
-                    <div className={`mt-4 flex items-center gap-3.5 rounded-2xl border px-4 py-4 ${hero.card}`}>
+                    <div className={`mt-3 flex items-center gap-3.5 rounded-2xl border px-4 py-4 ${hero.card}`}>
                         <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border ${hero.className}`}>
                             <HeroIcon size={23} strokeWidth={2.2} className={spinning ? 'animate-spin' : ''} />
                         </div>
@@ -184,7 +184,7 @@ export const DecisionOverview: React.FC<DecisionOverviewProps> = ({
                     )}
                     <div
                         title={autoLine}
-                        className={`${planNotice ? 'mt-2.5' : 'mt-3'} flex h-9 items-center justify-between gap-2 rounded-xl border px-3 ${
+                        className={`${planNotice ? 'mt-2' : 'mt-2.5'} flex h-9 items-center justify-between gap-2 rounded-xl border px-3 ${
                             autoEnabled
                                 ? 'border-indigo-300 bg-indigo-100/75 text-indigo-800 shadow-xs'
                                 : 'border-indigo-200 bg-indigo-50/80 text-indigo-700'
@@ -234,7 +234,7 @@ export const DecisionOverview: React.FC<DecisionOverviewProps> = ({
                             </div>
                         </div>
                         {/* 仓位标尺：0% · 目标 · 100% */}
-                        <div className="mt-3 rounded-xl border border-slate-200/80 bg-gradient-to-b from-slate-50/90 to-white px-3.5 pb-3 pt-2.5">
+                        <div className="mt-2.5 rounded-xl border border-slate-200/80 bg-gradient-to-b from-slate-50/90 to-white px-3.5 pb-3 pt-2.5">
                             <div className="relative mb-2.5 h-3.5 text-[10px] font-medium leading-3.5 text-slate-400">
                                 <span className="absolute left-0 top-0">0%</span>
                                 {exposure.target > 0.05 && exposure.target < 0.95 && (
@@ -278,7 +278,7 @@ export const DecisionOverview: React.FC<DecisionOverviewProps> = ({
                             </div>
                         )}
 
-                        <div className="mt-4 grid grid-cols-2 gap-2">
+                        <div className="mt-3 grid grid-cols-2 gap-2">
                             <ActionButton onClick={onRefresh} disabled={loading} title="重新评估">
                                 <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />重新评估
                             </ActionButton>
@@ -316,7 +316,7 @@ export const DecisionOverview: React.FC<DecisionOverviewProps> = ({
                                 {planNotice ? '暂不调仓' : '待生成'}
                             </span>
                         </div>
-                        <div className="mt-3 flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-200 bg-slate-50/40 px-4 py-8 text-center">
+                        <div className="mt-2.5 flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-200 bg-slate-50/40 px-4 py-8 text-center">
                             {loading ? (
                                 <Loader2 size={20} className="animate-spin text-indigo-500" />
                             ) : (
@@ -333,7 +333,7 @@ export const DecisionOverview: React.FC<DecisionOverviewProps> = ({
                                         : '尚未生成可评估的调仓预案：请确认已完成最新推理并选择了可用策略，或点击下方重新评估'}
                             </span>
                         </div>
-                        <div className="mt-4 grid grid-cols-2 gap-2">
+                        <div className="mt-3 grid grid-cols-2 gap-2">
                             <ActionButton onClick={onRefresh} disabled={loading} title="重新评估">
                                 <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />重新评估
                             </ActionButton>

@@ -57,7 +57,7 @@ const OrderDetail: React.FC<{ order: JudgedOrder | null }> = ({ order }) => {
                     <span className="mt-0.5 shrink-0"><CheckTag status="skipped" /></span>
                 </div>
 
-                <div className="mt-4 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3">
+                <div className="mt-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3">
                     <div className="flex items-center gap-2">
                         <span className={TAG_MUTED}>SKIPPED</span>
                         <span className="text-xs font-bold text-slate-600">未生成委托原因</span>
@@ -68,7 +68,7 @@ const OrderDetail: React.FC<{ order: JudgedOrder | null }> = ({ order }) => {
                     )}
                 </div>
 
-                <div className="mt-4 grid grid-cols-2 gap-2">
+                <div className="mt-3 grid grid-cols-2 gap-2">
                     <DetailTile label="综合分 / 排名" value={`${order.fusionScore !== null ? order.fusionScore.toFixed(4) : '--'} · #${order.displayRank ?? '--'}`} />
                     <DetailTile
                         label="最新收盘 / 涨跌"
@@ -77,7 +77,7 @@ const OrderDetail: React.FC<{ order: JudgedOrder | null }> = ({ order }) => {
                     />
                 </div>
 
-                <div className="mt-4 rounded-xl border border-dashed border-slate-200 px-3 py-2.5 text-[11px] leading-5 text-slate-500">
+                <div className="mt-3 rounded-xl border border-dashed border-slate-200 px-3 py-2.5 text-[11px] leading-5 text-slate-500">
                     该标的已进入策略候选，但在生成委托阶段被跳过，未包含在本次执行清单中。
                 </div>
             </div>
@@ -96,7 +96,7 @@ const OrderDetail: React.FC<{ order: JudgedOrder | null }> = ({ order }) => {
                 <span className="mt-0.5 shrink-0"><CheckTag status={order.status} /></span>
             </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-2">
+            <div className="mt-3 grid grid-cols-2 gap-2">
                 <DetailTile label="数量 / 参考价" value={`${order.quantity} · ${order.price.toFixed(2)}`} />
                 <DetailTile label="委托金额" value={fmtMoney(order.notional)} />
                 <DetailTile label="成交后权重" value={`${order.postWeightPct.toFixed(2)}%`} />
@@ -109,7 +109,7 @@ const OrderDetail: React.FC<{ order: JudgedOrder | null }> = ({ order }) => {
                 />
             </div>
 
-            <div className="mt-4">
+            <div className="mt-3">
                 <div className="mb-2 flex items-center gap-2">
                     <span className={TAG_MUTED}>CHECKS</span>
                     <span className="text-xs font-bold text-slate-500">风控检查</span>
@@ -249,7 +249,7 @@ export const DecisionBoard: React.FC<DecisionBoardProps> = ({ evaluation, loadin
                                     </table>
                                 </div>
                             </div>
-                            <div className="mt-3 flex h-5 shrink-0 items-center justify-between gap-3 text-xs text-slate-500">
+                            <div className="mt-2.5 flex h-5 shrink-0 items-center justify-between gap-3 text-xs text-slate-500">
                                 <div className="flex min-w-0 items-center gap-3 truncate">
                                     <span className="shrink-0 font-bold text-slate-600">共 {evaluation.totals.buyCount + evaluation.totals.sellCount} 笔</span>
                                     <span className="inline-flex shrink-0 items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />买入 {evaluation.totals.buyCount} 笔 · {fmtMoney(evaluation.totals.buyAmount)}</span>

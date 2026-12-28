@@ -982,7 +982,7 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
                 : null;
 
     return (
-        <div className="flex h-full min-h-0 flex-col gap-3 p-3">
+        <div className="flex h-full min-h-0 flex-col gap-2 p-3">
             <CommandBar
                 regime={regime}
                 evaluation={shownEvaluation}

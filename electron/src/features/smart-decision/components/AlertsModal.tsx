@@ -2,7 +2,7 @@ import React from 'react';
 import { Modal } from 'antd';
 import { AlertTriangle, Bell, CheckCheck, Info, Loader2, RefreshCw, ShieldAlert } from 'lucide-react';
 import type { SmartDecisionAlert } from '../../../services/realTradingService';
-import { BTN_SECONDARY, BTN_SECONDARY_SM, PILL_SM } from './ui';
+import { BTN_SECONDARY_SM, PILL_SM } from './ui';
 
 const MODAL_ICON = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600';
 
@@ -124,10 +124,6 @@ export const AlertsModal: React.FC<AlertsModalProps> = ({
                             })}
                         </ul>
                     )}
-                </div>
-
-                <div className="mt-4 flex items-center justify-end">
-                    <button type="button" onClick={onClose} className={BTN_SECONDARY}>关闭</button>
                 </div>
             </div>
         </Modal>
