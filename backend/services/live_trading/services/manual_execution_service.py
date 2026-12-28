@@ -1482,14 +1482,30 @@ def _error_stage_label(stage: str) -> str:
 
 
 def _shift_trading_sessions(start_date: date, sessions: int) -> date:
+    steps = max(0, int(sessions or 0))
+
+    def _business_day_fallback(base: date, count: int) -> date:
+        offset = pd.tseries.offsets.BDay(max(0, count))
+        return (pd.Timestamp(base) + offset).date()
+
     if xcals is None:
-        offset = pd.tseries.offsets.BDay(max(0, sessions))
-        return (pd.Timestamp(start_date) + offset).date()
-    cal = xcals.get_calendar("XSHG")
-    session = cal.date_to_session(pd.Timestamp(start_date), direction="previous")
-    for _ in range(max(0, sessions)):
-        session = cal.next_session(session)
-    return session.date() if hasattr(session, "date") else session
+        return _business_day_fallback(start_date, steps)
+    try:
+        cal = xcals.get_calendar("XSHG")
+        session = cal.date_to_session(pd.Timestamp(start_date), direction="previous")
+    except Exception:
+        return _business_day_fallback(start_date, steps)
+    current = session.date() if hasattr(session, "date") else session
+    for step in range(1, steps + 1):
+        try:
+            session = cal.next_session(session)
+        except Exception:
+            # exchange_calendars 的 XSHG 节假日只收录到某一年（如 2026-12-31），
+            # 目标窗口跨年时 next_session 会抛错。此处按工作日顺延剩余步数，
+            # 避免托管执行窗口整体解析失败导致自动交易被跳过。
+            return _business_day_fallback(current, steps - (step - 1))
+        current = session.date() if hasattr(session, "date") else session
+    return current
 
 
 class ManualExecutionService:
