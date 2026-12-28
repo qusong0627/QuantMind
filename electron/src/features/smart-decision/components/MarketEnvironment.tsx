@@ -430,7 +430,7 @@ export const MarketEnvironment: React.FC<MarketEnvironmentProps> = ({ regime, br
                             return (
                                 <div className="flex min-h-0 flex-1 flex-col justify-center" title={detailTitle}>
                                     {/* 涨跌分布 */}
-                                    <div className="rounded-xl bg-slate-50 p-3.5">
+                                    <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                                         <div className="flex items-center justify-between gap-2">
                                             <span className="text-[11px] font-semibold leading-4 text-slate-500">涨跌分布</span>
                                             <span
@@ -475,23 +475,23 @@ export const MarketEnvironment: React.FC<MarketEnvironmentProps> = ({ regime, br
                                     {/* 涨跌停 + 量价 */}
                                     {hasRtExtras ? (
                                         <div className="mt-2 grid grid-cols-2 gap-2">
-                                            <div className="min-w-0 rounded-xl bg-slate-50 px-3.5 py-3">
+                                            <div className="min-w-0 rounded-xl border border-slate-200/80 bg-white px-3.5 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                                                 <div className="mb-1 flex items-center justify-between">
                                                     <span className="text-[11px] font-semibold leading-4 text-slate-500">涨跌停</span>
                                                     <span className="text-[11px] leading-4 text-slate-400">情绪</span>
                                                 </div>
-                                                <div className="divide-y divide-slate-200/60">
+                                                <div className="divide-y divide-slate-100">
                                                     {kv('涨停', breadth.limitUp.toLocaleString(), { title: '涨停封板家数' })}
                                                     {kv('跌停', <>{breadth.limitDown.toLocaleString()}{limitDownAlert && dot('达到 30 家警戒线')}</>, { title: '跌停家数；达到 30 家记为降档信号' })}
                                                     {kv('炸板率', <>{breadth.brokenRatioPct.toFixed(1)}{unit('%')}{brokenAlert && dot('达到 40% 警戒线')}</>, { title: '触板未封 ÷ 触板总数；达到 40% 记为降档信号' })}
                                                 </div>
                                             </div>
-                                            <div className="min-w-0 rounded-xl bg-slate-50 px-3.5 py-3">
+                                            <div className="min-w-0 rounded-xl border border-slate-200/80 bg-white px-3.5 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                                                 <div className="mb-1 flex items-center justify-between">
                                                     <span className="text-[11px] font-semibold leading-4 text-slate-500">量价</span>
                                                     <span className="text-[11px] leading-4 text-slate-400">盘中</span>
                                                 </div>
-                                                <div className="divide-y divide-slate-200/60">
+                                                <div className="divide-y divide-slate-100">
                                                     {kv('量能比', <>{breadth.turnoverRatio !== undefined ? breadth.turnoverRatio.toFixed(2) : '--'}{unit('x')}</>, {
                                                         title: breadth.turnoverRatio !== undefined
                                                             ? `按时间进度 ${breadth.turnoverProgressPct?.toFixed(0) ?? '-'}% 折算，预估全天成交 ${breadth.projectedTurnoverYi?.toFixed(0) ?? '-'} 亿；上一交易日 ${breadth.prevTradeDate ?? ''} 全天 ${breadth.prevTurnoverYi?.toFixed(0) ?? '-'} 亿`
@@ -505,7 +505,7 @@ export const MarketEnvironment: React.FC<MarketEnvironmentProps> = ({ regime, br
                                             </div>
                                         </div>
                                     ) : (
-                                        <div className="mt-2 rounded-xl bg-slate-50 px-3.5 py-3">
+                                        <div className="mt-2 rounded-xl border border-slate-200/80 bg-white px-3.5 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                                             <div className="mb-1 flex items-center justify-between">
                                                 <span className="text-[11px] font-semibold leading-4 text-slate-500">涨跌停</span>
                                                 <span className="text-[11px] leading-4 text-slate-400">日线</span>
@@ -529,7 +529,7 @@ export const MarketEnvironment: React.FC<MarketEnvironmentProps> = ({ regime, br
 
                                     {/* 资金背景（日频） */}
                                     {fundBackground && (
-                                        <div className="mt-2 rounded-xl bg-slate-50 px-3.5 py-3">
+                                        <div className="mt-2 rounded-xl border border-slate-200/80 bg-white px-3.5 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                                             <div className="flex items-baseline justify-between gap-2">
                                                 <span className="text-[11px] font-semibold leading-4 text-slate-500">资金背景</span>
                                                 <span className="font-mono sd-mono text-[11px] leading-4 text-slate-400">{fundBackground.tradeDate} · 日频</span>
@@ -553,7 +553,7 @@ export const MarketEnvironment: React.FC<MarketEnvironmentProps> = ({ regime, br
 
                                     {/* 降档闸门 */}
                                     <div
-                                        className={`mt-2 rounded-xl border px-3.5 py-2.5 ${gateActive ? 'border-amber-200/70 bg-amber-50/70' : 'border-emerald-200/60 bg-emerald-50/60'}`}
+                                        className="mt-2 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
                                         title={flags.length > 0 ? flags.join('\n') : undefined}
                                     >
                                         <div className={`flex items-center justify-between gap-2 text-[11px] font-semibold leading-4 ${gateTone}`}>
