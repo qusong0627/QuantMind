@@ -141,7 +141,7 @@ export async function fetchIndexSeries(code: string, days = 500, realtime = fals
         closes: pairs.map((pair) => pair.close),
         realtime: payload.realtime === true,
         quoteTime: String(payload.quote_time || ''),
-        proxy: String(payload.proxy || ''),
+        name: String(payload.name || ''),
     };
 }
 

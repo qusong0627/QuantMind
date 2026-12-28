@@ -275,8 +275,8 @@ export const MarketEnvironment: React.FC<MarketEnvironmentProps> = ({ regime, br
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
                         {regime.realtime && (
-                            <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 text-[11px] font-bold text-indigo-700" title={`盘中实时：指数由 ${regime.indexProxy || 'ETF'} 实时涨跌幅代理，宽度为全市场实时快照`}>
-                                <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />盘中实时{regime.indexProxy ? ` · ${regime.indexProxy} 代理` : ''}
+                            <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 text-[11px] font-bold text-indigo-700" title={`盘中实时：指数取东方财富 ${regime.indexName || regime.indexCode} 实时行情，宽度为全市场实时快照`}>
+                                <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />盘中实时{regime.indexName ? ` · ${regime.indexName}` : ''}
                             </span>
                         )}
                         {regime.overlayApplied && regime.overlayFlags.length === 0 && (

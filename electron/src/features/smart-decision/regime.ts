@@ -247,7 +247,7 @@ export function computeRegime(params: {
         exposureTarget: config.exposure[regime],
         realtime: !!series.realtime,
         quoteTime: series.realtime ? series.quoteTime : undefined,
-        indexProxy: series.realtime ? series.proxy : undefined,
+        indexName: series.realtime ? series.name : undefined,
     };
 }
 

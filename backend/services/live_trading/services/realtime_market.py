@@ -1,12 +1,13 @@
 """盘中实时市场快照（供决策中心手动评估使用）。
 
 行情 Redis（quantmindai.cn db3，fuyao 源）每秒推送 ``market:snapshot:{symbol}``
-全市场快照，包含 A 股与 ETF，但没有指数本身。本模块：
+全市场快照，包含 A 股，但没有指数本身。本模块：
 
 - 用全市场快照实时统计市场宽度（上涨/下跌/涨跌停/炸板率/成交额）；
-- 用指数对应 ETF 的实时涨跌幅合成指数盘中点位（沪深300→510300 等）。
+- 用东方财富 push2 指数实时行情直接取指数盘中点位（沪深300、中证500 等），
+  不再用跟踪 ETF 代理合成。
 
-数据只在快照新鲜（<= max_age_sec，默认 300s）且行情日期为当天时才返回，
+数据只在行情新鲜（<= max_age_sec，默认 300s）且日期为当天时才返回，
 否则返回 None，由调用方回退到日线收盘口径。
 """
 
@@ -26,14 +27,14 @@ _CN_TZ = timezone(timedelta(hours=8))
 _SNAPSHOT_PREFIX = "market:snapshot:"
 _SYMBOL_RE = re.compile(r"^(\d{6})\.(SH|SZ|BJ)$")
 
-# 指数 → 跟踪 ETF（用于盘中实时涨跌幅代理）
-INDEX_PROXY: dict[str, str] = {
-    "000300.SH": "510300.SH",
-    "000905.SH": "510500.SH",
-    "000852.SH": "512100.SH",
-    "000016.SH": "510050.SH",
-    "000001.SH": "510050.SH",
+# 指数实时行情：东方财富 push2
+_EM_INDEX_URL = "https://push2.eastmoney.com/api/qt/ulist.np/get"
+_EM_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    "Referer": "https://quote.eastmoney.com/",
 }
+_INDEX_CACHE_TTL_SEC = 5.0
+_INDEX_CACHE: dict[str, tuple[float, dict[str, Any] | None]] = {}
 
 _CACHE_TTL_SEC = 8.0
 _CACHE: dict[str, Any] = {"ts": 0.0, "rows": None, "quote_ts": 0.0}
@@ -44,7 +45,7 @@ _UNIVERSE_KEYS: list[str] | None = None
 def _snapshot_keys() -> list[str]:
     """按本地 A 股证券列表构造快照键（远端 Redis 禁用 KEYS 且 SCAN 极慢）。
 
-    本地 instrument_detail 为全市场 A 股清单（约 5500 只），再加指数代理 ETF。
+    本地 instrument_detail 为全市场 A 股清单（约 5500 只）。
     """
     global _UNIVERSE_KEYS
     if _UNIVERSE_KEYS is not None:
@@ -67,10 +68,6 @@ def _snapshot_keys() -> list[str]:
             continue
         seen.add(sym)
         keys.append(f"{_SNAPSHOT_PREFIX}{sym}")
-    for proxy in INDEX_PROXY.values():
-        if proxy not in seen:
-            seen.add(proxy)
-            keys.append(f"{_SNAPSHOT_PREFIX}{proxy}")
     if len(keys) >= 1000:
         _UNIVERSE_KEYS = keys
     return keys
@@ -215,11 +212,73 @@ def _fmt_quote_time(ts: int) -> str:
     return datetime.fromtimestamp(ts, tz=_CN_TZ).strftime("%Y-%m-%d %H:%M:%S")
 
 
+def _eastmoney_secid(symbol: str) -> str | None:
+    """A 股指数代码 -> 东财 secid（沪市 1.xxxxxx，深市 0.xxxxxx）。"""
+    m = _SYMBOL_RE.match(symbol)
+    if not m:
+        return None
+    code, market = m.group(1), m.group(2)
+    if market == "SH":
+        return f"1.{code}"
+    if market == "SZ":
+        return f"0.{code}"
+    return None
+
+
+def _fetch_eastmoney_index(secid: str) -> dict[str, Any] | None:
+    """同步请求东方财富指数实时行情（在线程池中执行）。"""
+    import requests
+
+    resp = requests.get(
+        _EM_INDEX_URL,
+        params={
+            "secids": secid,
+            "fields": "f2,f3,f4,f12,f13,f14,f18,f124",
+            "fltt": "2",
+            "invt": "2",
+        },
+        headers=_EM_HEADERS,
+        timeout=4,
+    )
+    resp.raise_for_status()
+    payload = resp.json() or {}
+    diff = (payload.get("data") or {}).get("diff") or []
+    if not isinstance(diff, list) or not diff:
+        return None
+    row = diff[0] or {}
+    price = _f(row.get("f2"))
+    pre_close = _f(row.get("f18"))
+    ts = int(_f(row.get("f124")))
+    if price <= 0 or pre_close <= 0 or ts <= 0:
+        return None
+    return {
+        "price": price,
+        "pre_close": pre_close,
+        "pct": price / pre_close - 1.0,
+        "quote_ts": ts,
+        "name": str(row.get("f14") or ""),
+        "code": str(row.get("f12") or ""),
+    }
+
+
 async def load_realtime_index(index_code: str) -> dict[str, Any] | None:
-    """用跟踪 ETF 的实时涨跌幅合成指数盘中点位。"""
+    """取指数本身的盘中实时行情（东方财富指数快照，非 ETF 代理）。"""
     symbol = str(index_code or "").strip().upper()
-    proxy = INDEX_PROXY.get(symbol)
-    if not proxy:
+    secid = _eastmoney_secid(symbol)
+    if not secid:
+        return None
+    now_ts = time.time()
+    cached = _INDEX_CACHE.get(symbol)
+    if cached and now_ts - cached[0] < _INDEX_CACHE_TTL_SEC:
+        raw = cached[1]
+    else:
+        try:
+            raw = await asyncio.to_thread(_fetch_eastmoney_index, secid)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("realtime index fetch failed (%s): %s", symbol, exc)
+            raw = None
+        _INDEX_CACHE[symbol] = (now_ts, raw)
+    if not raw:
         return None
     try:
         from backend.shared.quote_redis_config import sim_redis_quote_max_age_sec
@@ -227,26 +286,8 @@ async def load_realtime_index(index_code: str) -> dict[str, Any] | None:
         max_age_sec = int(sim_redis_quote_max_age_sec())
     except Exception:  # noqa: BLE001
         max_age_sec = 300
-    client = await _new_client()
-    try:
-        data = await client.hgetall(f"{_SNAPSHOT_PREFIX}{proxy}")
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("realtime index proxy read failed: %s", exc)
-        return None
-    finally:
-        try:
-            await client.aclose()
-        except Exception:  # noqa: BLE001
-            pass
-    if not data or str(data.get("is_stale") or "0") == "1":
-        return None
-    ts = int(_f(data.get("timestamp")))
-    now_ts = time.time()
-    if ts <= 0 or now_ts - ts > max_age_sec:
-        return None
-    price = _f(data.get("Now"))
-    pre = _f(data.get("PreClose") or data.get("Close"))
-    if price <= 0 or pre <= 0:
+    ts = int(raw["quote_ts"])
+    if now_ts - ts > max_age_sec or ts - now_ts > 120:
         return None
     today = datetime.now(tz=_CN_TZ).strftime("%Y-%m-%d")
     as_of = _quote_day(ts)
@@ -254,14 +295,14 @@ async def load_realtime_index(index_code: str) -> dict[str, Any] | None:
         return None
     return {
         "index_code": symbol,
-        "proxy": proxy,
-        "price": price,
-        "pre_close": pre,
-        "pct": price / pre - 1.0,
+        "name": raw["name"],
+        "price": float(raw["price"]),
+        "pre_close": float(raw["pre_close"]),
+        "pct": float(raw["pct"]),
         "as_of": as_of,
         "quote_ts": ts,
         "quote_time": _fmt_quote_time(ts),
-        "source": f"{data.get('source') or 'realtime'}_proxy",
+        "source": "eastmoney_index",
     }
 
 
@@ -343,7 +384,7 @@ async def load_realtime_market(
     index_code: str,
     st_symbols: frozenset[str] | None = None,
 ) -> dict[str, Any] | None:
-    """同时取盘中指数代理点与实时宽度；任一缺失返回 None。"""
+    """同时取盘中指数实时点位与实时宽度；任一缺失返回 None。"""
     index, breadth = await asyncio.gather(
         load_realtime_index(index_code),
         load_realtime_breadth(st_symbols),

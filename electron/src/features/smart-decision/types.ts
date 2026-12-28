@@ -72,7 +72,7 @@ export interface IndexSeries {
     closes: number[];
     realtime?: boolean;
     quoteTime?: string;
-    proxy?: string;
+    name?: string;
 }
 
 export interface RegimeDimension {
@@ -117,7 +117,7 @@ export interface RegimeState {
     exposureTarget: number;
     realtime?: boolean;
     quoteTime?: string;
-    indexProxy?: string;
+    indexName?: string;
 }
 
 export interface GuardCheck {

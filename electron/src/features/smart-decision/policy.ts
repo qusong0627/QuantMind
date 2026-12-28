@@ -306,8 +306,8 @@ export function evaluatePlan(params: {
     }
 
     if (regime.realtime) {
-        const proxyText = regime.indexProxy ? `${regime.indexProxy} 代理，` : '';
-        checks.push({ id: 'index_fresh', label: '行情时效', status: 'pass', detail: `${regime.indexCode} 盘中实时（${proxyText}${regime.quoteTime || ''}）` });
+        const nameText = regime.indexName ? `${regime.indexName}，` : '';
+        checks.push({ id: 'index_fresh', label: '行情时效', status: 'pass', detail: `${regime.indexCode} 盘中实时（${nameText}${regime.quoteTime || ''}）` });
     } else {
         const indexLag = weekdaysBetween(regime.asOf, expected);
         if (indexLag > config.staleTradingDays) {

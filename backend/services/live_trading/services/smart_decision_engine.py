@@ -345,8 +345,8 @@ def compute_regime(
             {
                 "realtime": True,
                 "quote_time": str(realtime.get("quote_time") or ""),
-                "index_proxy": str(realtime.get("index_proxy") or ""),
-                "index_proxy_pct": realtime.get("index_proxy_pct"),
+                "index_name": str(realtime.get("index_name") or ""),
+                "index_pct": realtime.get("index_pct"),
                 "breadth_source": str((breadth or {}).get("source") or "realtime"),
             }
         )
@@ -669,13 +669,13 @@ def evaluate_plan(
     if index_lag > cfg["stale_trading_days"]:
         checks.append({"id": "index_fresh", "label": "行情时效", "status": "block", "detail": f"{regime.get('index_code', '')} 最新 {index_as_of}，落后 {index_lag} 个交易日"})
     elif regime.get("realtime"):
-        proxy_text = f"{regime.get('index_proxy', '')} 代理，" if regime.get("index_proxy") else ""
+        name_text = f"{regime.get('index_name', '')}，" if regime.get("index_name") else ""
         checks.append(
             {
                 "id": "index_fresh",
                 "label": "行情时效",
                 "status": "pass",
-                "detail": f"{regime.get('index_code', '')} 盘中实时（{proxy_text}{regime.get('quote_time', '')}）",
+                "detail": f"{regime.get('index_code', '')} 盘中实时（{name_text}{regime.get('quote_time', '')}）",
             }
         )
     else:

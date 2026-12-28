@@ -224,9 +224,9 @@ class SmartDecisionService:
     ) -> dict[str, Any] | None:
         """计算市场环境。
 
-        realtime=True（手动评估/人工提交路径）时，若行情 Redis 快照新鲜且当日
-        日线尚未落库，则用跟踪 ETF 实时涨跌幅合成今日指数点位、用全市场实时
-        快照覆盖当日宽度，得到盘中口径；自动巡检保持日线收盘口径。
+        realtime=True（手动评估/人工提交路径）时，若当日日线尚未落库且盘中行情
+        新鲜，则用东方财富指数实时点位补今日指数收盘、用全市场实时快照覆盖
+        当日宽度，得到盘中口径；自动巡检保持日线收盘口径。
         """
         cfg = engine.normalize_config(config)
         index_code = cfg["index_code"]
@@ -246,14 +246,13 @@ class SmartDecisionService:
                 rt = None
             if rt and str(dates[-1])[:10] < str(rt["as_of"]):
                 idx = rt["index"]
-                synthesized = round(closes[-1] * (1.0 + float(idx["pct"])), 2)
                 dates = [*dates, str(rt["as_of"])]
-                closes = [*closes, synthesized]
+                closes = [*closes, round(float(idx["price"]), 2)]
                 breadth = rt["breadth"]
                 realtime_meta = {
                     "quote_time": str(rt["quote_time"]),
-                    "index_proxy": str(idx["proxy"]),
-                    "index_proxy_pct": float(idx["pct"]),
+                    "index_name": str(idx.get("name") or ""),
+                    "index_pct": float(idx["pct"]),
                 }
         return engine.compute_regime(
             dates=dates, closes=closes, breadth=breadth, config=cfg, realtime=realtime_meta
