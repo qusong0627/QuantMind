@@ -553,7 +553,7 @@ export const MarketEnvironment: React.FC<MarketEnvironmentProps> = ({ regime, br
 
                                     {/* 降档闸门 */}
                                     <div
-                                        className="mt-2 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+                                        className={`mt-2 rounded-xl border px-3.5 py-2.5 ${gateActive ? 'border-amber-200 bg-amber-50' : 'border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]'}`}
                                         title={flags.length > 0 ? flags.join('\n') : undefined}
                                     >
                                         <div className={`flex items-center justify-between gap-2 text-[11px] font-semibold leading-4 ${gateTone}`}>
