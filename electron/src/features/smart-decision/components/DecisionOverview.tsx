@@ -279,7 +279,7 @@ export const DecisionOverview: React.FC<DecisionOverviewProps> = ({
                         )}
 
                         <div className="mt-3 grid grid-cols-2 gap-2">
-                            <ActionButton onClick={onRefresh} disabled={loading} title="重新评估">
+                            <ActionButton onClick={onRefresh} disabled={loading} title="重新评估（忽略缓存，强制重新生成预案）">
                                 <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />重新评估
                             </ActionButton>
                             <ActionButton onClick={onOpenRecords}>
@@ -334,7 +334,7 @@ export const DecisionOverview: React.FC<DecisionOverviewProps> = ({
                             </span>
                         </div>
                         <div className="mt-3 grid grid-cols-2 gap-2">
-                            <ActionButton onClick={onRefresh} disabled={loading} title="重新评估">
+                            <ActionButton onClick={onRefresh} disabled={loading} title="重新评估（忽略缓存，强制重新生成预案）">
                                 <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />重新评估
                             </ActionButton>
                             <ActionButton onClick={onOpenRecords}>

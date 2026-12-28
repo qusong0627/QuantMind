@@ -46,6 +46,14 @@ import type {
     KlineBar,
     PlanEvaluation,
 } from './types';
+import {
+    accountSignature,
+    buildPlanContextKey,
+    clearPlanCache,
+    loadPlanCache,
+    localDayKey,
+    savePlanCache,
+} from './planCache';
 import { CommandBar } from './components/CommandBar';
 import { DecisionOverview } from './components/DecisionOverview';
 import { MarketEnvironment } from './components/MarketEnvironment';
@@ -153,6 +161,8 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
     const [lastPlan, setLastPlan] = useState<SavedPlanRecord | null>(() => loadLastPlanEvaluation(userId, market));
     const [selectedKey, setSelectedKey] = useState<string | null>(null);
     const [refreshTick, setRefreshTick] = useState(0);
+    const [planTick, setPlanTick] = useState(0);
+    const [accountTick, setAccountTick] = useState(0);
     const [tab, setTab] = useState<'orders' | 'gates' | 'market' | 'journal'>('orders');
     const [orderFilter, setOrderFilter] = useState<StatusFilter>('all');
     const [gateFilter, setGateFilter] = useState<GateFilter>('all');
@@ -167,6 +177,10 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
 
     const requestSeqRef = useRef(0);
     const lastSavedPlanSigRef = useRef('');
+    const accountRef = useRef<AccountSnapshot | null>(null);
+    const loadingPreviewRef = useRef(false);
+    loadingPreviewRef.current = loadingPreview;
+    accountRef.current = account;
     const runsRef = useRef<InferenceRunRecord[]>([]);
     const journalRef = useRef<JournalEntry[]>([]);
     const journalReqSeqRef = useRef(0);
@@ -339,6 +353,7 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
             void fetchJournalPage(0, false);
             void refreshAux();
             setRecordsRefreshSignal((value) => value + 1);
+            setAccountTick((value) => value + 1);
         };
         const startFallback = () => {
             if (fallbackTimer !== null || closed) return;
@@ -556,13 +571,55 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
     );
     const exposureTarget = regime ? regime.exposureTarget : null;
 
+    const selectedStrategyParams = useMemo(
+        () => strategies.find((item) => item.id === selectedStrategyId)?.parameters ?? null,
+        [strategies, selectedStrategyId],
+    );
+
+    // 预案上下文指纹：模型 / 批次 / 策略（含参数）/ 目标仓位 / 市场任一变化即视为新上下文
+    const planDayKey = localDayKey(now);
+    const planContextKey = useMemo(() => buildPlanContextKey({
+        market,
+        modelId: selectedModelId,
+        runId: selectedRunId,
+        strategyId: selectedStrategyId,
+        strategyParams: selectedStrategyParams,
+        tradingMode: 'SIMULATION',
+        targetExposure: exposureTarget ?? -1,
+    }), [market, selectedModelId, selectedRunId, selectedStrategyId, selectedStrategyParams, exposureTarget]);
+
     useEffect(() => {
         if (!isActive || !selectedModelId || !selectedRunId || !selectedStrategyId || exposureTarget === null) return;
         const reqId = ++requestSeqRef.current;
         let cancelled = false;
         const stale = () => cancelled || reqId !== requestSeqRef.current;
-        setLoadingPreview(true);
         setPreviewError(null);
+
+        // 同一交易日、同一上下文且账户未变化时，直接复用上次生成的预案：
+        // 进入页面 / 切回标签页 / 自动刷新都不再重复请求预案接口与拉取信号、K 线。
+        const cached = loadPlanCache(userId, market);
+        if (cached && cached.key === planContextKey && cached.day === planDayKey && (cached.empty || cached.preview)) {
+            if (cached.empty) {
+                setPreview(null);
+                setAccount(cached.account);
+                setSignalLookup(new Map());
+                setKlines({});
+                setPlanReady(false);
+                setEmptyPlanNotice(cached.message || EMPTY_PLAN_NOTICE);
+            } else if (cached.preview) {
+                setPreview(cached.preview);
+                setAccount(cached.account);
+                setSignalLookup(buildSignalLookup(cached.signals || []));
+                setKlines(cached.klines || {});
+                setPlanReady(true);
+                setEmptyPlanNotice(null);
+            }
+            setLastPlanAt(new Date(cached.savedAt));
+            setLoadingPreview(false);
+            return () => { cancelled = true; };
+        }
+
+        setLoadingPreview(true);
 
         (async () => {
             let plan: ManualExecutionPreview;
@@ -580,10 +637,44 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
                     if (isNoExecutablePlanMessage(message)) {
                         // 计算后没有可执行调仓不是故障：保留上一次决策记录，仅在判定区做注释提示
                         setEmptyPlanNotice(EMPTY_PLAN_NOTICE);
+                        setLoadingPreview(false);
+                        // 无可调仓结论同样缓存，避免盘中反复进入页面重复计算；记录当时账户指纹用于后续变化检测
+                        void fetchSimulationAccount(market).then((snap) => {
+                            if (stale()) return;
+                            setAccount(snap);
+                            const savedAt = Date.now();
+                            setLastPlanAt(new Date(savedAt));
+                            savePlanCache(userId, market, {
+                                key: planContextKey,
+                                day: planDayKey,
+                                savedAt,
+                                empty: true,
+                                message: EMPTY_PLAN_NOTICE,
+                                preview: null,
+                                account: snap,
+                                signals: [],
+                                klines: {},
+                            });
+                        }).catch(() => {
+                            // 账户快照获取失败时仍缓存结论，账户变化交由下次刷新校验
+                            const savedAt = Date.now();
+                            setLastPlanAt(new Date(savedAt));
+                            savePlanCache(userId, market, {
+                                key: planContextKey,
+                                day: planDayKey,
+                                savedAt,
+                                empty: true,
+                                message: EMPTY_PLAN_NOTICE,
+                                preview: null,
+                                account: null,
+                                signals: [],
+                                klines: {},
+                            });
+                        });
                     } else {
                         setPreviewError(message);
+                        setLoadingPreview(false);
                     }
-                    setLoadingPreview(false);
                 }
                 return;
             }
@@ -624,12 +715,43 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
             setKlines(klineMap);
             setPlanReady(true);
             setEmptyPlanNotice(null);
-            setLastPlanAt(new Date());
+            const savedAt = Date.now();
+            setLastPlanAt(new Date(savedAt));
             setLoadingPreview(false);
+            savePlanCache(userId, market, {
+                key: planContextKey,
+                day: planDayKey,
+                savedAt,
+                preview: plan,
+                account: snapshot,
+                signals: signalResult.items,
+                klines: klineMap,
+            });
         })();
 
         return () => { cancelled = true; };
-    }, [isActive, selectedModelId, selectedRunId, selectedStrategyId, market, refreshTick, exposureTarget]);
+    }, [isActive, selectedModelId, selectedRunId, selectedStrategyId, market, exposureTarget, planTick, planContextKey, planDayKey, userId]);
+
+    // 账户快照漂移检测：只有账户实际变化（成交 / 出入金）才失效缓存并重新生成预案
+    useEffect(() => {
+        if (!isActive || loadingPreviewRef.current) return;
+        if (!planReady && !emptyPlanNotice) return;
+        let cancelled = false;
+        fetchSimulationAccount(market).then((snap) => {
+            if (cancelled || !snap) return;
+            const prev = accountRef.current;
+            if (prev && accountSignature(prev) !== accountSignature(snap)) {
+                clearPlanCache(userId, market);
+                setAccount(snap);
+                setPlanTick((value) => value + 1);
+            } else if (!prev) {
+                setAccount(snap);
+            }
+        }).catch(() => {
+            // 账户查询失败时保持现有预案，等待下一次刷新
+        });
+        return () => { cancelled = true; };
+    }, [isActive, market, userId, planReady, emptyPlanNotice, refreshTick, accountTick]);
 
     const drawdownPct = useMemo(
         () => drawdownFromSeries(snapshotTotals, account?.totalAsset ?? preview?.account_snapshot?.total_asset ?? null),
@@ -720,6 +842,13 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [evaluation?.previewHash, evaluation?.decision, regime?.regime, journalLoaded]);
 
+    // 手动重新评估：清空本机预案缓存并强制重新生成（同时刷新行情）
+    const regeneratePlan = () => {
+        clearPlanCache(userId, market);
+        setRefreshTick((value) => value + 1);
+        setPlanTick((value) => value + 1);
+    };
+
     const submitPlan = async (
         plan: PlanEvaluation,
         kind: 'auto_execute' | 'manual_execute',
@@ -760,6 +889,7 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
             const taskId = response.task_id || response.status || 'submitted';
             void recordJournal({ ...base, taskId });
             setRecordsRefreshSignal((value) => value + 1);
+            setAccountTick((value) => value + 1);
             setSubmitOpen(false);
             if (response.deduped) {
                 message.info(`该预案已提交过，已复用任务 ${taskId}`);
@@ -1029,7 +1159,7 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
                     autoEnabled={config.autoEnabled}
                     autoLine={autoLine}
                     onToggleAuto={toggleAuto}
-                    onRefresh={() => setRefreshTick((value) => value + 1)}
+                    onRefresh={regeneratePlan}
                     onOpenRecords={() => setRecordsOpen(true)}
                     onOpenGates={() => setTab('gates')}
                 />

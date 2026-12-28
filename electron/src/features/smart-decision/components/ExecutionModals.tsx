@@ -498,9 +498,12 @@ export const ConfigModal: React.FC<ConfigModalProps> = ({
                     <div>
                         <GroupHead
                             right={(
-                                <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] text-slate-400">
+                                <span
+                                    className="inline-flex shrink-0 items-center gap-1.5 text-[11px] text-slate-400"
+                                    title={lastPlanAt ? '同一模型、批次、策略与目标仓位下复用本机已生成的预案；账户发生变化或点击「重新评估」时才会重新计算' : undefined}
+                                >
                                     {loadingContext && <Loader2 size={12} className="animate-spin text-indigo-500" />}
-                                    {lastPlanAt ? `预案更新 ${lastPlanAt.toLocaleTimeString('zh-CN', { hour12: false })}` : '等待生成预案'}
+                                    {lastPlanAt ? `预案生成 ${lastPlanAt.toLocaleTimeString('zh-CN', { hour12: false })}` : '等待生成预案'}
                                 </span>
                             )}
                         >
