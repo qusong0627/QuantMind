@@ -366,156 +366,133 @@ export const MarketEnvironment: React.FC<MarketEnvironmentProps> = ({ regime, br
                             const brokenAlert = breadth.brokenRatioPct >= 40;
                             const median = breadth.medianChangePct;
                             const medianAlert = median !== undefined && median <= -1.5;
-                            const amountAlert = (breadth.amountUpRatio !== undefined && breadth.amountUpRatio < 40) || (breadth.largeAmountUpRatio !== undefined && breadth.largeAmountUpRatio < 40);
                             const flags = regime.overlayFlags;
                             const triggered = flags.length >= 2;
-                            const rowCls = 'flex items-baseline justify-between gap-3 py-[7px]';
-                            const labelCls = 'shrink-0 text-xs font-medium';
+                            const downgraded = triggered && regime.regime !== regime.indexRegime;
+
+                            const stat = (label: string, value: React.ReactNode, opts?: { tone?: string; alert?: boolean; title?: string }) => (
+                                <div className="min-w-0 px-3 first:pl-0 last:pr-0" title={opts?.title}>
+                                    <div className={`truncate text-[11px] font-medium leading-4 ${opts?.alert ? 'text-amber-700/90' : 'text-slate-400'}`}>{label}</div>
+                                    <div className={`mt-1.5 truncate font-mono sd-mono text-[15px] font-semibold leading-5 tracking-tight ${opts?.alert ? 'text-amber-700' : opts?.tone ?? 'text-slate-800'}`}>
+                                        {value}
+                                    </div>
+                                </div>
+                            );
+
+                            const gateTone = flags.length > 0 ? 'text-amber-700' : 'text-emerald-600';
+                            const gateText = flags.length === 0
+                                ? '未触发'
+                                : triggered
+                                    ? downgraded
+                                        ? `已降档 · ${REGIME_LABEL[regime.indexRegime]}→${REGIME_LABEL[regime.regime]}`
+                                        : '已触发降档'
+                                    : `命中 ${flags.length} 项 · 需 2 项`;
 
                             return (
                                 <div>
-                                    {/* 涨跌结构总览 */}
-                                    <div className="rounded-xl border border-slate-200/70 bg-slate-50/60 px-3.5 py-3">
+                                    {/* 涨跌结构 */}
+                                    <div className="rounded-xl border border-slate-200/70 bg-gradient-to-b from-slate-50/90 via-white to-white px-4 py-3.5 shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)]">
                                         <div className="flex items-baseline justify-between gap-3">
-                                            <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
-                                                <span className="text-[11px] font-medium text-slate-500">上涨</span>
-                                                <span className="font-mono sd-mono text-xl font-bold leading-none text-red-600">{breadth.advance}</span>
-                                            </span>
-                                            <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
-                                                <span className="text-[11px] font-medium text-slate-500">下跌</span>
-                                                <span className="font-mono sd-mono text-xl font-bold leading-none text-emerald-600">{breadth.decline}</span>
-                                            </span>
+                                            <div className="min-w-0">
+                                                <div className="flex items-center gap-1.5 text-[11px] font-medium leading-4 text-slate-500">
+                                                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />上涨
+                                                </div>
+                                                <div className="mt-1.5 font-mono sd-mono text-[22px] font-bold leading-none tracking-tight text-red-600">
+                                                    {breadth.advance.toLocaleString()}
+                                                </div>
+                                            </div>
+                                            <div className="min-w-0 text-right">
+                                                <div className="flex items-center justify-end gap-1.5 text-[11px] font-medium leading-4 text-slate-500">
+                                                    下跌<span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+                                                </div>
+                                                <div className="mt-1.5 font-mono sd-mono text-[22px] font-bold leading-none tracking-tight text-emerald-600">
+                                                    {breadth.decline.toLocaleString()}
+                                                </div>
+                                            </div>
                                         </div>
                                         <div
-                                            className="mt-2.5 flex h-2 w-full overflow-hidden rounded-full bg-slate-200"
+                                            className="mt-3 flex h-1.5 w-full overflow-hidden rounded-full bg-slate-200"
                                             title={`上涨 ${breadth.advance} · 平盘 ${breadth.flat} · 下跌 ${breadth.decline}（按全部 A 股家数）`}
                                         >
                                             {upWidth > 0 && <div className="h-full bg-red-500" style={{ width: `${upWidth}%` }} />}
                                             {flatWidth > 0 && <div className="h-full bg-slate-300" style={{ width: `${flatWidth}%` }} />}
                                             {downWidth > 0 && <div className="h-full bg-emerald-500" style={{ width: `${downWidth}%` }} />}
                                         </div>
-                                        <div className="mt-2.5 flex items-baseline justify-between gap-3">
+                                        <div className="mt-2.5 flex items-baseline justify-between gap-3 text-[11px] leading-4 text-slate-400">
                                             <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
-                                                <span className="text-[11px] font-medium text-slate-500">上涨占比</span>
-                                                <span className={`font-mono sd-mono text-sm font-bold leading-none ${ratioAlert ? 'text-amber-700' : 'text-slate-800'}`}>{fmtRatio(advanceRatio, 1)}</span>
+                                                上涨占比
+                                                <span className={`font-mono sd-mono text-[13px] font-bold ${ratioAlert ? 'text-amber-700' : 'text-slate-700'}`}>{fmtRatio(advanceRatio, 1)}</span>
                                             </span>
-                                            <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap text-[11px] text-slate-400">
-                                                平盘 <span className="font-mono sd-mono font-semibold text-slate-500">{breadth.flat}</span>
+                                            <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+                                                平盘
+                                                <span className="font-mono sd-mono text-[13px] font-semibold text-slate-500">{breadth.flat.toLocaleString()}</span>
                                             </span>
                                         </div>
                                     </div>
 
-                                    {/* 指标清单 */}
-                                    <div className="mt-3 px-0.5">
-                                        <div className={rowCls}>
-                                            <span className={`${labelCls} text-slate-500`}>涨停 / 跌停</span>
-                                            <span className="font-mono sd-mono text-sm font-bold">
-                                                <span className="text-red-600">{breadth.limitUp}</span>
-                                                <span className="mx-1 font-normal text-slate-300">/</span>
-                                                <span className={limitDownAlert ? 'text-amber-700' : 'text-emerald-600'}>{breadth.limitDown}</span>
-                                            </span>
-                                        </div>
-                                        <div className={rowCls} title="触板未封 ÷ 触板总数；达到 40% 记为降档信号">
-                                            <span className={`${labelCls} ${brokenAlert ? 'text-amber-700' : 'text-slate-500'}`}>炸板率</span>
-                                            <span className={`font-mono sd-mono text-sm font-bold ${brokenAlert ? 'text-amber-700' : 'text-slate-800'}`}>{breadth.brokenRatioPct.toFixed(1)}%</span>
-                                        </div>
-                                        {breadth.turnoverRatio !== undefined && (
-                                            <div
-                                                className={rowCls}
-                                                title={`按时间进度 ${breadth.turnoverProgressPct?.toFixed(0) ?? '-'}% 折算，预估全天成交 ${breadth.projectedTurnoverYi?.toFixed(0) ?? '-'} 亿；上一交易日 ${breadth.prevTradeDate ?? ''} 全天 ${breadth.prevTurnoverYi?.toFixed(0) ?? '-'} 亿`}
-                                            >
-                                                <span className={`${labelCls} text-slate-500`}>量能比</span>
-                                                <span className="flex items-baseline gap-2">
-                                                    <span className="font-mono sd-mono text-sm font-bold text-slate-800">{breadth.turnoverRatio.toFixed(2)}x</span>
-                                                    {breadth.projectedTurnoverYi !== undefined && (
-                                                        <span className="font-mono sd-mono text-[11px] text-slate-400">预估 {fmtTurnoverShort(breadth.projectedTurnoverYi)}</span>
-                                                    )}
-                                                </span>
-                                            </div>
-                                        )}
-                                        {median !== undefined && (
-                                            <div className={rowCls} title="全市场个股涨跌幅中位数；≤ -1.5% 记为降档信号">
-                                                <span className={`${labelCls} ${medianAlert ? 'text-amber-700' : 'text-slate-500'}`}>涨跌中位数</span>
-                                                <span className={`font-mono sd-mono text-sm font-bold ${medianAlert ? 'text-amber-700' : median < 0 ? 'text-emerald-600' : median > 0 ? 'text-red-600' : 'text-slate-800'}`}>
-                                                    {median > 0 ? '+' : ''}{median.toFixed(2)}%
-                                                </span>
-                                            </div>
-                                        )}
-                                        {(breadth.up5PctCount !== undefined || breadth.down5PctCount !== undefined) && (
-                                            <div className={rowCls} title="涨幅≥5% 家数 / 跌幅≤-5% 家数">
-                                                <span className={`${labelCls} text-slate-500`}>大涨 / 大跌</span>
-                                                <span className="font-mono sd-mono text-sm font-bold">
-                                                    <span className="text-red-600">{breadth.up5PctCount ?? 0}</span>
-                                                    <span className="mx-1 font-normal text-slate-300">/</span>
-                                                    <span className="text-emerald-600">{breadth.down5PctCount ?? 0}</span>
-                                                </span>
-                                            </div>
-                                        )}
-                                        {(breadth.amountUpRatio !== undefined || breadth.largeAmountUpRatio !== undefined) && (
-                                            <div
-                                                className={`flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 pt-1.5 text-[11px] ${amountAlert ? 'text-amber-700' : 'text-slate-400'}`}
-                                                title="涨额占比 = 上涨股成交额 ÷ 涨跌股总成交额；大额股上涨 = 成交额前 20% 个股中上涨占比；低于 40% 记为降档信号"
-                                            >
-                                                {breadth.amountUpRatio !== undefined && (
-                                                    <span>涨额占比 <span className={`font-mono sd-mono font-semibold ${amountAlert ? 'text-amber-700' : 'text-slate-600'}`}>{breadth.amountUpRatio.toFixed(1)}%</span></span>
-                                                )}
-                                                {breadth.largeAmountUpRatio !== undefined && (
-                                                    <span>大额股上涨 <span className={`font-mono sd-mono font-semibold ${amountAlert ? 'text-amber-700' : 'text-slate-600'}`}>{breadth.largeAmountUpRatio.toFixed(1)}%</span></span>
-                                                )}
-                                            </div>
-                                        )}
+                                    {/* 情绪与量能 */}
+                                    <div className="mt-4 grid grid-cols-3 divide-x divide-slate-100">
+                                        {stat('涨停', breadth.limitUp.toLocaleString(), { tone: 'text-red-600', title: '涨停封板家数' })}
+                                        {stat('跌停', breadth.limitDown.toLocaleString(), { alert: limitDownAlert, tone: 'text-emerald-600', title: '跌停家数；达到 30 家记为降档信号' })}
+                                        {stat('炸板率', <>{breadth.brokenRatioPct.toFixed(1)}<span className="ml-px text-[11px] font-medium">%</span></>, { alert: brokenAlert, title: '触板未封 ÷ 触板总数；达到 40% 记为降档信号' })}
                                     </div>
+                                    {(breadth.turnoverRatio !== undefined || breadth.medianChangePct !== undefined || breadth.up5PctCount !== undefined) && (
+                                    <div className="mt-3.5 grid grid-cols-3 divide-x divide-slate-100 border-t border-slate-100/80 pt-3.5">
+                                        {stat('量能比', breadth.turnoverRatio !== undefined ? <>{breadth.turnoverRatio.toFixed(2)}<span className="ml-px text-[11px] font-medium">x</span></> : '--', {
+                                            title: breadth.turnoverRatio !== undefined
+                                                ? `按时间进度 ${breadth.turnoverProgressPct?.toFixed(0) ?? '-'}% 折算，预估全天成交 ${breadth.projectedTurnoverYi?.toFixed(0) ?? '-'} 亿；上一交易日 ${breadth.prevTradeDate ?? ''} 全天 ${breadth.prevTurnoverYi?.toFixed(0) ?? '-'} 亿`
+                                                : undefined,
+                                        })}
+                                        {stat('涨跌中位数', median !== undefined ? <>{median > 0 ? '+' : ''}{median.toFixed(2)}<span className="ml-px text-[11px] font-medium">%</span></> : '--', {
+                                            tone: median !== undefined && median < 0 ? 'text-emerald-600' : 'text-red-600',
+                                            alert: medianAlert,
+                                            title: '全市场个股涨跌幅中位数；≤ -1.5% 记为降档信号',
+                                        })}
+                                        {stat('大涨 / 大跌', (
+                                            <>
+                                                <span className="text-red-600">{breadth.up5PctCount ?? 0}</span>
+                                                <span className="mx-0.5 font-normal text-slate-300">/</span>
+                                                <span className="text-emerald-600">{breadth.down5PctCount ?? 0}</span>
+                                            </>
+                                        ), { title: '涨幅≥5% 家数 / 跌幅≤-5% 家数' })}
+                                    </div>
+                                    )}
 
                                     {/* 资金背景（日频） */}
                                     {fundBackground && (
-                                        <div className="mt-3 border-t border-slate-100 pt-3">
+                                        <div className="mt-4 border-t border-slate-100 pt-3">
                                             <div className="flex items-baseline justify-between gap-2">
-                                                <span className="text-xs font-bold text-slate-700">资金背景</span>
-                                                <span className="font-mono sd-mono text-[10px] text-slate-400">{fundBackground.tradeDate} · 日频</span>
+                                                <span className="text-[11px] font-semibold leading-4 text-slate-500">资金背景</span>
+                                                <span className="font-mono sd-mono text-[10px] leading-4 text-slate-400">{fundBackground.tradeDate} · 日频</span>
                                             </div>
-                                            <div className="mt-1.5 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[11px] text-slate-400">
-                                                <span>
-                                                    主力净额
-                                                    <span className={`ml-1 font-mono sd-mono text-xs font-bold ${fundBackground.latestMainNetYi >= 0 ? 'text-red-600' : 'text-emerald-600'}`}>
-                                                        {fundBackground.latestMainNetYi >= 0 ? '+' : ''}{fundBackground.latestMainNetYi.toFixed(1)} 亿
-                                                    </span>
-                                                </span>
-                                                <span>
-                                                    净流入家数
-                                                    <span className="ml-1 font-mono sd-mono text-xs font-bold text-slate-700">{fundBackground.latestInflowBreadthPct.toFixed(1)}%</span>
-                                                </span>
-                                                <span>
-                                                    近 {fundBackground.windowDays} 日主力
-                                                    <span className={`ml-1 font-mono sd-mono text-xs font-bold ${fundBackground.mainNet5dYi >= 0 ? 'text-red-600' : 'text-emerald-600'}`}>
-                                                        {fundBackground.mainNet5dYi >= 0 ? '+' : ''}{fundBackground.mainNet5dYi.toFixed(1)} 亿
-                                                    </span>
-                                                </span>
+                                            <div className="mt-2.5 grid grid-cols-3 divide-x divide-slate-100">
+                                                {stat('主力净额', <>{fundBackground.latestMainNetYi >= 0 ? '+' : ''}{fundBackground.latestMainNetYi.toFixed(1)}<span className="ml-0.5 text-[11px] font-medium">亿</span></>, {
+                                                    tone: fundBackground.latestMainNetYi >= 0 ? 'text-red-600' : 'text-emerald-600',
+                                                    title: `当日主力净占比 ${fundBackground.latestMainRatioPct >= 0 ? '+' : ''}${fundBackground.latestMainRatioPct.toFixed(2)}%`,
+                                                })}
+                                                {stat('净流入家数', `${fundBackground.latestInflowBreadthPct.toFixed(1)}%`, {
+                                                    tone: 'text-slate-700',
+                                                    title: '当日主力净流入个股占比',
+                                                })}
+                                                {stat(`近${fundBackground.windowDays}日主力`, <>{fundBackground.mainNet5dYi >= 0 ? '+' : ''}{fundBackground.mainNet5dYi.toFixed(1)}<span className="ml-0.5 text-[11px] font-medium">亿</span></>, {
+                                                    tone: fundBackground.mainNet5dYi >= 0 ? 'text-red-600' : 'text-emerald-600',
+                                                    title: `近 ${fundBackground.windowDays} 日主力净额合计，占成交额 ${fundBackground.mainRatio5dPct >= 0 ? '+' : ''}${fundBackground.mainRatio5dPct.toFixed(2)}%`,
+                                                })}
                                             </div>
                                         </div>
                                     )}
 
                                     {/* 降档闸门 */}
-                                    <div className="mt-3 border-t border-slate-100 pt-3">
-                                        <div className="flex min-w-0 items-center gap-1.5">
+                                    <div className="mt-4 border-t border-slate-100 pt-3">
+                                        <div className="flex items-center gap-1.5">
                                             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${flags.length > 0 ? 'bg-amber-500' : 'bg-emerald-500'}`} />
-                                            <span className={`shrink-0 text-xs font-bold ${flags.length > 0 ? 'text-amber-800' : 'text-emerald-700'}`}>降档闸门</span>
-                                            <span className={`truncate text-[11px] ${flags.length > 0 ? 'text-amber-700/90' : 'text-emerald-700/80'}`}>
-                                                {flags.length === 0
-                                                    ? '未命中降档信号'
-                                                    : triggered
-                                                        ? regime.regime !== regime.indexRegime
-                                                            ? `已触发降档 · ${REGIME_LABEL[regime.indexRegime]} → ${REGIME_LABEL[regime.regime]}`
-                                                            : `已触发降档 · 当前已处 ${REGIME_LABEL[regime.regime]} 档`
-                                                        : `命中 ${flags.length} 项，需 ≥2 项才降档`}
-                                            </span>
+                                            <span className="text-[11px] font-semibold leading-4 text-slate-500">降档闸门</span>
+                                            <span className={`ml-auto shrink-0 font-mono sd-mono text-[11px] font-bold leading-4 ${gateTone}`}>{gateText}</span>
                                         </div>
                                         {flags.length > 0 && (
-                                            <div className="mt-1.5 space-y-1 pl-[14px]">
+                                            <div className="ml-[3px] mt-2 space-y-1 border-l border-amber-200/80 pl-3">
                                                 {flags.map((flag) => (
-                                                    <div key={flag} className="flex items-baseline gap-1.5 text-[11px] leading-4 text-slate-500">
-                                                        <span className="mt-[5px] h-1 w-1 shrink-0 rounded-full bg-amber-400" />
-                                                        <span>{flag}</span>
-                                                    </div>
+                                                    <div key={flag} className="text-[11px] leading-4 text-slate-500">{flag}</div>
                                                 ))}
                                             </div>
                                         )}
