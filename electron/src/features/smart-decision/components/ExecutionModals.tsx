@@ -511,7 +511,6 @@ export const ConfigModal: React.FC<ConfigModalProps> = ({
                             <ContextSelect label="推理批次" value={runId} options={runOptions} onChange={onRunChange} placeholder="暂无已完成批次" />
                             <ContextSelect label="策略" value={strategyId} options={strategyOptions} onChange={onStrategyChange} placeholder="暂无策略" />
                         </div>
-                        <p className="mt-1.5 text-[11px] leading-4 text-slate-400">切换后立即按新上下文重新生成预案（仅模拟盘）；下方保存仅作用于基准指数、目标仓位与风控阈值。</p>
                     </div>
 
                     <div className="border-t border-slate-100 pt-3.5">
