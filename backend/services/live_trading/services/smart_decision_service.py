@@ -9,7 +9,11 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.services.live_trading.services import market_context, realtime_market
+from backend.services.live_trading.services import (
+    market_composite,
+    market_context,
+    realtime_market,
+)
 from backend.services.live_trading.services import smart_decision_engine as engine
 from backend.services.live_trading.services.smart_decision_persistence import (
     smart_decision_persistence,
@@ -20,6 +24,14 @@ logger = logging.getLogger(__name__)
 
 CN_TZ = engine.CN_TZ
 _AUTO_TASK_SOURCE = "smart_decision_auto"
+_INDEX_NAMES = {
+    "000300.SH": "沪深300",
+    "000001.SH": "上证指数",
+    "000905.SH": "中证500",
+    "000852.SH": "中证1000",
+    "399006.SZ": "创业板指",
+    "000016.SH": "上证50",
+}
 _AUTO_TRIGGER_MODE = "auto"
 
 
@@ -222,21 +234,68 @@ class SmartDecisionService:
     async def build_regime(
         self, config: dict[str, Any], *, realtime: bool = False
     ) -> dict[str, Any] | None:
-        """计算市场环境。
+        """计算市场环境（v2 多维评分，主口径为全市场等权合成指数）。
 
-        realtime=True（手动评估/人工提交路径）时，若当日日线尚未落库且盘中行情
-        新鲜，则用腾讯财经指数实时点位补今日指数收盘、用全市场实时快照覆盖
-        当日宽度，得到盘中口径；自动巡检保持日线收盘口径。
+        - 趋势/动量/波动/回撤：全市场等权合成指数（本地日线等权均值链式，个股日收益截尾±20%）；
+        - 广度/资金：市场结构维度（实时快照或日线历史 + 主力资金日频背景）；
+        - realtime=True（手动评估/人工提交路径）时，若盘中快照新鲜且当日日线尚未
+          落库，则用实时涨跌中位数补今日合成指数点位、用实时快照重算当日广度分；
+          自动巡检保持日线收盘口径。沪深300 仅作页面参考（reference），不参与评分。
         """
         cfg = engine.normalize_config(config)
         index_code = cfg["index_code"]
-        dates, closes = await asyncio.to_thread(self._load_index_series, index_code)
-        if not closes:
+        series = await asyncio.to_thread(market_composite.load_composite_series, 500)
+        if not series or not series.get("closes"):
             return None
+        dates = list(series["dates"])
+        closes = list(series["closes"])
+        breadth_scores = list(series.get("breadth_scores") or [])
+        fund_scores = list(series.get("fund_scores") or [])
         breadth = await asyncio.to_thread(self._load_breadth)
         daily_breadth = breadth
         fund = await asyncio.to_thread(market_context.load_fund_background)
+        reference: dict[str, Any] | None = None
         realtime_meta: dict[str, Any] | None = None
+
+        rt_index = None
+        if realtime:
+            try:
+                rt_index = await realtime_market.load_realtime_index(index_code)
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("realtime reference index unavailable: %s", exc)
+                rt_index = None
+        if rt_index:
+            reference = {
+                "code": index_code,
+                "name": str(rt_index.get("name") or index_code),
+                "price": round(float(rt_index["price"]), 2),
+                "pct": round(float(rt_index["pct"]) * 100.0, 2),
+                "as_of": str(rt_index.get("as_of") or ""),
+                "quote_time": str(rt_index.get("quote_time") or ""),
+                "amount_yi": rt_index.get("amount_yi"),
+            }
+        else:
+            try:
+                ref_dates, ref_closes = await asyncio.to_thread(
+                    self._load_index_series, index_code
+                )
+                if ref_closes:
+                    prev_ref = ref_closes[-2] if len(ref_closes) > 1 else None
+                    reference = {
+                        "code": index_code,
+                        "name": _INDEX_NAMES.get(index_code, index_code),
+                        "price": round(float(ref_closes[-1]), 2),
+                        "pct": (
+                            round((ref_closes[-1] / prev_ref - 1.0) * 100.0, 2)
+                            if prev_ref
+                            else None
+                        ),
+                        "as_of": str(ref_dates[-1])[:10],
+                        "quote_time": "",
+                    }
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("reference index daily unavailable: %s", exc)
+
         if realtime:
             try:
                 rt = await realtime_market.load_realtime_market(
@@ -247,15 +306,27 @@ class SmartDecisionService:
                 logger.debug("realtime market unavailable: %s", exc)
                 rt = None
             if rt and str(dates[-1])[:10] < str(rt["as_of"]):
-                idx = rt["index"]
-                dates = [*dates, str(rt["as_of"])]
-                closes = [*closes, round(float(idx["price"]), 2)]
-                breadth = realtime_market.attach_turnover_ratio(rt["breadth"], daily_breadth)
-                realtime_meta = {
-                    "quote_time": str(rt["quote_time"]),
-                    "index_name": str(idx.get("name") or ""),
-                    "index_pct": float(idx["pct"]),
-                }
+                live_breadth = realtime_market.attach_turnover_ratio(rt["breadth"], daily_breadth)
+                b_now = engine.breadth_score_from_dict(live_breadth)
+                median_pct = live_breadth.get("median_change_pct")
+                if median_pct is not None:
+                    appended = market_composite.append_realtime_point(
+                        series,
+                        as_of=str(rt["as_of"]),
+                        quote_time=str(rt["quote_time"]),
+                        median_pct=float(median_pct),
+                        breadth_score=b_now,
+                    )
+                    if appended:
+                        dates = appended["dates"]
+                        closes = appended["closes"]
+                        breadth_scores = appended["breadth_scores"]
+                        fund_scores = appended["fund_scores"]
+                        breadth = live_breadth
+                        realtime_meta = {
+                            "quote_time": str(rt["quote_time"]),
+                            "index_pct": float(appended.get("pct") or 0.0),
+                        }
         return engine.compute_regime(
             dates=dates,
             closes=closes,
@@ -263,6 +334,9 @@ class SmartDecisionService:
             config=cfg,
             realtime=realtime_meta,
             fund=fund,
+            breadth_scores=breadth_scores,
+            fund_scores=fund_scores,
+            reference=reference,
         )
 
     # ── 绑定解析 ─────────────────────────────────────────────────

@@ -9,6 +9,7 @@ import type {
     InferenceSignalItem,
     KlineBar,
     PositionSnapshot,
+    ReferenceQuote,
 } from './types';
 
 const client = axios.create({
@@ -143,6 +144,54 @@ export async function fetchIndexSeries(code: string, days = 500, realtime = fals
         realtime: payload.realtime === true,
         quoteTime: String(payload.quote_time || ''),
         name: String(payload.name || ''),
+    };
+}
+
+export async function fetchCompositeSeries(
+    days = 500,
+    realtime = false,
+    referenceCode = '000300.SH',
+): Promise<IndexSeries> {
+    const response = await client.get('/api/v1/market/composite-index', {
+        params: realtime ? { days, realtime: true, symbol: referenceCode } : { days, symbol: referenceCode },
+        timeout: 30000,
+    });
+    const payload = unwrap<any>(response.data) || {};
+    const dates: string[] = Array.isArray(payload.dates) ? payload.dates.map((d: unknown) => String(d)) : [];
+    const closes: number[] = Array.isArray(payload.close) ? payload.close.map((c: unknown) => num(c, NaN)) : [];
+    const bArr: any[] = Array.isArray(payload.breadth_scores) ? payload.breadth_scores : [];
+    const fArr: any[] = Array.isArray(payload.fund_scores) ? payload.fund_scores : [];
+    const rows = dates
+        .map((date, i) => ({ date, close: closes[i], b: bArr[i], f: fArr[i] }))
+        .filter((row) => Number.isFinite(row.close))
+        .map((row) => ({
+            date: row.date,
+            close: row.close,
+            b: row.b === null || row.b === undefined || !Number.isFinite(Number(row.b)) ? null : Number(row.b),
+            f: row.f === null || row.f === undefined || !Number.isFinite(Number(row.f)) ? null : Number(row.f),
+        }));
+    const refRaw = payload.reference;
+    const reference: ReferenceQuote | null = refRaw && refRaw.code
+        ? {
+            code: String(refRaw.code),
+            name: String(refRaw.name || refRaw.code),
+            price: num(refRaw.price, 0),
+            pct: refRaw.pct === null || refRaw.pct === undefined ? null : num(refRaw.pct, 0),
+            asOf: refRaw.as_of ? String(refRaw.as_of).slice(0, 10) : undefined,
+            quoteTime: String(refRaw.quote_time || ''),
+            amountYi: refRaw.amount_yi === null || refRaw.amount_yi === undefined ? null : num(refRaw.amount_yi, 0),
+        }
+        : null;
+    return {
+        code: String(payload.code || 'ALL_A_EQ'),
+        name: String(payload.name || '全市场等权指数'),
+        dates: rows.map((row) => row.date),
+        closes: rows.map((row) => row.close),
+        breadthScores: rows.map((row) => row.b),
+        fundScores: rows.map((row) => row.f),
+        realtime: payload.realtime === true,
+        quoteTime: String(payload.quote_time || ''),
+        reference,
     };
 }
 

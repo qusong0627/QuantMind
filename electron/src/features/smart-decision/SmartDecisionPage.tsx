@@ -14,7 +14,7 @@ import type { InferenceRunRecord } from '../../services/modelTrainingService';
 import { strategyManagementService } from '../../services/strategyManagementService';
 import type { StrategyFile } from '../../types/backtest/strategy';
 import {
-    fetchIndexSeries,
+    fetchCompositeSeries,
     fetchInferenceSignals,
     fetchLatestBreadth,
     fetchFundBackground,
@@ -508,7 +508,7 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
         setMarketLoading(true);
         setMarketError(null);
         Promise.all([
-            fetchIndexSeries(config.indexCode, 500, true),
+            fetchCompositeSeries(500, true, config.indexCode),
             fetchLatestBreadth(true).catch(() => null),
             fetchFundBackground().catch(() => null),
         ]).then(async ([series, breadthData, fundData]) => {
@@ -518,7 +518,7 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
             // 否则整体回退到日线收盘数据，避免前端与后端评估出现口径差。
             if (!(series.realtime && breadthData?.realtime)) {
                 const [dailySeries, dailyBreadth] = await Promise.all([
-                    fetchIndexSeries(config.indexCode, 500, false),
+                    fetchCompositeSeries(500, false, config.indexCode),
                     fetchLatestBreadth(false).catch(() => null),
                 ]);
                 nextSeries = dailySeries;
@@ -1092,7 +1092,7 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
                                 </>
                             )}
                             {tab === 'market' && regime && (
-                                <span className="hidden truncate font-mono sd-mono text-[11px] text-slate-400 min-[1400px]:inline">{regime.indexCode} · {regime.realtime ? `实时 ${regime.quoteTime?.slice(11, 19) || ''}` : `截至 ${regime.asOf}`}</span>
+                                <span className="hidden truncate font-mono sd-mono text-[11px] text-slate-400 min-[1400px]:inline">{regime.indexName || regime.indexCode} · {regime.realtime ? `实时 ${regime.quoteTime?.slice(11, 19) || ''}` : `截至 ${regime.asOf}`}</span>
                             )}
                         </div>
                     </div>

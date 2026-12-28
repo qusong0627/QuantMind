@@ -307,13 +307,13 @@ export function evaluatePlan(params: {
 
     if (regime.realtime) {
         const nameText = regime.indexName ? `${regime.indexName}，` : '';
-        checks.push({ id: 'index_fresh', label: '行情时效', status: 'pass', detail: `${regime.indexCode} 盘中实时（${nameText}${regime.quoteTime || ''}）` });
+        checks.push({ id: 'index_fresh', label: '行情时效', status: 'pass', detail: `${regime.indexName || regime.indexCode} 盘中实时（${nameText}${regime.quoteTime || ''}）` });
     } else {
         const indexLag = weekdaysBetween(regime.asOf, expected);
         if (indexLag > config.staleTradingDays) {
-            checks.push({ id: 'index_fresh', label: '行情时效', status: 'block', detail: `${regime.indexCode} 最新 ${regime.asOf}，落后 ${indexLag} 个交易日` });
+            checks.push({ id: 'index_fresh', label: '行情时效', status: 'block', detail: `${regime.indexName || regime.indexCode} 最新 ${regime.asOf}，落后 ${indexLag} 个交易日` });
         } else {
-            checks.push({ id: 'index_fresh', label: '行情时效', status: 'pass', detail: `${regime.indexCode} 最新 ${regime.asOf}` });
+            checks.push({ id: 'index_fresh', label: '行情时效', status: 'pass', detail: `${regime.indexName || regime.indexCode} 最新 ${regime.asOf}` });
         }
     }
 

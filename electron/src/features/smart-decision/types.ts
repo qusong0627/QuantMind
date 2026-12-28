@@ -100,6 +100,16 @@ export interface FundBackground {
     days: FundBackgroundDay[];
 }
 
+export interface ReferenceQuote {
+    code: string;
+    name: string;
+    price: number;
+    pct: number | null;
+    asOf?: string;
+    quoteTime?: string;
+    amountYi?: number | null;
+}
+
 export interface IndexSeries {
     code: string;
     dates: string[];
@@ -107,6 +117,12 @@ export interface IndexSeries {
     realtime?: boolean;
     quoteTime?: string;
     name?: string;
+    /** 每日广度分（-1~1），与 dates 对齐 */
+    breadthScores?: (number | null)[];
+    /** 每日资金分（-1~1），与 dates 对齐 */
+    fundScores?: (number | null)[];
+    /** 参考指数（沪深300 等），仅展示不参与评分 */
+    reference?: ReferenceQuote | null;
 }
 
 export interface RegimeDimension {
@@ -152,6 +168,10 @@ export interface RegimeState {
     realtime?: boolean;
     quoteTime?: string;
     indexName?: string;
+    reference?: ReferenceQuote | null;
+    breadthScore?: number | null;
+    fundScore?: number | null;
+    modelVersion?: string;
     fundBackground?: FundBackground | null;
 }
 

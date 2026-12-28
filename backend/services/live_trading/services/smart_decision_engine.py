@@ -16,7 +16,26 @@ from typing import Any
 
 REGIME_ORDER = ["attack", "shock", "defense", "crisis"]
 REGIME_LABEL = {"attack": "进攻", "shock": "震荡", "defense": "防守", "crisis": "危机"}
-REGIME_WEIGHTS = {"trend": 0.35, "momentum": 0.25, "volatility": 0.15, "drawdown": 0.25}
+# 多维环境权重（v2）：趋势 + 动量来自全市场等权合成指数，广度/资金来自市场结构，
+# 波动/回撤仍由合成指数计算；缺失维度在评分时按剩余权重归一。
+REGIME_WEIGHTS = {
+    "trend": 0.24,
+    "momentum": 0.14,
+    "breadth": 0.20,
+    "fund": 0.14,
+    "volatility": 0.10,
+    "drawdown": 0.18,
+}
+REGIME_MODEL_VERSION = "v2_multi_dim"
+BREADTH_SCORE_RULES = {
+    "adv_scale": 0.25,
+    "median_scale_pct": 1.2,
+    "amount_up_center": 50.0,
+    "amount_up_scale": 20.0,
+    "w_adv": 0.40,
+    "w_median": 0.30,
+    "w_amount": 0.30,
+}
 SCORE_CUTS = {"attack": 0.4, "shock": -0.1, "defense": -0.4}
 CRISIS_DRAWDOWN = -0.15
 MIN_HISTORY = 65
@@ -196,7 +215,99 @@ def _downgrade(regime: str) -> str:
     return REGIME_ORDER[min(idx + 1, len(REGIME_ORDER) - 1)]
 
 
-def _build_index_points(closes: list[float]) -> list[dict[str, Any] | None]:
+def breadth_score_from_values(
+    adv_ratio: float | None,
+    median_pct: float | None,
+    amount_up_pct: float | None = None,
+) -> float | None:
+    """广度分（-1~1）：上涨占比 40% + 涨跌中位数 30% + 涨额占比 30%，缺失项按权重归一。"""
+    parts: list[tuple[float, float]] = []
+    if adv_ratio is not None:
+        parts.append(
+            (
+                BREADTH_SCORE_RULES["w_adv"],
+                _clamp((adv_ratio - 0.5) / BREADTH_SCORE_RULES["adv_scale"], -1.0, 1.0),
+            )
+        )
+    if median_pct is not None:
+        parts.append(
+            (
+                BREADTH_SCORE_RULES["w_median"],
+                _clamp(median_pct / BREADTH_SCORE_RULES["median_scale_pct"], -1.0, 1.0),
+            )
+        )
+    if amount_up_pct is not None:
+        parts.append(
+            (
+                BREADTH_SCORE_RULES["w_amount"],
+                _clamp(
+                    (amount_up_pct - BREADTH_SCORE_RULES["amount_up_center"])
+                    / BREADTH_SCORE_RULES["amount_up_scale"],
+                    -1.0,
+                    1.0,
+                ),
+            )
+        )
+    total_w = sum(w for w, _ in parts)
+    if total_w <= 0:
+        return None
+    return sum(w * sc for w, sc in parts) / total_w
+
+
+def breadth_score_from_dict(breadth: dict[str, Any] | None) -> float | None:
+    """由宽度字典（实时快照或日线快照）计算广度分。"""
+    if not breadth:
+        return None
+    raw_adv = breadth.get("advance")
+    advance = _f(raw_adv if raw_adv is not None else breadth.get("advance_count"))
+    raw_dec = breadth.get("decline")
+    decline = _f(raw_dec if raw_dec is not None else breadth.get("decline_count"))
+    adv_ratio = advance / (advance + decline) if (advance + decline) > 0 else None
+    median = breadth.get("median_change_pct")
+    amount_up = breadth.get("amount_up_ratio")
+    return breadth_score_from_values(
+        adv_ratio,
+        _f(median) if median is not None else None,
+        _f(amount_up) if amount_up is not None else None,
+    )
+
+
+def _weighted_score(parts: list[tuple[float, float | None]]) -> float:
+    total_w = 0.0
+    acc = 0.0
+    for weight, value in parts:
+        if value is None:
+            continue
+        total_w += weight
+        acc += weight * value
+    return acc / total_w if total_w > 0 else 0.0
+
+
+def _compose_score(
+    trend: float,
+    momentum: float,
+    breadth_score: float | None,
+    fund_score: float | None,
+    volatility: float,
+    drawdown: float,
+) -> float:
+    return _weighted_score(
+        [
+            (REGIME_WEIGHTS["trend"], trend),
+            (REGIME_WEIGHTS["momentum"], momentum),
+            (REGIME_WEIGHTS["breadth"], breadth_score),
+            (REGIME_WEIGHTS["fund"], fund_score),
+            (REGIME_WEIGHTS["volatility"], volatility),
+            (REGIME_WEIGHTS["drawdown"], drawdown),
+        ]
+    )
+
+
+def _build_index_points(
+    closes: list[float],
+    breadth_scores: list[float | None] | None = None,
+    fund_scores: list[float | None] | None = None,
+) -> list[dict[str, Any] | None]:
     rets = [0.0 if i == 0 else (closes[i] / closes[i - 1] - 1) for i in range(len(closes))]
     vol20: list[float | None] = [
         (_std(rets[i - 19 : i + 1]) * math.sqrt(252)) if i >= 20 else None
@@ -232,18 +343,21 @@ def _build_index_points(closes: list[float]) -> list[dict[str, Any] | None]:
         high60 = max(closes[i - 59 : i + 1])
         dd60 = close / high60 - 1
         drawdown = _clamp((dd60 + 0.075) / 0.045, -1, 1)
-        score = (
-            REGIME_WEIGHTS["trend"] * trend
-            + REGIME_WEIGHTS["momentum"] * momentum
-            + REGIME_WEIGHTS["volatility"] * volatility
-            + REGIME_WEIGHTS["drawdown"] * drawdown
-        )
+        b_score = breadth_scores[i] if breadth_scores and i < len(breadth_scores) else None
+        f_score = fund_scores[i] if fund_scores and i < len(fund_scores) else None
+        if b_score is not None:
+            b_score = _clamp(_f(b_score), -1.0, 1.0)
+        if f_score is not None:
+            f_score = _clamp(_f(f_score), -1.0, 1.0)
+        score = _compose_score(trend, momentum, b_score, f_score, volatility, drawdown)
         points.append(
             {
                 "idx": i,
                 "score": score,
                 "trend": trend,
                 "momentum": momentum,
+                "breadth": b_score,
+                "fund": f_score,
                 "volatility": volatility,
                 "drawdown": drawdown,
                 "ma20": ma20,
@@ -326,22 +440,82 @@ def compute_regime(
     config: dict[str, Any] | None = None,
     realtime: dict[str, Any] | None = None,
     fund: dict[str, Any] | None = None,
+    breadth_scores: list[float | None] | None = None,
+    fund_scores: list[float | None] | None = None,
+    reference: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
-    """计算市场环境。返回精简版 RegimeState（前端展示仍由前端自行计算）。"""
+    """计算市场环境（v2 多维评分，主口径为全市场等权合成指数）。
+
+    维度：趋势、动量（合成指数）＋广度、资金（市场结构）＋波动、回撤（合成指数），
+    加权求和后映射为 attack / shock / defense / crisis；宽度与资金的极端信号仍
+    保留“硬闸门”降一档保护。返回精简版 RegimeState（前端展示由前端同口径计算）。
+    """
     cfg = normalize_config(config)
     n = len(closes)
     if n < MIN_HISTORY + 1 or len(dates) < n:
         return None
-    points = _build_index_points(closes)
+    points = _build_index_points(closes, breadth_scores, fund_scores)
     latest = points[n - 1]
     if not latest:
         return None
     as_of = str(dates[n - 1])[:10]
+
+    # 最新一日广度分：盘中实时优先用实时快照重算；否则沿用历史分序列
+    latest_b = latest.get("breadth")
+    if realtime and breadth:
+        live_b = breadth_score_from_dict(breadth)
+        if live_b is not None:
+            latest_b = round(_clamp(live_b, -1.0, 1.0), 4)
+    latest_f = latest.get("fund")
+    if fund and fund.get("score") is not None:
+        latest_f = round(_clamp(_f(fund.get("score")), -1.0, 1.0), 4)
+
+    latest = dict(latest)
+    latest["breadth"] = latest_b
+    latest["fund"] = latest_f
+    latest["score"] = _compose_score(
+        latest["trend"], latest["momentum"], latest_b, latest_f, latest["volatility"], latest["drawdown"]
+    )
+    latest["regime"] = regime_from_score(latest["score"], latest["dd60"])
+
     flags = _breadth_flags(breadth) + _fund_flags(fund)
     trade_date = str((breadth or {}).get("trade_date") or "")[:10]
     overlay_applied = bool(breadth) and trade_date == as_of
     overlay_triggered = overlay_applied and len(flags) >= OVERLAY_RULES["min_flags"]
     regime = _downgrade(latest["regime"]) if overlay_triggered else latest["regime"]
+
+    # 维度依据文案
+    adv_ratio = None
+    if breadth:
+        adv = _f(breadth.get("advance"))
+        dec = _f(breadth.get("decline"))
+        adv_ratio = adv / (adv + dec) if (adv + dec) > 0 else None
+    median_pct = (breadth or {}).get("median_change_pct")
+    breadth_summary_parts: list[str] = []
+    if adv_ratio is not None:
+        breadth_summary_parts.append(f"上涨占比 {adv_ratio * 100:.1f}%")
+    if median_pct is not None:
+        breadth_summary_parts.append(f"涨跌中位数 {_f(median_pct):+.2f}%")
+    breadth_summary = " · ".join(breadth_summary_parts) if breadth_summary_parts else "宽度数据暂不可用"
+    breadth_detail_parts: list[str] = []
+    if breadth and breadth.get("amount_up_ratio") is not None:
+        breadth_detail_parts.append(f"涨额占比 {_f(breadth.get('amount_up_ratio')):.1f}%")
+    if breadth and breadth.get("large_amount_up_ratio") is not None:
+        breadth_detail_parts.append(f"大额股上涨 {_f(breadth.get('large_amount_up_ratio')):.1f}%")
+    breadth_detail = " · ".join(breadth_detail_parts)
+
+    if fund and fund.get("window_days"):
+        fund_summary = (
+            f"近{int(fund.get('window_days') or 0)}日主力 {_f(fund.get('main_net_5d_yi')):+.1f} 亿"
+            f"（占成交额 {_f(fund.get('main_ratio_5d_pct')):+.2f}%）"
+        )
+        fund_detail = (
+            f"单日主力 {_f(fund.get('latest_main_net_yi')):+.1f} 亿"
+            f" · 净流入家数 {_f(fund.get('latest_inflow_breadth_pct')):.1f}%"
+        )
+    else:
+        fund_summary = "资金数据暂不可用"
+        fund_detail = ""
 
     schedule = [
         (
@@ -349,10 +523,26 @@ def compute_regime(
             "趋势",
             latest["trend"],
             REGIME_WEIGHTS["trend"],
-            f"收盘较 MA20 {(closes[n - 1] / latest['ma20'] - 1) * 100:+.1f}%",
+            f"等权指数较 MA20 {(closes[n - 1] / latest['ma20'] - 1) * 100:+.1f}%",
             f"MA20 {latest['ma20']:.2f} · MA60 {latest['ma60']:.2f} · MA20 五日斜率 {latest['slope5'] * 100:+.2f}%",
         ),
         ("momentum", "动量", latest["momentum"], REGIME_WEIGHTS["momentum"], f"20 日涨跌幅 {latest['ret20'] * 100:+.1f}%", ""),
+        (
+            "breadth",
+            "广度",
+            latest_b if latest_b is not None else 0.0,
+            REGIME_WEIGHTS["breadth"] if latest_b is not None else 0.0,
+            breadth_summary,
+            breadth_detail,
+        ),
+        (
+            "fund",
+            "资金",
+            latest_f if latest_f is not None else 0.0,
+            REGIME_WEIGHTS["fund"] if latest_f is not None else 0.0,
+            fund_summary,
+            fund_detail,
+        ),
         (
             "volatility",
             "波动",
@@ -368,7 +558,9 @@ def compute_regime(
         for k, label, score, weight, summary, detail in schedule
     ]
     result = {
-        "index_code": cfg["index_code"],
+        "index_code": "ALL_A_EQ",
+        "index_name": "全市场等权指数",
+        "model_version": REGIME_MODEL_VERSION,
         "as_of": as_of,
         "latest_close": closes[n - 1],
         "ma20": latest["ma20"],
@@ -379,15 +571,19 @@ def compute_regime(
         "overlay_flags": flags,
         "overlay_applied": overlay_applied,
         "dimensions": dimensions,
+        "breadth_score": latest_b,
+        "fund_score": latest_f,
+        "weights": dict(REGIME_WEIGHTS),
         "exposure_target": cfg["exposure"].get(regime, 0.4),
         "fund_background": fund,
+        "reference": reference,
     }
     if realtime:
         result.update(
             {
                 "realtime": True,
                 "quote_time": str(realtime.get("quote_time") or ""),
-                "index_name": str(realtime.get("index_name") or ""),
+                "index_name": "全市场等权指数",
                 "index_pct": realtime.get("index_pct"),
                 "breadth_source": str((breadth or {}).get("source") or "realtime"),
             }
@@ -709,7 +905,7 @@ def evaluate_plan(
     index_as_of = str(regime.get("as_of") or "")
     index_lag = weekdays_between(index_as_of, expected)
     if index_lag > cfg["stale_trading_days"]:
-        checks.append({"id": "index_fresh", "label": "行情时效", "status": "block", "detail": f"{regime.get('index_code', '')} 最新 {index_as_of}，落后 {index_lag} 个交易日"})
+        checks.append({"id": "index_fresh", "label": "行情时效", "status": "block", "detail": f"{regime.get('index_name') or regime.get('index_code', '')} 最新 {index_as_of}，落后 {index_lag} 个交易日"})
     elif regime.get("realtime"):
         name_text = f"{regime.get('index_name', '')}，" if regime.get("index_name") else ""
         checks.append(
@@ -717,11 +913,11 @@ def evaluate_plan(
                 "id": "index_fresh",
                 "label": "行情时效",
                 "status": "pass",
-                "detail": f"{regime.get('index_code', '')} 盘中实时（{name_text}{regime.get('quote_time', '')}）",
+                "detail": f"{regime.get('index_name') or regime.get('index_code', '')} 盘中实时（{name_text}{regime.get('quote_time', '')}）",
             }
         )
     else:
-        checks.append({"id": "index_fresh", "label": "行情时效", "status": "pass", "detail": f"{regime.get('index_code', '')} 最新 {index_as_of}"})
+        checks.append({"id": "index_fresh", "label": "行情时效", "status": "pass", "detail": f"{regime.get('index_name') or regime.get('index_code', '')} 最新 {index_as_of}"})
 
     regime_key = str(regime.get("regime") or "shock")
     if buys:

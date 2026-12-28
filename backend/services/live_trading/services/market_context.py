@@ -116,10 +116,11 @@ def _compute(days: int) -> dict[str, Any] | None:
     inflow_5d = sum(float(r["inflow_breadth_pct"]) for r in rows) / len(rows)
 
     # 综合分：单日主力净占比 45% + 单日净流入家数占比 25% + 近 5 日主力净占比 30%
-    s_ratio = _clamp(float(latest["main_net_ratio_pct"]) / 1.5, -1.0, 1.0)
-    s_breadth = _clamp((float(latest["inflow_breadth_pct"]) - 50.0) / 25.0, -1.0, 1.0)
-    s_5d = _clamp(main_ratio_5d / 1.5, -1.0, 1.0)
-    score = 0.45 * s_ratio + 0.25 * s_breadth + 0.30 * s_5d
+    score = fund_score_formula(
+        float(latest["main_net_ratio_pct"]),
+        float(latest["inflow_breadth_pct"]),
+        main_ratio_5d,
+    )
 
     return {
         "trade_date": latest["trade_date"],
@@ -150,3 +151,97 @@ def load_fund_background(days: int = 5, *, use_cache: bool = True) -> dict[str, 
     _CACHE["ts"] = time.time()
     _CACHE["data"] = data
     return data
+
+
+_FUND_HISTORY_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
+_FUND_HISTORY_TTL_SEC = 600.0
+
+
+def fund_score_formula(
+    main_ratio_pct: float, inflow_breadth_pct: float, main_ratio_5d_pct: float
+) -> float:
+    """资金分（-1~1）：单日主力净占比 45% + 单日净流入家数 25% + 近5日主力净占比 30%。"""
+    s_ratio = _clamp(main_ratio_pct / 1.5, -1.0, 1.0)
+    s_breadth = _clamp((inflow_breadth_pct - 50.0) / 25.0, -1.0, 1.0)
+    s_5d = _clamp(main_ratio_5d_pct / 1.5, -1.0, 1.0)
+    return 0.45 * s_ratio + 0.25 * s_breadth + 0.30 * s_5d
+
+
+def _query_fund_daily(files: list[str]) -> list[tuple]:
+    import duckdb
+
+    con = duckdb.connect()
+    try:
+        con.execute("PRAGMA threads=4")
+        return con.execute(
+            """
+            SELECT dt,
+                   count(*) AS n,
+                   coalesce(sum(amount), 0) / 10000.0 AS amount_yi,
+                   coalesce(sum(coalesce(flow_super_net, 0) + coalesce(flow_large_net, 0)), 0) / 10000.0 AS main_yi,
+                   sum(CASE WHEN coalesce(flow_super_net, 0) + coalesce(flow_large_net, 0) > 0 THEN 1 ELSE 0 END) AS main_pos
+            FROM read_parquet(?)
+            GROUP BY dt
+            ORDER BY dt
+            """,
+            [files],
+        ).fetchall()
+    finally:
+        con.close()
+
+
+def load_fund_score_history(since: str = "2021-01-01") -> list[dict[str, Any]]:
+    """主力资金日频 → 每日资金分（-1~1），滚动 5 日口径，用于环境评分历史。"""
+    now = time.time()
+    if _FUND_HISTORY_CACHE["data"] is not None and now - _FUND_HISTORY_CACHE["ts"] < _FUND_HISTORY_TTL_SEC:
+        return _FUND_HISTORY_CACHE["data"]
+    out: list[dict[str, Any]] = []
+    try:
+        base = _fund_dir()
+        if base is not None:
+            min_dt = since.replace("-", "")[:8]
+            parts = [p for p in _partition_dirs(base) if p.name.split("=", 1)[1][:8] >= min_dt]
+            parts.sort(key=lambda p: p.name)
+            files = [str(p / "data.parquet") for p in parts]
+            if files:
+                rows = _query_fund_daily(files)
+                parsed: list[dict[str, Any]] = []
+                for dt, n, amount_yi, main_yi, main_pos in rows:
+                    if not n or not amount_yi:
+                        continue
+                    ds = str(int(dt))
+                    parsed.append(
+                        {
+                            "date": f"{ds[:4]}-{ds[4:6]}-{ds[6:8]}",
+                            "amount_yi": float(amount_yi),
+                            "main_yi": float(main_yi),
+                            "main_ratio_pct": float(main_yi) / float(amount_yi) * 100.0,
+                            "inflow_breadth_pct": int(main_pos) / int(n) * 100.0,
+                        }
+                    )
+                for i, row in enumerate(parsed):
+                    window = parsed[max(0, i - 4) : i + 1]
+                    amt5 = sum(w["amount_yi"] for w in window)
+                    main5 = sum(w["main_yi"] for w in window)
+                    ratio5 = main5 / amt5 * 100.0 if amt5 > 0 else 0.0
+                    out.append(
+                        {
+                            "date": row["date"],
+                            "score": round(
+                                fund_score_formula(
+                                    row["main_ratio_pct"],
+                                    row["inflow_breadth_pct"],
+                                    ratio5,
+                                ),
+                                4,
+                            ),
+                            "main_ratio_pct": round(row["main_ratio_pct"], 2),
+                            "inflow_breadth_pct": round(row["inflow_breadth_pct"], 1),
+                            "main_ratio_5d_pct": round(ratio5, 2),
+                        }
+                    )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("fund score history failed: %s", exc)
+    _FUND_HISTORY_CACHE["ts"] = now
+    _FUND_HISTORY_CACHE["data"] = out
+    return out

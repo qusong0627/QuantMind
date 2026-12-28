@@ -915,3 +915,140 @@ async def get_realtime_snapshots(
             "server_time": datetime.now(tz=timezone.utc).isoformat(),
         },
     }
+
+_INDEX_NAME_FALLBACK = {
+    "000300.SH": "沪深300",
+    "000001.SH": "上证指数",
+    "000905.SH": "中证500",
+    "000852.SH": "中证1000",
+    "399006.SZ": "创业板指",
+    "000016.SH": "上证50",
+}
+
+
+@router.get("/composite-index")
+async def get_composite_index(
+    days: int = Query(500, ge=120, le=800),
+    realtime: bool = Query(False, description="true 时用盘中实时快照补今日合成指数点位与广度分"),
+    symbol: str = Query("000300.SH", description="参考指数代码（仅页面参考展示，不参与评分）"),
+    current_user: dict = Depends(get_current_user),
+):
+    """全市场等权合成指数（环境评估主口径）+ 每日广度分/资金分历史。
+
+    口径：全 A 后复权日收益的截面中位数链式累乘（基点 1000 @ 2021-01-04）。
+    返回 {code, name, dates, close, breadth_scores, fund_scores, realtime,
+          quote_time, realtime_pct, reference, source_used, method}。
+    """
+    _ = current_user
+    empty = {
+        "code": "ALL_A_EQ",
+        "name": "全市场等权指数",
+        "dates": [],
+        "close": [],
+        "breadth_scores": [],
+        "fund_scores": [],
+        "realtime": False,
+        "quote_time": "",
+        "realtime_pct": None,
+        "reference": None,
+        "source_used": "none",
+    }
+    try:
+        import asyncio
+
+        from backend.services.live_trading.services import market_composite, realtime_market
+        from backend.services.live_trading.services import smart_decision_engine as engine
+
+        series = await asyncio.to_thread(market_composite.load_composite_series, days)
+        if not series or not series.get("closes"):
+            return {"success": True, "data": empty}
+
+        rt_used = False
+        rt_pct = None
+        quote_time = ""
+        if realtime:
+            breadth = None
+            try:
+                breadth = await realtime_market.load_realtime_breadth()
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("composite realtime breadth unavailable: %s", exc)
+            median_pct = (breadth or {}).get("median_change_pct")
+            if breadth and median_pct is not None:
+                bscore = engine.breadth_score_from_dict(breadth)
+                appended = market_composite.append_realtime_point(
+                    series,
+                    as_of=str(breadth.get("trade_date") or ""),
+                    quote_time=str(breadth.get("quote_time") or ""),
+                    median_pct=float(median_pct),
+                    breadth_score=bscore,
+                )
+                if appended:
+                    rt_used = True
+                    rt_pct = appended.get("pct")
+                    quote_time = appended.get("quote_time") or ""
+                    series = appended
+
+        reference = None
+        if realtime:
+            try:
+                ri = await realtime_market.load_realtime_index(symbol)
+            except Exception:  # noqa: BLE001
+                ri = None
+            if ri:
+                reference = {
+                    "code": symbol,
+                    "name": str(ri.get("name") or _INDEX_NAME_FALLBACK.get(symbol, symbol)),
+                    "price": round(float(ri["price"]), 2),
+                    "pct": round(float(ri["pct"]) * 100.0, 2),
+                    "as_of": str(ri.get("as_of") or ""),
+                    "quote_time": str(ri.get("quote_time") or ""),
+                    "amount_yi": ri.get("amount_yi"),
+                }
+        if reference is None:
+            try:
+                from backend.services.engine.data_platform.quantdb_hub import QuantDBDataHub
+
+                hub = QuantDBDataHub()
+                end = date.today()
+                df = hub.fetch_index_kline(symbol, end - timedelta(days=30), end)
+                if df is not None and not df.empty:
+                    df = df.sort_values("trade_date")
+                    last_close = float(df["close"].iloc[-1])
+                    pct = None
+                    if len(df) >= 2:
+                        prev = float(df["close"].iloc[-2])
+                        pct = round((last_close / prev - 1.0) * 100.0, 2) if prev else None
+                    reference = {
+                        "code": symbol,
+                        "name": _INDEX_NAME_FALLBACK.get(symbol, symbol),
+                        "price": round(last_close, 2),
+                        "pct": pct,
+                        "as_of": str(df["trade_date"].iloc[-1])[:10],
+                        "quote_time": "",
+                        "amount_yi": None,
+                    }
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("composite reference daily unavailable: %s", exc)
+
+        return {
+            "success": True,
+            "data": {
+                "code": "ALL_A_EQ",
+                "name": series.get("name") or "全市场等权指数",
+                "dates": series["dates"],
+                "close": series["closes"],
+                "breadth_scores": series.get("breadth_scores") or [],
+                "fund_scores": series.get("fund_scores") or [],
+                "realtime": rt_used,
+                "quote_time": quote_time,
+                "realtime_pct": rt_pct,
+                "reference": reference,
+                "method": series.get("method") or "",
+                "source_used": "quantdb_daily_equal_weight_chain_realtime" if rt_used else "quantdb_daily_equal_weight_chain",
+            },
+        }
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("composite index failed: %s", exc)
+        data = dict(empty)
+        data["error"] = str(exc)
+        return {"success": True, "data": data}

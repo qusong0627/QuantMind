@@ -271,12 +271,26 @@ export const MarketEnvironment: React.FC<MarketEnvironmentProps> = ({ regime, br
                             <span className={`font-mono sd-mono text-xl font-bold ${regime.score >= 0 ? 'text-indigo-600' : 'text-slate-700'}`}>{scoreText}</span>
                         </span>
                         <span className="h-5 w-px bg-slate-200" />
-                        <span className="font-mono sd-mono text-xs font-semibold text-slate-600">{regime.indexCode} · {regime.realtime ? '现价' : '收盘'} {regime.latestClose.toFixed(2)}</span>
+                        <span className="font-mono sd-mono text-xs font-semibold text-slate-600">{regime.indexName || '全市场等权指数'} · {regime.realtime ? '现价' : '收盘'} {regime.latestClose.toFixed(2)}</span>
                         <span className="font-mono sd-mono text-xs text-slate-400">{regime.realtime ? `实时 ${regime.quoteTime?.slice(11, 19) || ''}` : `截至 ${regime.asOf}`}</span>
+                        {regime.reference && (
+                            <span
+                                className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400"
+                                title={`参考指数仅作展示，不参与环境评分。${regime.reference.name} ${regime.reference.asOf || regime.reference.quoteTime || ''}`}
+                            >
+                                <span className="h-3 w-px bg-slate-200" />
+                                参考 {regime.reference.name} <span className="font-mono sd-mono font-semibold text-slate-500">{regime.reference.price.toFixed(2)}</span>
+                                {regime.reference.pct !== null && (
+                                    <span className={`font-mono sd-mono font-bold ${regime.reference.pct >= 0 ? 'text-red-600' : 'text-emerald-600'}`}>
+                                        {regime.reference.pct >= 0 ? '+' : ''}{regime.reference.pct.toFixed(2)}%
+                                    </span>
+                                )}
+                            </span>
+                        )}
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
                         {regime.realtime && (
-                            <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 text-[11px] font-bold text-indigo-700" title={`盘中实时：指数取腾讯财经 ${regime.indexName || regime.indexCode} 实时行情（与首页同源），宽度为全市场实时快照`}>
+                            <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 text-[11px] font-bold text-indigo-700" title={`盘中实时：趋势/动量/波动/回撤取全市场等权合成指数（日线等权链式 + 实时快照中位数拼接），广度/资金取市场结构；参考指数仅展示，不参与评分`}>
                                 <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />盘中实时{regime.indexName ? ` · ${regime.indexName}` : ''}
                             </span>
                         )}
@@ -297,7 +311,7 @@ export const MarketEnvironment: React.FC<MarketEnvironmentProps> = ({ regime, br
                 </section>
 
                 {/* 指数走势卡 */}
-                <Panel tag="TREND" title="指数走势" right={<span className="font-mono sd-mono text-[11px]">近 {regime.timeline.length} 个交易日</span>}>
+                <Panel tag="TREND" title="指数走势" right={<span className="font-mono sd-mono text-[11px]">全市场等权 · 近 {regime.timeline.length} 日</span>}>
                     <TimelineChart points={regime.timeline} />
                 </Panel>
 
@@ -319,7 +333,7 @@ export const MarketEnvironment: React.FC<MarketEnvironmentProps> = ({ regime, br
                                         </div>
                                         <div className="min-w-0">
                                             <TrendBar score={dim.score} />
-                                            <div className="mt-1.5 truncate text-[11px] leading-4 text-slate-500" title={dim.detail ? `${dim.summary} · ${dim.detail}` : dim.summary}>{dim.summary}</div>
+                                            <div className="mt-1.5 text-[11px] leading-4 text-slate-500" title={dim.detail ? `${dim.summary} · ${dim.detail}` : dim.summary}>{dim.summary}</div>
                                         </div>
                                         <div className={`text-right font-mono sd-mono text-xs font-bold ${dim.score >= 0 ? 'text-indigo-600' : 'text-slate-600'}`}>
                                             {dim.score >= 0 ? '+' : ''}{dim.score.toFixed(2)}
