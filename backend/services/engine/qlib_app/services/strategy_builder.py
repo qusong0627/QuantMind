@@ -18,6 +18,7 @@ logger = StructuredTaskLogger(logging.getLogger(__name__), "StrategyBuilder")
 # 平台内置策略类 → 模块路径映射，供 CustomStrategyBuilder 自动补全 module_path
 _BUILTIN_CLASS_MODULE_MAP: dict[str, str] = {
     "RedisTopkStrategy": "backend.services.engine.qlib_app.utils.extended_strategies",
+    "RedisMomentumStrategy": "backend.services.engine.qlib_app.utils.extended_strategies",
     "RedisRecordingStrategy": "backend.services.engine.qlib_app.utils.recording_strategy",
     "RedisWeightStrategy": "backend.services.engine.qlib_app.utils.recording_strategy",
     "RedisLongShortTopkStrategy": "backend.services.engine.qlib_app.utils.extended_strategies",
@@ -935,6 +936,49 @@ class CrashBuyDipBuilder(StrategyBuilder):
         return self._sanitize_module_path_config(strategy)
 
 
+class MomentumBuilder(StrategyBuilder):
+    """趋势动量策略 Builder（路由到 RedisMomentumStrategy，确保动量融合生效）"""
+
+    def build(
+        self,
+        request: QlibBacktestRequest,
+        market_state_kwargs: dict[str, Any],
+        signal_data: Any,
+        backtest_id: str,
+    ) -> dict[str, Any]:
+        params = request.strategy_params
+        raw_weight = getattr(params, "momentum_weight", None)
+        if raw_weight is None and getattr(params, "model_extra", None):
+            raw_weight = params.model_extra.get("momentum_weight")
+        momentum_weight = 0.3 if raw_weight is None else float(raw_weight)
+        momentum_period = int(getattr(params, "momentum_period", 20))
+        logger.info(
+            "build_momentum",
+            "Building Momentum strategy",
+            topk=params.topk,
+            n_drop=params.n_drop,
+            rebalance_days=params.rebalance_days,
+            momentum_period=momentum_period,
+            momentum_weight=momentum_weight,
+        )
+        strategy = {
+            "class": "RedisMomentumStrategy",
+            "module_path": "backend.services.engine.qlib_app.utils.extended_strategies",
+            "kwargs": {
+                "signal": "<PRED>",
+                "topk": params.topk,
+                "n_drop": params.n_drop,
+                "rebalance_days": params.rebalance_days,
+                "momentum_period": momentum_period,
+                "momentum_weight": momentum_weight,
+                "max_leverage": params.max_leverage,
+                **market_state_kwargs,
+                **self._get_redis_config(backtest_id),
+            },
+        }
+        return self._sanitize_module_path_config(strategy)
+
+
 class StrategyFactory:
     _builders = {
         # Native IDs
@@ -950,12 +994,12 @@ class StrategyFactory:
         "score_weighted": WeightStrategyBuilder(),
         # Extended strategies
         "simple_topk": SimpleTopkBuilder(),
-        "momentum": TopkDropoutBuilder(),
+        "momentum": MomentumBuilder(),
         "stop_loss": StopLossBuilder(),
         "aggressive_topk_strategy": SimpleTopkBuilder(),
         "crash_buy_dip": CrashBuyDipBuilder(),
         # Upper case fallbacks for compatibility
-        "Momentum": TopkDropoutBuilder(),
+        "Momentum": MomentumBuilder(),
         "StopLoss": StopLossBuilder(),
         "CrashBuyDip": CrashBuyDipBuilder(),
     }

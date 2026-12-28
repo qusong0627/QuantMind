@@ -318,14 +318,16 @@ class RedisMomentumStrategy(RedisTopkStrategy):
     在选股前用「过去 momentum_period 日累计收益率」作为动量因子与模型分数融合，
     使得动量强（近期涨幅领先）的标的获得更高排名，符合 A 股趋势跟随逻辑。
 
-    融合方式：rank_score = model_score + lambda * momentum_factor
-    - momentum_factor 为过去 N 日累计收益（截面归一化到 [-1,1]）
-    - lambda 为动量强度，保守默认 0.5（模型分数仍占主导）
+    融合方式：rank_score = zscore_clip(model_score, ±3) + lambda * zscore_clip(momentum_factor, ±3)
+    - 模型分与动量因子均做截面 z 标准化（clip ±3），消除原始量纲差异
+    - lambda（momentum_weight）为相对模型分的增强系数，默认 0.3
+    - 实际执行入口为 generate_trade_decision（经 _ScoreAdjustedSignal 包装 self.signal，
+      兼容 n_drop=0 与 n_drop>0 两条选股链路）
     """
 
     def __init__(self, *args, **kwargs):
         self.momentum_period = int(kwargs.pop("momentum_period", 20))
-        self.momentum_weight = float(kwargs.pop("momentum_weight", 0.5))
+        self.momentum_weight = float(kwargs.pop("momentum_weight", 0.3))
         super().__init__(*args, **kwargs)
         StructuredTaskLogger(
             logger,
@@ -333,16 +335,30 @@ class RedisMomentumStrategy(RedisTopkStrategy):
             {"backtest_id": getattr(self, "backtest_id", None), "momentum_period": self.momentum_period, "momentum_weight": self.momentum_weight},
         ).info("init", "RedisMomentumStrategy initialized")
 
+    @staticmethod
+    def _zscore_clip(series: pd.Series, limit: float = 3.0) -> pd.Series | None:
+        """截面 z 标准化并截断到 [-limit, limit]；有效样本 <= 1 或 std 无效/为 0 时返回 None。"""
+        if series is None or len(series) <= 1:
+            return None
+        clean = series.replace([np.inf, -np.inf], np.nan)
+        valid = clean.dropna()
+        if len(valid) <= 1:
+            return None
+        std = valid.std(ddof=1)
+        if std is None or pd.isna(std) or float(std) <= 0:
+            return None
+        return ((clean - valid.mean()) / float(std)).clip(-limit, limit)
+
     def _compute_momentum(self, stocks: list[str], ref_date) -> pd.Series:
         """计算各标的过去 momentum_period 交易日的累计收益率（无前视）。
 
         约定：ref_date 为 T 日（订单执行日），动量只能用 T-1 及更早收盘。
         D.features 的 end_time 含端点，直接传 ref_date 会带入 T 日收盘
         （15:00 才可见），因此取回后必须剔除 date >= T 的 bar，再取最近
-        momentum_period 根。
+        momentum_period + 1 根（首尾相隔恰好 momentum_period 个交易日）。
         """
         try:
-            lookback_buf = int(self.momentum_period * 2.0)
+            lookback_buf = int(self.momentum_period * 2.0) + 15
             start_dt = ref_date - pd.Timedelta(days=lookback_buf)
             price_df = D.features(stocks, ["$close"], start_dt, ref_date, freq="day")
             if price_df is None or price_df.empty:
@@ -356,13 +372,13 @@ class RedisMomentumStrategy(RedisTopkStrategy):
                 pass
             if prices.empty or len(prices) < 2:
                 raise ValueError("insufficient pre-T data")
-            # 累计收益率 = 最后价格 / 区间初价格 - 1（仅用最新 period 个交易日）
-            momentum = prices.iloc[-self.momentum_period :].iloc[-1] / prices.iloc[-self.momentum_period :].iloc[0] - 1
-            # 截面归一化到 [-1, 1]，避免量纲影响
-            std = momentum.std(ddof=1)
-            if std is None or std == 0 or float(std) == 0:
+            # 累计收益率：取 momentum_period + 1 根 K 线，首尾相隔恰好 momentum_period 个交易日
+            window = prices.iloc[-(self.momentum_period + 1) :]
+            momentum = (window.iloc[-1] / window.iloc[0] - 1).replace([np.inf, -np.inf], np.nan)
+            # 截面 z 标准化并 clip(-3, 3)，与模型分对齐量纲
+            norm = self._zscore_clip(momentum, limit=3.0)
+            if norm is None:
                 return pd.Series(0.0, index=stocks)
-            norm = ((momentum - momentum.mean()) / std).clip(-1, 1)
             return norm.reindex(stocks).fillna(0.0)
         except Exception as exc:
             StructuredTaskLogger(
@@ -372,17 +388,97 @@ class RedisMomentumStrategy(RedisTopkStrategy):
             ).warning("momentum_computation_failed", "Momentum computation failed, falling back to model score only", error=exc)
             return pd.Series(0.0, index=stocks)
 
+    def _blend_momentum(self, score, ref_date):
+        """融合模型分与动量因子：两者先做截面 z 标准化（clip ±3）再相加。"""
+        if score is None or score.empty:
+            return score
+        if isinstance(score, pd.DataFrame):
+            if score.shape[1] == 0:
+                return score
+            score = score.iloc[:, 0]
+        if self.momentum_weight == 0:
+            return score
+
+        is_multi = isinstance(score.index, pd.MultiIndex)
+        if is_multi and "instrument" in score.index.names:
+            instruments = score.index.get_level_values("instrument")
+        elif is_multi:
+            instruments = score.index.get_level_values(-1)
+        else:
+            instruments = score.index
+        stocks = list(dict.fromkeys(instruments))
+        if len(stocks) <= 1:
+            return score
+
+        base = self._zscore_clip(score, limit=3.0)
+        if base is None:
+            return score
+
+        momentum = self._compute_momentum(stocks, pd.Timestamp(ref_date))
+        if is_multi:
+            mom_aligned = pd.Series(
+                momentum.reindex(instruments).fillna(0.0).to_numpy(),
+                index=score.index,
+            )
+        else:
+            mom_aligned = momentum.reindex(score.index).fillna(0.0)
+
+        if (mom_aligned == 0).all():
+            return score
+        return base.add(mom_aligned * self.momentum_weight)
+
+    def generate_trade_decision(self, execute_result=None):
+        """在 TopK-Dropout / RankedTopk 选股前通过 _ScoreAdjustedSignal 注入动量融合。"""
+        if self.rebalance_days > 1:
+            try:
+                from backend.services.engine.qlib_app.utils.recording_strategy import (
+                    RedisRecordingStrategy,
+                )
+
+                trade_step = RedisRecordingStrategy._get_trade_step_safe(self) or 0
+                if trade_step % self.rebalance_days != 0:
+                    return TradeDecisionWO([], self)
+            except Exception as e:
+                StructuredTaskLogger(
+                    logger,
+                    "redis-momentum-strategy",
+                    {"backtest_id": getattr(self, "backtest_id", None), "rebalance_days": self.rebalance_days},
+                ).warning("rebalance_check_failed", "Error checking rebalance_days", error=e)
+
+        t_start = None
+        try:
+            trade_step = self.trade_calendar.get_trade_step()
+            t_start, _ = self.trade_calendar.get_step_time(trade_step)
+        except Exception:
+            t_start = None
+
+        if t_start is None or self.momentum_weight == 0:
+            return self._safe_generate_trade_decision(execute_result)
+
+        from backend.services.engine.qlib_app.utils.recording_strategy import (
+            _ScoreAdjustedSignal,
+        )
+
+        original_signal = self.signal
+        self.signal = _ScoreAdjustedSignal(
+            original_signal,
+            self._blend_momentum,
+            pd.Timestamp(t_start),
+        )
+        try:
+            return self._safe_generate_trade_decision(execute_result)
+        finally:
+            self.signal = original_signal
+
     def generate_target_weight_position(self, score, current=None, trade_exchange=None, *args, **kwargs):
+        """兼容保留：TopkDropout 系实际选股入口为 generate_trade_decision。"""
         if score is None or score.empty:
             return {}
         if isinstance(score, pd.DataFrame):
             score = score.iloc[:, 0]
         t_start = kwargs.get("trade_start_time") or kwargs.get("t_start")
         if t_start is not None:
-            stocks = list(score.index)
-            momentum = self._compute_momentum(stocks, pd.Timestamp(t_start))
-            # 模型分数占主导 + 动量增强（融合后保留正负号以区分多空强度）
-            score = score.add(momentum.reindex(score.index) * self.momentum_weight)
+            score = self._blend_momentum(score, pd.Timestamp(t_start))
         return super().generate_target_weight_position(score, current, trade_exchange, *args, **kwargs)
 
 
