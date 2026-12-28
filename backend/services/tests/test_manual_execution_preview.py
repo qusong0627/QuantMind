@@ -19,6 +19,7 @@ from backend.services.live_trading.services.manual_execution_service import (
     _parse_iso_datetime,
     _rebuild_buy_orders_with_budget,
     _resolve_board_lot_size,
+    _shift_trading_sessions,
     _should_request_cancel_for_buy_status,
 )
 from backend.services.live_trading.services.manual_execution_persistence import manual_execution_persistence
@@ -762,3 +763,36 @@ def test_build_execution_plan_uses_star_board_lot_size_for_buy():
     assert plan["buy_orders"]
     assert plan["buy_orders"][0]["quantity"] >= 200
     assert plan["buy_orders"][0]["quantity"] % 200 == 0
+
+
+def test_shift_trading_sessions_falls_back_when_calendar_exhausted(monkeypatch):
+    import pandas as pd
+
+    from backend.services.live_trading.services import (
+        manual_execution_service as mes,
+    )
+
+    last_session = pd.Timestamp("2026-12-31")
+
+    class _FakeCalendar:
+        def date_to_session(self, timestamp, direction="previous"):
+            return pd.Timestamp(timestamp)
+
+        def next_session(self, session):
+            if session >= last_session:
+                raise ValueError(
+                    "Requested session would fall after the calendar's last "
+                    "session ('2026-12-31 00:00:00')."
+                )
+            return session + pd.tseries.offsets.BDay(1)
+
+    monkeypatch.setattr(
+        mes,
+        "xcals",
+        SimpleNamespace(get_calendar=lambda *_args, **_kwargs: _FakeCalendar()),
+    )
+
+    # 2026-12-25 往后第 5 个交易日跨过 XSHG 日历收录上限（2026-12-31），
+    # 不能抛错导致托管窗口解析失败；超出部分按工作日顺延。
+    assert _shift_trading_sessions(date(2026, 12, 25), 5) == date(2027, 1, 1)
+    assert _shift_trading_sessions(date(2026, 12, 24), 5) == date(2026, 12, 31)
