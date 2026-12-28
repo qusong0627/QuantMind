@@ -285,6 +285,10 @@ def _fetch_tencent_index(code: str) -> dict[str, Any] | None:
 
 async def load_realtime_index(index_code: str) -> dict[str, Any] | None:
     """取指数本身的盘中实时行情（腾讯财经，与首页 A 股概览同源）。"""
+    from backend.services.live_trading.services.trading_session import is_realtime_window
+
+    if not is_realtime_window():
+        return None
     symbol = str(index_code or "").strip().upper()
     code = _tencent_index_code(symbol)
     if not code:
@@ -344,6 +348,10 @@ async def load_realtime_breadth(
     同时输出与日线宽度快照同名的规范字段（advance / decline / limit_down /
     broken_ratio_pct 等），供环境档位的宽度降档规则直接使用。
     """
+    from backend.services.live_trading.services.trading_session import is_realtime_window
+
+    if not is_realtime_window():
+        return None
     try:
         from backend.shared.quote_redis_config import sim_redis_quote_max_age_sec
 

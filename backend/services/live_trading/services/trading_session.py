@@ -33,6 +33,23 @@ def is_trading_time(now: datetime | None = None) -> bool:
     return any((sh, sm) <= hm < (eh, em) for sh, sm, eh, em in TRADING_SESSIONS)
 
 
+# 盘中实时行情窗口（含午间休市）：工作日 09:15-15:05，收盘后不再请求实时源
+REALTIME_WINDOW: tuple[tuple[int, int, int, int], ...] = ((9, 15, 15, 5),)
+
+
+def is_realtime_window(now: datetime | None = None) -> bool:
+    """是否行情实时口径窗口：工作日 09:15-15:05（含午休，不含节假日判断）。
+
+    收盘（15:05 之后）、盘前与周末无实时推送，调用方应直接使用日线口径，
+    避免实时源超时拖慢接口。
+    """
+    now = now or now_shanghai()
+    if now.weekday() >= 5:
+        return False
+    hm = (now.hour, now.minute)
+    return any((sh, sm) <= hm < (eh, em) for sh, sm, eh, em in REALTIME_WINDOW)
+
+
 def trade_date_str(now: datetime | None = None) -> str:
     """当日日期串 ``YYYYMMDD``（日限额/日切计数用）。"""
     return (now or now_shanghai()).strftime("%Y%m%d")
