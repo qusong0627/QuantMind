@@ -2,7 +2,7 @@ import React from 'react';
 import { Bell, BrainCircuit, Loader2, Send, Settings2 } from 'lucide-react';
 import { REGIME_LABEL } from '../regime';
 import type { PlanEvaluation, RegimeState } from '../types';
-import { ActionButton, CARD, DECISION_META } from './ui';
+import { ActionButton, CARD, DECISION_META, REGIME_BADGE, REGIME_DOT } from './ui';
 
 interface CommandBarProps {
     regime: RegimeState | null;
@@ -31,6 +31,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
 }) => {
     const decision = evaluation?.decision;
     const canSubmit = !!evaluation && decision !== 'HOLD' && !submitting && !submitBlockedReason;
+    const decisionText = decision === 'EXECUTE' ? '已执行' : (decision ? DECISION_META[decision].label : '');
 
     return (
         <header className={`flex h-[65px] shrink-0 items-center justify-between gap-3 px-4 ${CARD}`}>
@@ -41,14 +42,14 @@ export const CommandBar: React.FC<CommandBarProps> = ({
                 <h1 className="shrink-0 text-lg font-black tracking-tight text-slate-900">决策中心</h1>
                 <span className="mx-1 h-5 w-px shrink-0 bg-slate-200" />
                 {regime && (
-                    <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-indigo-100 bg-indigo-50 px-2 text-[11px] font-bold leading-4 text-indigo-600">
-                        <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
+                    <span className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2 text-[11px] font-bold leading-4 ${REGIME_BADGE[regime.regime]}`}>
+                        <span className={`h-1.5 w-1.5 rounded-full ${REGIME_DOT[regime.regime]}`} />
                         环境 · {REGIME_LABEL[regime.regime]}
                     </span>
                 )}
                 {evaluation && (
                     <span className={`inline-flex h-6 shrink-0 items-center rounded-full border px-2 text-[11px] font-bold leading-4 ${DECISION_META[evaluation.decision].className}`}>
-                        决策：{DECISION_META[evaluation.decision].label}
+                        决策·{decisionText}
                     </span>
                 )}
                 {loading && <Loader2 size={15} className="shrink-0 animate-spin text-indigo-500" />}
