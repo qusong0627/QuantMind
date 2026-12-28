@@ -57,6 +57,8 @@ import {
   ThunderboltOutlined,
   ClearOutlined,
   ClockCircleOutlined,
+  DownOutlined,
+  UpOutlined,
 } from '@ant-design/icons';
 import type { DataNode } from 'antd/es/tree';
 import dayjs, { type Dayjs } from 'dayjs';
@@ -272,6 +274,8 @@ export const NewsPanel: React.FC = () => {
   // —— layout drag ——
   const [leftWidth, setLeftWidth] = useState(18);
   const [midWidth, setMidWidth] = useState(42);
+  // 分类导航折叠：默认收起，只展示词典大类；高频事件标签点击右上角按钮再展开
+  const [catCollapsed, setCatCollapsed] = useState(true);
   const dragRef = useRef<{ side: 'left' | 'right'; startX: number; startLeft: number; startMid: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const pollTimer = useRef<number | null>(null);
@@ -876,63 +880,101 @@ export const NewsPanel: React.FC = () => {
           </div>
         </div>
 
-      {/* ===== 分类导航：词典大类（key_terms）+ 全部高频事件标签（event_tags），分别走对应筛选 ===== */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '4px 16px', borderBottom: '1px solid rgba(226,232,240,0.8)', background: 'rgba(255,255,255,0.85)', flexWrap: 'wrap' }}>
-        <Text type="secondary" style={{ fontSize: 12, marginRight: 6, whiteSpace: 'nowrap' }}>分类:</Text>
-        {QUICK_EVENT_CHIPS.map((chip) => {
-          const active = chip.value === ''
-            ? f.selectedKeyTerms.length === 0 && f.selectedEventTags.length === 0
-            : f.selectedKeyTerms.includes(chip.value);
-          const cnt = chip.value ? stats?.top_key_terms.find((e) => e.name === chip.value)?.count : undefined;
-          return (
-            <Tag.CheckableTag
-              key={chip.value || '__all'}
-              checked={active}
-              onChange={(c) => {
-                if (chip.value === '') {
-                  // 全部：清空大类与事件筛选
-                  updateF({ selectedKeyTerms: [], selectedEventTags: [] });
-                } else if (c) {
-                  addFilter('selectedKeyTerms', chip.value);
-                } else {
-                  removeFilter('selectedKeyTerms', chip.value);
-                }
-              }}
-              style={{ fontSize: 12, padding: '2px 10px', borderRadius: 12, margin: 0, fontWeight: active ? 600 : 400 }}
+      {/* ===== 分类导航：词典大类固定展示；高频事件标签收进可折叠区，默认收起保持整洁 ===== */}
+      {(() => {
+        const quickChips = QUICK_EVENT_CHIPS;
+        const eventTags = (stats?.top_events ?? [])
+          .filter((e) => !quickChips.some((q) => q.value === e.name));
+        const labelStyle: React.CSSProperties = { fontSize: 12, lineHeight: '22px', whiteSpace: 'nowrap', flex: '0 0 28px', width: 28 };
+        const rowStyle: React.CSSProperties = { display: 'flex', alignItems: 'flex-start', gap: 8 };
+        const chipsStyle: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, rowGap: 2, flex: 1, minWidth: 0 };
+        const chipStyle = (active: boolean): React.CSSProperties => ({
+          fontSize: 12, padding: '1px 10px', borderRadius: 12, margin: 0, lineHeight: '20px', fontWeight: active ? 600 : 400,
+        });
+        return (
+          <div data-testid="news-category-bar" style={{ position: 'relative', padding: '6px 116px 6px 16px', borderBottom: '1px solid rgba(226,232,240,0.8)', background: 'rgba(255,255,255,0.85)' }}>
+            {/* 词典大类 */}
+            <div style={rowStyle}>
+              <Text type="secondary" style={labelStyle}>分类</Text>
+              <div style={chipsStyle}>
+                {quickChips.map((chip) => {
+                  const active = chip.value === ''
+                    ? f.selectedKeyTerms.length === 0 && f.selectedEventTags.length === 0
+                    : f.selectedKeyTerms.includes(chip.value);
+                  const cnt = chip.value ? stats?.top_key_terms.find((e) => e.name === chip.value)?.count : undefined;
+                  return (
+                    <Tag.CheckableTag
+                      key={chip.value || '__all'}
+                      checked={active}
+                      onChange={(c) => {
+                        if (chip.value === '') {
+                          // 全部：清空大类与事件筛选
+                          updateF({ selectedKeyTerms: [], selectedEventTags: [] });
+                        } else if (c) {
+                          addFilter('selectedKeyTerms', chip.value);
+                        } else {
+                          removeFilter('selectedKeyTerms', chip.value);
+                        }
+                      }}
+                      style={chipStyle(active)}
+                    >
+                      {chip.label}
+                      {cnt != null && <span style={{ opacity: 0.5, fontWeight: 400 }}> {cnt.toLocaleString()}</span>}
+                    </Tag.CheckableTag>
+                  );
+                })}
+              </div>
+            </div>
+            {/* 高频事件标签：折叠控制 */}
+            {!catCollapsed && eventTags.length > 0 && (
+              <div style={{ ...rowStyle, marginTop: 4 }}>
+                <Text type="secondary" style={labelStyle}>事件</Text>
+                <div style={{ ...chipsStyle, maxHeight: 100, overflowY: 'auto' }}>
+                  {eventTags.map((e) => {
+                    const active = f.selectedEventTags.includes(e.name);
+                    return (
+                      <Tag.CheckableTag
+                        key={`ev-${e.name}`}
+                        checked={active}
+                        onChange={(c) => {
+                          if (c) addFilter('selectedEventTags', e.name);
+                          else removeFilter('selectedEventTags', e.name);
+                        }}
+                        style={chipStyle(active)}
+                      >
+                        {e.name} <span style={{ opacity: 0.5, fontWeight: 400 }}>{e.count.toLocaleString()}</span>
+                      </Tag.CheckableTag>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            {/* 当前筛选标签 */}
+            {activeFilterCount > 0 && (
+              <div style={{ ...rowStyle, marginTop: 4 }}>
+                <Text type="secondary" style={labelStyle}>筛选</Text>
+                <div style={chipsStyle}>
+                  {renderChips()}
+                  <Button type="link" size="small" onClick={clearAllFilters} icon={<ClearOutlined />} style={{ padding: 0, fontSize: 12, height: 22 }}>清除</Button>
+                </div>
+              </div>
+            )}
+            {/* 右上角折叠按钮 */}
+            <Button
+              data-testid="news-category-toggle"
+              type="text"
+              size="small"
+              onClick={() => setCatCollapsed((v) => !v)}
+              style={{ position: 'absolute', top: 7, right: 10, height: 22, padding: '0 6px', fontSize: 12, color: '#64748b', display: 'inline-flex', alignItems: 'center', gap: 4 }}
             >
-              {chip.label}
-              {cnt != null && <span style={{ opacity: 0.5, fontWeight: 400 }}> ({cnt.toLocaleString()})</span>}
-            </Tag.CheckableTag>
-          );
-        })}
-        {/* 高频事件标签（词典大类之外，全部展示，含文章数） */}
-        {(stats?.top_events ?? [])
-          .filter((e) => !QUICK_EVENT_CHIPS.some((q) => q.value === e.name))
-          .map((e) => {
-            const active = f.selectedEventTags.includes(e.name);
-            return (
-              <Tag.CheckableTag
-                key={`ev-${e.name}`}
-                checked={active}
-                onChange={(c) => {
-                  if (c) addFilter('selectedEventTags', e.name);
-                  else removeFilter('selectedEventTags', e.name);
-                }}
-                style={{ fontSize: 12, padding: '2px 10px', borderRadius: 12, margin: 0, fontWeight: active ? 600 : 400 }}
-              >
-                {e.name} <span style={{ opacity: 0.5, fontWeight: 400 }}>({e.count.toLocaleString()})</span>
-              </Tag.CheckableTag>
-            );
-          })}
-        {/* 当前筛选标签：紧跟分类 Tab 之后 */}
-        {activeFilterCount > 0 && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', marginLeft: 4 }}>
-            <Text type="secondary" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>筛选:</Text>
-            {renderChips()}
-            <Button type="link" size="small" onClick={clearAllFilters} icon={<ClearOutlined />} style={{ padding: 0, fontSize: 12 }}>清除</Button>
+              <span style={{ width: 18, height: 18, borderRadius: '50%', border: '1px solid #cbd5e1', background: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 9, color: '#64748b', lineHeight: 1 }}>
+                {catCollapsed ? <DownOutlined /> : <UpOutlined />}
+              </span>
+              <span>{catCollapsed ? `展开标签${eventTags.length ? ` (${eventTags.length})` : ''}` : '收起'}</span>
+            </Button>
           </div>
-        )}
-      </div>
+        );
+      })()}
 
       {/* ===== Advanced filter panel (collapsible) ===== */}
       {f.advancedOpen && (
