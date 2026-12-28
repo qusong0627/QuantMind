@@ -840,7 +840,7 @@ export const NewsPanel: React.FC = () => {
                     : 'border-slate-200 bg-slate-100 font-medium text-slate-500 hover:text-slate-800'
                 }`}
               >
-                <span className={`inline-flex items-center text-[13px] ${f.strongOnly ? 'text-indigo-500' : 'text-slate-400'}`}>
+                <span className={`inline-flex items-center text-[12px] ${f.strongOnly ? 'text-indigo-500' : 'text-slate-400'}`}>
                   <FireOutlined />
                 </span>
                 强信号
@@ -891,7 +891,7 @@ export const NewsPanel: React.FC = () => {
                     : 'border-slate-200 bg-slate-100 font-medium text-slate-500 hover:text-slate-800'
                 }`}
               >
-                <span className={`inline-flex items-center text-[13px] ${activeFilterCount > 0 || f.advancedOpen ? 'text-indigo-500' : 'text-slate-400'}`}>
+                <span className={`inline-flex items-center text-[12px] ${activeFilterCount > 0 || f.advancedOpen ? 'text-indigo-500' : 'text-slate-400'}`}>
                   <FilterOutlined />
                 </span>
                 筛选{activeFilterCount > 0 ? `(${activeFilterCount})` : ''}
@@ -1333,7 +1333,7 @@ const PillSegmented: React.FC<{
   options: PillOption[];
   onChange: (value: string) => void;
 }> = ({ value, options, onChange }) => (
-  <div className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-slate-200 bg-slate-100 p-1">
+  <div className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-slate-200 bg-slate-100 p-[2px]">
     {options.map((o) => {
       const active = o.value === value;
       const iconClass = active ? (o.iconColor ? '' : 'text-indigo-500') : (o.iconColor ? '' : 'text-slate-400');
@@ -1343,7 +1343,7 @@ const PillSegmented: React.FC<{
           type="button"
           aria-pressed={active}
           onClick={() => onChange(o.value)}
-          className={`inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-100 ${
+          className={`inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-100 ${
             active
               ? `bg-white font-bold shadow-sm ${o.textColor ? '' : 'text-indigo-600'}`
               : 'font-medium text-slate-500 hover:text-slate-800'
@@ -1352,7 +1352,7 @@ const PillSegmented: React.FC<{
         >
           {o.icon && (
             <span
-              className={`inline-flex items-center text-[13px] ${iconClass}`}
+              className={`inline-flex items-center text-[12px] ${iconClass}`}
               style={o.iconColor ? { color: o.iconColor } : undefined}
             >
               {o.icon}
@@ -1382,7 +1382,7 @@ const NewsActionSwitch: React.FC<{ actions: SlideAction[] }> = ({ actions }) => 
   const activeKey = busyKey ?? hoverKey ?? actions[0]?.key;
   return (
     <div
-      className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-slate-200 bg-slate-100 p-1"
+      className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-slate-200 bg-slate-100 p-[2px]"
       onMouseLeave={() => setHoverKey(undefined)}
     >
       {actions.map((a) => {
@@ -1396,13 +1396,13 @@ const NewsActionSwitch: React.FC<{ actions: SlideAction[] }> = ({ actions }) => 
               onFocus={() => setHoverKey(a.key)}
               onBlur={() => setHoverKey((k) => (k === a.key ? undefined : k))}
               onClick={a.onClick}
-              className={`inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-100 ${
+              className={`inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-100 ${
                 active
                   ? 'bg-white font-bold text-indigo-600 shadow-sm'
                   : 'font-medium text-slate-500 hover:text-slate-800'
               }`}
             >
-              <span className={`inline-flex items-center text-[13px] ${active ? 'text-indigo-500' : 'text-slate-400'}`}>{a.icon}</span>
+              <span className={`inline-flex items-center text-[12px] ${active ? 'text-indigo-500' : 'text-slate-400'}`}>{a.icon}</span>
               {a.label}
             </button>
           </Tooltip>
