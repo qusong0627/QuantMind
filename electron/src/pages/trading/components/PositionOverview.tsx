@@ -396,9 +396,14 @@ const PositionOverview: React.FC<PositionOverviewProps> = ({ holdings, summary, 
 
             <div className={`${compact ? COMPACT_RIGHT_RATIO : FULL_RIGHT_RATIO} bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col`}>
                 <div className="px-5 py-2 border-b border-slate-200 flex items-center justify-between">
-                    <h3 className="text-base font-bold text-slate-800">
-                        {compact ? '持仓明细' : `持仓明细（按${SORT_LABELS[sortKey]}${sortDir === 'desc' ? '降序' : '升序'}）`}
-                    </h3>
+                    <div className="flex items-center gap-2 min-w-0">
+                        <h3 className="text-base font-bold text-slate-800 whitespace-nowrap">持仓明细</h3>
+                        {!compact && (
+                            <span className="px-2 py-0.5 rounded-full border border-slate-200 bg-slate-50 text-[11px] font-medium text-slate-500 whitespace-nowrap">
+                                （按{SORT_LABELS[sortKey]}{sortDir === 'desc' ? '降序' : '升序'}）
+                            </span>
+                        )}
+                    </div>
                     {!compact && (
                         <span className={`text-xs font-bold ${summary.dailyProfit == null ? 'text-slate-300' : summary.dailyProfit > 0 ? 'text-red-500' : summary.dailyProfit < 0 ? 'text-emerald-500' : 'text-slate-500'}`}>
                             当日{summary.dailyProfit == null ? '--' : `${summary.dailyProfit > 0 ? '+' : ''}${formatAmount(summary.dailyProfit)}`}
