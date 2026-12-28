@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { PieChart as PieChartIcon } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { ChevronDown, ChevronUp, ChevronsUpDown, PieChart as PieChartIcon } from 'lucide-react';
 import { PieChart as RechartsPieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 
 import { NormalizedHolding, PositionSummary } from '../utils/positionMetrics';
@@ -23,8 +23,24 @@ const formatAmount = (val: number) => {
     return `¥${val.toFixed(2)}`;
 };
 
+type SortKey = 'name' | 'shares' | 'cost' | 'current' | 'value' | 'profit' | 'dailyProfit' | 'profitPercent';
+type SortDir = 'asc' | 'desc';
+
+const SORT_LABELS: Record<SortKey, string> = {
+    name: '股票',
+    shares: '持仓数量',
+    cost: '成本价',
+    current: '现价',
+    value: '市值',
+    profit: '盈亏金额',
+    dailyProfit: '当日收益',
+    profitPercent: '盈亏比例',
+};
+
 const PositionOverview: React.FC<PositionOverviewProps> = ({ holdings, summary, variant = 'full', className }) => {
     const compact = variant === 'compact';
+    const [sortKey, setSortKey] = useState<SortKey>('value');
+    const [sortDir, setSortDir] = useState<SortDir>('desc');
 
     const totalAsset = summary.totalAsset;
     const cashValue = summary.cashValue;
@@ -40,8 +56,57 @@ const PositionOverview: React.FC<PositionOverviewProps> = ({ holdings, summary, 
         return data.filter(item => item.value >= 0);
     }, [cashValue, positionValue]);
 
-    // 持仓明细全部展示、纵向滚动浏览（不再分页）
-    const currentHoldings = holdings;
+    // 持仓明细全部展示、纵向滚动浏览（不再分页）；点击表头按列排序
+    const currentHoldings = useMemo(() => {
+        if (compact) return holdings;
+        const dir = sortDir === 'asc' ? 1 : -1;
+        const sorted = [...holdings];
+        sorted.sort((a, b) => {
+            if (sortKey === 'name') {
+                return dir * `${a.name || a.code}`.localeCompare(`${b.name || b.code}`, 'zh-Hans-CN');
+            }
+            const av = a[sortKey] as number | null | undefined;
+            const bv = b[sortKey] as number | null | undefined;
+            // 缺失值（如当日收益的昨收缺失）始终排在末尾
+            if (av == null && bv == null) return a.code.localeCompare(b.code);
+            if (av == null) return 1;
+            if (bv == null) return -1;
+            if (av === bv) return a.code.localeCompare(b.code);
+            return dir * (av - bv);
+        });
+        return sorted;
+    }, [holdings, sortKey, sortDir, compact]);
+
+    const toggleSort = (key: SortKey) => {
+        if (key === sortKey) {
+            setSortDir(prev => (prev === 'desc' ? 'asc' : 'desc'));
+        } else {
+            setSortKey(key);
+            setSortDir(key === 'name' ? 'asc' : 'desc');
+        }
+    };
+
+    const renderSortTh = (key: SortKey, label: string, title?: string) => {
+        const active = sortKey === key;
+        const Icon = !active ? ChevronsUpDown : sortDir === 'asc' ? ChevronUp : ChevronDown;
+        return (
+            <th className={`px-1.5 py-1.5 text-center text-sm font-semibold whitespace-nowrap ${active ? 'text-indigo-600' : 'text-slate-700'}`} title={title || `点击按${label}排序`}>
+                <button
+                    type="button"
+                    onClick={() => toggleSort(key)}
+                    aria-sort={active ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                    className="inline-flex w-full cursor-pointer select-none items-center justify-center gap-0.5 transition-colors hover:text-indigo-600 focus:outline-none"
+                >
+                    <span>{label}</span>
+                    <Icon
+                        size={12}
+                        strokeWidth={2.5}
+                        className={active ? 'shrink-0' : 'shrink-0 text-slate-300 transition-colors group-hover:text-indigo-400'}
+                    />
+                </button>
+            </th>
+        );
+    };
 
     const hasChartData = positionData.some(item => item.value > 0);
 
@@ -109,7 +174,9 @@ const PositionOverview: React.FC<PositionOverviewProps> = ({ holdings, summary, 
 
             <div className={`${compact ? COMPACT_RIGHT_RATIO : FULL_RIGHT_RATIO} bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col`}>
                 <div className="px-6 py-2 border-b border-slate-200 flex items-center justify-between">
-                    <h3 className="text-base font-bold text-slate-800">{compact ? '持仓明细' : '持仓明细（按市值排序）'}</h3>
+                    <h3 className="text-base font-bold text-slate-800">
+                        {compact ? '持仓明细' : `持仓明细（按${SORT_LABELS[sortKey]}${sortDir === 'desc' ? '降序' : '升序'}）`}
+                    </h3>
                     {!compact && (
                         <span className={`text-xs font-bold ${summary.dailyProfit == null ? 'text-slate-300' : summary.dailyProfit > 0 ? 'text-red-500' : summary.dailyProfit < 0 ? 'text-emerald-500' : 'text-slate-500'}`}>
                             当日{summary.dailyProfit == null ? '--' : `${summary.dailyProfit > 0 ? '+' : ''}${formatAmount(summary.dailyProfit)}`}
@@ -119,8 +186,8 @@ const PositionOverview: React.FC<PositionOverviewProps> = ({ holdings, summary, 
 
                 <div className="flex-1 overflow-y-auto overflow-x-auto custom-scrollbar pb-2">
                     {currentHoldings.length > 0 ? (
-                        <table className={`w-full table-fixed ${compact ? 'min-w-[520px]' : 'min-w-[700px] [&_td]:!py-[8px] [&_th]:!py-[8.5px]'}`}>
-                            <thead className="sticky top-0 bg-slate-100 border-b border-slate-200">
+                        <table className={`w-full table-fixed border-separate border-spacing-0 ${compact ? 'min-w-[520px]' : 'min-w-[700px] [&_td]:!py-[8px] [&_th]:!py-[8.5px]'}`}>
+                            <thead className="sticky top-0 z-20 bg-slate-100 [&_th]:bg-slate-100 [&_th]:border-b [&_th]:border-slate-200 [&_th]:align-middle [&_th]:leading-tight">
                                 <tr>
                                     {compact ? (
                                         <>
@@ -131,14 +198,14 @@ const PositionOverview: React.FC<PositionOverviewProps> = ({ holdings, summary, 
                                         </>
                                     ) : (
                                         <>
-                                            <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">股票</th>
-                                            <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">持仓数量</th>
-                                            <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">成本价</th>
-                                            <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">现价</th>
-                                            <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">持仓市值</th>
-                                            <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">盈亏金额</th>
-                                            <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap" title="当日收益=(现价-昨收)×股数，昨收与现价同源自Redis快照">当日收益</th>
-                                            <th className="px-1.5 py-1.5 text-center text-sm font-semibold text-slate-700 whitespace-nowrap">盈亏比例</th>
+                                            {renderSortTh('name', '股票')}
+                                            {renderSortTh('shares', '持仓数量')}
+                                            {renderSortTh('cost', '成本价')}
+                                            {renderSortTh('current', '现价')}
+                                            {renderSortTh('value', '持仓市值')}
+                                            {renderSortTh('profit', '盈亏金额')}
+                                            {renderSortTh('dailyProfit', '当日收益', '当日收益=(现价-昨收)×股数，昨收与现价同源自Redis快照；点击按当日收益排序')}
+                                            {renderSortTh('profitPercent', '盈亏比例')}
                                         </>
                                     )}
                                 </tr>
