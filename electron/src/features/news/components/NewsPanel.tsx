@@ -23,7 +23,6 @@ import {
   List,
   Modal,
   Pagination,
-  Segmented,
   Select,
   Spin,
   Tag,
@@ -799,45 +798,56 @@ export const NewsPanel: React.FC = () => {
               />
             </div>
           </div>
-          {/* Row 2: filters — always aligned */}
+          {/* Row 2: filters — 系统 UI 胶囊分组（与页签/顶部操作条同款） */}
           <div className="news-toolbar-row news-toolbar-filters">
-            <Segmented
-              size="small"
+            <PillSegmented
               value={f.feedMode}
               onChange={(v) => updateF({ feedMode: v as FeedMode })}
               options={[
-                { label: <span><GlobalOutlined /> 全部</span>, value: 'all' },
-                { label: <span><ThunderboltOutlined /> 事件</span>, value: 'events' },
-                { label: <span><StarFilled style={{ color: '#fbbf24', fontSize: 12 }} /> 收藏</span>, value: 'starred' },
+                { value: 'all', label: '全部', icon: <GlobalOutlined /> },
+                { value: 'events', label: '事件', icon: <ThunderboltOutlined /> },
+                { value: 'starred', label: '收藏', icon: <StarFilled />, iconColor: '#fbbf24' },
               ]}
             />
             <Input
               allowClear
-              size="small"
+              className="news-filter-search"
               prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
               placeholder="搜索标题/内容/股票/标签..."
               value={f.keyword}
               onChange={(e) => updateF({ keyword: e.target.value })}
               style={{ width: 220 }}
             />
-            <Segmented
-              size="small"
+            <PillSegmented
               value={f.sentiment}
               onChange={(v) => updateF({ sentiment: v as SentimentFilter })}
               options={[
-                { label: '全部', value: 'any' },
-                { label: <span style={{ color: COLOR_BULLISH }}>利好</span>, value: 'bullish' },
-                { label: <span style={{ color: COLOR_BEARISH }}>利空</span>, value: 'bearish' },
-                { label: <span style={{ color: COLOR_NEUTRAL }}>中性</span>, value: 'neutral' },
+                { value: 'any', label: '全部' },
+                { value: 'bullish', label: '利好', textColor: COLOR_BULLISH },
+                { value: 'bearish', label: '利空', textColor: COLOR_BEARISH },
+                { value: 'neutral', label: '中性', textColor: COLOR_NEUTRAL },
               ]}
             />
             <Tooltip title="仅显示强信号 (|情感分|>=0.5)">
-              <Button size="small" type={f.strongOnly ? 'primary' : 'default'} danger={f.strongOnly}
-                icon={<FireOutlined />} onClick={() => updateF({ strongOnly: !f.strongOnly })}>强信号</Button>
+              <button
+                type="button"
+                data-action="strong"
+                aria-pressed={f.strongOnly}
+                onClick={() => updateF({ strongOnly: !f.strongOnly })}
+                className={`news-pill-toggle inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-100 ${
+                  f.strongOnly
+                    ? 'border-indigo-200 bg-white font-bold text-indigo-600 shadow-sm'
+                    : 'border-slate-200 bg-slate-100 font-medium text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <span className={`inline-flex items-center text-[13px] ${f.strongOnly ? 'text-indigo-500' : 'text-slate-400'}`}>
+                  <FireOutlined />
+                </span>
+                强信号
+              </button>
             </Tooltip>
             <div style={{ flex: 1 }} />
-            <Segmented
-              size="small"
+            <PillSegmented
               value={f.datePreset}
               onChange={(v) => {
                 const today = dayjs().endOf('day');
@@ -855,27 +865,37 @@ export const NewsPanel: React.FC = () => {
                 });
               }}
               options={[
-                { label: '不限', value: 'all' },
-                { label: '今日', value: '1d' },
-                { label: '近3日', value: '3d' },
-                { label: '近7日', value: '7d' },
-                { label: '近30日', value: '30d' },
+                { value: 'all', label: '不限' },
+                { value: '1d', label: '今日' },
+                { value: '3d', label: '近3日' },
+                { value: '7d', label: '近7日' },
+                { value: '30d', label: '近30日' },
               ]}
             />
             <Select
-              size="small"
+              className="news-sort-select"
               value={f.sort}
               onChange={(v) => updateF({ sort: v as SortMode })}
               options={SORT_OPTIONS.map((o) => ({ value: o.value, label: o.label as any }))}
-              style={{ width: 130 }}
+              style={{ width: 140 }}
             />
             <Tooltip title={`高级筛选${activeFilterCount > 0 ? ` (${activeFilterCount} 项激活)` : ''}`}>
-              <Button size="small" icon={<FilterOutlined />}
-                type={activeFilterCount > 0 ? 'primary' : 'default'}
-                ghost={activeFilterCount > 0}
-                onClick={() => updateF({ advancedOpen: !f.advancedOpen })}>
+              <button
+                type="button"
+                data-action="advanced"
+                aria-pressed={activeFilterCount > 0}
+                onClick={() => updateF({ advancedOpen: !f.advancedOpen })}
+                className={`news-pill-toggle inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-100 ${
+                  activeFilterCount > 0 || f.advancedOpen
+                    ? 'border-indigo-200 bg-white font-bold text-indigo-600 shadow-sm'
+                    : 'border-slate-200 bg-slate-100 font-medium text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <span className={`inline-flex items-center text-[13px] ${activeFilterCount > 0 || f.advancedOpen ? 'text-indigo-500' : 'text-slate-400'}`}>
+                  <FilterOutlined />
+                </span>
                 筛选{activeFilterCount > 0 ? `(${activeFilterCount})` : ''}
-              </Button>
+              </button>
             </Tooltip>
           </div>
         </div>
@@ -1296,6 +1316,54 @@ function highlightText(text: string, enrichment: any): React.ReactNode {
   }
   return parts;
 }
+
+// —— 筛选行胶囊分段控件：与决策中心页签、顶部操作条同一套系统 UI 风格 ——
+type PillOption = {
+  value: string;
+  label: React.ReactNode;
+  icon?: React.ReactNode;
+  /** 图标固定色（如收藏星标），不随选中态变化 */
+  iconColor?: string;
+  /** 文字语义色（如利好/利空），选中时仍保留该色，仅加粗 + 白色选中块 */
+  textColor?: string;
+};
+
+const PillSegmented: React.FC<{
+  value: string;
+  options: PillOption[];
+  onChange: (value: string) => void;
+}> = ({ value, options, onChange }) => (
+  <div className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-slate-200 bg-slate-100 p-1">
+    {options.map((o) => {
+      const active = o.value === value;
+      const iconClass = active ? (o.iconColor ? '' : 'text-indigo-500') : (o.iconColor ? '' : 'text-slate-400');
+      return (
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={active}
+          onClick={() => onChange(o.value)}
+          className={`inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-100 ${
+            active
+              ? `bg-white font-bold shadow-sm ${o.textColor ? '' : 'text-indigo-600'}`
+              : 'font-medium text-slate-500 hover:text-slate-800'
+          }`}
+          style={active && o.textColor ? { color: o.textColor } : undefined}
+        >
+          {o.icon && (
+            <span
+              className={`inline-flex items-center text-[13px] ${iconClass}`}
+              style={o.iconColor ? { color: o.iconColor } : undefined}
+            >
+              {o.icon}
+            </span>
+          )}
+          {o.label}
+        </button>
+      );
+    })}
+  </div>
+);
 
 // —— 顶部操作条：与决策中心页签同一套胶囊分段按钮（浅灰轨道 + 白色选中块 + 靛蓝图标/文字） ——
 // 白色选中块跟随悬停项切换；执行中固定停留在当前操作项上，直到操作结束

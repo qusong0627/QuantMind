@@ -73,6 +73,70 @@
   margin-left: 2px;
 }
 
+/* —— 筛选行：系统 UI 胶囊控件（搜索框 / 排序下拉与胶囊分组同高 28px） —— */
+.news-filter-search.ant-input-affix-wrapper {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 9999px;
+  border-color: #e2e8f0;
+  background: #f8fafc;
+  box-shadow: none;
+}
+.news-filter-search.ant-input-affix-wrapper:hover {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+}
+.news-filter-search.ant-input-affix-wrapper-focused {
+  border-color: #a5b4fc;
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.12);
+  background: #ffffff;
+}
+.news-filter-search .ant-input {
+  font-size: 12px;
+  background: transparent;
+  color: #334155;
+}
+.news-filter-search .ant-input::placeholder {
+  color: #94a3b8;
+}
+.news-filter-search .ant-input-prefix {
+  margin-inline-end: 6px;
+  font-size: 12px;
+}
+.news-sort-select.ant-select-single {
+  height: 28px;
+}
+.news-sort-select .ant-select-selector {
+  height: 28px !important;
+  padding: 0 11px !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 9999px !important;
+  background: #f1f5f9 !important;
+  box-shadow: none !important;
+  font-size: 12px !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.news-sort-select.ant-select:hover .ant-select-selector {
+  border-color: #cbd5e1 !important;
+}
+.news-sort-select.ant-select-focused .ant-select-selector,
+.news-sort-select.ant-select-open .ant-select-selector {
+  border-color: #a5b4fc !important;
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.12) !important;
+  background: #ffffff !important;
+}
+.news-sort-select .ant-select-selection-item {
+  line-height: 26px !important;
+  font-size: 12px !important;
+  padding-inline-end: 18px !important;
+  color: #475569;
+}
+.news-sort-select .ant-select-arrow {
+  inset-inline-end: 10px;
+  font-size: 10px;
+  color: #94a3b8;
+}
+
 /* —— Advanced filter panel —— */
 .news-advanced-panel {
   padding: 12px 20px;
