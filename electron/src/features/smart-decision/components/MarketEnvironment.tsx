@@ -275,7 +275,7 @@ export const MarketEnvironment: React.FC<MarketEnvironmentProps> = ({ regime, br
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
                         {regime.realtime && (
-                            <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 text-[11px] font-bold text-indigo-700" title={`盘中实时：指数取东方财富 ${regime.indexName || regime.indexCode} 实时行情，宽度为全市场实时快照`}>
+                            <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 text-[11px] font-bold text-indigo-700" title={`盘中实时：指数取腾讯财经 ${regime.indexName || regime.indexCode} 实时行情（与首页同源），宽度为全市场实时快照`}>
                                 <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />盘中实时{regime.indexName ? ` · ${regime.indexName}` : ''}
                             </span>
                         )}
@@ -353,6 +353,36 @@ export const MarketEnvironment: React.FC<MarketEnvironmentProps> = ({ regime, br
                                         </div>
                                     ))}
                                 </div>
+                                {breadth.medianChangePct !== undefined && (
+                                    <div className="mt-2.5 grid grid-cols-4 gap-2">
+                                        <div className="min-w-0 rounded-lg border border-slate-100 bg-white px-2 py-2 text-center">
+                                            <div className="truncate text-[10px] font-medium text-slate-500">涨跌中位数</div>
+                                            <div className={`mt-1 truncate font-mono sd-mono text-xs font-bold ${breadth.medianChangePct > 0 ? 'text-red-600' : breadth.medianChangePct < 0 ? 'text-emerald-600' : 'text-slate-600'}`}>
+                                                {breadth.medianChangePct > 0 ? '+' : ''}{breadth.medianChangePct.toFixed(2)}%
+                                            </div>
+                                        </div>
+                                        <div className="min-w-0 rounded-lg border border-slate-100 bg-white px-2 py-2 text-center" title="涨幅≥5% 家数 / 跌幅≥5% 家数">
+                                            <div className="truncate text-[10px] font-medium text-slate-500">大涨 / 大跌</div>
+                                            <div className="mt-1 truncate font-mono sd-mono text-xs font-bold text-slate-700">
+                                                <span className="text-red-600">{breadth.up5PctCount ?? 0}</span>
+                                                <span className="mx-0.5 text-slate-300">/</span>
+                                                <span className="text-emerald-600">{breadth.down5PctCount ?? 0}</span>
+                                            </div>
+                                        </div>
+                                        <div className="min-w-0 rounded-lg border border-slate-100 bg-white px-2 py-2 text-center">
+                                            <div className="truncate text-[10px] font-medium text-slate-500">涨额占比</div>
+                                            <div className={`mt-1 truncate font-mono sd-mono text-xs font-bold ${(breadth.amountUpRatio ?? 50) < 45 ? 'text-amber-700' : 'text-slate-700'}`}>
+                                                {(breadth.amountUpRatio ?? 0).toFixed(1)}%
+                                            </div>
+                                        </div>
+                                        <div className="min-w-0 rounded-lg border border-slate-100 bg-white px-2 py-2 text-center">
+                                            <div className="truncate text-[10px] font-medium text-slate-500">大额股上涨</div>
+                                            <div className={`mt-1 truncate font-mono sd-mono text-xs font-bold ${(breadth.largeAmountUpRatio ?? 50) < 45 ? 'text-amber-700' : 'text-slate-700'}`}>
+                                                {(breadth.largeAmountUpRatio ?? 0).toFixed(1)}%
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
                                 <div className="mt-3 flex flex-wrap items-center gap-1.5">
                                     {regime.overlayFlags.length > 0 ? regime.overlayFlags.map((flag) => (
                                         <span key={flag} className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">

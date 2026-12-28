@@ -4,8 +4,9 @@
 全市场快照，包含 A 股，但没有指数本身。本模块：
 
 - 用全市场快照实时统计市场宽度（上涨/下跌/涨跌停/炸板率/成交额）；
-- 用东方财富 push2 指数实时行情直接取指数盘中点位（沪深300、中证500 等），
-  不再用跟踪 ETF 代理合成。
+- 用腾讯财经指数实时行情（qt.gtimg.cn，与首页 A 股概览同源）取指数盘中
+  点位与成交额（沪深300、中证500 等），不再用跟踪 ETF 代理合成，也不另接
+  第二套外部指数源。
 
 数据只在行情新鲜（<= max_age_sec，默认 300s）且日期为当天时才返回，
 否则返回 None，由调用方回退到日线收盘口径。
@@ -27,11 +28,11 @@ _CN_TZ = timezone(timedelta(hours=8))
 _SNAPSHOT_PREFIX = "market:snapshot:"
 _SYMBOL_RE = re.compile(r"^(\d{6})\.(SH|SZ|BJ)$")
 
-# 指数实时行情：东方财富 push2
-_EM_INDEX_URL = "https://push2.eastmoney.com/api/qt/ulist.np/get"
-_EM_HEADERS = {
+# 指数实时行情：腾讯财经（与首页 A 股概览同源）
+_TENCENT_INDEX_URL = "https://qt.gtimg.cn/q={code}"
+_TENCENT_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-    "Referer": "https://quote.eastmoney.com/",
+    "Referer": "https://finance.qq.com/",
 }
 _INDEX_CACHE_TTL_SEC = 5.0
 _INDEX_CACHE: dict[str, tuple[float, dict[str, Any] | None]] = {}
@@ -212,60 +213,66 @@ def _fmt_quote_time(ts: int) -> str:
     return datetime.fromtimestamp(ts, tz=_CN_TZ).strftime("%Y-%m-%d %H:%M:%S")
 
 
-def _eastmoney_secid(symbol: str) -> str | None:
-    """A 股指数代码 -> 东财 secid（沪市 1.xxxxxx，深市 0.xxxxxx）。"""
+def _tencent_index_code(symbol: str) -> str | None:
+    """A 股指数代码 -> 腾讯行情代码（000300.SH -> sh000300）。"""
     m = _SYMBOL_RE.match(symbol)
     if not m:
         return None
     code, market = m.group(1), m.group(2)
     if market == "SH":
-        return f"1.{code}"
+        return f"sh{code}"
     if market == "SZ":
-        return f"0.{code}"
+        return f"sz{code}"
     return None
 
 
-def _fetch_eastmoney_index(secid: str) -> dict[str, Any] | None:
-    """同步请求东方财富指数实时行情（在线程池中执行）。"""
+def _fetch_tencent_index(code: str) -> dict[str, Any] | None:
+    """同步请求腾讯财经指数实时行情（在线程池中执行）。
+
+    字段（~ 分隔）：1 名称 / 3 现价 / 4 昨收 / 5 今开 / 30 行情时间
+    / 32 涨跌幅% / 33 最高 / 34 最低 / 37 成交额（万元）。
+    """
     import requests
 
     resp = requests.get(
-        _EM_INDEX_URL,
-        params={
-            "secids": secid,
-            "fields": "f2,f3,f4,f12,f13,f14,f18,f124",
-            "fltt": "2",
-            "invt": "2",
-        },
-        headers=_EM_HEADERS,
+        _TENCENT_INDEX_URL.format(code=code),
+        headers=_TENCENT_HEADERS,
         timeout=4,
     )
     resp.raise_for_status()
-    payload = resp.json() or {}
-    diff = (payload.get("data") or {}).get("diff") or []
-    if not isinstance(diff, list) or not diff:
+    text = resp.content.decode("gb18030", errors="ignore")
+    m = re.search(r'v_' + re.escape(code) + r'="([^"]+)"', text)
+    if not m:
         return None
-    row = diff[0] or {}
-    price = _f(row.get("f2"))
-    pre_close = _f(row.get("f18"))
-    ts = int(_f(row.get("f124")))
-    if price <= 0 or pre_close <= 0 or ts <= 0:
+    fields = m.group(1).split("~")
+    if len(fields) <= 37:
         return None
+    price = _f(fields[3])
+    pre_close = _f(fields[4])
+    stamp = str(fields[30] or "").strip()
+    if price <= 0 or pre_close <= 0 or len(stamp) < 14 or not stamp[:14].isdigit():
+        return None
+    quote_ts = int(
+        datetime.strptime(stamp[:14], "%Y%m%d%H%M%S").replace(tzinfo=_CN_TZ).timestamp()
+    )
     return {
+        "name": str(fields[1] or ""),
         "price": price,
         "pre_close": pre_close,
+        "open": _f(fields[5]),
+        "high": _f(fields[33]),
+        "low": _f(fields[34]),
         "pct": price / pre_close - 1.0,
-        "quote_ts": ts,
-        "name": str(row.get("f14") or ""),
-        "code": str(row.get("f12") or ""),
+        "amount_wan": _f(fields[37]),
+        "quote_ts": quote_ts,
     }
 
 
 async def load_realtime_index(index_code: str) -> dict[str, Any] | None:
-    """取指数本身的盘中实时行情（东方财富指数快照，非 ETF 代理）。"""
+    """取指数本身的盘中实时行情（腾讯财经，与首页 A 股概览同源）。"""
     symbol = str(index_code or "").strip().upper()
-    secid = _eastmoney_secid(symbol)
-    if not secid:
+    code = _tencent_index_code(symbol)
+    if not code:
         return None
     now_ts = time.time()
     cached = _INDEX_CACHE.get(symbol)
@@ -273,7 +280,7 @@ async def load_realtime_index(index_code: str) -> dict[str, Any] | None:
         raw = cached[1]
     else:
         try:
-            raw = await asyncio.to_thread(_fetch_eastmoney_index, secid)
+            raw = await asyncio.to_thread(_fetch_tencent_index, code)
         except Exception as exc:  # noqa: BLE001
             logger.warning("realtime index fetch failed (%s): %s", symbol, exc)
             raw = None
@@ -298,18 +305,30 @@ async def load_realtime_index(index_code: str) -> dict[str, Any] | None:
         "name": raw["name"],
         "price": float(raw["price"]),
         "pre_close": float(raw["pre_close"]),
+        "open": float(raw.get("open") or 0.0),
+        "high": float(raw.get("high") or 0.0),
+        "low": float(raw.get("low") or 0.0),
         "pct": float(raw["pct"]),
+        "amount_yi": round(float(raw.get("amount_wan") or 0.0) / 10000.0, 1),
         "as_of": as_of,
         "quote_ts": ts,
         "quote_time": _fmt_quote_time(ts),
-        "source": "eastmoney_index",
+        "source": "tencent_index",
     }
 
 
 async def load_realtime_breadth(
     st_symbols: frozenset[str] | None = None,
 ) -> dict[str, Any] | None:
-    """基于全市场实时快照统计盘中市场宽度。"""
+    """基于全市场实时快照统计盘中市场宽度。
+
+    除涨跌家数 / 涨跌停 / 炸板率 / 成交额外，补充：
+    - 涨跌幅分布（±2% / ±5% 分档家数）与涨跌中位数；
+    - 成交额加权上涨占比（上涨股成交额 / 涨跌股总成交额）；
+    - 大成交额股（成交额前 20%）上涨占比。
+    同时输出与日线宽度快照同名的规范字段（advance / decline / limit_down /
+    broken_ratio_pct 等），供环境档位的宽度降档规则直接使用。
+    """
     try:
         from backend.shared.quote_redis_config import sim_redis_quote_max_age_sec
 
@@ -328,16 +347,37 @@ async def load_realtime_breadth(
 
     advance = decline = flat = limit_up = limit_down = touched_up = broken = 0
     amount_total = 0.0
+    up_amount = 0.0
+    down_amount = 0.0
+    up_2pct = down_2pct = up_5pct = down_5pct = up_7pct = down_7pct = 0
+    pcts: list[float] = []
+    weighted: list[tuple[float, float]] = []
     for sym, now, pre, high, amount, _ts in rows:
         ok, code = _is_a_share(sym)
         if not ok:
             continue
         amount_total += amount
         pct_change = (now / pre - 1.0) * 100.0
+        pcts.append(pct_change)
+        weighted.append((amount, pct_change))
         if pct_change > 0:
             advance += 1
+            up_amount += amount
+            if pct_change >= 2.0:
+                up_2pct += 1
+            if pct_change >= 5.0:
+                up_5pct += 1
+            if pct_change >= 7.0:
+                up_7pct += 1
         elif pct_change < 0:
             decline += 1
+            down_amount += amount
+            if pct_change <= -2.0:
+                down_2pct += 1
+            if pct_change <= -5.0:
+                down_5pct += 1
+            if pct_change <= -7.0:
+                down_7pct += 1
         else:
             flat += 1
         lim = _limit_pct(sym, code, False)
@@ -359,6 +399,16 @@ async def load_realtime_breadth(
     total = advance + decline + flat
     if total <= 0:
         return None
+    ordered = sorted(pcts)
+    mid = len(ordered) // 2
+    median_pct = ordered[mid] if len(ordered) % 2 else (ordered[mid - 1] + ordered[mid]) / 2.0
+    traded = up_amount + down_amount
+    amount_up_ratio = round(up_amount / traded * 100.0, 1) if traded > 0 else 0.0
+    weighted.sort(key=lambda item: item[0], reverse=True)
+    large_n = max(1, int(len(weighted) * 0.2))
+    large = weighted[:large_n]
+    large_up = sum(1 for _amt, pct in large if pct > 0)
+    large_amount_up_ratio = round(large_up / len(large) * 100.0, 1) if large else 0.0
     profit_effect = round(advance / total * 100.0, 1)
     broken_ratio = round(broken / touched_up * 100.0, 1) if touched_up > 0 else 0.0
     return {
@@ -376,6 +426,30 @@ async def load_realtime_breadth(
         "realtime": True,
         "quote_time": _fmt_quote_time(max_ts),
         "source": "redis_realtime",
+        # 涨幅分布与中位数
+        "median_change_pct": round(median_pct, 2),
+        "up_2pct_count": up_2pct,
+        "down_2pct_count": down_2pct,
+        "up_5pct_count": up_5pct,
+        "down_5pct_count": down_5pct,
+        "up_7pct_count": up_7pct,
+        "down_7pct_count": down_7pct,
+        # 成交额加权广度（资金强度代理）
+        "up_amount_yi": round(up_amount / 1e8, 1),
+        "down_amount_yi": round(down_amount / 1e8, 1),
+        "amount_up_ratio": amount_up_ratio,
+        "large_amount_count": len(large),
+        "large_amount_up_count": large_up,
+        "large_amount_up_ratio": large_amount_up_ratio,
+        # 与日线宽度快照同名的规范字段（供环境档位宽度规则直接消费）
+        "advance": advance,
+        "decline": decline,
+        "flat": flat,
+        "limit_up": limit_up,
+        "limit_down": limit_down,
+        "turnover_yi": round(amount_total / 1e8, 1),
+        "broken_ratio_pct": broken_ratio,
+        "profit_effect_pct": profit_effect,
     }
 
 

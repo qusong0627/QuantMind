@@ -163,5 +163,10 @@ export async function fetchLatestBreadth(realtime = false): Promise<BreadthSnaps
         profitEffectPct: num(body.profit_effect, 0),
         realtime: body.realtime === true,
         quoteTime: String(body.quote_time || ''),
+        medianChangePct: body.median_change_pct !== undefined ? num(body.median_change_pct, 0) : undefined,
+        up5PctCount: body.up_5pct_count !== undefined ? num(body.up_5pct_count, 0) : undefined,
+        down5PctCount: body.down_5pct_count !== undefined ? num(body.down_5pct_count, 0) : undefined,
+        amountUpRatio: body.amount_up_ratio !== undefined ? num(body.amount_up_ratio, 0) : undefined,
+        largeAmountUpRatio: body.large_amount_up_ratio !== undefined ? num(body.large_amount_up_ratio, 0) : undefined,
     };
 }

@@ -405,7 +405,7 @@ async def get_kline_by_path(
 async def get_index_kline(
     symbol: str = Query("000001.SH", description="指数代码，缺省上证指数"),
     days: int = Query(120, ge=20, le=500),
-    realtime: bool = Query(False, description="true 时盘中拼接指数实时行情（东方财富）"),
+    realtime: bool = Query(False, description="true 时盘中拼接指数实时行情（腾讯财经，与首页同源）"),
     current_user: dict = Depends(get_current_user),
 ):
     """上证指数(000001.SH) 日线 + MA20，用于 K 线图大盘趋势叠加。

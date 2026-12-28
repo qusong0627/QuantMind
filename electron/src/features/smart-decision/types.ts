@@ -64,6 +64,12 @@ export interface BreadthSnapshot {
     profitEffectPct: number;
     realtime?: boolean;
     quoteTime?: string;
+    // 盘中结构细项（仅实时快照提供）
+    medianChangePct?: number;
+    up5PctCount?: number;
+    down5PctCount?: number;
+    amountUpRatio?: number;
+    largeAmountUpRatio?: number;
 }
 
 export interface IndexSeries {
