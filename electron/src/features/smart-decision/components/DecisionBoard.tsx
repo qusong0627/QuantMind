@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Drawer } from 'antd';
-import { ChevronRight, Info, Loader2, ShieldCheck } from 'lucide-react';
+import { ChevronRight, Loader2, ShieldCheck } from 'lucide-react';
 import type { JudgedOrder, PlanEvaluation } from '../types';
 import { fmtMoney } from '../policy';
 import { CheckTag, TAG, TAG_MUTED, fmtPct } from './ui';
@@ -11,8 +11,6 @@ interface DecisionBoardProps {
     evaluation: PlanEvaluation | null;
     loading: boolean;
     planNotice?: string | null;
-    planNoticeAt?: string | null;
-    contextLabel?: string;
     selectedKey: string | null;
     onSelect: (key: string) => void;
     filter: StatusFilter;
@@ -133,7 +131,7 @@ const OrderDetail: React.FC<{ order: JudgedOrder | null }> = ({ order }) => {
 };
 
 /** 策略候选工作区：委托明细卡 + 常驻风控明细卡（窄屏改为抽屉） */
-export const DecisionBoard: React.FC<DecisionBoardProps> = ({ evaluation, loading, planNotice = null, planNoticeAt = null, contextLabel = '', selectedKey, onSelect, filter }) => {
+export const DecisionBoard: React.FC<DecisionBoardProps> = ({ evaluation, loading, planNotice = null, selectedKey, onSelect, filter }) => {
     const previewHash = evaluation?.previewHash;
     const [wide, setWide] = useState<boolean>(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 1536px)').matches);
     const [drawerKey, setDrawerKey] = useState<string | null>(null);
@@ -184,20 +182,6 @@ export const DecisionBoard: React.FC<DecisionBoardProps> = ({ evaluation, loadin
                     {!evaluation && (
                         <div className="flex flex-1 items-center justify-center gap-2 text-xs text-slate-400">
                             {loading ? (<><Loader2 size={14} className="animate-spin text-indigo-500" />正在生成预案…</>) : (planNotice || '暂无预案结果')}
-                        </div>
-                    )}
-                    {planNotice && evaluation && (
-                        <div className="mb-2.5 flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">
-                            <span className="inline-flex items-center gap-1 font-bold">
-                                <Info size={13} className="shrink-0 text-amber-600" />
-                                历史快照
-                            </span>
-                            <span className="text-amber-700">
-                                当前评估无可执行调仓（{planNotice}）；以下为 {planNoticeAt ? new Date(planNoticeAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : '上次'} 决策委托，非本次推理结果
-                            </span>
-                            {contextLabel && (
-                                <span className="ml-auto truncate font-mono text-[10px] text-amber-600/80" title={contextLabel}>{contextLabel}</span>
-                            )}
                         </div>
                     )}
                     {evaluation && orders.length === 0 && (
