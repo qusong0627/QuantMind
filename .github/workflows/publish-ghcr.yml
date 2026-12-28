@@ -1,6 +1,6 @@
 name: Publish OSS image to GHCR
 
-# 只手动触发：本仓库真相源是 Gitea（quantmindai.cn），GitHub 只是镜像。
+# 只手动触发：本仓库真相源是 Gitea（git.quantmindai.cn），GitHub 只是镜像。
 # 若挂 push 触发，镜像同步本身就会反复触发重建，白耗 Actions 额度。
 on:
   workflow_dispatch:

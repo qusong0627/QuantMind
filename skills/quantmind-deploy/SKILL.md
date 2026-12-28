@@ -120,7 +120,7 @@ QuantMind 单机 Docker Compose 部署（`docker-compose.yml`），当前服务�
 
 ```bash
 # 检查 DNS + 各仓库连通性（任一失败先解决再部署）
-curl -fsSL --connect-timeout 5 https://quantmindai.cn/gitea >/dev/null && echo "gitea OK" || echo "gitea FAIL"
+curl -fsSL --connect-timeout 5 https://git.quantmindai.cn >/dev/null && echo "gitea OK" || echo "gitea FAIL"
 curl -fsSL --connect-timeout 5 https://registry.npmmirror.com >/dev/null && echo "npm OK" || echo "npm FAIL"
 curl -fsSL --connect-timeout 5 https://pypi.org >/dev/null && echo "pypi OK" || echo "pypi FAIL"
 docker info >/dev/null 2>&1 && echo "docker OK" || echo "docker 未安装（部署脚本会装）"
@@ -159,7 +159,7 @@ sudo cp -r /opt/quantmind/data /opt/quantmind/data.bak.$(date +%Y%m%d)
 ```bash
 # 完整一键部署：从 CDN 下载完整业务数据/模型/Qlib 数据 + 镜像包，恢复后开箱即用
 # 上游主源为 Gitea（Gitee / GitHub 为镜像，也可替换为镜像 raw 地址）
-curl -fsSL https://quantmindai.cn/gitea/qusong0627/QuantMInd/raw/branch/master/deploy/full-deploy.sh | sudo bash
+curl -fsSL https://git.quantmindai.cn/qusong0627/QuantMInd/raw/branch/master/deploy/full-deploy.sh | sudo bash
 
 # 自定义 CDN / 分支 / 镜像加速
 sudo QUANTMIND_OFFLINE_BASE_URL='https://cdn.example.com/quantmind-offline' \
@@ -186,7 +186,7 @@ sudo QUANTMIND_OFFLINE_BASE_URL='https://cdn.example.com/quantmind-offline' \
 ## 4. 手动部署（源码）
 
 ```bash
-sudo git clone https://quantmindai.cn/gitea/qusong0627/QuantMInd.git /opt/quantmind
+sudo git clone https://git.quantmindai.cn/qusong0627/QuantMInd.git /opt/quantmind
 cd /opt/quantmind
 # 编写 .env：DB_PASSWORD / SECRET_KEY / JWT_SECRET_KEY / STORAGE_MODE=local（见 docs/部署指南.md）
 sudo docker compose build quantmind

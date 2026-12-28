@@ -5,7 +5,7 @@
 #      deploy/autodl/setup-autodl-native.sh（免 Docker 的 native_python 节点）。
 #
 # 用法（AutoDL 实例上，保留 stdin 以便交互）：
-#   bash -c "$(curl -fsSL https://quantmindai.cn/gitea/qusong0627/QuantMind/raw/branch/master/deploy/autodl/quick-setup.sh)"
+#   bash -c "$(curl -fsSL https://git.quantmindai.cn/qusong0627/QuantMind/raw/branch/master/deploy/autodl/quick-setup.sh)"
 #
 # 非交互（CI / 管道执行，需带齐环境变量）：
 #   QUANTDB_API_KEY=qdb_xxx AUTO_DL=yes bash quick-setup.sh
@@ -25,7 +25,7 @@
 set -Eeuo pipefail
 
 REF="${QUANTMIND_REF:-master}"
-RAW_BASE="${QUANTMIND_RAW_BASE:-https://quantmindai.cn/gitea/qusong0627/QuantMind/raw/branch}"
+RAW_BASE="${QUANTMIND_RAW_BASE:-https://git.quantmindai.cn/qusong0627/QuantMind/raw/branch}"
 SCRIPT_REL="deploy/autodl/setup-autodl-native.sh"
 URL="${QUANTMIND_SETUP_URL:-${RAW_BASE%/}/${REF}/${SCRIPT_REL}}"
 

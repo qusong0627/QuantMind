@@ -85,7 +85,7 @@
 从 CDN 下载**完整预构建镜像 + 业务数据 + 预训练模型 + Qlib 数据 + PostgreSQL 初始化备份**，校验后一次性恢复，部署完即可登录体验：
 
 ```bash
-curl -fsSL https://quantmindai.cn/gitea/qusong0627/QuantMInd/raw/branch/master/deploy/full-deploy.sh | sudo bash
+curl -fsSL https://git.quantmindai.cn/qusong0627/QuantMInd/raw/branch/master/deploy/full-deploy.sh | sudo bash
 ```
 
 部署完成后即可访问：
@@ -316,7 +316,7 @@ docker exec qwenpaw qwenpaw channels send
 克隆开发预览分支（主源 Gitea，Gitee/GitHub 为镜像）：
 
 ```bash
-git clone -b next https://quantmindai.cn/gitea/qusong0627/QuantMInd.git
+git clone -b next https://git.quantmindai.cn/qusong0627/QuantMInd.git
 # 镜像：git clone -b next https://gitee.com/qusong0627/quantmind.git
 ```
 

@@ -32,7 +32,7 @@ _VERSION_JSON = _BASE_DIR / "version.json"
 _UPSTREAM_BRANCH = os.getenv("QUANTMIND_UPSTREAM_BRANCH", "master")
 _RELEASE_INDEX_URL = os.getenv(
     "QUANTMIND_RELEASE_INDEX_URL",
-    "https://quantmindai.cn/gitea/qusong0627/QuantMInd/raw/branch/"
+    "https://git.quantmindai.cn/qusong0627/QuantMInd/raw/branch/"
     "release-index/release-index.json",
 )
 
