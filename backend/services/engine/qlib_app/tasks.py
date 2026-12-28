@@ -8,16 +8,18 @@ import asyncio
 import io
 import json
 import logging
+import math
 import os
 import sys
 import time
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
 import requests
 from celery import Task
 
 import redis
+from backend.services.engine.qlib_app.resource_budget import begin_execution
 from backend.services.engine.qlib_app import (
     get_genetic_optimization_service,
     get_optimization_service,
@@ -25,8 +27,12 @@ from backend.services.engine.qlib_app import (
 )
 from backend.services.engine.qlib_app.celery_config import celery_app
 from backend.services.engine.qlib_app.schemas.backtest import (
+    QlibBacktestRequest,
     QlibGeneticOptimizationRequest,
     QlibOptimizationRequest,
+)
+from backend.services.engine.qlib_app.backtest_task_payload import (
+    deserialize_backtest_task_request,
 )
 from backend.services.engine.qlib_app.services.optimization_persistence import (
     OptimizationPersistence,
@@ -43,20 +49,46 @@ logger = logging.getLogger(__name__)
 task_logger = StructuredTaskLogger(logger, "CeleryTasks")
 
 # 配置回调地址
-API_BASE_URL = os.getenv("BACKTEST_PROGRESS_URL", "http://127.0.0.1:8001")
+API_BASE_URL = os.getenv("BACKTEST_PROGRESS_URL", "http://quantmind-engine:8001")
 # Redis 配置
 REDIS_HOST = os.getenv("REDIS_HOST", "quantmind-redis")
 REDIS_PORT = int(os.getenv("REDIS_PORT", 6379))
 REDIS_PASSWORD = os.getenv("REDIS_PASSWORD")
 REDIS_DB = int(os.getenv("REDIS_DB", os.getenv("REDIS_DB_DEFAULT", 0)))
-OPTIMIZATION_LOCK_KEY = os.getenv(
-    "QLIB_OPTIMIZATION_LOCK_KEY", "qlib:optimization:global_lock"
+# 注意：优化锁按 per-user 语义（同一用户同一时刻只允许一个寻优在跑，
+# 不同用户可并行，保证 heavy per-user 公平）。TTL 7200s 保留（长寻优兜底）。
+OPTIMIZATION_LOCK_KEY_PREFIX = os.getenv(
+    "QLIB_OPTIMIZATION_LOCK_KEY_PREFIX", "qlib:optimization:lock"
 )
 OPTIMIZATION_LOCK_TTL = int(os.getenv("QLIB_OPTIMIZATION_LOCK_TTL", "7200"))
 OPTIMIZATION_LOCK_WAIT_SECONDS = int(
     os.getenv("QLIB_OPTIMIZATION_LOCK_WAIT_SECONDS", "3")
 )
+# heavy per-user 公平 admission（与 celery_config.HEAVY_* 对齐，任务层执行）：
+# 同一 user heavy 运行数超限时 API 入队前 429、worker 内 retry 延迟，避免单用户占满 heavy。
+HEAVY_PER_USER_LIMIT = int(os.getenv("QLIB_BACKTEST_PER_USER_LIMIT", "1"))
+HEAVY_GLOBAL_LIMIT = int(os.getenv("QLIB_BACKTEST_SLOTS", "4"))
+HEAVY_SLOT_TTL = int(os.getenv("QLIB_HEAVY_SLOT_TTL", "7200"))
 optimization_persistence = OptimizationPersistence()
+
+
+def _optimization_lock_key(tenant_id: str = "", user_id: str = "") -> str:
+    from backend.shared.owner_key import owner_key_component
+
+    tenant = owner_key_component(str(tenant_id or "default"))
+    user = owner_key_component(str(user_id or "unknown"))
+    return f"{OPTIMIZATION_LOCK_KEY_PREFIX}:{tenant}:{user}"
+
+
+def _heavy_user_key(tenant_id: str = "", user_id: str = "") -> str:
+    from backend.shared.owner_key import owner_key_component
+
+    tenant = owner_key_component(str(tenant_id or "default"))
+    user = owner_key_component(str(user_id or "unknown"))
+    return f"qlib:backtest:running:{tenant}:{user}"
+
+
+_HEAVY_GLOBAL_KEY = "qlib:backtest:running:global"
 
 
 def _get_redis_client() -> redis.Redis | None:
@@ -67,6 +99,8 @@ def _get_redis_client() -> redis.Redis | None:
             password=REDIS_PASSWORD,
             db=REDIS_DB,
             decode_responses=True,
+            socket_timeout=5,
+            socket_connect_timeout=5,
         )
     except Exception as exc:
         task_logger.error(
@@ -75,15 +109,25 @@ def _get_redis_client() -> redis.Redis | None:
         return None
 
 
-def _try_acquire_optimization_lock(client: redis.Redis | None, owner: str) -> bool:
+def _try_acquire_optimization_lock(
+    client: redis.Redis | None, owner: str, lock_key: str
+) -> bool:
     if client is None:
-        return True
-    return bool(
-        client.set(OPTIMIZATION_LOCK_KEY, owner, nx=True, ex=OPTIMIZATION_LOCK_TTL)
-    )
+        return False
+    try:
+        return bool(client.set(lock_key, owner, nx=True, ex=OPTIMIZATION_LOCK_TTL))
+    except Exception as exc:
+        task_logger.warning(
+            "optimization_lock_acquire_failed",
+            "Optimization lock unavailable",
+            error=str(exc),
+        )
+        return False
 
 
-def _release_optimization_lock(client: redis.Redis | None, owner: str) -> None:
+def _release_optimization_lock(
+    client: redis.Redis | None, owner: str, lock_key: str
+) -> None:
     if client is None:
         return
     script = """
@@ -93,7 +137,7 @@ def _release_optimization_lock(client: redis.Redis | None, owner: str) -> None:
     return 0
     """
     try:
-        client.eval(script, 1, OPTIMIZATION_LOCK_KEY, owner)
+        client.eval(script, 1, lock_key, owner)
     except Exception as exc:
         task_logger.warning(
             "optimization_lock_release_failed",
@@ -322,6 +366,8 @@ class TaskStructuredLogger:
 class CallbackTask(Task):
     """带回调的任务基类"""
 
+    Request = "backend.services.engine.qlib_app.resource_worker:LeaseRequest"
+
     def on_success(self, retval, task_id, args, kwargs):
         task_logger.info(
             "celery_task_success", "Task finished successfully", task_id=task_id
@@ -342,6 +388,20 @@ class CallbackTask(Task):
             error=str(exc),
             exc_info=exc_info,
         )
+        # SIGKILL never reaches the task body. Settle the backtest row and the
+        # Nexus hold here, after the parent has already marked the lease failed.
+        try:
+            from backend.services.engine.qlib_app.backtest_terminal import (
+                settle_worker_lost_backtest,
+            )
+
+            settle_worker_lost_backtest(self.name, exc, task_id, args, kwargs)
+        except Exception:
+            task_logger.warning(
+                "backtest_worker_lost_settle_failed",
+                "WorkerLost backtest settlement failed",
+                task_id=task_id,
+            )
 
 
 def _to_jsonable(payload: Any) -> Any:
@@ -402,18 +462,11 @@ def _get_qlib_service_instance() -> Any:
     bind=True,
     base=CallbackTask,
     name="qlib_app.tasks.run_backtest_async",
-    max_retries=2,
+    max_retries=None,
     default_retry_delay=60,
-    autoretry_for=(Exception,),
-    retry_backoff=True,
-    retry_jitter=True,
 )
 def run_backtest_async(self, request_dict: dict[str, Any]) -> dict[str, Any]:
     """异步执行回测任务"""
-    from backend.services.engine.qlib_app.backtest_task_payload import (
-        deserialize_backtest_task_request,
-    )
-
     task_id = self.request.id
     request = deserialize_backtest_task_request(request_dict)
     backtest_id = request_dict.get("backtest_id")
@@ -426,10 +479,7 @@ def run_backtest_async(self, request_dict: dict[str, Any]) -> dict[str, Any]:
 
     task_log.info("开始异步回测")
 
-    # heavy 按用户准入：同一用户运行数超限则延迟重试，避免单用户占满 heavy
-    # 池（与企业版同语义；OSS 无计费模块，跳过 billing begin/finish 钩子）。
-    from backend.services.engine.qlib_app.resource_budget import begin_execution
-
+    # heavy per-user admission：同一 user 运行数超限则延迟重试，避免单用户占满 heavy
     _heavy_guard = begin_execution(task_id, tenant_id, request.user_id)
     if _heavy_guard is None:
         task_log.warning(
@@ -437,22 +487,42 @@ def run_backtest_async(self, request_dict: dict[str, Any]) -> dict[str, Any]:
         )
         raise self.retry(countdown=30, max_retries=None)
 
-    # 进度：0%
-    self.update_state(
-        state="PROGRESS", meta={"progress": 0.0, "status": "initializing"}
-    )
-    _send_progress_update(
-        {
-            "backtest_id": backtest_id,
-            "progress": 0.0,
-            "status": "running",
-            "message": "Initializing...",
-        }
-    )
+    # OSS 无计费模块，跳过 billing begin/heartbeat/finish 钩子
+    billing_stop = None
 
     try:
-        service = _get_qlib_service_instance()
-        service.initialize()
+        # 进度：0%
+        self.update_state(
+            state="PROGRESS", meta={"progress": 0.0, "status": "initializing"}
+        )
+        _send_progress_update(
+            {
+                "backtest_id": backtest_id,
+                "progress": 0.0,
+                "status": "running",
+                "message": "Initializing...",
+            }
+        )
+
+        execution_lease = None
+        execution_budget = None
+        if request.engine == "pandas":
+            from backend.services.engine.qlib_app.resource_budget import get_budget
+            from backend.services.engine.qlib_app.services.pandas_backtest_service import get_backtest_service
+
+            service = get_backtest_service()
+            execution_budget = get_budget()
+            execution_lease = execution_budget.store.get_lease(
+                execution_budget.pool,
+                task_id,
+                tenant_id,
+                request.user_id,
+            )
+            if execution_lease is None:
+                raise RuntimeError("PandasEngine backtest lease is unavailable")
+        else:
+            service = _get_qlib_service_instance()
+            service.initialize()
 
         # 进度：10%
         self.update_state(state="PROGRESS", meta={"progress": 0.1, "status": "running"})
@@ -461,41 +531,61 @@ def run_backtest_async(self, request_dict: dict[str, Any]) -> dict[str, Any]:
                 "backtest_id": backtest_id,
                 "progress": 0.1,
                 "status": "running",
-                "message": "Qlib initialized",
+                "message": "Backtest runtime initialized",
             }
         )
 
+        compute_started = time.monotonic()
         log_key = f"{tenant_id}:{backtest_id}"
         log_context = f"backtest_id={backtest_id} task_id={task_id} tenant_id={tenant_id} user_id={request.user_id}"
+        run_kwargs: dict[str, Any] = {"execution_task_id": task_id}
+        if request.engine == "pandas":
+            run_kwargs["execution_lease"] = execution_lease
+            run_kwargs["execution_budget"] = execution_budget
         with TaskLogCapture(log_key, context_label=log_context):
-            result = _run_async(service.run_backtest(request))
+            result = _run_async(service.run_backtest(request, **run_kwargs))
 
         result_dict = _to_jsonable(result)
-
-        # 进度：100%
-        self.update_state(state="SUCCESS", meta={"result": result_dict})
-        _send_progress_update(
-            {
-                "backtest_id": backtest_id,
-                "progress": 1.0,
-                "status": "completed",
-                "result": result_dict,
-            }
-        )
+        if str(result_dict.get("status", "completed")).strip().lower() in {
+            "failed",
+            "error",
+            "cancelled",
+        }:
+            raise RuntimeError(
+                str(
+                    result_dict.get("error_message")
+                    or result_dict.get("error")
+                    or "Qlib backtest returned a failed terminal result"
+                )
+            )
 
         # 核心增强：如果是自定义策略回测成功，标记为“已验证可用”
-        if request.strategy_id and request.strategy_id.isdigit():
-            from backend.shared.strategy_storage import get_strategy_storage_service
-
+        if (
+            request.strategy_id
+            and request.strategy_id.isdigit()
+            and request._strategy_verification_user_id is None
+        ):
             try:
+                from backend.shared.strategy_storage import (
+                    get_strategy_storage_service,
+                )
+
                 # 运行到这里说明回测无异常，策略逻辑闭环，可以标记为实盘可用
                 storage_svc = get_strategy_storage_service()
-                _run_async(
-                    storage_svc.mark_as_verified(request.strategy_id, request.user_id)
+                verified = _run_async(
+                    storage_svc.mark_as_verified(
+                        request.strategy_id, request.user_id, tenant_id=tenant_id
+                    )
                 )
-                task_log.info(
-                    f"策略 {request.strategy_id} 回测成功，已开启实盘准入标识"
-                )
+                if verified:
+                    task_log.info(
+                        f"策略 {request.strategy_id} 回测成功，已标记为验证通过"
+                    )
+                else:
+                    task_log.warning(
+                        "策略 %s 回测成功，但未找到当前用户拥有的策略记录，未更新验证标识",
+                        request.strategy_id,
+                    )
             except Exception as e:
                 task_log.warning(f"无法标记策略验证状态: {e}")
 
@@ -509,7 +599,7 @@ def run_backtest_async(self, request_dict: dict[str, Any]) -> dict[str, Any]:
         except Exception as e:
             task_log.warning(f"Failed to invalidate cache: {e}")
 
-        return result_dict
+        _ = compute_started
 
     except Exception as exc:
         import traceback
@@ -530,9 +620,20 @@ def run_backtest_async(self, request_dict: dict[str, Any]) -> dict[str, Any]:
         )
         raise
     finally:
-        # 无论成功/失败都释放运行名额；配额满走延迟重试分支时
-        # _heavy_guard 为 None 已提前 raise，此处 guard 必非空。
+        if billing_stop is not None:
+            billing_stop.set()
         _heavy_guard.__exit__(*sys.exc_info())
+
+    # Let Celery persist the returned result after billing and lease cleanup.
+    _send_progress_update(
+        {
+            "backtest_id": backtest_id,
+            "progress": 1.0,
+            "status": "completed",
+            "result": result_dict,
+        }
+    )
+    return result_dict
 
 
 @celery_app.task(name="qlib_app.tasks.log_frontend_error")
@@ -610,6 +711,7 @@ def cleanup_old_results(days: int = 7):
     bind=True,
     base=CallbackTask,
     name="qlib_app.tasks.run_optimization_async",
+    max_retries=None,
 )
 def run_optimization_async(self, request_dict: dict[str, Any]) -> dict[str, Any]:
     """异步执行网格参数优化任务"""
@@ -626,29 +728,35 @@ def run_optimization_async(self, request_dict: dict[str, Any]) -> dict[str, Any]
 
     task_log.info("开始网格优化")
 
-    self.update_state(
-        state="PROGRESS",
-        meta={
-            "optimization_id": optimization_id,
-            "progress": 0.0,
-            "status": "initializing",
-            "message": "正在初始化网格优化任务...",
-            "total_tasks": 0,
-            "completed_count": 0,
-            "failed_count": 0,
-        },
-    )
-    _send_progress_update(
-        {
-            "backtest_id": optimization_id,
-            "optimization_id": optimization_id,
-            "progress": 0.0,
-            "status": "initializing",
-            "message": "Starting grid optimization...",
-        }
-    )
+    # heavy per-user admission：同一 user 运行数超限则延迟重试
+    _heavy_guard = begin_execution(task_id, tenant_id, user_id)
+    if _heavy_guard is None:
+        task_log.warning(f"heavy 配额已满 tenant={tenant_id} user={user_id}，延迟重试")
+        raise self.retry(countdown=30, max_retries=None)
 
     try:
+        self.update_state(
+            state="PROGRESS",
+            meta={
+                "optimization_id": optimization_id,
+                "progress": 0.0,
+                "status": "initializing",
+                "message": "正在初始化网格优化任务...",
+                "total_tasks": 0,
+                "completed_count": 0,
+                "failed_count": 0,
+            },
+        )
+        _send_progress_update(
+            {
+                "backtest_id": optimization_id,
+                "optimization_id": optimization_id,
+                "progress": 0.0,
+                "status": "initializing",
+                "message": "Starting grid optimization...",
+            }
+        )
+
         service = get_optimization_service()
         total_tasks = request.total_combinations()
 
@@ -660,12 +768,15 @@ def run_optimization_async(self, request_dict: dict[str, Any]) -> dict[str, Any]
 
         redis_client = _get_redis_client()
         lock_owner = optimization_id or task_id
+        lock_key = _optimization_lock_key(tenant_id, user_id)
         lock_acquired = False
 
         while not lock_acquired:
             if _run_async(cancellation_checker()):
                 raise OptimizationCancelledError("用户手动停止优化任务")
-            lock_acquired = _try_acquire_optimization_lock(redis_client, lock_owner)
+            lock_acquired = _try_acquire_optimization_lock(
+                redis_client, lock_owner, lock_key
+            )
             if lock_acquired:
                 break
 
@@ -752,6 +863,20 @@ def run_optimization_async(self, request_dict: dict[str, Any]) -> dict[str, Any]
                 }
             )
 
+        execution_lease = None
+        execution_budget = None
+        if request.base_request.engine == "pandas":
+            from backend.services.engine.qlib_app.resource_budget import (
+                get_budget as _get_backtest_budget,
+            )
+
+            execution_budget = _get_backtest_budget()
+            execution_lease = execution_budget.store.get_lease(
+                execution_budget.pool, task_id, tenant_id, user_id
+            )
+            if execution_lease is None:
+                raise RuntimeError("PandasEngine optimization lease is unavailable")
+
         with TaskLogCapture(log_key, context_label=log_context):
             result = _run_async(
                 service.run_optimization(
@@ -759,6 +884,8 @@ def run_optimization_async(self, request_dict: dict[str, Any]) -> dict[str, Any]
                     progress_callback=progress_callback,
                     optimization_id=optimization_id,
                     cancellation_checker=cancellation_checker,
+                    execution_lease=execution_lease,
+                    execution_budget=execution_budget,
                 )
             )
         result_dict = _to_jsonable(result)
@@ -894,18 +1021,15 @@ def run_optimization_async(self, request_dict: dict[str, Any]) -> dict[str, Any]
         )
         raise
     finally:
-        _release_optimization_lock(_get_redis_client(), optimization_id or task_id)
+        _heavy_guard.__exit__(*sys.exc_info())
 
 
 @celery_app.task(
     bind=True,
     base=CallbackTask,
     name="qlib_app.tasks.run_genetic_optimization_async",
-    max_retries=1,
+    max_retries=None,
     default_retry_delay=30,
-    autoretry_for=(Exception,),
-    retry_backoff=True,
-    retry_jitter=True,
 )
 def run_genetic_optimization_async(
     self, request_dict: dict[str, Any]
@@ -924,26 +1048,31 @@ def run_genetic_optimization_async(
 
     # 初始状态更新
     task_log.info("开始遗传优化")
-    self.update_state(
-        state="PROGRESS",
-        meta={
-            "optimization_id": optimization_id,
-            "progress": 0.0,
-            "status": "initializing",
-            "message": "正在初始化遗传优化任务...",
-        },
-    )
-    _send_progress_update(
-        {
-            "backtest_id": optimization_id,  # 复用字段方便前端
-            "optimization_id": optimization_id,
-            "progress": 0.0,
-            "status": "initializing",
-            "message": "Starting GA...",
-        }
-    )
-
+    # heavy per-user admission + per-user 优化锁（TTL 7200s）：超限则延迟重试
+    _heavy_guard = begin_execution(task_id, tenant_id, user_id)
+    if _heavy_guard is None:
+        task_log.warning(f"heavy 配额已满 tenant={tenant_id} user={user_id}，延迟重试")
+        raise self.retry(countdown=30, max_retries=None)
     try:
+        self.update_state(
+            state="PROGRESS",
+            meta={
+                "optimization_id": optimization_id,
+                "progress": 0.0,
+                "status": "initializing",
+                "message": "正在初始化遗传优化任务...",
+            },
+        )
+        _send_progress_update(
+            {
+                "backtest_id": optimization_id,  # 复用字段方便前端
+                "optimization_id": optimization_id,
+                "progress": 0.0,
+                "status": "initializing",
+                "message": "Starting GA...",
+            }
+        )
+
         service = get_genetic_optimization_service()
 
         async def cancellation_checker() -> bool:
@@ -961,6 +1090,20 @@ def run_genetic_optimization_async(
             payload["backtest_id"] = optimization_id  # 确保前端能收到
             _send_progress_update(payload)
 
+        execution_lease = None
+        execution_budget = None
+        if request.base_request.engine == "pandas":
+            from backend.services.engine.qlib_app.resource_budget import (
+                get_budget as _get_backtest_budget,
+            )
+
+            execution_budget = _get_backtest_budget()
+            execution_lease = execution_budget.store.get_lease(
+                execution_budget.pool, task_id, tenant_id, user_id
+            )
+            if execution_lease is None:
+                raise RuntimeError("PandasEngine genetic optimization lease is unavailable")
+
         # 使用任务级日志上下文捕获日志
         log_key = f"{tenant_id}:{optimization_id}"
         log_context = (
@@ -972,6 +1115,8 @@ def run_genetic_optimization_async(
                     request,
                     progress_callback=progress_callback,
                     cancellation_checker=cancellation_checker,
+                    execution_lease=execution_lease,
+                    execution_budget=execution_budget,
                 )
             )
 
@@ -1074,4 +1219,4 @@ def run_genetic_optimization_async(
         )
         raise
     finally:
-        _release_optimization_lock(_get_redis_client(), optimization_id or task_id)
+        _heavy_guard.__exit__(*sys.exc_info())

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import sys
 import time
 import traceback
@@ -41,29 +42,73 @@ def _build_user_globals() -> dict[str, Any]:
     def _safe_import(name, globals=None, locals=None, fromlist=(), level=0):
         top = (name or "").split(".")[0]
         if top not in ALLOWED_MODULES:
-            raise ImportError(f"module '{name}' is not in the strategy sandbox whitelist")
+            raise ImportError(
+                f"module '{name}' is not in the strategy sandbox whitelist"
+            )
         return _real_import(name, globals, locals, fromlist, level)
 
     safe_builtins: dict[str, Any] = {
         # Core types
-        "abs": abs, "all": all, "any": any, "bool": bool, "bytes": bytes,
-        "callable": callable, "chr": chr, "complex": complex, "dict": dict,
-        "divmod": divmod, "enumerate": enumerate, "filter": filter, "float": float,
-        "frozenset": frozenset, "hex": hex, "int": int, "isinstance": isinstance,
-        "issubclass": issubclass, "iter": iter, "len": len, "list": list,
-        "map": map, "max": max, "min": min, "next": next, "object": object,
-        "oct": oct, "ord": ord, "pow": pow, "print": print, "range": range,
-        "repr": repr, "reversed": reversed, "round": round, "set": set,
-        "slice": slice, "sorted": sorted, "str": str, "sum": sum, "tuple": tuple,
-        "type": type, "zip": zip, "hasattr": hasattr, "getattr": getattr, "setattr": setattr,
+        "abs": abs,
+        "all": all,
+        "any": any,
+        "bool": bool,
+        "bytes": bytes,
+        "callable": callable,
+        "chr": chr,
+        "complex": complex,
+        "dict": dict,
+        "divmod": divmod,
+        "enumerate": enumerate,
+        "filter": filter,
+        "float": float,
+        "frozenset": frozenset,
+        "hex": hex,
+        "int": int,
+        "isinstance": isinstance,
+        "issubclass": issubclass,
+        "iter": iter,
+        "len": len,
+        "list": list,
+        "map": map,
+        "max": max,
+        "min": min,
+        "next": next,
+        "object": object,
+        "oct": oct,
+        "ord": ord,
+        "pow": pow,
+        "print": print,
+        "range": range,
+        "repr": repr,
+        "reversed": reversed,
+        "round": round,
+        "set": set,
+        "slice": slice,
+        "sorted": sorted,
+        "str": str,
+        "sum": sum,
+        "tuple": tuple,
+        "type": type,
+        "zip": zip,
+        "hasattr": hasattr,
+        "getattr": getattr,
+        "setattr": setattr,
         # Whitelisted import — gated to ALLOWED_MODULES
         "__import__": _safe_import,
         # Exceptions user code may catch
-        "Exception": Exception, "ValueError": ValueError, "KeyError": KeyError,
-        "TypeError": TypeError, "RuntimeError": RuntimeError,
-        "ZeroDivisionError": ZeroDivisionError, "IndexError": IndexError,
-        "ImportError": ImportError, "ArithmeticError": ArithmeticError,
-        "True": True, "False": False, "None": None,
+        "Exception": Exception,
+        "ValueError": ValueError,
+        "KeyError": KeyError,
+        "TypeError": TypeError,
+        "RuntimeError": RuntimeError,
+        "ZeroDivisionError": ZeroDivisionError,
+        "IndexError": IndexError,
+        "ImportError": ImportError,
+        "ArithmeticError": ArithmeticError,
+        "True": True,
+        "False": False,
+        "None": None,
         "__name__": "__strategy__",
     }
     return {"__builtins__": safe_builtins}
@@ -84,19 +129,86 @@ def run_request(req: dict[str, Any]) -> int:
     started_at = time.time()
     try:
         publisher.publish(Phase.ast_check, 3.0, "AST checking script")
-        assert_safe(code)
+        assert_safe(code, require_hooks=False)
+        from backend.shared.strategy_runtime.dispatch import (
+            StrategyDispatchError,
+            require_strategy_engine_enabled,
+            resolve_strategy_dispatch,
+            resolve_strategy_execution_mode,
+        )
 
-        # Build provider — InMemory wins if test passed it via the request
-        provider = _resolve_provider(req, qlib_data_path)
+        runtime_config = req.get("runtime_config") or {}
+        if not isinstance(runtime_config, dict):
+            raise ValueError("runtime_config must be an object")
+        try:
+            dispatch = resolve_strategy_dispatch(
+                code, requested_engine=str(req.get("engine", "auto"))
+            )
+            execution_mode = resolve_strategy_execution_mode(
+                code,
+                dispatch,
+                use_vectorized=runtime_config.get("use_vectorized"),
+            )
+            if dispatch.engine == "pandas":
+                require_strategy_engine_enabled(dispatch)
+        except StrategyDispatchError as exc:
+            return _fail(
+                run_id,
+                publisher,
+                started_at,
+                code,
+                params,
+                str(exc),
+                "",
+                exit_code=1,
+            )
+        declared_execution_mode = runtime_config.get("execution_mode")
+        if (
+            declared_execution_mode is not None
+            and declared_execution_mode != execution_mode
+        ):
+            raise ValueError("requested strategy execution mode changed before launch")
+        if dispatch.engine != "pandas":
+            # Preserve the legacy Strategy Lab setup hook for Qlib strategies;
+            # Pandas signal strategies are valid with generate() alone.
+            assert_safe(code)
 
         ctx = Context()
         if stock_pool and str(stock_pool).strip():
             ctx.stock_pool = str(stock_pool).strip()
-        for k, v in params.items():
-            try:
-                ctx.set_param(k, v)
-            except Exception:
-                pass
+        # Trusted host supplied execution settings are applied before user
+        # setup, so strategy code can intentionally override them where the
+        # protocol allows it. This object is constructed by the controller;
+        # identity never comes from this payload inside the worker.
+        for key in (
+            "start",
+            "end",
+            "cash",
+            "universe",
+            "benchmark",
+            "commission",
+            "slippage",
+            "tax_sell",
+            "transfer_fee",
+            "max_position_per_stock",
+            "max_positions",
+            "max_gross",
+            "signal_lag_days",
+            "deal_price",
+        ):
+            if key not in runtime_config:
+                continue
+            if (
+                dispatch.engine == "pandas"
+                and key == "universe"
+                and str(runtime_config.get(key) or "").strip().lower() in {"", "all"}
+            ):
+                # Qlib's default pool name is not a pandas universe. The
+                # strategy's ctx.universe list or a single symbol is the source.
+                continue
+            setattr(ctx, key, runtime_config[key])
+        if isinstance(params, dict):
+            ctx._param_values.update(params)
 
         if isinstance(drawn_lines, dict):
             normalized: dict[str, float] = {}
@@ -116,29 +228,81 @@ def run_request(req: dict[str, Any]) -> int:
             exec(compiled, user_globals, user_globals)
         except Exception as e:
             tb = traceback.format_exc()
-            return _fail(run_id, publisher, started_at, code, params, f"script load failed: {e}", tb, ctx=ctx, exit_code=1)
-
-        # Apply params after exec, so any ctx.param() declarations take precedence
-        from ..engine.loop import run_backtest
+            return _fail(
+                run_id,
+                publisher,
+                started_at,
+                code,
+                params,
+                f"script load failed: {e}",
+                tb,
+                ctx=ctx,
+                exit_code=1,
+            )
 
         try:
-            result = run_backtest(
-                ctx=ctx,
-                provider=provider,
-                user_globals=user_globals,
-                publisher=publisher,
-            )
+            if dispatch.engine == "pandas":
+                from ..engine.pandas_engine import run_pandas_backtest
+
+                test_provider = globals().get("_TEST_PROVIDER")
+                result = run_pandas_backtest(
+                    ctx=ctx,
+                    provider=test_provider,
+                    user_globals=user_globals,
+                    protocol=dispatch.protocol,
+                    source=code,
+                    tenant_id=req.get("tenant_id"),
+                    user_id=req.get("user_id"),
+                    pool_snapshot=req.get("pool_snapshot"),
+                    publisher=publisher,
+                    use_vectorized=runtime_config.get("use_vectorized"),
+                    execution_mode=execution_mode,
+                    expected_data_digest=runtime_config.get("expected_data_digest"),
+                    min_commission=float(runtime_config.get("min_commission", 5.0)),
+                    require_historical_status=runtime_config.get("require_historical_status") is True,
+                    quantdb_topk=runtime_config.get("quantdb_topk"),
+                    quantdb_topk_pred_path=runtime_config.get("quantdb_topk_pred_path"),
+                    model_pred_path=runtime_config.get("model_pred_path"),
+                    model_id=runtime_config.get("model_id"),
+                    topk_n_drop=runtime_config.get("topk_n_drop", 0),
+                    topk_rebalance_days=runtime_config.get("topk_rebalance_days", 1),
+                    topk_policy=runtime_config.get("topk_policy"),
+                )
+            else:
+                # Qlib provider is lazy and only constructed for the legacy
+                # Strategy Lab Qlib-compatible worker path.
+                provider = _resolve_provider(req, qlib_data_path)
+                from ..engine.loop import run_backtest
+
+                result = run_backtest(
+                    ctx=ctx,
+                    provider=provider,
+                    user_globals=user_globals,
+                    publisher=publisher,
+                )
         except Exception as e:
             tb = traceback.format_exc()
-            return _fail(run_id, publisher, started_at, code, params, str(e), tb, ctx=ctx, exit_code=1)
+            return _fail(
+                run_id,
+                publisher,
+                started_at,
+                code,
+                params,
+                str(e),
+                tb,
+                ctx=ctx,
+                exit_code=1,
+            )
 
         result.run_id = run_id
         result.script_sha = compute_script_sha(code, params)
-        result.config = ctx.to_config_dict()
+        result.config = {**ctx.to_config_dict(), **(result.config or {})}
         # Re-attach data_snapshot_at via provider helper if present
         try:
-            from ..engine.data_provider import data_snapshot_at
-            result.data_snapshot_at = data_snapshot_at(qlib_data_path)
+            if dispatch.engine == "qlib":
+                from ..engine.data_provider import data_snapshot_at
+
+                result.data_snapshot_at = data_snapshot_at(qlib_data_path)
         except Exception:
             pass
 
@@ -159,9 +323,20 @@ def run_request(req: dict[str, Any]) -> int:
         return 0
 
     except ASTCheckError as e:
-        return _fail(run_id, publisher, started_at, code, params, str(e), "", exit_code=1)
+        return _fail(
+            run_id, publisher, started_at, code, params, str(e), "", exit_code=1
+        )
     except Exception as e:
-        return _fail(run_id, publisher, started_at, code, params, str(e), traceback.format_exc(), exit_code=2)
+        return _fail(
+            run_id,
+            publisher,
+            started_at,
+            code,
+            params,
+            str(e),
+            traceback.format_exc(),
+            exit_code=2,
+        )
 
 
 def _resolve_provider(req: dict[str, Any], qlib_data_path: str | None) -> Any:
@@ -170,6 +345,7 @@ def _resolve_provider(req: dict[str, Any], qlib_data_path: str | None) -> Any:
     if test_provider is not None:
         return test_provider
     from ..engine.data_provider import QlibProvider
+
     return QlibProvider(data_path=qlib_data_path)
 
 
@@ -206,7 +382,12 @@ def _fail(
 
 
 def main(argv: list[str] | None = None) -> int:
-    raw = sys.stdin.read()
+    if os.getenv("USER_CODE_OUTPUT_DIR"):
+        from pathlib import Path
+
+        raw = Path("/input/request.json").read_text(encoding="utf-8")
+    else:
+        raw = sys.stdin.read()
     if not raw.strip():
         print("worker: empty stdin, expected JSON RunRequest", file=sys.stderr)
         return 2
@@ -215,6 +396,31 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as e:
         print(f"worker: bad request JSON: {e}", file=sys.stderr)
         return 2
+    if os.getenv("USER_CODE_OUTPUT_DIR") and req.get("mode") in {"overfit", "single"}:
+        try:
+            assert_safe(req["code"])
+            if req["mode"] == "overfit":
+                from ..overfit.runner import run_overfit_check
+                from .file_sink import sandbox_sink
+
+                report = run_overfit_check(req["code"]).to_dict()
+                sandbox_sink().set(
+                    "report", json.dumps({"run_id": req["run_id"], "report": report})
+                )
+            else:
+                from ..overfit.runner import _run_one
+
+                result = _run_one(
+                    req["code"], start=req.get("start"), end=req.get("end")
+                )
+                if result is None:
+                    raise RuntimeError("Scan backtest failed")
+                result.run_id = req["run_id"]
+                store_result(result)
+            return 0
+        except Exception:
+            logger.exception("Sandbox operation failed")
+            return 1
     return run_request(req)
 
 

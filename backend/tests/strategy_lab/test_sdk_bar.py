@@ -9,7 +9,7 @@ from backend.services.engine.strategy_lab.sdk.bar import Bar
 
 def test_bar_basic_attrs():
     b = Bar(
-        symbol="SH600036",
+        symbol="600036.SH",
         date=pd.Timestamp("2025-06-12"),
         open=10.0,
         high=11.0,
@@ -18,14 +18,14 @@ def test_bar_basic_attrs():
         volume=1_000_000,
         adj_close=10.5,
     )
-    assert b.symbol == "SH600036"
+    assert b.symbol == "600036.SH"
     assert b.close == 10.5
     assert b.adj_close == 10.5
 
 
 def test_bar_feature_lookup():
     b = Bar(
-        symbol="SH600036",
+        symbol="600036.SH",
         date=pd.Timestamp("2025-06-12"),
         open=10.0, high=11.0, low=9.5, close=10.5, volume=0,
         _features={"momentum_20": 0.123, "pe": 12.3, "missing_nan": float("nan")},
@@ -55,10 +55,10 @@ def test_bar_features_property_is_copy():
 
 def test_bar_to_dict():
     b = Bar(
-        symbol="SH600036", date=pd.Timestamp("2025-06-12"),
+        symbol="600036.SH", date=pd.Timestamp("2025-06-12"),
         open=10.0, high=11.0, low=9.5, close=10.5, volume=1_000_000,
     )
     d = b.to_dict()
-    assert d["symbol"] == "SH600036"
+    assert d["symbol"] == "600036.SH"
     assert d["date"] == "2025-06-12T00:00:00"
     assert d["close"] == 10.5

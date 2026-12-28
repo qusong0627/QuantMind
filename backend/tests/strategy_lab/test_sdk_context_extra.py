@@ -54,12 +54,12 @@ def test_universe_list_must_be_strings():
 def test_set_target_holdings_requires_list_or_tuple():
     c = Context()
     with pytest.raises(TypeError):
-        c.set_target_holdings("SH600036")  # type: ignore[arg-type]
+        c.set_target_holdings("600036.SH")  # type: ignore[arg-type]
 
 
 def test_sell_weight_arg():
     c = Context()
-    c.sell("SH600036", weight=0.05, reason="trim")
+    c.sell("600036.SH", weight=0.05, reason="trim")
     o = c._drain_orders()[0]
     assert o.side == "sell"
     assert o.weight == 0.05
@@ -89,16 +89,16 @@ class _SnapProvider:
         return ["a"]
 
     def snapshot(self, date, symbols):
-        return pd.DataFrame({"close": [1.0]}, index=symbols or ["SH600036"])
+        return pd.DataFrame({"close": [1.0]}, index=symbols or ["600036.SH"])
 
     def benchmark_history(self, symbol, n, today):
         return pd.Series([1.0] * n)
 
     def is_st(self, symbol, today):
-        return symbol == "SH900001"
+        return symbol == "900001.SH"
 
     def is_tradable(self, symbol, today):
-        return symbol != "SH900002"
+        return symbol != "900002.SH"
 
     def industry(self, symbol):
         return "金融"
@@ -125,10 +125,10 @@ def test_benchmark_history_routes_through_provider():
 def test_provider_helpers():
     c = Context()
     c._attach(_SnapProvider(), broker=None, cash=1_000_000)
-    assert c.is_st("SH900001") is True
-    assert c.is_tradable("SH900002") is False
-    assert c.industry("SH600036") == "金融"
-    assert c.market_cap("SH600036") == 1.5e10
+    assert c.is_st("900001.SH") is True
+    assert c.is_tradable("900002.SH") is False
+    assert c.industry("600036.SH") == "金融"
+    assert c.market_cap("600036.SH") == 1.5e10
 
 
 def test_provider_helpers_fallback_when_provider_missing_methods():

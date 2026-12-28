@@ -33,7 +33,24 @@ export interface BacktestConfig {
   initial_capital: number;
   commission: number;
   user_id: string;
-  engine?: 'qlib';
+  engine?: 'auto' | 'qlib' | 'pandas';
+  quantdb_topk?: {
+    symbols?: string[];
+    universe?: string;
+    model_id?: string;
+    factor?: string;
+    prediction_source?: 'pit' | 'offline';
+    expected_signal_digest?: string;
+    require_full_coverage?: boolean;
+  };
+  expected_data_digest?: string;
+  template_params?: Record<string, any>;
+  min_commission?: number;
+  transfer_fee?: number;
+  min_transfer_fee?: number;
+  transfer_fee_all_markets?: boolean;
+  impact_cost_coefficient?: number;
+  execution_slippage_bps?: number;
   qlib_provider_uri?: string;
   qlib_region?: string;
   strategy_type?: string;
@@ -800,6 +817,31 @@ class BacktestService {
       qlib_provider_uri: config.qlib_provider_uri,
       qlib_region: config.qlib_region,
     };
+
+    if (config.engine) {
+      payload.engine = config.engine;
+    }
+    if (config.quantdb_topk) {
+      payload.quantdb_topk = config.quantdb_topk;
+    }
+    if (config.expected_data_digest?.trim()) {
+      payload.expected_data_digest = config.expected_data_digest.trim();
+    }
+    if (config.template_params && typeof config.template_params === 'object') {
+      payload.template_params = config.template_params;
+    }
+    for (const key of [
+      'min_commission',
+      'transfer_fee',
+      'min_transfer_fee',
+      'transfer_fee_all_markets',
+      'impact_cost_coefficient',
+      'execution_slippage_bps',
+    ] as const) {
+      if (config[key] !== undefined) {
+        payload[key] = config[key];
+      }
+    }
 
     if (config.model_id?.trim()) {
       payload.model_id = config.model_id;

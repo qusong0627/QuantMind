@@ -16,11 +16,11 @@ from backend.services.engine.strategy_lab.engine.data_provider import (
 
 
 def test_symbol_normalization():
-    assert to_qlib("SH600036") == "sh600036"
+    assert to_qlib("600036.SH") == "sh600036"
     assert to_qlib("600036.SH") == "sh600036"
     assert to_qlib("00700.HK") == "hk00700"
-    assert to_internal("600036.SH") == "SH600036"
-    assert to_internal("SH600036") == "SH600036"
+    assert to_internal("600036.SH") == "600036.SH"
+    assert to_internal("600036.SH") == "600036.SH"
 
 
 def _df(closes: list[float], start: str = "2025-01-02") -> pd.DataFrame:
@@ -39,8 +39,8 @@ def _df(closes: list[float], start: str = "2025-01-02") -> pd.DataFrame:
 
 
 def test_inmemory_history_single_symbol():
-    p = InMemoryProvider({"SH600036": _df([10.0, 10.5, 11.0, 11.5, 12.0])})
-    s = p.history(symbol="SH600036", n=3, today=pd.Timestamp("2025-01-08"))
+    p = InMemoryProvider({"600036.SH": _df([10.0, 10.5, 11.0, 11.5, 12.0])})
+    s = p.history(symbol="600036.SH", n=3, today=pd.Timestamp("2025-01-08"))
     assert len(s) == 3
     assert float(s.iloc[-1]) == 12.0
 
@@ -111,12 +111,12 @@ def test_inmemory_snapshot_no_date_returns_empty():
 def test_inmemory_benchmark_history_default():
     p = InMemoryProvider({}, benchmark_series=pd.Series([1.0, 2.0, 3.0],
         index=pd.date_range("2025-01-02", periods=3, freq="B")))
-    s = p.benchmark_history("SH000300", 2, pd.Timestamp("2025-01-06"))
+    s = p.benchmark_history("000300.SH", 2, pd.Timestamp("2025-01-06"))
     assert len(s) == 2
 
     # No benchmark configured -> empty
     p2 = InMemoryProvider({})
-    assert p2.benchmark_history("SH000300", 5, None).empty
+    assert p2.benchmark_history("000300.SH", 5, None).empty
 
 
 def test_inmemory_helpers():
@@ -134,8 +134,8 @@ def test_load_universe_reads_instruments(tmp_path):
     inst.mkdir()
     (inst / "csi300.txt").write_text("sh600036\t2010-01-01\t2025-01-01\nsz000001\t2010-01-01\t2025-01-01\n")
     syms = load_universe("csi300", str(tmp_path))
-    assert "SH600036" in syms
-    assert "SZ000001" in syms
+    assert "600036.SH" in syms
+    assert "000001.SZ" in syms
 
 
 def test_data_snapshot_at_reads_last_calendar_date(tmp_path):

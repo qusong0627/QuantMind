@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "validator_version": "quantdb-hfq-step-v2",
+  "audit_date": "2026-11-01",
+  "audit_environment": {
+    "repository_commit": "13ecf6b50be3",
+    "engine_image_digest": "sha256:a0570db5046c164f850a28b9f57c03838d783dc4b0caea460dd4c9185e9825c1",
+    "quantdb_mount": "/opt/quantmind/data-cfs/quantdb (read-only)"
+  },
+  "entries": [
+    {
+      "status": "approved",
+      "symbols": ["000001.SZ"],
+      "start_date": "2026-09-22",
+      "end_date": "2026-09-24",
+      "snapshot_hash": "9ebadd595d79cf8945f42b336a0bb6c0a215f6461a06dece9db99b392e463d65",
+      "source_hashes": {
+        "000001.SZ": "55ddb14c9394b5e16fadd0c37045e3746e0366d35bdddf5438638a49da2af2ed"
+      },
+      "factor_hashes": {
+        "000001.SZ": "6b84d42f0c5e5a4d39614a1ebae35bc826b6c3a29206a5b7053006ffc79c8759"
+      },
+      "audit_note": "Validator v2 uses a one-cent per-close uncertainty interval; source and factor hashes remain pinned. Verified cash dividend of 0.249 per share on 2026-09-24; observed HFQ/raw factor multiplier 1.0219363932693153 matches the source row."
+    },
+    {
+      "status": "approved",
+      "symbols": ["000410.SZ"],
+      "start_date": "2019-12-23",
+      "end_date": "2019-12-25",
+      "snapshot_hash": "ae1d70e18699f80db5eb2cc41ca852f9cadf8acff6c29c29152a43fd2d756e9b",
+      "source_hashes": {
+        "000410.SZ": "1183fc4adcb2d134a03cd3051f99788bc2e9122c87c76484e6b6697136066e4c"
+      },
+      "factor_hashes": {
+        "000410.SZ": "ee2f75a3c5ba49836d1cd627e67aea999b22c191d309cd5bd81b0a46a951def9"
+      },
+      "audit_note": "Validator v2 uses a one-cent per-close uncertainty interval; source and factor hashes remain pinned. Verified type=15 proposal is excluded and no executable event is present in the requested interval."
+    },
+    {
+      "status": "approved",
+      "symbols": ["300750.SZ"],
+      "start_date": "2023-04-25",
+      "end_date": "2023-04-26",
+      "snapshot_hash": "c46a8ef44a23133200223324bb9b47337f3e064ca14250a8645a68532b9b8127",
+      "source_hashes": {
+        "300750.SZ": "0fcf49af7492401453971b4a681b3de6cff2a8b5f70c688c563e1b4cbeff63d9"
+      },
+      "factor_hashes": {
+        "300750.SZ": "0376384c83553dfbe65f42eecd96b1879c6af3d775ac37b3fb028fcb4a3cc62a"
+      },
+      "audit_note": "Verified combined cash 2.52 per share and 0.8 bonus ratio on 2023-04-26. The issuer's official implementation notice confirms this ex-date (https://static.cninfo.com.cn/finalpage/2023-09-08/1217814823.PDF); observed HFQ/raw factor 1.8109245764542938 matches theoretical 1.8118316031091868 within tolerance. Qcloud provider snapshot includes its full bounded pre-start validation history."
+    },
+    {
+      "status": "approved",
+      "symbols": ["300750.SZ"],
+      "start_date": "2023-04-24",
+      "end_date": "2023-04-26",
+      "snapshot_hash": "d89a61800aa18071ffc5321307ea5a17263f67f3ed996604760374ce67d31e7c",
+      "source_hashes": {
+        "300750.SZ": "0fcf49af7492401453971b4a681b3de6cff2a8b5f70c688c563e1b4cbeff63d9"
+      },
+      "factor_hashes": {
+        "300750.SZ": "f881c4ac192602c391c8d7a8a09334c98cadd6f62cea178214e1342755fb1253"
+      },
+      "audit_note": "2026-11-01 Qcloud audit extended the approved window by one pre-ex-date session to permit a one-day-lag strategy signal to execute on 2023-04-25 before the 2023-04-26 combined cash/bonus event. Source and factor validation passed against the same exact Qcloud QuantDB content; observed HFQ/raw factor 1.8109245764542938 matches theoretical 1.8118316031091868. Issuer implementation notice: https://static.cninfo.com.cn/finalpage/2023-09-08/1217814823.PDF."
+    },
+    {
+      "status": "approved",
+      "symbols": ["600030.SH"],
+      "start_date": "2022-01-27",
+      "end_date": "2022-01-28",
+      "snapshot_hash": "edb670b06653fea69daa5941d38ac540bde47ac29102834e0451b11633e61472",
+      "source_hashes": {
+        "600030.SH": "cae8b78c38198e9e35a330b10e44e213703ca43987973f9397f24ab7baaefc2e"
+      },
+      "factor_hashes": {
+        "600030.SH": "5ddc5121a5233555888a75146a6168a9708ad78b3bea9ff88df84ee4d61d74f0"
+      },
+      "audit_note": "Verified QuantDB type=1 rights issue on 2022-01-27: 0.15 share per eligible share at CNY 14.43. Prior raw/HFQ close was 25.70/28.20; event-day raw/HFQ close was 24.15/28.11. Observed factor step 1.0607858684639444 versus theoretical 1.0606685926537350 (relative difference +0.01106%). The Shanghai Stock Exchange 2022 allotment table confirms registration date 2022-01-18, ex-date 2022-01-27, listing date 2022-02-15, price 14.43 and ratio 0.1500 (https://www.sse.com.cn/aboutus/publication/yearly/documents/c/10791349/files/85c1e61617f44332ac2f04dbbe5cd530.pdf); issuer prospectus confirms CNY 14.43 (https://static.cninfo.com.cn/finalpage/2022-01-14/1212175294.PDF). Qcloud provider used read-only /opt/quantmind/data-cfs/quantdb and the exact 2022-01-27..2022-01-28 window."
+    }
+  ]
+}

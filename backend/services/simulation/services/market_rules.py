@@ -44,15 +44,6 @@ _MARKET_CURRENCIES: dict[Market, str] = {
     Market.CRYPTO: "USDT",
 }
 
-# 老虎/富途/IB 等券商的 broker_id
-SUPPORTED_BROKERS: dict[Market, tuple[str, ...]] = {
-    Market.CN: ("qmt", "tdx"),
-    Market.HK: ("futu", "tiger", "ib"),
-    Market.US: ("tiger", "ib", "futu"),
-    Market.FUTURES: ("ib",),
-    Market.CRYPTO: (),
-}
-
 
 @dataclass(frozen=True)
 class MarketTradingRules:
@@ -182,7 +173,9 @@ def infer_market(symbol: str) -> Market:
     if _FUTURES_RE.search(text):
         return Market.FUTURES
     # 上金所品种（Au99.99 / AG(T+D)）归期货
-    if "(T+D)" in text.upper() or re.fullmatch(r"[A-Z]{2}\d{2}\.\d{2}", text, re.IGNORECASE):
+    if "(T+D)" in text.upper() or re.fullmatch(
+        r"[A-Z]{2}\d{2}\.\d{2}", text, re.IGNORECASE
+    ):
         return Market.FUTURES
     if _CRYPTO_RE.fullmatch(text):
         return Market.CRYPTO
@@ -204,6 +197,85 @@ def _cn_numeric_code(symbol: str) -> str:
             break
     raw = raw.split(".", 1)[0]
     return raw if len(raw) == 6 and raw.isdigit() else ""
+
+
+def is_star_board(symbol: str) -> bool:
+    """科创板 688/689。买入下限 200 股，超出部分按 1 股递增。"""
+    code = _cn_numeric_code(symbol)
+    return code.startswith(("688", "689"))
+
+
+def market_fill_price(
+    base_price: float,
+    side: str,
+    slippage_bps: float,
+    limit_up: float | None = None,
+    limit_down: float | None = None,
+) -> float:
+    """Apply the simulation's slippage, cent rounding and price band."""
+    direction = 1 if side == "buy" else -1
+    price = round(base_price * (1 + direction * (slippage_bps / 10000)), 2)
+    if limit_up and price > limit_up:
+        price = round(limit_up, 2)
+    if limit_down and price < limit_down:
+        price = round(limit_down, 2)
+    return price
+
+
+def floor_buy_quantity(
+    symbol: str, raw_quantity: float, lot_size: int | None = None
+) -> int:
+    """把目标买入量收成交易所接受的数量。科创板不是 200 的整数倍。"""
+    try:
+        raw = int(float(raw_quantity) // 1)
+    except (TypeError, ValueError, OverflowError):
+        return 0
+    if raw <= 0:
+        return 0
+    if is_star_board(symbol):
+        return raw if raw >= 200 else 0
+    lot = max(1, int(lot_size or lot_size_for_symbol(symbol)))
+    return (raw // lot) * lot
+
+
+def normalize_sell_quantity(symbol: str, sell_qty: int, available: int) -> int:
+    """科创板可卖不足 200，或卖出后剩余不足 200 时，必须一次卖光。"""
+    qty = max(0, int(sell_qty))
+    avail = max(0, int(available))
+    qty = min(qty, avail)
+    if qty <= 0 or not is_star_board(symbol):
+        return qty
+    if avail < 200 or 0 < avail - qty < 200:
+        return avail
+    return qty
+
+
+def cn_order_quantity_error(
+    symbol: str,
+    side: str,
+    quantity: int,
+    available: float | None = None,
+) -> str | None:
+    """返回拒单原因；数量合法时返回 None。"""
+    qty = int(quantity)
+    if qty <= 0:
+        return "quantity must be > 0"
+    action = str(side or "").lower()
+    if is_star_board(symbol):
+        if action == "buy" and qty < 200:
+            return f"科创板买入不少于200股，超出部分按1股递增，当前{quantity}"
+        if action == "sell" and available is not None:
+            avail = int(available)
+            if avail > 0 and avail < 200 and qty != avail:
+                return f"科创板可卖不足200股时须一次卖出全部{avail}股，当前{quantity}"
+            leftover = avail - qty
+            if avail >= 200 and 0 < leftover < 200:
+                return f"科创板卖出后剩余{leftover}股不足200，须卖出全部{avail}股"
+        return None
+    lot = lot_size_for_symbol(symbol)
+    if action == "buy" and qty % lot != 0:
+        return f"CN买入须为{lot}股整手，当前{quantity}"
+    return None
 
 
 def lot_size_for_symbol(symbol: str, market: Market | str | None = None) -> int:

@@ -3,10 +3,9 @@
 import json
 import logging
 from datetime import datetime
-from typing import Any, Dict, Optional
+from typing import Any
 
 from backend.services.engine.qlib_app.schemas.backtest import QlibBacktestResult
-from backend.services.engine.qlib_app.services.risk_analyzer import RiskAnalyzer
 from backend.shared.utils import normalize_user_id
 from backend.services.engine.qlib_app.utils.structured_logger import StructuredTaskLogger
 
@@ -20,22 +19,19 @@ class QlibBacktestServiceQueryMixin:
     async def get_result(
         self,
         backtest_id: str,
-        tenant_id: str | None = None,
-        user_id: str | None = None,
+        tenant_id: str,
+        user_id: str,
         exclude_trades: bool = False,
     ) -> QlibBacktestResult | None:
         """获取回测结果，优先从内存、缓存，最后从持久化层获取"""
-        try:
-            if not self._initialized:
-                self.initialize()
-        except Exception as exc:
-            task_logger.warning("initialize_failed", "get_result 初始化 Qlib 失败，将继续返回原始结果", error=str(exc))
-
+        if not tenant_id or not str(tenant_id).strip() or not user_id or not str(user_id).strip():
+            raise ValueError("tenant_id and user_id are required to read a backtest")
         normalized_user_id = normalize_user_id(user_id) if user_id else None
-        cache_key = (
-            f"{tenant_id}:{normalized_user_id}:{backtest_id}"
-            if tenant_id and normalized_user_id
-            else (f"{tenant_id}:{backtest_id}" if tenant_id else backtest_id)
+        from backend.shared.owner_key import owner_key_component
+
+        cache_key = ":".join(
+            owner_key_component(value)
+            for value in (tenant_id, normalized_user_id, backtest_id)
         )
         if self._cache and not exclude_trades:
             try:
@@ -52,8 +48,8 @@ class QlibBacktestServiceQueryMixin:
         if (
             run
             and run.get("result")
-            and (tenant_id is None or run.get("tenant_id") == tenant_id)
-            and (normalized_user_id is None or run.get("user_id") == normalized_user_id)
+            and run.get("tenant_id") == tenant_id
+            and run.get("user_id") == normalized_user_id
         ):
             result = run.get("result")
             if exclude_trades:
@@ -89,21 +85,59 @@ class QlibBacktestServiceQueryMixin:
     def _normalize_result_trades(self, result: QlibBacktestResult | None) -> QlibBacktestResult | None:
         if result is None:
             return None
+        result_engine = getattr(result, "engine", None) or (
+            getattr(result, "config", None) or {}
+        ).get("engine")
+        if result_engine == "pandas":
+            if result.trades:
+                result.trades = [self._pandas_trade_for_display(trade) for trade in result.trades]
+            return result
         try:
             trades = getattr(result, "trades", None)
             if isinstance(trades, list) and trades:
+                from backend.services.engine.qlib_app import get_qlib_service
+                from backend.services.engine.qlib_app.services.risk_analyzer import RiskAnalyzer
+
+                qlib_service = self if hasattr(self, "initialize") else get_qlib_service()
+                if not qlib_service._initialized:
+                    try:
+                        qlib_service.initialize()
+                    except Exception as exc:
+                        task_logger.warning("initialize_failed", "Qlib result normalization will continue", error=str(exc))
                 result.trades = RiskAnalyzer.normalize_trades_for_display(trades)
         except Exception as exc:
             task_logger.warning("normalize_result_trades_failed", "Failed to normalize result trades for display", error=str(exc))
         return result
 
+    @staticmethod
+    def _pandas_trade_for_display(trade: dict[str, Any]) -> dict[str, Any]:
+        quantity = trade.get("quantity")
+        if quantity is None:
+            quantity = trade.get("qty") or 0
+        amount = trade.get("totalAmount")
+        if amount is None:
+            amount = (trade.get("price") or 0) * quantity
+        commission = trade.get("commission")
+        detail = trade.get("detail")
+        if commission is None and isinstance(detail, dict):
+            commission = detail.get("total_fee")
+        return {
+            **trade,
+            "action": trade.get("action") or str(trade.get("direction") or "").lower(),
+            "quantity": quantity,
+            "totalAmount": amount,
+            "commission": commission,
+        }
+
     async def get_status(
         self,
         backtest_id: str,
-        tenant_id: str | None = None,
-        user_id: str | None = None,
+        tenant_id: str,
+        user_id: str,
     ) -> dict[str, Any]:
         """获取回测状态（用于轮询）"""
+        if not tenant_id or not str(tenant_id).strip() or not user_id or not str(user_id).strip():
+            raise ValueError("tenant_id and user_id are required to read a backtest")
         normalized_user_id = normalize_user_id(user_id) if user_id else None
         if backtest_id in self._runs:
             run = self._runs[backtest_id]
@@ -169,12 +203,19 @@ class QlibBacktestServiceQueryMixin:
 
     async def list_history(self, user_id: str, tenant_id: str, limit: int = 10) -> list[QlibBacktestResult]:
         """获取用户历史（优先从缓存读取）"""
+        if not tenant_id or not str(tenant_id).strip() or not user_id or not str(user_id).strip():
+            raise ValueError("tenant_id and user_id are required to list backtests")
         user_id = normalize_user_id(user_id)
         history_limit = max(1, int(limit))
+        from backend.shared.owner_key import owner_key_component
+
+        history_cache_key = ":".join(
+            owner_key_component(value) for value in (tenant_id, user_id)
+        )
 
         if self._cache:
             try:
-                cached_history = self._cache.get_user_history(f"{tenant_id}:{user_id}")
+                cached_history = self._cache.get_user_history(history_cache_key)
                 if cached_history:
                     task_logger.debug("cache_hit_history", "从缓存读取用户历史", user_id=user_id, tenant_id=tenant_id)
                     cached_items = [QlibBacktestResult(**item) for item in cached_history]
@@ -197,7 +238,7 @@ class QlibBacktestServiceQueryMixin:
 
         if self._cache and results:
             try:
-                self._cache.set_user_history(f"{tenant_id}:{user_id}", [r.dict() for r in results])
+                self._cache.set_user_history(history_cache_key, [r.dict() for r in results])
             except Exception as e:
                 task_logger.warning("cache_write_history_failed", "写入历史缓存失败", error=str(e))
 
@@ -220,11 +261,31 @@ class QlibBacktestServiceQueryMixin:
         message: str | None = None,
     ) -> None:
         """发送回测进度通知 (支持 Redis Pub/Sub 和 HTTP)"""
+        if getattr(self, "_offline", False):
+            return
+
+        owner = self._runs.get(backtest_id, {})
+        tenant_id = owner.get("tenant_id")
+        normalized_user_id = normalize_user_id(user_id) if user_id else None
+        if not tenant_id or not normalized_user_id:
+            task_logger.warning(
+                "progress_owner_missing",
+                "回测进度缺少属主，跳过 Redis 发布",
+                backtest_id=backtest_id,
+            )
+            return
+
+        from backend.shared.owner_key import owner_key_component
+
+        scoped_key = ":".join(
+            owner_key_component(value)
+            for value in (tenant_id, normalized_user_id, backtest_id)
+        )
 
         payload = {
             "backtest_id": backtest_id,
-            "user_id": normalize_user_id(user_id),
-            "tenant_id": self._runs.get(backtest_id, {}).get("tenant_id"),
+            "user_id": normalized_user_id,
+            "tenant_id": tenant_id,
             "status": status,
             "progress": progress,
             "message": message or error_message,
@@ -243,10 +304,10 @@ class QlibBacktestServiceQueryMixin:
             from backend.shared.redis_sentinel_client import get_redis_sentinel_client
 
             r = get_redis_sentinel_client()
-            channel = f"qlib:backtest:progress:{backtest_id}"
+            channel = f"qlib:backtest:progress:{scoped_key}"
             r.publish(channel, json.dumps(payload))
             r.set(
-                f"qlib:backtest:status:{backtest_id}",
+                f"qlib:backtest:status:{scoped_key}",
                 json.dumps(payload).encode("utf-8"),
                 ex=3600,
             )
@@ -256,6 +317,8 @@ class QlibBacktestServiceQueryMixin:
     def _build_config_payload(
         self, request: Any, signal_meta: dict[str, Any] | None = None
     ) -> dict[str, Any]:
+        from backend.services.engine.qlib_app.services.risk_analyzer import RiskAnalyzer
+
         return RiskAnalyzer._build_config_payload(request, signal_meta=signal_meta)
 
     def _build_market_state_kwargs(self, request: Any) -> dict[str, Any]:
@@ -308,6 +371,8 @@ class QlibBacktestServiceQueryMixin:
 
     async def delete_backtest(self, backtest_id: str, user_id: str, tenant_id: str) -> bool:
         """删除回测记录"""
+        if not tenant_id or not str(tenant_id).strip() or not user_id or not str(user_id).strip():
+            raise ValueError("tenant_id and user_id are required to delete a backtest")
         user_id = normalize_user_id(user_id)
         if backtest_id in self._runs:
             run = self._runs[backtest_id]
@@ -323,14 +388,27 @@ class QlibBacktestServiceQueryMixin:
         if success and self._cache:
             try:
                 # 清理单条结果缓存
-                cache_key = f"{tenant_id}:{user_id}:{backtest_id}" if tenant_id else backtest_id
+                from backend.shared.owner_key import owner_key_component
+
+                cache_key = ":".join(
+                    owner_key_component(value)
+                    for value in (tenant_id, user_id, backtest_id)
+                )
                 self._cache.delete_backtest_result(cache_key)
 
                 # 清理状态缓存
-                self._cache.client.delete(f"qlib:backtest:status:{backtest_id}")
+                scoped_status_key = ":".join(
+                    owner_key_component(value)
+                    for value in (tenant_id, user_id, backtest_id)
+                )
+                self._cache.client.delete(
+                    f"qlib:backtest:status:{scoped_status_key}"
+                )
 
                 # 使该用户的历史列表缓存失效
-                history_key = f"{tenant_id}:{user_id}" if tenant_id else user_id
+                history_key = ":".join(
+                    owner_key_component(value) for value in (tenant_id, user_id)
+                )
                 self._cache.invalidate_user_history(history_key)
 
                 task_logger.info("delete_backtest_cache_cleared", "回测 Redis 缓存已清理", backtest_id=backtest_id, user_id=user_id)
@@ -345,6 +423,8 @@ class QlibBacktestServiceQueryMixin:
         summary_fields = [
             "backtest_id",
             "status",
+            "engine",
+            "price_basis",
             "created_at",
             "completed_at",
             "user_id",

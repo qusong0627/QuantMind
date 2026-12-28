@@ -7,12 +7,14 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
-from backend.services.engine.qlib_app import get_qlib_service
 from backend.services.engine.qlib_app.api.export_utils import (
     _build_quick_trade_rows,
     _to_finite_float,
 )
 from backend.services.engine.qlib_app.api.identity import _identity_from_request
+from backend.services.engine.qlib_app.services.pandas_backtest_service import (
+    get_backtest_service,
+)
 
 router = APIRouter(tags=["qlib"])
 
@@ -29,7 +31,7 @@ async def export_backtest(
         pattern="^(quick|legacy)$",
         description="导出格式：quick=快速回测同款交易流水，legacy=旧版指标+交易明细",
     ),
-    service: Any = Depends(get_qlib_service),
+    service: Any = Depends(get_backtest_service),
 ) -> StreamingResponse:
     """导出回测结果（CSV格式，兼容 pdf/excel 路径）"""
 
@@ -78,7 +80,7 @@ async def export_backtest(
             if val is not None:
                 writer.writerow([field, val])
 
-        trades_legacy = r.get("trade_list") or []
+        trades_legacy = r.get("trade_list") or r.get("trades") or []
         if trades_legacy:
             writer.writerow([])
             writer.writerow(["=== 交易记录 ==="])

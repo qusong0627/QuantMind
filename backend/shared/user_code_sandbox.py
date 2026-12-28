@@ -8,11 +8,8 @@ from __future__ import annotations
 
 import os
 import json
-import logging
 import shutil
 from pathlib import Path, PurePosixPath
-
-logger = logging.getLogger(__name__)
 
 DEFAULT_USER_CODE_MAX_SOURCE_BYTES = 256 * 1024
 MAX_USER_CODE_SOURCE_BYTES = 1024 * 1024
@@ -187,11 +184,118 @@ def host_bind(path: str | Path) -> str:
     raise ValueError("Input has no configured host bind mapping")
 
 
+def _ensure_dir_sandbox_readable(path: Path) -> bool:
+    """Best-effort add o+rx on POSIX directories; return whether o+rx is set."""
+    if os.name != "posix":
+        return True
+    import stat
+
+    from backend.shared.sandbox_readable import DIR_OTHER_BITS, grant_other
+
+    grant_other(path, DIR_OTHER_BITS)
+    try:
+        mode = os.lstat(path).st_mode
+    except OSError:
+        return False
+    return (
+        stat.S_ISDIR(mode)
+        and (stat.S_IMODE(mode) & DIR_OTHER_BITS) == DIR_OTHER_BITS
+    )
+
+
+def _ensure_file_sandbox_readable(path: Path) -> bool:
+    """Best-effort add o+r on POSIX regular files; return whether o+r is set."""
+    if os.name != "posix":
+        return True
+    import stat
+
+    from backend.shared.sandbox_readable import FILE_OTHER_BITS, grant_other
+
+    grant_other(path, FILE_OTHER_BITS)
+    try:
+        mode = os.lstat(path).st_mode
+    except OSError:
+        return False
+    return (
+        stat.S_ISREG(mode)
+        and (stat.S_IMODE(mode) & FILE_OTHER_BITS) == FILE_OTHER_BITS
+    )
+
+
+def ensure_qlib_provider_sandbox_readable(root: Path) -> None:
+    """Ensure uid 65534 can traverse and read mounted public Qlib directories.
+
+    Attempts idempotent other-bit repair when writable (e.g. engine mount),
+    and raises a clear PermissionError before launching Docker when a read-only
+    host mount lacks other read/execute bits.
+    """
+    if os.name != "posix":
+        return
+    from backend.shared.sandbox_readable import (
+        DIR_OTHER_BITS,
+        grant_other,
+        sandbox_can_read,
+        seal_parent_chain,
+    )
+
+    seal_parent_chain(root, levels=4)
+    unreadable: list[Path] = []
+    for directory in (root, root / "calendars", root / "features"):
+        if directory.exists() and not _ensure_dir_sandbox_readable(directory):
+            unreadable.append(directory)
+    instruments_dir = root / "instruments"
+    if instruments_dir.exists() and not _ensure_dir_sandbox_readable(instruments_dir):
+        unreadable.append(instruments_dir)
+
+    day_cal = root / "calendars" / "day.txt"
+    if day_cal.is_file() and not day_cal.is_symlink():
+        _ensure_file_sandbox_readable(day_cal)
+        if not sandbox_can_read(day_cal, root):
+            unreadable.append(day_cal)
+
+    features_dir = root / "features"
+    if features_dir.is_dir():
+        try:
+            for entry in sorted(features_dir.iterdir()):
+                if entry.is_symlink() or not entry.is_dir():
+                    continue
+                if not _ensure_dir_sandbox_readable(entry):
+                    unreadable.append(entry)
+                for sample in sorted(entry.iterdir()):
+                    if sample.is_symlink() or not sample.is_file():
+                        continue
+                    _ensure_file_sandbox_readable(sample)
+                    if not sandbox_can_read(sample, root):
+                        unreadable.append(sample)
+                    break
+                break
+        except OSError:
+            unreadable.append(features_dir)
+
+    from backend.shared.qlib_public import public_instrument_files
+
+    for filename in public_instrument_files().values():
+        inst_file = instruments_dir / filename
+        if inst_file.is_file() and not inst_file.is_symlink():
+            _ensure_file_sandbox_readable(inst_file)
+            if not sandbox_can_read(inst_file, root):
+                unreadable.append(inst_file)
+
+    if unreadable:
+        sample_path = unreadable[0]
+        grant_other(sample_path, DIR_OTHER_BITS if sample_path.is_dir() else None)
+        raise PermissionError(
+            f"Qlib 公共目录缺少 other 读/遍历权限（沙箱 uid 65534 无法访问）: {sample_path}; "
+            f"请执行: python backend/scripts/seal_readable_permissions.py --path {root}"
+        )
+
+
 def public_qlib_mounts() -> dict:
     """Share only public Qlib layout, excluding model predictions and users."""
     from backend.shared.qlib_paths import resolve_qlib_provider_uri
 
     root = Path(resolve_qlib_provider_uri("CN"))
+    ensure_qlib_provider_sandbox_readable(root)
     mounts = {}
     for name in ("calendars", "features"):
         source = checked_input(root / name, root)
@@ -209,25 +313,57 @@ def public_qlib_mounts() -> dict:
     return mounts
 
 
+def _validate_factor_parquet(candidate: Path, boundary: Path) -> Path:
+    """Validate an isolated parquet factor panel within an authorized boundary."""
+    resolved = checked_input(candidate, boundary)
+    if not resolved.is_file():
+        raise ValueError("Factor panel input must be a regular file")
+    if resolved.suffix != ".parquet":
+        raise ValueError("Factor panel input must be a parquet file")
+    if resolved.stat().st_size > 2 * 1024 * 1024 * 1024:
+        raise ValueError("Factor panel input exceeds the 2 GiB limit")
+    _ensure_file_sandbox_readable(resolved)
+    return resolved
+
+
+def staged_factor_panel_input(
+    path: str | Path, *, tenant_id: str, user_id: str
+) -> Path:
+    """Resolve an owner-scoped staged factor chunk inside STRATEGY_LAB_TEMP_DIR."""
+    from backend.shared.owner_path import user_scoped_dir
+
+    temp_root = Path(os.getenv("STRATEGY_LAB_TEMP_DIR", "/app/db/lab_tmp"))
+    owner_root = user_scoped_dir(temp_root, tenant_id, user_id)
+    candidate = Path(path).absolute()
+    if not candidate.is_relative_to(owner_root.absolute()):
+        raise ValueError(
+            "Staged factor panel input is outside the owner temp directory"
+        )
+    _ensure_dir_sandbox_readable(owner_root)
+    return _validate_factor_parquet(candidate, owner_root)
+
+
 def public_factor_panel_input(path: str | Path) -> Path:
     """Resolve one known public Alpha factor panel file without following links."""
     candidate = Path(path).absolute()
-    roots = (
+    roots = [
         Path("/data/quantdb/.panel_cache"),
+        Path("/app/data/quantdb/.panel_cache"),
         Path("/data/mining_cache/panels"),
         Path("/app/alphaagent/scenarios/qlib/experiment/factor_data_template"),
         Path("/app/db/cn_data"),
-    )
+    ]
+    # 面板缓存根可被 QM_MINING_PANEL_CACHE_DIR 显式覆盖（指向共享 CFS），
+    # 该覆盖值不落在上面任一写死根里，故动态追加，避免缓存路径合法却
+    # 被误判为越界。
+    configured_cache_dir = os.getenv("QM_MINING_PANEL_CACHE_DIR", "").strip()
+    if configured_cache_dir:
+        dynamic_root = Path(configured_cache_dir).absolute()
+        if dynamic_root not in roots:
+            roots.append(dynamic_root)
     for root in roots:
         if candidate.is_relative_to(root):
-            resolved = checked_input(candidate, root)
-            if not resolved.is_file():
-                raise ValueError("Factor panel input must be a regular file")
-            if resolved.suffix != ".parquet":
-                raise ValueError("Factor panel input must be a parquet file")
-            if resolved.stat().st_size > 2 * 1024 * 1024 * 1024:
-                raise ValueError("Factor panel input exceeds the 2 GiB limit")
-            return resolved
+            return _validate_factor_parquet(candidate, root)
     raise ValueError("Factor panel input is outside the public data allowlist")
 
 
@@ -262,58 +398,66 @@ def public_quantdb_mounts(datasets) -> dict:
     return mounts
 
 
-def _sandbox_manifest(backend_root: Path) -> list[str]:
-    """新 SDK 清单 +（默认合并）旧链路兼容清单。
+def public_strategy_quantdb_mounts() -> dict:
+    """Mount only registered public QDB datasets, read-only."""
+    from backend.services.engine.rd_agent.mining_datasets import DATASET_REL_PATHS
+    from backend.services.engine.rd_agent.rd_loop_wrapper import RDLoopWrapper
+    from backend.shared.quantdb_reader import DATASETS
 
-    `SANDBOX_MOUNT_LEGACY_QLIB=false` 时只挂新清单元数据；默认合并以保持旧行为。
-    """
-    import os
+    source_root = RDLoopWrapper._resolve_quantdb_dir()
+    if not source_root:
+        raise ValueError("Public QuantDB root is unavailable")
+    root = Path(source_root).absolute()
+    if root not in {Path("/data/quantdb"), Path("/app/data/quantdb")}:
+        raise ValueError("QuantDB root is outside the public sandbox allowlist")
+    financial = {
+        path for path in DATASET_REL_PATHS.values()
+        if path.startswith("3_financial_data/")
+    }
+    relatives = (
+        {item["rel"] for item in DATASETS.values()}
+        | financial
+        | {
+            "2_base_sector/index_weights",
+            "2_base_sector/instrument_detail",
+            "2_base_sector/margin_trading",
+        }
+    )
+    mounts = {}
+    for relative in sorted(relatives):
+        candidate = root / relative
+        if candidate.exists():
+            source = checked_input(candidate, root)
+            if not source.is_dir():
+                raise ValueError("Public QuantDB dataset must be a directory")
+            mounts[host_bind(source)] = {
+                "bind": f"/sandbox/quantdb/{relative}",
+                "mode": "ro",
+            }
+    return mounts
 
+
+def prepare_source_bundle(destination: Path) -> Path:
+    """Copy reviewed code, excluding live files, credentials and runtime logs."""
+    backend_root = Path(__file__).resolve().parents[1]
     manifest = json.loads(
         (backend_root / "shared" / "user_code_sources.json").read_text(encoding="utf-8")
     )
-    legacy_path = backend_root / "shared" / "legacy_qlib_sources.json"
-    disabled = os.getenv("SANDBOX_MOUNT_LEGACY_QLIB", "true").strip().lower() in {
-        "false",
-        "0",
-        "no",
-        "off",
-    }
-    if not disabled and legacy_path.exists():
-        manifest = manifest + json.loads(legacy_path.read_text(encoding="utf-8"))
-    return manifest
-
-
-def prepare_source_bundle(destination: Path, *, include_legacy: bool = True) -> Path:
-    """Copy reviewed code, excluding live files, credentials and runtime logs."""
-    backend_root = Path(__file__).resolve().parents[1]
-    manifest = (
-        _sandbox_manifest(backend_root)
-        if include_legacy
-        else json.loads(
-            (backend_root / "shared" / "user_code_sources.json").read_text(
-                encoding="utf-8"
-            )
-        )
-    )
     bundle = destination / "backend"
     bundle.mkdir(parents=True, exist_ok=False)
+    _ensure_dir_sandbox_readable(destination)
+    _ensure_dir_sandbox_readable(bundle)
     for relative in manifest:
         path = Path(relative)
-        if path.is_absolute() or ".." in path.parts or path.suffix != ".py":
+        if path.is_absolute() or ".." in path.parts or path.suffix not in {".py", ".json"}:
             raise ValueError("Invalid sandbox source manifest")
-        # 清单可能引用尚未下放的企业版模块（如已补齐则存在）：缺失时跳过并
-        # 告警，避免整个 bundle 构建被单个陈旧条目拖崩（checked_input 对
-        # 不存在路径严格抛错）。注意这会静默缩小沙箱源码集，新增模块时
-        # 应同步补齐 user_code_sources.json / legacy_qlib_sources.json。
-        if not (backend_root / path).exists():
-            logger.warning(
-                "Sandbox source manifest entry missing, skipped: %s", relative
-            )
-            continue
         source = checked_input(backend_root / path, backend_root)
         target = bundle / path
         target.parent.mkdir(parents=True, exist_ok=True)
+        current = target.parent
+        while current != bundle and current.is_relative_to(bundle):
+            _ensure_dir_sandbox_readable(current)
+            current = current.parent
         shutil.copyfile(source, target)
         target.chmod(0o644)
     return bundle

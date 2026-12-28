@@ -1,16 +1,13 @@
 """Qlib 回测请求和响应 Schema"""
 
-from datetime import datetime
+from datetime import date, datetime
+from math import isfinite
 from typing import Any, Literal, Optional
 
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    Field,
-    PrivateAttr,
-    field_validator,
-    model_validator,
-)
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
+
+from backend.shared.portfolio_construction import STRATEGY_TYPE, PortfolioBacktestSpec
+from backend.shared.strategy_runtime.quantdb_topk import QuantDBTopKSpec
 
 
 GRID_SEARCH_MAX_COMBINATIONS = 100
@@ -33,9 +30,10 @@ class QlibStrategyParams(BaseModel):
 
     model_config = ConfigDict(extra="allow")
 
-    topk: int = Field(50, description="选股数量", ge=5, le=200)
+    topk: int = Field(10, description="选股数量", ge=5, le=200)
     short_topk: int = Field(50, description="做空选股数量", ge=0, le=200)
-    n_drop: int = Field(10, description="每期调仓数量", ge=0, le=200)
+    n_drop: int = Field(2, description="每期最大替换数，0 时只替换出榜股", ge=0, le=200)
+    n_drop_ratio: float | None = Field(None, description="多空 TopK 每侧常规持仓轮换比例", ge=0.0, le=1.0)
     signal: str = Field("<PRED>", description="信号列名或文件路径")
     min_score: float = Field(0.0, description="权重策略最小分数阈值", ge=0.0)
     max_weight: float = Field(1.0, description="权重策略单标的最大权重", ge=0.0, le=1.0)
@@ -49,34 +47,180 @@ class QlibStrategyParams(BaseModel):
     topk_sectors: int = Field(5, description="行业轮动选择行业数量", ge=2, le=15)
     lookback_days: int = Field(20, description="回看周期", ge=5, le=252)
     vol_lookback: int = Field(20, description="波动率估计回看天数", ge=5, le=120)
-    stop_loss: float = Field(-0.08, description="止损线", le=-0.01, ge=-0.5)
-    take_profit: float = Field(0.15, description="止盈线", ge=0.01, le=1.0)
-    rebalance_days: int = Field(3, description="调仓周期(天)", ge=1, le=60)
+    stop_loss: float | None = Field(-0.08, description="止损线（None 表示禁用）", le=-0.01, ge=-0.5)
+    take_profit: float | None = Field(0.15, description="止盈线（None 表示禁用）", ge=0.01, le=1.0)
+    rebalance_days: int = Field(1, description="调仓周期(天)", ge=1, le=60)
     enable_short_selling: bool = Field(False, description="是否启用双向交易/做空")
-    margin_stock_pool: str | None = Field(None, description="固定融资融券股票池标识")
+    margin_stock_pool: str | None = Field(None, description="两融股票池标识或 instruments 内的 .txt 文件名")
     financing_rate: float = Field(0.08, description="融资年化利率", ge=0.0, le=1.0)
     borrow_rate: float = Field(0.08, description="融券年化费率", ge=0.0, le=1.0)
     max_short_exposure: float = Field(1.0, description="最大空头敞口", ge=0.0, le=3.0)
     max_leverage: float = Field(1.0, description="最大总杠杆", ge=0.0, le=5.0)
+
+    @model_validator(mode="before")
+    @classmethod
+    def discard_legacy_account_stop_loss(cls, data: Any) -> Any:
+        # extra="allow" 仍需保留模板扩展字段，但旧参数不能进入回放或优化任务。
+        if isinstance(data, dict) and "account_stop_loss" in data:
+            return {key: value for key, value in data.items() if key != "account_stop_loss"}
+        return data
+
+
+class _PolicyOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+
+class _MomentumOptions(_PolicyOptions):
+    momentum_weight: float = 0.5
+
+
+class _ValueOptions(_PolicyOptions):
+    f_total_mv_min: float = 1e9
+    f_total_mv_max: float = 5e10
+    f_float_mv_min: float = 5e8
+    f_pe_ttm_min: float = 0.0
+    f_pe_ttm_max: float = 25.0
+    f_pb_max: float = 3.5
+    f_ps_ttm_max: float = 6.0
+    f_net_profit_ttm_min: float = 5e7
+    f_revenue_ttm_min: float = 5e8
+
+
+class _ExposureOptions(_PolicyOptions):
+    dynamic_exposure: bool = True
+    exposure_threshold: float = 0.0
+    low_exposure: float = Field(0.5, ge=0, le=1)
+    exposure_lookback: int = Field(60, ge=1)
+    exposure_percentile: float = Field(40.0, ge=0, le=100)
+    exposure_min_history: int = Field(20, ge=1)
+    vol_window: int = Field(20, ge=2)
+    target_vol: float = Field(0.18, ge=0)
+    vol_floor: float = Field(0.3, ge=0, le=1)
+    brake_dd: float = Field(0.08, gt=0, le=1)
+    brake_exp: float = Field(0.3, ge=0, le=1)
+    brake_release: float = Field(0.05, ge=0, le=1)
+
+
+_POLICY_OPTIONS = {
+    "value_growth": _ValueOptions,
+    "momentum_fusion": _MomentumOptions,
+    "dynamic_exposure_topk": _ExposureOptions,
+}
 
 
 class QlibBacktestRequest(BaseModel):
     """Qlib 回测请求"""
 
     model_config = ConfigDict(populate_by_name=True)
+    expected_data_digest: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+
+    # Set only by the authenticated backtest API after resolving an
+    # owner-scoped, completed CompoundPlan replay. This stays out of the public
+    # request schema and is copied into the internal Celery payload explicitly.
+    _trusted_replay_signal_data: dict[str, Any] | None = PrivateAttr(default=None)
+    _trusted_pandas_pool_snapshot: dict[str, Any] | None = PrivateAttr(default=None)
+    _trusted_pandas_max_positions: int | None = PrivateAttr(default=None)
+    _trusted_model_prediction_file: str | None = PrivateAttr(default=None)
+    _trusted_topk_prediction: dict[str, Any] | None = PrivateAttr(default=None)
+    _strategy_verification_user_id: str | None = PrivateAttr(default=None)
+    _resolved_execution_mode: str | None = PrivateAttr(default=None)
+    _requested_dates: tuple[str | None, str | None] | None = PrivateAttr(default=None)
+    _date_notices: list[dict[str, Any]] = PrivateAttr(default_factory=list)
+
+    def uses_event_predictions(self) -> bool:
+        if self.engine != "pandas" or not self.model_id or self.quantdb_topk is not None:
+            return False
+        from backend.shared.strategy_runtime.protocol import classify_strategy_protocol
+
+        hooks = classify_strategy_protocol(self.strategy_content or "")
+        return hooks.kind == "pandas_event" and hooks.has_on_universe
+
+    def _set_effective_dates(
+        self, start_date: str | None, end_date: str | None, *, reason: str
+    ) -> None:
+        before = {"start_date": self.start_date, "end_date": self.end_date}
+        after = {"start_date": start_date, "end_date": end_date}
+        if before != after:
+            if self._requested_dates is None:
+                self._requested_dates = (self.start_date, self.end_date)
+            self._date_notices.append(
+                {
+                    "stage": "backtest",
+                    "reason": reason,
+                    "before": before,
+                    "after": after,
+                }
+            )
+        self.start_date = start_date
+        self.end_date = end_date
+
+    def _date_result_fields(self) -> dict[str, Any]:
+        requested_start, requested_end = self._requested_dates or (
+            self.start_date,
+            self.end_date,
+        )
+        return {
+            "requested_start_date": requested_start,
+            "requested_end_date": requested_end,
+            "effective_start_date": self.start_date,
+            "effective_end_date": self.end_date,
+            "date_adjusted": bool(self._date_notices),
+            "system_notices": list(self._date_notices),
+        }
 
     # 策略配置 (支持原生 ID 和前端模板 ID)
     strategy_type: str = Field(
         "TopkDropout",
         description="策略类型 (如 TopkDropout, standard_topk, deep_time_series 等)",
     )
+    portfolio: PortfolioBacktestSpec | None = None
+
+    @model_validator(mode="after")
+    def validate_portfolio_backtest(self):
+        if (self.portfolio is not None) != (self.strategy_type == STRATEGY_TYPE):
+            raise ValueError("组合回测必须使用 PortfolioConstruction 和 portfolio 参数")
+        if self.portfolio is not None:
+            from datetime import date, timedelta
+
+            if not self.start_date or not self.end_date:
+                raise ValueError("组合回测必须指定开始日期和结束日期")
+            days = date.fromisoformat(self.end_date) - date.fromisoformat(self.start_date)
+            if not timedelta(days=1) <= days <= timedelta(days=366):
+                raise ValueError("组合回测区间应为 2 至 367 个自然日")
+            if (
+                self.use_vectorized or self.engine == "pandas" or self.replay_session_id
+                or self.strategy_content or self.strategy_id or self.pool_id
+                or self.universe != "all" or self.strategy_params.enable_short_selling
+            ):
+                raise ValueError("组合回测使用固定 A 股事件引擎和推理批次的股票池")
+        return self
 
     strategy_params: QlibStrategyParams = Field(
         default_factory=QlibStrategyParams, description="策略参数"
     )
+
+    @model_validator(mode="after")
+    def _default_long_short_leverage(self):
+        if self.strategy_type.strip().lower() == "long_short_topk":
+            updates: dict[str, Any] = {}
+            fields_set = self.strategy_params.model_fields_set
+            if self.strategy_params.enable_short_selling and "max_leverage" not in fields_set:
+                updates["max_leverage"] = 2.0
+            if "stop_loss" not in fields_set:
+                updates["stop_loss"] = None
+            if "take_profit" not in fields_set:
+                updates["take_profit"] = None
+            if updates:
+                self.strategy_params = self.strategy_params.model_copy(update=updates)
+        return self
+
     strategy_content: str | None = Field(
         None,
         description="策略代码（仅用于 CustomStrategy 模式）",
+    )
+    engine: Literal["auto", "qlib", "pandas"] = Field(
+        "auto",
+        description="回测执行引擎；auto 由服务端 AST 分类决定",
     )
     template_mode: bool = Field(
         False,
@@ -103,10 +247,30 @@ class QlibBacktestRequest(BaseModel):
     )
 
     # 回测配置
-    use_vectorized: bool = Field(False, description="是否使用向量化极速回测加速")
-    initial_capital: float = Field(100_000_000, description="初始资金", gt=0)
+    use_vectorized: bool | None = Field(
+        None,
+        description=(
+            "是否使用向量化回测；未提供时按协议和服务端门禁选择路径。"
+            "Qlib 省略该字段仍按 step 模式执行；Pandas 的 generate_batch 需满足资格且通过独立开关。"
+        ),
+    )
+    initial_capital: float = Field(
+        100_000_000,
+        description=(
+            "初始资金。Qlib 缺省 1 亿。Pandas 在请求未显式传入时改用 100 万，"
+            "与 Strategy Lab / StrategyRunSpec 对齐；模拟盘使用账户权益。"
+        ),
+        gt=0,
+    )
     benchmark: str = Field("SH000300", description="基准指数", alias="benchmark_symbol")
-    universe: str = Field("all", description="股票池")
+    universe: str = Field(
+        "all",
+        description=(
+            "股票池。Qlib 缺省 all。Pandas 把 all 视为未指定，由策略 "
+            "ctx.universe 给出标的列表或具名池（如 csi300）；请求也可直接传 "
+            "单个后缀代码如 600036.SH。"
+        ),
+    )
 
     # 全局股票池（P3）：优先于 universe。成员来自池 TXT（保存即生效），
     # 解析后回填 pool_checksum，用于结果复现（文件内容变了能看出来）。
@@ -123,13 +287,29 @@ class QlibBacktestRequest(BaseModel):
     )
 
     # 交易成本费率（A股标准）
-    commission: float = Field(0.00025, description="券商佣金费率", ge=0)
+    commission: float = Field(
+        0.00025,
+        description=(
+            "券商佣金费率。Qlib 缺省 0.00025。Pandas 在请求未显式传入时使用 "
+            "0.0003，与模拟盘 MatchConfig 相同。"
+        ),
+        ge=0,
+    )
     min_commission: float = Field(5.0, description="最低佣金(元)", ge=0)
     stamp_duty: float = Field(0.0005, description="印花税率(仅卖出)", ge=0)
     transfer_fee: float = Field(0.00001, description="过户费率(仅SH)", ge=0)
     min_transfer_fee: float = Field(0.01, description="最低过户费(元)", ge=0)
     impact_cost_coefficient: float = Field(
         0.0005, description="市场冲击成本系数(滑点模型)", ge=0
+    )
+    execution_slippage_bps: float = Field(
+        0.0,
+        description="固定执行滑点(基点)；0 表示关闭",
+        ge=0.0,
+        le=1000.0,
+    )
+    transfer_fee_all_markets: bool = Field(
+        False, description="对所有 A 股标的收取过户费；回放匹配模式使用"
     )
 
     buy_cost: float | None = Field(None, description="买入综合费率", alias="open_cost")
@@ -139,23 +319,6 @@ class QlibBacktestRequest(BaseModel):
 
     user_id: str = Field("default", description="用户ID")
     tenant_id: str = Field("default", description="租户ID")
-
-    @field_validator("user_id")
-    @classmethod
-    def _require_real_user(cls, value: Any) -> str:
-        """拒绝占位 user_id，避免回测落盘到 default/default 孤儿目录。
-
-        fail-closed：None/空/"default"/全零（normalize_user_id(None) 的
-        产出）一律 422，调用方必须传入真实认证身份。对账端
-        （reconcile_local_storage）拒绝猜测归属，孤儿目录会直接让
-        storage_quota_state.ready 打回 FALSE。
-        """
-        from backend.shared.utils import normalize_user_id
-
-        normalized = normalize_user_id(value)
-        if not normalized or normalized in {"default", "00000000"}:
-            raise ValueError("user_id is required (refusing placeholder 'default')")
-        return normalized
 
     # 动态仓位
     dynamic_position: bool = Field(False, description="是否启用动态仓位")
@@ -172,8 +335,15 @@ class QlibBacktestRequest(BaseModel):
     # A股交易时序: T-1收盘信号 → T日成交 → T+1开始计算收益
     # deal_price="open": T日开盘价成交 (信号T-1收盘后可见, T开盘成交, ✅无未来函数)
     # deal_price="close": T日收盘价成交 (信号T-1收盘后可见, T收盘成交, ✅无未来函数, 但成交价不确定性大)
-    # 两者均无前视偏差, 默认使用 open 更贴近实际下单
-    deal_price: Literal["open", "close"] = Field("open", description="成交价格类型")
+    # 两者均无前视偏差。Qlib 缺省 open。Pandas 在请求未显式传入时使用 close，
+    # 与模拟盘 MatchConfig.price_mode 相同，避免两条净值静默不可比。
+    deal_price: Literal["open", "close", "vwap"] = Field(
+        "open",
+        description=(
+            "成交价格类型。Qlib 缺省 open。Pandas 支持 open/close/vwap，"
+            "未显式传入时为 close，与模拟盘撮合一致。"
+        ),
+    )
     signal_lag_days: int = Field(
         1,
         description="信号生效滞后交易日数；默认 T 日信号在 T+1 生效，避免同日收盘信号同日成交",
@@ -186,14 +356,15 @@ class QlibBacktestRequest(BaseModel):
         """禁止 signal_lag_days=0 + deal_price=close 组合：模型在 T 日收盘前
         使用 T 日收盘价做决策并以 T 日收盘价成交，构成前视偏差。
         """
-        if self.signal_lag_days == 0 and self.deal_price == "close":
+        if self.signal_lag_days == 0 and self.deal_price in {"close", "vwap"}:
             raise ValueError(
-                "signal_lag_days=0 与 deal_price=close 组合构成前视偏差："
-                "模型在 T 日收盘前使用 T 日收盘价预测并以 T 日收盘价成交。"
-                "请使用 signal_lag_days=1 + deal_price=open (标准口径) 或 "
-                "signal_lag_days=1 + deal_price=close (尾盘模式)。"
+                f"signal_lag_days=0 与 deal_price={self.deal_price} 组合构成前视偏差："
+                "模型在 T 日收盘前使用 T 日收盘信息预测并以当日全天/收盘价成交。"
+                "请使用 signal_lag_days=1 + deal_price=open (标准口径)、"
+                "close (尾盘模式) 或 vwap (均价模式)。"
             )
         return self
+
     allow_feature_signal_fallback: bool = Field(
         False,
         description="是否允许预测信号缺失时回退到行情特征信号；默认禁止静默回退到 $close",
@@ -206,28 +377,183 @@ class QlibBacktestRequest(BaseModel):
     )
 
     qlib_provider_uri: str | None = Field(
-        None, description="Qlib 数据目录路径（按市场切换，如 db/qlib_data_hk）"
+        None, description="Qlib 数据目录路径（仅 CN/A 股）"
     )
     qlib_region: str | None = Field(
-        None, description="Qlib 市场区域（cn/hk/us/crypto）"
+        None, description="Qlib 市场区域（仅 cn，保留字段兼容）"
     )
 
     backtest_id: str | None = Field(
         None, description="回测任务ID（异步模式由服务端注入并透传）"
     )
+    replay_session_id: str | None = Field(
+        None,
+        description="可选：使用当前属主已完成 CompoundPlan 回放的固定信号快照",
+    )
     strategy_id: str | None = Field(
         None, description="关联的策略ID (用于持久化保存和AI修复覆盖)"
+    )
+    strategy_name: str | None = Field(
+        None, description="可选策略展示名称（个人策略/自定义策略/专家模式透传）"
     )
     history_source: Literal["manual", "optimization"] = Field(
         "manual",
         description="历史来源标记：manual=普通回测，optimization=参数优化子任务",
     )
+    quantdb_topk: QuantDBTopKSpec | None = None
 
-    # 受信任务元数据（不进 API schema，仅经 backtest_task_payload 在
-    # HTTP→Celery 边界透传；与企业版同名，见 backtest_task_payload.py）。
-    _trusted_replay_signal_data: dict[str, Any] | None = PrivateAttr(default=None)
-    _trusted_pandas_pool_snapshot: dict[str, Any] | None = PrivateAttr(default=None)
-    _resolved_execution_mode: str | None = PrivateAttr(default=None)
+    @model_validator(mode="after")
+    def validate_quantdb_topk(self):
+        spec = self.quantdb_topk
+        if spec is None:
+            return self
+        pandas_templates = {
+            "TopkDropout",
+            "standard_topk",
+            "adaptive_drift",
+            "score_weighted",
+            "alpha_cross_section",
+            "stoploss_topk",
+            "momentum_fusion",
+            "value_growth",
+            "dynamic_exposure_topk",
+            "long_short_topk",
+        }
+        if (
+            self.engine == "auto" and self.strategy_type != "TopkDropout"
+        ) or (
+            self.engine == "qlib" and self.strategy_type != "TopkDropout"
+        ) or (
+            self.engine == "pandas" and self.strategy_type not in pandas_templates
+        ):
+            raise ValueError(
+                "quantdb_topk requires TopkDropout for qlib/auto or a supported template for pandas"
+            )
+        if not self.start_date or not self.end_date:
+            raise ValueError("QuantDB TopK requires an explicit start and end date")
+        days = (
+            date.fromisoformat(self.end_date) - date.fromisoformat(self.start_date)
+        ).days
+        if not 1 <= days <= 366:
+            raise ValueError("QuantDB TopK supports 2 to 367 calendar days")
+        if self.pool_id or self.universe != "all":
+            raise ValueError("QuantDB TopK uses only its explicit fixed symbol list")
+        is_policy_template = (
+            self.engine == "pandas"
+            and self.strategy_type not in {"TopkDropout", "standard_topk"}
+        )
+        if any(
+            (
+                self.model_id,
+                self.strategy_id,
+                self.strategy_content,
+                self.replay_session_id,
+                self.use_vectorized,
+                self.dynamic_position,
+                self.is_third_party,
+                self.template_mode,
+                (self.template_params if not is_policy_template else False),
+                self.allow_feature_signal_fallback,
+                self.qlib_provider_uri,
+            )
+        ):
+            raise ValueError(
+                "QuantDB TopK does not accept custom data paths, model, source, replay, dynamic, or vectorized overrides"
+            )
+        settings = self.strategy_params
+        is_long_short = self.engine == "pandas" and self.strategy_type == "long_short_topk"
+        if is_policy_template:
+            # Never permit template_params to replace the validated strategy or risk fields.
+            options = _POLICY_OPTIONS.get(self.strategy_type, _PolicyOptions)
+            self.template_params = options.model_validate(self.template_params).model_dump()
+            if self.strategy_type in {"score_weighted", "alpha_cross_section"} and (
+                "max_weight" not in settings.model_fields_set
+            ):
+                settings = settings.model_copy(update={"max_weight": 0.05})
+        if not is_long_short:
+            if (
+                settings.signal != "<PRED>"
+                or settings.enable_short_selling
+                or settings.max_leverage != 1
+                or self.strategy_total_position != 1
+                or (not is_policy_template and settings.max_weight != 1)
+                or settings.model_extra
+                or settings.n_drop > settings.topk
+                or (spec.symbols and settings.topk > len(spec.symbols))
+            ):
+                raise ValueError(
+                    "QuantDB TopK requires standard long-only settings and a pool at least as large as topk"
+                )
+            if settings.short_topk and "short_topk" in settings.model_fields_set:
+                raise ValueError("QuantDB TopK requires short_topk=0")
+            blocked_rules = (
+                ("n_drop_ratio", "margin_stock_pool")
+                if self.strategy_type == "stoploss_topk"
+                else ("stop_loss", "take_profit", "n_drop_ratio", "margin_stock_pool")
+            )
+            if any(
+                getattr(settings, key) is not None and key in settings.model_fields_set
+                for key in blocked_rules
+            ):
+                raise ValueError(
+                    "QuantDB TopK does not accept extended rotation or risk rules"
+                )
+        else:
+            if (
+                settings.signal != "<PRED>"
+                or settings.model_extra
+                or settings.margin_stock_pool not in (None, "", "all", "unrestricted", "none")
+                or ("enable_short_selling" in settings.model_fields_set and not settings.enable_short_selling)
+                or settings.short_topk <= 0
+                or settings.max_leverage <= 0
+                or settings.borrow_rate < 0
+                or settings.financing_rate < 0
+                or settings.max_short_exposure <= 0
+                or (spec.symbols and settings.topk > len(spec.symbols))
+            ):
+                raise ValueError(
+                    "QuantDB long_short_topk requires explicit valid margin/short parameters"
+                )
+            if not settings.enable_short_selling:
+                self.strategy_params = settings.model_copy(update={"enable_short_selling": True})
+        if self.signal_lag_days != 1:
+            raise ValueError("QuantDB TopK requires T+1 execution")
+        if self.deal_price not in {"open", "close", "vwap"}:
+            raise ValueError("QuantDB TopK supports only open, close, or vwap execution")
+        if self.engine == "qlib" and self.deal_price != "open":
+            raise ValueError("QuantDB TopK on Qlib engine requires T+1 open execution")
+        explicit_costs = {
+            "initial_capital",
+            "commission",
+            "min_commission",
+            "stamp_duty",
+            "transfer_fee",
+            "min_transfer_fee",
+            "impact_cost_coefficient",
+            "execution_slippage_bps",
+        }
+        if not (explicit_costs | {"deal_price"}).issubset(self.model_fields_set):
+            raise ValueError(
+                "QuantDB TopK requires explicit initial capital, execution price, fees, and slippage"
+            )
+        if not all(isfinite(getattr(self, name)) for name in explicit_costs):
+            raise ValueError("QuantDB TopK capital and costs must be finite")
+        if (
+            self.buy_cost is not None
+            or self.sell_cost is not None
+            or self.impact_cost_coefficient != 0
+            or self.min_transfer_fee != 0
+            or (self.transfer_fee and not self.transfer_fee_all_markets)
+        ):
+            raise ValueError(
+                "QuantDB TopK requires fixed slippage and the same transfer fee across both exchanges"
+            )
+        if not is_long_short:
+            updates: dict[str, Any] = {"short_topk": 0}
+            if self.strategy_type != "stoploss_topk":
+                updates.update({"stop_loss": None, "take_profit": None})
+            self.strategy_params = settings.model_copy(update=updates)
+        return self
 
 
 class QlibPortfolioMetrics(BaseModel):
@@ -256,10 +582,18 @@ class QlibBacktestResult(BaseModel):
     user_id: str | None = None
     tenant_id: str = "default"
     status: str = "completed"
+    engine: Literal["qlib", "pandas"] | None = None
+    price_basis: Literal["qlib_factor", "unadjusted"] | None = None
     created_at: datetime = Field(default_factory=datetime.now)
     completed_at: datetime | None = None
     progress: float | None = None
     config: dict[str, Any] | None = None
+    requested_start_date: str | None = None
+    requested_end_date: str | None = None
+    effective_start_date: str | None = None
+    effective_end_date: str | None = None
+    date_adjusted: bool | None = None
+    system_notices: list[dict[str, Any]] = Field(default_factory=list)
     task_id: str | None = None
     model_name: str | None = None  # 模型名称
     analysis_ready: bool | None = None
@@ -270,6 +604,7 @@ class QlibBacktestResult(BaseModel):
     alpha: float | None = None
 
     total_return: float | None = None
+    realized_turnover: float | None = None
     volatility: float | None = None
     beta: float | None = None
     information_ratio: float | None = None
@@ -290,8 +625,16 @@ class QlibBacktestResult(BaseModel):
 
     portfolio_metrics: QlibPortfolioMetrics | None = None
     equity_curve: list[dict[str, Any]] | None = None
+    # Pandas M5 adds explicit account and analysis NAV bases. These are stored
+    # as owner-scoped large result payloads, while old records default to None.
+    nav_unadjusted: list[dict[str, Any]] | None = None
+    nav_hfq: list[dict[str, Any]] | None = None
+    corporate_actions: list[dict[str, Any]] | None = None
     drawdown_curve: list[dict[str, Any]] | None = None
     trades: list[dict[str, Any]] | None = None
+    execution_rejections: list[dict[str, Any]] | None = None
+    order_results: list[dict[str, Any]] | None = None
+    account_curve: list[dict[str, Any]] | None = None
     positions: list[dict[str, Any]] | None = None
 
     factor_metrics: dict[str, Any] | None = None

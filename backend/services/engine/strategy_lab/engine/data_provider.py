@@ -38,43 +38,12 @@ DEFAULT_QLIB_DATA = _default_qlib_data()
 # ---------------------------------------------------------------------------
 def to_qlib(symbol: str) -> str:
     from backend.shared.stock_utils import StockCodeUtil
-
-    s = (symbol or "").strip()
-    if not s:
-        return ""
-    u = s.upper()
-    if "." in u:
-        _, ex = u.split(".", 1)
-        if ex in ("SH", "SZ", "BJ"):
-            return StockCodeUtil.to_qlib(s)
-        # HK 等非 A 股后缀：中枢仅覆盖 A 股口径，保留原分支（调用方回退不变）
-        code, ex = u.split(".", 1)
-        return f"{ex.lower()}{code}"
-    if u[:2] in {"SH", "SZ", "BJ"}:
-        return StockCodeUtil.to_qlib(s)
-    if u[:2] == "HK" or u.endswith("HK"):
-        return u.lower()
-    return StockCodeUtil.to_qlib(s)
+    return StockCodeUtil.to_qlib(symbol)
 
 
 def to_internal(symbol: str) -> str:
     from backend.shared.stock_utils import StockCodeUtil
-
-    s = (symbol or "").strip()
-    if not s:
-        return ""
-    u = s.upper()
-    if "." in u:
-        code, ex = u.split(".", 1)
-        if ex in ("SH", "SZ", "BJ"):
-            return StockCodeUtil.to_prefix(s)
-        # 非 A 股后缀保留原分支
-        return f"{ex}{code}"
-    prefixed = StockCodeUtil.to_prefix(s)
-    if prefixed[:2] in ("SH", "SZ", "BJ"):
-        return prefixed
-    # 中枢仅识别 A 股；其余（qlib 小写前缀如 hk_xxx）沿用原样大写返回
-    return u
+    return StockCodeUtil.to_suffix(symbol)
 
 
 # ---------------------------------------------------------------------------
@@ -89,9 +58,9 @@ class InMemoryProvider:
         benchmark_series: pd.Series | None = None,
         feature_lookup: dict[tuple[str, pd.Timestamp], dict[str, float]] | None = None,
     ) -> None:
-        self._data = data
+        self._data = {to_internal(key): value for key, value in data.items()}
         self._benchmark = benchmark_series
-        self._features = feature_lookup or {}
+        self._features = {(to_internal(s), d): v for (s, d), v in (feature_lookup or {}).items()}
 
     # ---- ctx.history ----
     def history(
@@ -107,7 +76,7 @@ class InMemoryProvider:
             cols = {}
             for s in symbols:
                 df = self._slice(s, today, n)
-                cols[s] = df[field] if field in df.columns else pd.Series(dtype=float)
+                cols[to_internal(s)] = df[field] if field in df.columns else pd.Series(dtype=float)
             return pd.DataFrame(cols)
         if symbol is None:
             return pd.Series(dtype=float)
@@ -121,7 +90,7 @@ class InMemoryProvider:
     def _slice(
         self, symbol: str, today: pd.Timestamp | None, n: int
     ) -> pd.DataFrame:
-        df = self._data.get(symbol)
+        df = self._data.get(to_internal(symbol))
         if df is None or df.empty:
             return pd.DataFrame()
         if today is not None:
@@ -136,9 +105,9 @@ class InMemoryProvider:
         n: int = 1,
         today: pd.Timestamp | None = None,
     ) -> float | pd.Series | None:
-        df = self._data.get(symbol)
+        df = self._data.get(to_internal(symbol))
         if df is None or name not in df.columns:
-            v = self._features.get((symbol, today))
+            v = self._features.get((to_internal(symbol), today))
             if v is not None and name in v:
                 return float(v[name])
             return None
@@ -166,13 +135,13 @@ class InMemoryProvider:
         rows = {}
         targets = symbols or list(self._data.keys())
         for s in targets:
-            df = self._data.get(s)
+            df = self._data.get(to_internal(s))
             if df is None or df.empty:
                 continue
             d = df.loc[:date]
             if d.empty:
                 continue
-            rows[s] = d.iloc[-1]
+            rows[to_internal(s)] = d.iloc[-1]
         if not rows:
             return pd.DataFrame()
         return pd.DataFrame(rows).T
@@ -192,6 +161,42 @@ class InMemoryProvider:
 
     def is_tradable(self, symbol: str, today: pd.Timestamp | None = None) -> bool:
         return True
+
+    def execution_bar(self, symbol: str, trade_date):
+        """Synthetic unadjusted execution bar for deterministic unit fixtures."""
+        from types import SimpleNamespace
+
+        frame = self._data.get(to_internal(symbol))
+        if frame is None or frame.empty:
+            return None
+        day = pd.Timestamp(trade_date).normalize()
+        rows = frame.loc[frame.index.normalize() == day]
+        if rows.empty:
+            return None
+        row = rows.iloc[-1]
+        prior = frame.loc[frame.index < day]
+        close = float(row.get("close", 0.0) or 0.0)
+        volume = float(row.get("volume", 0.0) or 0.0)
+        amount = float(row.get("amount", close * volume) or close * volume)
+        return SimpleNamespace(
+            symbol=to_internal(symbol),
+            trade_date=day.date(),
+            open=float(row.get("open", close) or close),
+            high=float(row.get("high", close) or close),
+            low=float(row.get("low", close) or close),
+            close=close,
+            volume=volume,
+            amount=amount,
+            vwap=amount / volume if volume > 0 else close,
+            pre_close=(
+                float(prior.iloc[-1].get("close", close)) if not prior.empty else close
+            ),
+            limit_up=float("inf"),
+            limit_down=0.0,
+            is_st=False,
+            suspended=volume <= 0,
+            lot_size=100,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -272,7 +277,7 @@ class QlibProvider:
             cols = {}
             for s in symbols:
                 df = self._load(s, start, today).tail(n)
-                cols[s] = df[field] if field in df.columns else pd.Series(dtype=float)
+                cols[to_internal(s)] = df[field] if field in df.columns else pd.Series(dtype=float)
             return pd.DataFrame(cols)
         if symbol is None:
             return pd.Series(dtype=float)
@@ -315,7 +320,7 @@ class QlibProvider:
         for s in symbols:
             df = self._load(s, date - pd.Timedelta(days=10), date)
             if not df.empty:
-                rows[s] = df.iloc[-1]
+                rows[to_internal(s)] = df.iloc[-1]
         if not rows:
             return pd.DataFrame()
         return pd.DataFrame(rows).T
@@ -344,7 +349,7 @@ class QlibProvider:
 # Universe loader — read instruments/<pool>.txt
 # ---------------------------------------------------------------------------
 def load_universe(name: str, qlib_data_path: str | None = None) -> list[str]:
-    """Read a Qlib instrument file and return prefix-form symbols."""
+    """Read a Qlib instrument file and return suffix-form business symbols."""
     qlib_data_path = qlib_data_path or os.getenv("QLIB_DATA_PATH", DEFAULT_QLIB_DATA)
     fp = Path(qlib_data_path) / "instruments" / f"{name}.txt"
     if not fp.exists():

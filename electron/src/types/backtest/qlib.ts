@@ -90,8 +90,14 @@ export interface QlibBacktestConfig {
   allow_feature_signal_fallback?: boolean;
 }
 
+/** 回测引擎与价格口径 */
+export interface BacktestResultBasis {
+  engine?: 'pandas' | 'qlib' | 'auto' | string;
+  price_basis?: 'unadjusted' | 'qlib_factor' | string;
+}
+
 /** Qlib回测结果 */
-export interface QlibBacktestResult {
+export interface QlibBacktestResult extends BacktestResultBasis {
   backtest_id: string;
   strategy_name?: string;
   status: 'pending' | 'running' | 'completed' | 'failed';

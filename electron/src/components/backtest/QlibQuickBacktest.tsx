@@ -109,6 +109,7 @@ export const QlibQuickBacktest: React.FC = () => {
   const [benchmark, setBenchmark] = useState(marketConfig.benchmark);
   const [seed] = useState('');
   const [dealPrice, setDealPrice] = useState<'open' | 'close'>('open');
+  const [engine, setEngine] = useState<'auto' | 'pandas' | 'qlib'>('auto');
   
   // 数据日期范围（从后端获取）
   const [dataMinDate, setDataMinDate] = useState<string | null>(null);
@@ -384,6 +385,7 @@ export const QlibQuickBacktest: React.FC = () => {
         model_id: selectedModelId || undefined,
         seed: seed.trim() === '' ? undefined : Number(seed),
         commission: 0.00025,
+        engine,
         // 成交价用户自选；signal_lag_days 恒为 1 避免前视偏差，禁止静默降级。
         deal_price: dealPrice,
         signal_lag_days: 1,
@@ -507,10 +509,38 @@ export const QlibQuickBacktest: React.FC = () => {
             <div className="w-9 h-9 rounded-2xl bg-indigo-500/10 flex items-center justify-center shrink-0">
               <Info className="w-4 h-4 text-indigo-600" />
             </div>
-            <div>
-              <div className="text-lg font-bold text-slate-800 tracking-tight">快速回测（标准参数模式）</div>
+            <div className="flex-1 min-w-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-lg font-bold text-slate-800 tracking-tight">快速回测（标准参数模式）</div>
+                <div
+                  role="group"
+                  aria-label="回测引擎"
+                  className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white p-0.5"
+                >
+                  {(['auto', 'pandas', 'qlib'] as const).map((option) => (
+                    <button
+                      type="button"
+                      key={option}
+                      aria-pressed={engine === option}
+                      disabled={isRunning}
+                      onClick={() => setEngine(option)}
+                      className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50 ${
+                        engine === option
+                          ? 'bg-indigo-50 text-indigo-600 ring-1 ring-indigo-100'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      {{ auto: '自动', pandas: 'Pandas', qlib: 'Qlib' }[option]}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="text-xs text-slate-500 leading-relaxed mt-1">
-                默认使用标准 Top-K 选股模板；前端显式参数优先，后端会自动做补全与兼容修复，适合快速验证截面信号的盈利表现。
+                {engine === 'auto'
+                  ? '自动模式默认优先使用 Pandas 新引擎（后复权信号 + 不复权成交/估值），并随策略协议兼容 Qlib。'
+                  : engine === 'pandas'
+                    ? '使用 QuantDB 双轨 Pandas 引擎（显式公司行动账本，严格防前视）。'
+                    : '显式使用原 Qlib 回测引擎执行。'}
               </div>
             </div>
           </motion.div>

@@ -9,6 +9,9 @@ from ..shaper import sample_points, to_bool
 from ._helpers import ensure_capacity, first_str, submitted, to_int
 
 _BACKTEST_FIELDS = (
+    "engine",
+    "quantdb_topk",
+    "expected_data_digest",
     "strategy_type",
     "strategy_params",
     "strategy_content",
@@ -28,6 +31,14 @@ _BACKTEST_FIELDS = (
     "dynamic_position",
     "style",
     "market_state_symbol",
+    "commission",
+    "stamp_duty",
+    "min_commission",
+    "transfer_fee",
+    "min_transfer_fee",
+    "transfer_fee_all_markets",
+    "impact_cost_coefficient",
+    "execution_slippage_bps",
 )
 
 
@@ -56,6 +67,38 @@ _BACKTEST_FIELDS = (
             "benchmark": arg("基准", default="SH000300"),
             "universe": arg("股票池", default="all"),
             "pool_id": arg("全局股票池", description="如 pool:csi300 / csi300"),
+            "engine": arg(
+                "回测执行引擎",
+                enum=["auto", "pandas", "qlib"],
+                description="默认 auto（按服务端开关与策略协议自动路由至 Pandas/Qlib）",
+            ),
+            "quantdb_topk": {
+                **arg(
+                    "固定池 TopK",
+                    type="object",
+                    description="指定 symbols 或 universe，factor 和 model_id 二选一。离线预测不核验历史可用时点。",
+                ),
+                "properties": {
+                    "symbols": {"type": "array", "items": {"type": "string"}},
+                    "universe": arg("指数或授权固定池"),
+                    "model_id": arg("预测模型"),
+                    "factor": arg("历史 L1 因子"),
+                    "prediction_source": arg("预测来源", enum=["pit", "offline"]),
+                    "expected_signal_digest": arg("冻结信号摘要"),
+                    "require_full_coverage": arg("要求完整覆盖", type="boolean"),
+                },
+                "additionalProperties": False,
+            },
+            "expected_data_digest": arg("期望的 QuantDB 数据版本摘要"),
+            "template_params": arg("模板专属参数", type="object"),
+            "commission": arg("佣金费率", type="number", minimum=0),
+            "stamp_duty": arg("印花税率", type="number", minimum=0),
+            "min_commission": arg("最低佣金", type="number", minimum=0),
+            "transfer_fee": arg("过户费率", type="number", minimum=0),
+            "min_transfer_fee": arg("最低过户费", type="number", minimum=0),
+            "transfer_fee_all_markets": arg("沪深统一过户费", type="boolean"),
+            "impact_cost_coefficient": arg("冲击系数", type="number", minimum=0),
+            "execution_slippage_bps": arg("固定滑点（基点）", type="number", minimum=0),
             "signal_lag_days": arg("信号滞后天数", type="integer", minimum=0, maximum=10),
             "deal_price": arg("成交价", enum=["open", "close", "vwap"]),
         }
@@ -71,6 +114,38 @@ async def qm_run_backtest(ctx, args):
         if value not in (None, "", []):
             body[key] = value
 
+    if (
+        body.get("engine") == "pandas"
+        and body.get("model_id")
+        and not body.get("strategy_content")
+        and body.get("strategy_type") != "CustomStrategy"
+        and "quantdb_topk" not in body
+    ):
+        body["quantdb_topk"] = {"model_id": body.pop("model_id")}
+    if "quantdb_topk" in body:
+        spec = body["quantdb_topk"]
+        if not isinstance(spec, dict) or bool(spec.get("model_id")) == bool(spec.get("factor")):
+            raise McpError("INVALID_ARGUMENT", "固定池 quantdb_topk 要求 model_id 与 factor 二选一")
+        spec = dict(spec)
+        if not spec.get("symbols") and not spec.get("universe"):
+            spec["universe"] = body.pop("pool_id", None) or body.get("universe", "all")
+            body["universe"] = "all"
+        body["quantdb_topk"] = spec
+        body.setdefault("strategy_type", "TopkDropout")
+        for key, value in {
+            "initial_capital": 1_000_000,
+            "deal_price": "open",
+            "commission": 0.0003,
+            "min_commission": 5,
+            "stamp_duty": 0.0005,
+            "transfer_fee": 0.00001,
+            "min_transfer_fee": 0,
+            "transfer_fee_all_markets": True,
+            "impact_cost_coefficient": 0,
+            "execution_slippage_bps": 5,
+        }.items():
+            body.setdefault(key, value)
+
     has_strategy = any(
         body.get(key) not in (None, "", [], {})
         for key in (
@@ -79,6 +154,7 @@ async def qm_run_backtest(ctx, args):
             "strategy_content",
             "model_id",
             "strategy_id",
+            "quantdb_topk",
         )
     )
     if not has_strategy:

@@ -542,6 +542,16 @@ except ImportError as e:
     logger.error(f"❌ Failed to load AlphaAgent routers: {e}")
 
 try:
+    from backend.services.engine.routers.backtest_internal import (
+        router as backtest_internal_router,
+    )
+
+    app.include_router(backtest_internal_router)
+    logger.info("✅ Pandas backtest internal dispatch router loaded")
+except ImportError as e:
+    logger.error(f"❌ Failed to load backtest internal dispatch router: {e}")
+
+try:
     from backend.services.engine.routers.report_archive import router as report_archive_router
 
     app.include_router(report_archive_router)

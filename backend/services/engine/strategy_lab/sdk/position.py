@@ -16,7 +16,7 @@ class Position:
     """
 
     symbol: str
-    qty: int = 0
+    qty: float = 0
     cost: float = 0.0
     market_value: float = 0.0
     last_price: float = 0.0
@@ -26,6 +26,11 @@ class Position:
     stop_loss_pct: float | None = None
     take_profit_pct: float | None = None
     max_holding_days: int | None = None
+
+    def __post_init__(self):
+        from backend.shared.stock_utils import StockCodeUtil
+
+        self.symbol = StockCodeUtil.to_suffix(self.symbol)
 
     @property
     def pnl(self) -> float:

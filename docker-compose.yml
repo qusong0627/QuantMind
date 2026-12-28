@@ -222,6 +222,11 @@ services:
       # 回测结果存储目录（使用共享卷）
       - QLIB_BACKTEST_RESULT_DIR=/data/backtest_results
       - QLIB_BACKTEST_KERNELS=1
+      # Pandas 回测引擎（OSS 默认开启，设为 false 可回退原 Qlib 路径）
+      - PANDAS_BACKTEST_ENABLED=${PANDAS_BACKTEST_ENABLED:-true}
+      - PANDAS_BACKTEST_AUTO_ROUTE=${PANDAS_BACKTEST_AUTO_ROUTE:-true}
+      - PANDAS_BACKTEST_VECTORIZED_ENABLED=${PANDAS_BACKTEST_VECTORIZED_ENABLED:-false}
+      - PANDAS_MODEL_TOPK_PILOT_ENABLED=${PANDAS_MODEL_TOPK_PILOT_ENABLED:-false}
 
       # 统一报告根目录（技能中心）：复盘/市场分析/个股研究/股票池/报告归档
       - QM_REPORTS_DIR=/data/reports
@@ -451,6 +456,11 @@ services:
       # 回测结果存储目录（使用共享卷）
       - QLIB_BACKTEST_RESULT_DIR=/data/backtest_results
       - QLIB_BACKTEST_KERNELS=1
+      # Pandas 回测引擎（OSS 默认开启，设为 false 可回退原 Qlib 路径）
+      - PANDAS_BACKTEST_ENABLED=${PANDAS_BACKTEST_ENABLED:-true}
+      - PANDAS_BACKTEST_AUTO_ROUTE=${PANDAS_BACKTEST_AUTO_ROUTE:-true}
+      - PANDAS_BACKTEST_VECTORIZED_ENABLED=${PANDAS_BACKTEST_VECTORIZED_ENABLED:-false}
+      - PANDAS_MODEL_TOPK_PILOT_ENABLED=${PANDAS_MODEL_TOPK_PILOT_ENABLED:-false}
 
       # 统一报告根目录（技能中心）：复盘/市场分析/个股研究/股票池/投研报告
       - QM_REPORTS_DIR=/data/reports
@@ -483,6 +493,8 @@ services:
 
       # 回测进度回调地址（OSS 模式使用 quantmind 容器名）
       - BACKTEST_PROGRESS_URL=http://quantmind:8001
+      # Pandas 回测沙箱派发至 engine（celery-worker 无 docker socket）
+      - ENGINE_SERVICE_URL=http://quantmind:8001
 
       # Qwen/DashScope API (mock key 允许启动，用户需配置真实 key)
       - DASHSCOPE_API_KEY=${DASHSCOPE_API_KEY:-mock-api-key-not-configured}

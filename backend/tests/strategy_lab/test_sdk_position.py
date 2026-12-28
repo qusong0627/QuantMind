@@ -4,7 +4,7 @@ from backend.services.engine.strategy_lab.sdk.position import Position
 
 
 def test_empty_position_is_falsy():
-    p = Position(symbol="SH600036")
+    p = Position(symbol="600036.SH")
     assert not p
     assert p.qty == 0
     assert p.pnl == 0.0
@@ -13,7 +13,7 @@ def test_empty_position_is_falsy():
 
 
 def test_pnl_calculations():
-    p = Position(symbol="SH600036", qty=100, cost=10000.0, market_value=12000.0, last_price=120.0)
+    p = Position(symbol="600036.SH", qty=100, cost=10000.0, market_value=12000.0, last_price=120.0)
     assert p.pnl == 2000.0
     assert p.pnl_pct == 0.20
     assert p.avg_cost == 100.0
@@ -22,7 +22,7 @@ def test_pnl_calculations():
 
 def test_to_dict_roundtrip():
     p = Position(
-        symbol="SZ000001",
+        symbol="000001.SZ",
         qty=200,
         cost=20000.0,
         market_value=22000.0,
@@ -34,7 +34,7 @@ def test_to_dict_roundtrip():
         take_profit_pct=0.15,
     )
     d = p.to_dict()
-    assert d["symbol"] == "SZ000001"
+    assert d["symbol"] == "000001.SZ"
     assert d["qty"] == 200
     assert d["pnl"] == 2000.0
     assert d["pnl_pct"] == 0.10
@@ -46,6 +46,6 @@ def test_to_dict_roundtrip():
 
 
 def test_zero_cost_safe():
-    p = Position(symbol="SH600036", qty=100, cost=0.0, market_value=100.0)
+    p = Position(symbol="600036.SH", qty=100, cost=0.0, market_value=100.0)
     assert p.pnl_pct == 0.0
     assert p.avg_cost == 0.0

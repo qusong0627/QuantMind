@@ -53,8 +53,33 @@ from backend.services.engine.qlib_app.utils.structured_logger import (
 )
 from backend.shared.notification_publisher import publish_notification_async
 from backend.shared.stock_utils import StockCodeUtil
+
+
+async def _publish_backtest_notification(
+    *,
+    backtest_id: str,
+    user_id: str,
+    tenant_id: str,
+    title: str,
+    content: str,
+    type: str,
+    level: str,
+    action_url: str,
+) -> None:
+    await publish_notification_async(
+        user_id=user_id,
+        tenant_id=tenant_id,
+        title=title,
+        content=content,
+        type=type,
+        level=level,
+        action_url=action_url,
+    )
+
+
 from backend.shared.utils import normalize_user_id
-from .backtest_service_query import QlibBacktestServiceQueryMixin
+from backend.shared.utc_datetime import utc_now
+from .pandas_backtest_service import PandasBacktestService
 
 logger = logging.getLogger(__name__)
 task_logger = StructuredTaskLogger(logger, "BacktestRuntime")
@@ -96,24 +121,49 @@ def _qlib_universe(universe):
     return universe
 
 
-class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
+class QlibBacktestServiceRuntimeMixin(PandasBacktestService):
     """Qlib 回测运行逻辑 mixin"""
 
-    async def run_backtest(self, request: QlibBacktestRequest) -> QlibBacktestResult:
+    async def run_backtest(
+        self,
+        request: QlibBacktestRequest,
+        *,
+        execution_lease=None,
+        execution_budget=None,
+        execution_task_id: str | None = None,
+    ) -> QlibBacktestResult:
         """运行回测"""
+        request = request.model_copy()
+        request._date_notices = list(request._date_notices)
+        if request.strategy_content and request.engine == "auto":
+            from backend.shared.strategy_runtime.dispatch import (
+                require_strategy_engine_enabled,
+                resolve_strategy_dispatch,
+            )
+
+            dispatch = resolve_strategy_dispatch(request.strategy_content)
+            request.engine = dispatch.engine
+            require_strategy_engine_enabled(dispatch)
+        if getattr(request, "engine", "qlib") == "pandas":
+            return await self._run_pandas_backtest(
+                request,
+                execution_lease=execution_lease,
+                execution_budget=execution_budget,
+            )
         self._cleanup_stale_runs()
         start_time = time.time()
         signal_meta: dict[str, Any] = {"source": "unknown"}
         result: QlibBacktestResult | None = None
         is_optimization_child = (
-            str(getattr(request, "history_source", "manual") or "manual")
+            getattr(self, "_offline", False)
+            or str(getattr(request, "history_source", "manual") or "manual")
             .strip()
             .lower()
             == "optimization"
         )
 
         backtest_id = getattr(request, "backtest_id", None) or uuid4().hex
-        created_at = datetime.now()
+        created_at = utc_now()
         task_log = StructuredTaskLogger(
             logger,
             "qlib-backtest-runtime",
@@ -132,6 +182,9 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
             "tenant_id": request.tenant_id,
         }
         request.benchmark = normalize_benchmark_symbol(request.benchmark)
+        durable_task_id = execution_task_id
+        if not durable_task_id and execution_lease is not None:
+            durable_task_id = getattr(execution_lease, "task_id", None)
         if not is_optimization_child:
             await self._persistence.save_run(
                 backtest_id=backtest_id,
@@ -141,13 +194,14 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                 created_at=created_at,
                 config=self._build_config_payload(request, signal_meta=signal_meta),
                 result=None,
+                task_id=durable_task_id,
             )
         await self._notify_progress(
             backtest_id,
             request.user_id,
             status="running",
             progress=0.05,
-            strategy_name=request.strategy_type,
+            strategy_name=(request.strategy_name or request.strategy_type),
             benchmark_symbol=request.benchmark,
             initial_capital=request.initial_capital,
         )
@@ -160,11 +214,21 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
             self._set_deterministic_seed(self._resolve_seed(request.seed))
 
             # --- Global Stock Pool Resolution [START] ---
-            # P3：pool_id 优先于 universe。解析 → 物化 instruments 文件 →
+            # P3：显式 pool_id 优先；本地文件型 universe 也必须走授权解析 →
+            # 物化 instruments 文件 →
             # 覆盖 universe（后续 isfile 分支与 SimpleSignal 都能直接吃文件路径）。
             # 成员来自池 TXT（保存即生效）。空池**必须显式失败**，
             # 不能静默退化成全市场（那正是改造前的坑）。
-            if getattr(request, "pool_id", None):
+            pool_ref = getattr(request, "pool_id", None)
+            if not pool_ref:
+                from backend.shared.stock_pool.resolver import (
+                    is_local_pool_file_ref,
+                )
+
+                if is_local_pool_file_ref(getattr(request, "universe", None)):
+                    pool_ref = request.universe
+
+            if pool_ref:
                 from backend.shared.stock_pool.materializer import (
                     materialize_snapshot,
                 )
@@ -174,7 +238,7 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                 )
 
                 snapshot = await pool_resolver.resolve(
-                    request.pool_id,
+                    pool_ref,
                     ResolveContext(
                         tenant_id=getattr(request, "tenant_id", None),
                         user_id=getattr(request, "user_id", None),
@@ -188,17 +252,19 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                     task_log.info(
                         "pool_resolved_unfiltered",
                         "股票池解析为不过滤（等价 universe=all）",
-                        pool_id=request.pool_id,
+                        pool_id=pool_ref,
                     )
                 else:
                     pool_path = materialize_snapshot(
                         snapshot,
                         start_date=request.start_date,
                         end_date=request.end_date,
+                        tenant_id=getattr(request, "tenant_id", None),
+                        user_id=getattr(request, "user_id", None),
                     )
                     if not pool_path:
                         raise ValueError(
-                            f"股票池 {request.pool_id} 解析为空池，拒绝回测"
+                            f"股票池 {pool_ref} 解析为空池，拒绝回测"
                             "（避免静默退化为全市场）。"
                             f"告警: {'; '.join(snapshot.warnings) or '无'}"
                         )
@@ -206,7 +272,7 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                     task_log.info(
                         "pool_resolved",
                         "股票池已物化并覆盖 universe",
-                        pool_id=request.pool_id,
+                        pool_id=pool_ref,
                         pool_code=snapshot.code,
                         symbol_count=len(snapshot.symbols),
                         checksum=snapshot.checksum,
@@ -214,7 +280,7 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                     )
 
                 for _w in request.pool_warnings:
-                    task_log.warning("pool_warning", _w, pool_id=request.pool_id)
+                    task_log.warning("pool_warning", _w, pool_id=pool_ref)
             # --- Global Stock Pool Resolution [END] ---
 
             # --- Storage Resolution [START] ---
@@ -234,7 +300,7 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                         universe=request.universe,
                     )
                     local_pool_path = await resolver.resolve_to_local_path(
-                        request.universe
+                        request.universe, user_id=getattr(request, "user_id", None)
                     )
                     request.universe = str(local_pool_path)
                     task_log.info(
@@ -251,7 +317,8 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                             strategy_content=request.strategy_content,
                         )
                         local_strategy_path = await resolver.resolve_to_local_path(
-                            request.strategy_content
+                            request.strategy_content,
+                            user_id=getattr(request, "user_id", None),
                         )
                         request.strategy_content = local_strategy_path.read_text(
                             encoding="utf-8"
@@ -266,7 +333,8 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                             strategy_content=request.strategy_content,
                         )
                         local_strategy_path = await resolver.resolve_to_local_path(
-                            request.strategy_content
+                            request.strategy_content,
+                            user_id=getattr(request, "user_id", None),
                         )
                         request.strategy_content = local_strategy_path.read_text(
                             encoding="utf-8"
@@ -301,7 +369,9 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
 
                         resolver = get_storage_resolver()
                         local_pool_path = await resolver.resolve_to_local_path(
-                            pool_file
+                            pool_file,
+                            user_id=getattr(request, "user_id", None),
+                            tenant_id=getattr(request, "tenant_id", None),
                         )
                         request.universe = str(local_pool_path)
                         task_log.info(
@@ -334,8 +404,11 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                             new_start=code_dates["start_date"],
                             new_end=code_dates["end_date"],
                         )
-                        request.start_date = code_dates["start_date"]
-                        request.end_date = code_dates["end_date"]
+                        request._set_effective_dates(
+                            code_dates["start_date"],
+                            code_dates["end_date"],
+                            reason="strategy_source",
+                        )
                 except ValueError:
                     raise
                 except Exception as date_err:
@@ -355,12 +428,17 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                     start=default_start,
                     end=default_end,
                 )
-                request.start_date = request.start_date or default_start
-                request.end_date = request.end_date or default_end
+                request._set_effective_dates(
+                    request.start_date or default_start,
+                    request.end_date or default_end,
+                    reason="default_window",
+                )
             # --- Backtest Date Resolution [END] ---
 
             task_log.info(
-                "signal_raw", "原始signal配置", signal=request.strategy_params.signal,
+                "signal_raw",
+                "原始signal配置",
+                signal=request.strategy_params.signal,
                 model_id=getattr(request, "model_id", None),
                 strategy_id=getattr(request, "strategy_id", None),
             )
@@ -392,7 +470,9 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                     )
                     if swapped:
                         # 重新构建信号数据
-                        signal_data, signal_meta = await self._build_signal_data(request)
+                        signal_data, signal_meta = await self._build_signal_data(
+                            request
+                        )
                         new_max = signal_meta.get("max_signal_date")
                         task_log.info(
                             "model_auto_swapped",
@@ -423,7 +503,11 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                         truncated_end=str(signal_ts.date()),
                         signal_max_date=max_signal_date,
                     )
-                    request.end_date = str(signal_ts.date())
+                    request._set_effective_dates(
+                        request.start_date,
+                        str(signal_ts.date()),
+                        reason="signal_coverage",
+                    )
             # --- 信号日期预截断 [END] ---
 
             self._enforce_signal_quality(signal_meta, request=request)
@@ -448,7 +532,9 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                     "Qlib calendar 加载失败，使用默认日期范围",
                     error=str(cal_err),
                 )
-                full_cal = pd.date_range(start=request.start_date, end=request.end_date, freq="B")
+                full_cal = pd.date_range(
+                    start=request.start_date, end=request.end_date, freq="B"
+                )
             cal_max_ts = pd.Timestamp(full_cal[-1].date())
             end_ts = pd.Timestamp(request.end_date)
 
@@ -471,6 +557,11 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                             "当前信号文件数据不足，已强制将回测终点截断至信号最后一天",
                             original_end=str(end_ts.date()),
                             truncated_end=str(signal_ts.date()),
+                        )
+                        request._set_effective_dates(
+                            request.start_date,
+                            str(signal_ts.date()),
+                            reason="signal_coverage",
                         )
                         end_ts = signal_ts
 
@@ -503,7 +594,11 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                         old=request.end_date,
                         new=actual_end_date,
                     )
-                    request.end_date = actual_end_date
+                    request._set_effective_dates(
+                        request.start_date,
+                        actual_end_date,
+                        reason="qlib_calendar_boundary",
+                    )
 
             except Exception as cal_err:
                 task_log.error(
@@ -569,16 +664,21 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                 ) and signal_data is not None:
                     strategy_signal = signal_data
                     if isinstance(strategy_signal, (pd.DataFrame, pd.Series)):
-                        # step 引擎：qlib 策略已用 get_step_time(step, shift=1) 实现一天滞后，
-                        # 信号层只补剩余 (signal_lag_days - 1) 天，避免双重滞后。
-                        # 向量化引擎不经过这里（走 _materialize_signal_dataframe 完整滞后）。
-                        residual_lag = max(
-                            0, int(getattr(request, "signal_lag_days", 1) or 0) - 1
-                        )
-                        if residual_lag > 0:
-                            strategy_signal = self._lag_signal_frame(
-                                strategy_signal, residual_lag
+                        if signal_meta.get("source") in {"trusted_replay_snapshot", "quantdb_topk", "model_pred"}:
+                            from backend.services.engine.qlib_app.utils.simple_signal import (
+                                ReplaySnapshotSignal,
                             )
+
+                            strategy_signal = ReplaySnapshotSignal(strategy_signal)
+                        else:
+                            # step 引擎已使用 T-1 信号；仅补足剩余滞后，避免双重滞后。
+                            residual_lag = max(
+                                0, int(getattr(request, "signal_lag_days", 1) or 0) - 1
+                            )
+                            if residual_lag > 0:
+                                strategy_signal = self._lag_signal_frame(
+                                    strategy_signal, residual_lag
+                                )
                     # list 信号（多信号）原样透传，保持既有行为
                     strategy["kwargs"]["signal"] = strategy_signal
 
@@ -671,12 +771,26 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                     "transfer_fee": tf,
                     "min_transfer_fee": request.min_transfer_fee,
                     "impact_cost_coefficient": request.impact_cost_coefficient,
+                    "execution_slippage_bps": request.execution_slippage_bps,
+                    "transfer_fee_all_markets": request.transfer_fee_all_markets,
                     "backtest_id": backtest_id,
                     "allow_short_selling": enable_short_selling,
                 },
             }
+            if request.universe == "etf":
+                exchange_config["kwargs"]["codes"] = "etf"
+            if request.quantdb_topk is not None:
+                exchange_config["kwargs"]["codes"] = [
+                    StockCodeUtil.to_qlib(symbol) for symbol in request.quantdb_topk.symbols
+                ]
             pos_type = "Position"
             if enable_short_selling:
+                exchange_config["kwargs"]["margin_limits"] = {
+                    "topk": request.strategy_params.topk,
+                    "short_topk": request.strategy_params.short_topk,
+                    "max_leverage": request.strategy_params.max_leverage,
+                    "max_short_exposure": request.strategy_params.max_short_exposure,
+                }
                 pos_type = ensure_margin_backtest_support()
             backtest_config = {
                 "start_time": request.start_date,
@@ -743,6 +857,9 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                 mode="vectorized" if use_vect else "step",
                 safety_gate_applied=True,
             )
+            request._resolved_execution_mode = (
+                "vectorized" if use_vect else "step"
+            )
 
             if use_vect:
                 task_log.info("vectorized_start", "启动驻留内存的极速向量化回测引擎")
@@ -770,9 +887,13 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                     set(map(str, pred_df.index.get_level_values("instrument")))
                 )
                 if pred_instruments:
-                    vectorized_universe = pred_instruments[: int(os.getenv("QLIB_SIGNAL_MAX_INSTRUMENTS", "2000"))]
+                    vectorized_universe = pred_instruments[
+                        : int(os.getenv("QLIB_SIGNAL_MAX_INSTRUMENTS", "2000"))
+                    ]
                 else:
-                    vectorized_universe = D.instruments(_qlib_universe(request.universe))
+                    vectorized_universe = D.instruments(
+                        _qlib_universe(request.universe)
+                    )
 
                 price_df = D.features(
                     vectorized_universe,
@@ -854,7 +975,7 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                         request.user_id,
                         status="running",
                         progress=val,
-                        strategy_name=request.strategy_type,
+                        strategy_name=(request.strategy_name or request.strategy_type),
                         message=msg,
                     )
 
@@ -886,13 +1007,14 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                     completed_at=result.completed_at,
                     config=self._build_config_payload(request, signal_meta=signal_meta),
                     result=result,
+                    task_id=durable_task_id,
                 )
             await self._notify_progress(
                 backtest_id,
                 request.user_id,
                 status="completed",
                 progress=1.0,
-                strategy_name=request.strategy_type,
+                strategy_name=(request.strategy_name or request.strategy_type),
                 benchmark_symbol=request.benchmark,
                 initial_capital=request.initial_capital,
                 information_ratio=result.information_ratio,
@@ -900,11 +1022,13 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                 benchmark_return=result.benchmark_return,
             )
             if not is_optimization_child:
-                await publish_notification_async(
+                notify_strategy_name = request.strategy_name or request.strategy_type
+                await _publish_backtest_notification(
+                    backtest_id=backtest_id,
                     user_id=str(request.user_id),
                     tenant_id=str(request.tenant_id or "default"),
                     title="回测已完成",
-                    content=f"{request.strategy_type} 回测完成，年化 {result.annual_return:.2%}，最大回撤 {result.max_drawdown:.2%}",
+                    content=f"{notify_strategy_name} 回测完成，年化 {result.annual_return:.2%}，最大回撤 {result.max_drawdown:.2%}",
                     type="strategy",
                     level="success",
                     action_url="/backtest",
@@ -922,9 +1046,20 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                 backtest_id=backtest_id,
                 tenant_id=request.tenant_id,
                 status="failed",
+                engine=(
+                    "pandas"
+                    if getattr(request, "engine", "qlib") == "pandas"
+                    else "qlib"
+                ),
+                price_basis=(
+                    "unadjusted"
+                    if getattr(request, "engine", "qlib") == "pandas"
+                    else "qlib_factor"
+                ),
                 created_at=created_at,
-                completed_at=datetime.now(),
+                completed_at=utc_now(),
                 config=self._build_config_payload(request, signal_meta=signal_meta),
+                **request._date_result_fields(),
                 annual_return=0.0,
                 sharpe_ratio=0.0,
                 max_drawdown=0.0,
@@ -940,7 +1075,7 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
             self._runs[backtest_id].update(
                 {
                     "status": "failed",
-                    "completed_at": datetime.now(),
+                    "completed_at": utc_now(),
                     "error_message": str(e),
                     "full_error": error_detail,
                 }
@@ -952,9 +1087,10 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                     tenant_id=request.tenant_id,
                     status="failed",
                     created_at=created_at,
-                    completed_at=datetime.now(),
+                    completed_at=utc_now(),
                     config=self._build_config_payload(request, signal_meta=signal_meta),
                     result=result,
+                    task_id=durable_task_id,
                 )
             await self._notify_progress(
                 backtest_id,
@@ -965,11 +1101,13 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                 full_error=error_detail,
             )
             if not is_optimization_child:
-                await publish_notification_async(
+                notify_strategy_name = request.strategy_name or request.strategy_type
+                await _publish_backtest_notification(
+                    backtest_id=backtest_id,
                     user_id=str(request.user_id),
                     tenant_id=str(request.tenant_id or "default"),
                     title="回测执行失败",
-                    content=f"{request.strategy_type} 回测失败：{str(e)}",
+                    content=f"{notify_strategy_name} 回测失败：{str(e)}",
                     type="strategy",
                     level="error",
                     action_url="/backtest",
@@ -1081,6 +1219,25 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
             raise ValueError(
                 f"信号质量预检失败：未使用模型预测信号，原因={signal_meta.get('fallback_reason', 'unknown')}"
             )
+        if source == "trusted_replay_snapshot":
+            min_instruments = int(os.getenv("QLIB_SIGNAL_MIN_INSTRUMENTS", "100"))
+            max_nan_ratio = float(os.getenv("QLIB_SIGNAL_MAX_NAN_RATIO", "0.2"))
+            date_count = int(signal_meta.get("date_count") or 0)
+            expected_date_count = int(signal_meta.get("expected_date_count") or 0)
+            instrument_count = int(signal_meta.get("instrument_count") or 0)
+            nan_ratio = float(signal_meta.get("score_nan_ratio") or 0.0)
+            rows = int(signal_meta.get("rows_in_range") or 0)
+            if rows <= 0 or date_count != expected_date_count:
+                raise ValueError("信号质量预检失败：回放信号日期不完整")
+            if instrument_count < min_instruments:
+                raise ValueError(
+                    f"信号质量预检失败：回放信号股票数不足（{instrument_count} < {min_instruments}）"
+                )
+            if nan_ratio > max_nan_ratio:
+                raise ValueError(
+                    f"信号质量预检失败：回放信号空值比例过高（{nan_ratio:.2%} > {max_nan_ratio:.2%}）"
+                )
+            return
         if source != "pred_pkl":
             return
 
@@ -1159,7 +1316,29 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
     @staticmethod
     def _to_qlib_prefix_code(code: str) -> str:
         """将股票代码转为 qlib 前缀格式（sh600000 / sz000001 / bj920000）。"""
-        return StockCodeUtil.to_qlib(code or "")
+        s = str(code or "").strip().lower()
+        if not s:
+            return s
+        # 已是 qlib 小写前缀格式
+        if len(s) == 8 and s[:2] in {"sh", "sz", "bj"}:
+            return s
+        # 后缀格式: 600036.SH → sh600036
+        if "." in s:
+            parts = s.split(".")
+            if len(parts) == 2 and len(parts[0]) == 6 and parts[0].isdigit():
+                return parts[1].lower() + parts[0]
+        # 前缀大写: SH600036 → sh600036
+        if len(s) == 8 and s[:2] in {"sh", "sz", "bj"}:
+            return s
+        # 纯6位数字: 600036 → sh600036
+        if s.isdigit() and len(s) == 6:
+            if s.startswith(("6", "9")):
+                return "sh" + s
+            if s.startswith(("0", "2", "3")):
+                return "sz" + s
+            if s.startswith(("4", "8")):
+                return "bj" + s
+        return s
 
     @staticmethod
     def _extract_strategy_config_from_code(content: str) -> dict[str, Any]:
@@ -1177,9 +1356,7 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
             # STRATEGY_CONFIG = {...}
             if isinstance(node, (ast.Assign, ast.AnnAssign)):
                 targets = (
-                    node.targets
-                    if isinstance(node, ast.Assign)
-                    else [node.target]
+                    node.targets if isinstance(node, ast.Assign) else [node.target]
                 )
                 for t in targets:
                     if isinstance(t, ast.Name) and t.id == "STRATEGY_CONFIG":
@@ -1206,9 +1383,7 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
             return False
         return True
 
-    def _is_vectorized_safe(
-        self, request: QlibBacktestRequest, strategy: Any
-    ) -> bool:
+    def _is_vectorized_safe(self, request: QlibBacktestRequest, strategy: Any) -> bool:
         """判断策略是否可由向量化极速引擎保真执行。
 
         安全条件（全部满足）：
@@ -1264,7 +1439,11 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                 if self._vectorized_unsafe_strategy_class(class_name):
                     return False
                 kwargs = strategy.get("kwargs") or {}
-                if kwargs.get("pool_file") or kwargs.get("max_weight") or kwargs.get("min_score"):
+                if (
+                    kwargs.get("pool_file")
+                    or kwargs.get("max_weight")
+                    or kwargs.get("min_score")
+                ):
                     return False
                 if kwargs.get("rebalance_days") not in (None, 1):
                     return False
@@ -1298,26 +1477,79 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
         """
         if pred.empty or "instrument" not in pred.index.names:
             return pred
-        from backend.shared.prediction_normalization import align_prediction_index
-
+        inst_values = pred.index.get_level_values("instrument")
+        pred_codes = set(map(str, inst_values))
+        # 快速检查：若已有一定重叠（按 qlib 小写前缀归一化后），无需转换
+        raw_prefix = {self._to_qlib_prefix_code(c) for c in pred_codes}
         try:
-            instruments = D.list_instruments(
+            qlib_instruments = D.list_instruments(
                 D.instruments(_qlib_universe(str(request.universe) or "all")),
                 as_list=True,
             )
         except Exception:
-            instruments = []
-        result = align_prediction_index(pred, instruments)
-        if instruments:
-            valid = result.index.get_level_values("instrument").isin(instruments)
-            result = result.loc[valid]
+            qlib_instruments = []
+        qlib_codes = set(qlib_instruments)
+        if not qlib_codes:
+            return pred
+        overlap = len(raw_prefix & qlib_codes)
+        if overlap == 0:
+            task_logger.warning(
+                "align_pred_instruments_no_overlap",
+                "pred 与 qlib instrument 无重叠，信号将为空",
+                pred_sample=list(pred_codes)[:3],
+                qlib_sample=list(qlib_codes)[:3],
+            )
+            return pred.iloc[0:0]
+        # 归一化为 qlib 小写前缀，剔除无法匹配的
+        new_inst = pd.Series(
+            inst_values.map(self._to_qlib_prefix_code).values,
+            index=pred.index,
+        )
+        valid = new_inst.isin(qlib_codes)
         task_logger.info(
             "align_pred_instruments",
-            "归一化并去重 pred instrument 到 qlib 格式",
-            before=len(pred),
-            kept=len(result),
+            "对齐 pred instrument 到 qlib 格式",
+            before=len(inst_values),
+            kept=int(valid.sum()),
+            dropped=int((~valid).sum()),
         )
-        return result
+        result = pred.loc[valid].copy()
+        # 用映射后的 instrument 重建 MultiIndex（保持与 datetime 的行级对齐）
+        result.index = pd.MultiIndex.from_arrays(
+            [
+                result.index.get_level_values("datetime"),
+                new_inst[valid].values,
+            ],
+            names=["datetime", "instrument"],
+        )
+        # pred 可能同时含两种代码格式（如 BJ920000 与 920000.BJ）映射到同一
+        # qlib 代码，产生重复 (datetime, instrument)。去重（保留优先级最高的格式：
+        # 原生小写前缀 > 大写前缀 > 后缀），否则向量化引擎 unstack 会因重复索引报错。
+        if result.index.duplicated().any():
+            task_logger.warning(
+                "align_pred_instruments_duplicates",
+                "pred 信号存在重复 (datetime, instrument)，已按格式优先级去重",
+                duplicated=int(result.index.duplicated().sum()),
+            )
+            # 格式优先级：小写前缀=0（qlib 原生）> 大写前缀=1 > 后缀=2
+            inst_str = result.index.get_level_values("instrument").astype(str)
+
+            def _fmt_priority(code: str) -> int:
+                c = code.lower()
+                if len(c) == 8 and c[:2] in {"sh", "sz", "bj"}:
+                    return 0
+                if len(c) == 8 and c[:2] in {"SH", "SZ", "BJ"}:
+                    return 1
+                if "." in c:
+                    return 2
+                return 3
+
+            prio = inst_str.map(_fmt_priority)
+            result = result.assign(_prio=prio.values).sort_index()
+            result = result[~result.index.duplicated(keep="first")].drop(
+                columns="_prio"
+            )
+        return result.sort_index()
 
     def _materialize_signal_dataframe(
         self, signal_data: Any, request: QlibBacktestRequest
@@ -1473,45 +1705,17 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
 
     @staticmethod
     def _infer_backtest_market(request: "QlibBacktestRequest") -> str:
-        """从回测请求中推断目标市场（CN/HK/US/CRYPTO）。"""
-        # 1. 从 qlib_provider_uri 或 qlib_region 推断
-        provider_uri = str(getattr(request, "qlib_provider_uri", "") or "").lower()
-        region = str(getattr(request, "qlib_region", "") or "").lower()
-        if "hk_data" in provider_uri or region == "hk":
-            return "HK"
-        if "us_data" in provider_uri or region == "us":
-            return "US"
-        if "crypto_data" in provider_uri or region == "crypto":
-            return "CRYPTO"
-        # 2. 从 benchmark 推断
-        benchmark = str(getattr(request, "benchmark_symbol", "") or "").upper()
-        if "HSI" in benchmark or "HSCEI" in benchmark or "HSTECH" in benchmark:
-            return "HK"
-        if "SPX" in benchmark or "NDX" in benchmark or "DJI" in benchmark:
-            return "US"
-        if "BTC" in benchmark or "ETH" in benchmark:
-            return "CRYPTO"
-        # 3. 从 universe 路径推断（禁止对 "us"/"hk" 做子串匹配：
-        # custom / quantcustom / __custom__ 都含 "us"，会误判为美股）
-        universe = str(getattr(request, "universe", "") or "").lower()
-        universe_tokens = {p for p in universe.replace("\\", "/").replace("-", "_").split("/") if p}
-        universe_tokens |= {p for p in universe.replace("\\", "/").replace("/", "_").split("_") if p}
-        if "hk_data" in universe or universe in {"hk", "hong_kong"} or "hk" in universe_tokens:
-            return "HK"
-        if "us_data" in universe or universe in {"us", "us_stock"} or universe_tokens & {"us", "us_stock"}:
-            return "US"
-        if "crypto_data" in universe or universe in {"crypto"} or "crypto" in universe_tokens:
-            return "CRYPTO"
-        # 默认 A 股
+        """回测目标市场（仅 CN/A 股）。"""
         return "CN"
 
     @staticmethod
     def _infer_model_market(model: dict) -> str:
-        """从模型元数据中推断市场（CN/HK/US/CRYPTO）。"""
+        """从模型元数据中推断市场（仅 CN/A 股；未知返回空字符串表示不限制）。"""
         meta = model.get("metadata_json") or {}
         if isinstance(meta, str):
             try:
                 import json
+
                 meta = json.loads(meta)
             except Exception:
                 meta = {}
@@ -1521,28 +1725,8 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
             market = str(context.get("market") or "").upper().strip()
             if market in ("CUSTOM", "自定义"):
                 return "CN"
-            if market in ("HK", "HONG_KONG", "港股"):
-                return "HK"
-            if market in ("US", "US_STOCK", "美股"):
-                return "US"
-            if market in ("CRYPTO", "加密"):
-                return "CRYPTO"
-            if market in ("CN", "A_SHARE", "A股", "CHINA"):
+            if market in ("CN", "A_SHARE", "A股", "CHINA", "A"):
                 return "CN"
-        # 2. 从 benchmark 推断
-        benchmark = str(context.get("benchmark") or "").upper()
-        if "HSI" in benchmark:
-            return "HK"
-        if "SPX" in benchmark or "NDX" in benchmark:
-            return "US"
-        # 3. 从 model_id 推断（如包含 HK/US/CRYPTO）
-        model_id = str(model.get("model_id") or "").upper()
-        if "_HK" in model_id:
-            return "HK"
-        if "_US" in model_id:
-            return "US"
-        if "_CRYPTO" in model_id:
-            return "CRYPTO"
         # 无法确定时返回空字符串，表示不限制
         return ""
 
@@ -1556,22 +1740,27 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
         查找 pred.pkl 覆盖目标日期的模型，找到后更新 request.model_id。
         返回 True 表示已切换，False 表示未找到。
         """
+        if getattr(self, "_offline", False):
+            return False
         import pickle as _pickle
 
         try:
             from backend.shared.model_registry import model_registry_service
 
-            tenant_id = str(request.tenant_id or "default")
+            tenant_id = str(request.tenant_id or "").strip()
             user_id = str(request.user_id or "").strip()
-            if not user_id:
+            if not tenant_id or not user_id:
                 return False
 
             models = await model_registry_service.list_models(
                 tenant_id=tenant_id, user_id=user_id, include_archived=False
             )
             # 按更新时间降序，优先选最新的模型
-            models.sort(
-                key=lambda m: str(m.get("updated_at") or ""), reverse=True
+            models.sort(key=lambda m: str(m.get("updated_at") or ""), reverse=True)
+
+            from backend.shared.model_artifact_paths import (
+                resolve_user_model_artifact_dir,
+                safe_model_artifact_file,
             )
 
             # 确定当前回测的目标市场
@@ -1588,11 +1777,19 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                 model_id = str(m.get("model_id") or "")
                 if not storage_path:
                     continue
+                model_dir = resolve_user_model_artifact_dir(
+                    m,
+                    tenant_id=tenant_id,
+                    user_id=user_id,
+                    allow_system_read=True,
+                )
+                if model_dir is None:
+                    continue
                 # 检查 pred.parquet（优先，pyarrow 跨版本稳定），pred.pkl 兜底
-                pred_path = Path(storage_path) / "pred.parquet"
-                if not pred_path.exists():
-                    pred_path = Path(storage_path) / "pred.pkl"
-                if not pred_path.exists():
+                pred_path = safe_model_artifact_file(model_dir, "pred.parquet")
+                if pred_path is None:
+                    pred_path = safe_model_artifact_file(model_dir, "pred.pkl")
+                if pred_path is None:
                     continue
                 # 快速读取 pred 最大日期（只读 index，不加载全量数据）
                 try:
@@ -1631,7 +1828,9 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                             task_logger.info(
                                 "auto_swap_model",
                                 "自动切换到覆盖回测区间的模型",
-                                old_model_id=getattr(request, "_original_model_id", None),
+                                old_model_id=getattr(
+                                    request, "_original_model_id", None
+                                ),
                                 new_model_id=model_id,
                                 pred_max_date=str(max_date.date()),
                             )
@@ -1668,7 +1867,7 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
         self,
         request: QlibBacktestRequest,
     ) -> tuple[str | None, dict[str, Any]]:
-        tenant_id = str(request.tenant_id or "default")
+        tenant_id = str(request.tenant_id or "").strip()
         user_id_raw = str(request.user_id or "").strip()
         normalized_user_id = normalize_user_id(user_id_raw) if user_id_raw else ""
         strategy_id = str(request.strategy_id or "").strip() or None
@@ -1680,10 +1879,16 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
             "requested_model_id": explicit_model_id,
             "strategy_id": strategy_id,
         }
+        if getattr(self, "_offline", False):
+            candidate = os.getenv("QLIB_PRED_PATH", "")
+            meta["model_resolution"] = "authorized_task_input"
+            return (
+                candidate if candidate and os.path.isfile(candidate) else None
+            ), meta
 
-        if not normalized_user_id:
+        if not tenant_id or not normalized_user_id:
             meta["model_resolution"] = "skipped"
-            meta["fallback_reason"] = "missing_user_id"
+            meta["fallback_reason"] = "missing_owner_identity"
             return None, meta
 
         try:
@@ -1695,6 +1900,14 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                 strategy_id=strategy_id,
                 model_id=explicit_model_id,
             )
+            if (
+                explicit_model_id
+                and resolved.effective_model_id != explicit_model_id
+                and resolved.model_source != "explicit_system_model"
+            ):
+                meta["model_resolution"] = "rejected"
+                meta["fallback_reason"] = "model_not_owned_or_unavailable"
+                return None, meta
             meta.update(
                 {
                     "model_resolution": "resolved",
@@ -1723,17 +1936,42 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
             meta["fallback_reason"] = "empty_model_storage_path"
             return None, meta
 
+        from backend.shared.model_artifact_paths import (
+            inspect_user_model_artifact_dir,
+            safe_model_artifact_file,
+        )
+
+        artifact = {
+            "storage_path": storage_path,
+            "metadata_json": (
+                {"system_default": True}
+                if resolved.model_source == "explicit_system_model"
+                else {}
+            ),
+        }
+        model_dir, artifact_reason = inspect_user_model_artifact_dir(
+            artifact,
+            tenant_id=tenant_id,
+            user_id=normalized_user_id,
+            allow_system_read=True,
+        )
+        if model_dir is None:
+            meta["model_resolution"] = "rejected"
+            if artifact_reason == "missing_directory":
+                meta["fallback_reason"] = "model_artifact_dir_missing"
+            elif artifact_reason == "invalid_directory":
+                meta["fallback_reason"] = "model_artifact_path_invalid"
+            else:
+                meta["fallback_reason"] = "model_artifact_owner_mismatch"
+            return None, meta
+
         candidate_paths: list[Path] = []
-        storage = Path(storage_path)
         # 优先 pred.parquet（pyarrow 格式跨 numpy 版本稳定），pred.pkl 仅当
         # 无 parquet 时回退（pkl 由远程 AutoDL numpy2 打包时本容器读不了）。
         for pred_filename in ("pred.parquet", "pred.pkl"):
-            candidate_paths.append(storage / pred_filename)
-        if not storage.is_absolute():
-            resolved_storage = self._resolve_path(storage_path)
-            if resolved_storage:
-                for pred_filename in ("pred.parquet", "pred.pkl"):
-                    candidate_paths.append(Path(resolved_storage) / pred_filename)
+            candidate = safe_model_artifact_file(model_dir, pred_filename)
+            if candidate is not None:
+                candidate_paths.append(candidate)
 
         for candidate in candidate_paths:
             if candidate.exists():
@@ -1747,6 +1985,100 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
     async def _build_signal_data(
         self, request: QlibBacktestRequest
     ) -> tuple[Any, dict[str, Any]]:
+        topk = getattr(request, "quantdb_topk", None)
+        if topk is not None:
+            from backend.shared.strategy_runtime.quantdb_topk import load_topk_scores
+
+            if topk.model_id is None:
+                snapshot = await asyncio.to_thread(
+                    load_topk_scores, topk,
+                    pd.Timestamp(request.start_date).date(), pd.Timestamp(request.end_date).date(),
+                )
+                source_meta = {"source": "quantdb_topk", "factor": topk.factor}
+            else:
+                from backend.services.engine.qlib_app.services.topk_model_input import read_topk_prediction
+
+                snapshot = await asyncio.to_thread(read_topk_prediction, request)
+                source_meta = {
+                    "source": "model_pred",
+                    "model_id": topk.model_id,
+                    "prediction_provenance": request._trusted_topk_prediction["meta"],
+                }
+            qlib_days = D.calendar(start_time=request.start_date, end_time=request.end_date, freq="day")
+            if [pd.Timestamp(day).date() for day in qlib_days] != snapshot.days:
+                raise ValueError("Qlib and QuantDB trading sessions do not match the fixed TopK window")
+            full_calendar = D.calendar(freq="day")
+            if (snapshot.days[0] <= pd.Timestamp(full_calendar[0]).date()
+                    or snapshot.days[-1] >= pd.Timestamp(full_calendar[-1]).date()):
+                raise ValueError("Qlib TopK requires an adjacent session on each side of the window")
+            rows = [
+                (pd.Timestamp(day), StockCodeUtil.to_qlib(symbol), score)
+                for day, values in snapshot.scores.items()
+                for symbol, score in values.items()
+            ]
+            return pd.DataFrame(rows, columns=["datetime", "instrument", "score"]).set_index(
+                ["datetime", "instrument"]
+            ).sort_index(), {
+                **source_meta,
+                "signal_digest": snapshot.digest,
+                "date_count": len(snapshot.scores),
+                "rows_in_range": len(rows),
+            }
+        if getattr(request, "portfolio", None) is not None:
+            from datetime import date
+            from hashlib import sha256
+
+            from backend.services.engine.inference.portfolio_signals import historical_candidates
+            from backend.shared.portfolio_construction import select_candidates
+
+            if not request.start_date or not request.end_date:
+                raise ValueError("缺少组合回测区间")
+            spec = request.portfolio
+            keep_held = spec.variant == "constrained" and (
+                (spec.config.drop_ratio is not None and spec.config.drop_ratio < 1.0)
+                or spec.config.turnover_penalty > 0
+                or spec.config.max_turnover is not None
+            )
+            snapshots = await historical_candidates(
+                spec.run_id, request.tenant_id, request.user_id,
+                date.fromisoformat(request.start_date), date.fromisoformat(request.end_date),
+                spec.config.candidate_count,
+                exclude_st=spec.config.exclude_st,
+                include_volatility=spec.config.weighting_mode == "inverse_vol",
+                keep_held_scores=keep_held,
+            )
+            rows = []
+            fingerprint = sha256()
+            for day, items in sorted(snapshots.items()):
+                try:
+                    candidates = select_candidates(items, spec.config)
+                except ValueError as exc:
+                    raise ValueError(f"{day} 组合信号无效：{exc}") from exc
+                top_symbols = {row.symbol for row in candidates}
+                for row in candidates:
+                    fp_values = (day.isoformat(), row.symbol, row.score, row.industry, row.volatility)
+                    fingerprint.update(repr(fp_values).encode("utf-8"))
+                    rows.append((*fp_values, True, row.is_st))
+                if keep_held:
+                    for row in items:
+                        if row.symbol in top_symbols:
+                            continue
+                        if spec.config.exclude_st and row.is_st:
+                            continue
+                        rows.append((day.isoformat(), row.symbol, row.score, row.industry, row.volatility, False, row.is_st))
+            frame = pd.DataFrame(rows, columns=["datetime", "instrument", "score", "industry", "volatility", "in_top", "is_st"])
+            frame["datetime"] = pd.to_datetime(frame["datetime"])
+            return frame.set_index(["datetime", "instrument"]), {
+                "source": "portfolio_inference_snapshots",
+                "effective_model_id": request.model_id,
+                "date_count": len(snapshots),
+                "rows_in_range": len(rows),
+                "portfolio_signal_fingerprint": fingerprint.hexdigest(),
+            }
+        trusted_snapshot = getattr(request, "_trusted_replay_signal_data", None)
+        if trusted_snapshot is not None:
+            return self._build_trusted_replay_signal_data(trusted_snapshot)
+
         signal = self._normalize_signal_config(request.strategy_params.signal)
         if isinstance(signal, dict):
             # qlib 的可调用配置至少要有 class 或 func，module_path 不能单独作为合法信号配置。
@@ -1777,6 +2109,18 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                     registry_pred_path, request
                 )
                 return signal_data, {**registry_meta, **signal_meta}
+            if registry_meta.get("model_resolution") == "rejected":
+                rejection = str(registry_meta.get("fallback_reason") or "")
+                if rejection == "model_artifact_dir_missing":
+                    raise ValueError(
+                        "模型产物目录不存在，请重新推理或恢复模型存储后再运行回测"
+                        f"（model_id={getattr(request, 'model_id', '') or '未知'}）"
+                    )
+                if rejection == "model_artifact_path_invalid":
+                    raise ValueError("模型产物路径无效或不可访问，拒绝读取预测文件")
+                raise ValueError("模型产物路径与当前属主不匹配，拒绝读取预测文件")
+            if str(getattr(request, "model_id", "") or "").strip():
+                raise ValueError("模型不存在或不属于当前用户，拒绝读取预测文件")
 
             pred_path = os.getenv(
                 "QLIB_PRED_PATH",
@@ -1916,6 +2260,54 @@ class QlibBacktestServiceRuntimeMixin(QlibBacktestServiceQueryMixin):
                 "feature": feature,
                 "signal_lag_days": int(getattr(request, "signal_lag_days", 1) or 0),
             }
+
+    @staticmethod
+    def _build_trusted_replay_signal_data(
+        payload: dict[str, Any],
+    ) -> tuple[pd.DataFrame, dict[str, Any]]:
+        """Build a Qlib score frame from an API-validated replay snapshot payload."""
+        rows = payload.get("rows")
+        expected_date_count = int(payload.get("expected_date_count") or 0)
+        if not isinstance(rows, list) or not rows or len(rows) > 250_000:
+            raise ValueError("受信任回放信号快照为空或超过回测上限")
+        if expected_date_count <= 0 or expected_date_count > 252:
+            raise ValueError("受信任回放信号交易日数量无效")
+
+        frame = pd.DataFrame.from_records(rows)
+        required = {"datetime", "instrument", "score"}
+        if not required.issubset(frame.columns):
+            raise ValueError("受信任回放信号快照字段不完整")
+        frame = frame.loc[:, ["datetime", "instrument", "score"]].copy()
+        frame["datetime"] = pd.to_datetime(frame["datetime"], errors="coerce")
+        frame["instrument"] = frame["instrument"].astype(str).str.strip()
+        frame["score"] = pd.to_numeric(frame["score"], errors="coerce")
+        if (
+            frame["datetime"].isna().any()
+            or frame["instrument"].eq("").any()
+            or frame["score"].isna().any()
+            or not np.isfinite(frame["score"].to_numpy(dtype=float)).all()
+        ):
+            raise ValueError("受信任回放信号快照包含无效值")
+        if frame.duplicated(["datetime", "instrument"]).any():
+            raise ValueError("受信任回放信号快照包含重复标的")
+
+        frame = frame.set_index(["datetime", "instrument"]).sort_index()
+        date_count = int(frame.index.get_level_values("datetime").nunique())
+        if date_count != expected_date_count:
+            raise ValueError("受信任回放信号快照日期数与会话不一致")
+        meta = {
+            "source": "trusted_replay_snapshot",
+            "replay_session_id": str(payload.get("session_id") or ""),
+            "model_id": str(payload.get("model_id") or ""),
+            "rows_in_range": int(len(frame)),
+            "date_count": date_count,
+            "expected_date_count": expected_date_count,
+            "instrument_count": int(
+                frame.index.get_level_values("instrument").nunique()
+            ),
+            "score_nan_ratio": 0.0,
+        }
+        return frame, meta
 
     @staticmethod
     def _lag_signal_frame(

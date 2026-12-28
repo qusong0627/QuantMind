@@ -46,7 +46,7 @@ class EquityPoint:
 class PositionSnapshot:
     date: str
     symbol: str
-    qty: int
+    qty: float
     cost: float
     market_value: float
     pnl_pct: float
@@ -71,8 +71,14 @@ class RunResult:
     status: str  # success / failed
     metrics: Metrics = field(default_factory=Metrics)
     equity: list[EquityPoint] = field(default_factory=list)
+    nav_unadjusted: list[EquityPoint] = field(default_factory=list)
+    nav_hfq: list[EquityPoint] | None = None
     trades: list[TradeRecord] = field(default_factory=list)
+    rejections: list[dict[str, Any]] = field(default_factory=list)
+    order_results: list[dict[str, Any]] = field(default_factory=list)
+    account_curve: list[dict[str, Any]] = field(default_factory=list)
     positions: list[PositionSnapshot] = field(default_factory=list)
+    corporate_actions: list[dict[str, Any]] = field(default_factory=list)
     overlays: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     logs: list[dict[str, Any]] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
@@ -96,6 +102,15 @@ class RunResult:
     def from_dict(cls, d: dict[str, Any]) -> RunResult:
         m = d.get("metrics") or {}
         eq = [EquityPoint(**p) for p in d.get("equity") or []]
+        nav_unadjusted = [
+            EquityPoint(**p) for p in d.get("nav_unadjusted") or []
+        ]
+        nav_hfq_payload = d.get("nav_hfq")
+        nav_hfq = (
+            [EquityPoint(**p) for p in nav_hfq_payload]
+            if isinstance(nav_hfq_payload, list)
+            else None
+        )
         tr = [TradeRecord(**t) for t in d.get("trades") or []]
         po = [PositionSnapshot(**p) for p in d.get("positions") or []]
         return cls(
@@ -103,8 +118,14 @@ class RunResult:
             status=d["status"],
             metrics=Metrics(**m),
             equity=eq,
+            nav_unadjusted=nav_unadjusted or eq,
+            nav_hfq=nav_hfq,
             trades=tr,
+            rejections=d.get("rejections") or [],
+            order_results=d.get("order_results") or [],
+            account_curve=d.get("account_curve") or [],
             positions=po,
+            corporate_actions=d.get("corporate_actions") or [],
             overlays=d.get("overlays") or {},
             logs=d.get("logs") or [],
             warnings=d.get("warnings") or [],
@@ -160,7 +181,9 @@ def _sanitize(obj: Any) -> Any:
 # Redis read/write
 # ---------------------------------------------------------------------------
 def store_result(result: RunResult, redis_client: Any | None = None) -> None:
-    redis_client = redis_client or get_redis_sentinel_client()
+    from .file_sink import sandbox_sink
+
+    redis_client = redis_client or sandbox_sink() or get_redis_sentinel_client()
     try:
         key = result_key(result.run_id)
         # Use the raw .set with bytes — RedisSentinelClient.set takes bytes.

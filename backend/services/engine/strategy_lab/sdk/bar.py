@@ -25,6 +25,11 @@ class Bar:
     adj_close: float = 0.0
     _features: dict[str, float] = field(default_factory=dict, repr=False)
 
+    def __post_init__(self):
+        from backend.shared.stock_utils import StockCodeUtil
+
+        self.symbol = StockCodeUtil.to_suffix(self.symbol)
+
     def feature(self, name: str, default: float | None = None) -> float | None:
         """Return one of the 152-dim parquet features for this bar.
 

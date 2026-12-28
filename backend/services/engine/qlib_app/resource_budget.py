@@ -1,12 +1,8 @@
 """Backtest/optimization budget shared by HTTP and Celery entry points."""
-# OSS port: 语义与企业版一致（POOL="backtest" 独立池，不与 alpha_mining 混用；
-# 配额默认值沿用企业版：每用户 1 / 全局 4，与 worker --concurrency=4 对齐，
-# 均可经 QLIB_* 环境变量覆盖）。唯一 OSS 适配：本模块不依赖计费，
-# publish/consume 两端的 billing hook 由调用方按“无计费”分支跳过。
 
 import os
 import logging
-from functools import cache
+from functools import lru_cache, cache
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -17,6 +13,18 @@ from backend.shared.resource_lease_store import DurableLeaseStore
 
 POOL = "backtest"
 logger = logging.getLogger(__name__)
+
+
+def pending_max_age_seconds() -> int:
+    """Age at which a queued-but-unstarted lease is reclaimed.
+
+    Shared by recovery and the Celery exit monitor so the two callers cannot
+    drift on the default.  The value was duplicated in both modules; a copy
+    that dropped its ``import os`` shipped as a runtime NameError swallowed by
+    a broad ``except`` (resource_worker.py), which silently stopped queued
+    leases from ever expiring.
+    """
+    return int(os.getenv("QLIB_PENDING_MAX_AGE_SECONDS", "21600"))
 
 
 def get_budget():
@@ -89,15 +97,31 @@ def sync_business_terminal_states():
     """Repair terminal history after a failed cache write or worker termination."""
     from sqlalchemy import text
 
+    from backend.services.engine.qlib_app.backtest_terminal import (
+        release_repaired_backtests,
+        repair_qlib_backtest_terminals,
+    )
+
     budget = get_budget()
+    repaired: list[dict] = []
     with budget.store.session_factory() as session, session.begin():
         # Stock-symbol normalization triggers run on every row update, including
         # status-only repairs. Large historical result JSON can exceed the
         # lease store's normal 10s statement timeout, leaving terminal state
         # mismatches to be retried forever by the monitor.
         session.execute(text("SET LOCAL statement_timeout = '60000ms'"))
+        if (
+            session.execute(
+                text("SELECT to_regclass(:table)"),
+                {"table": "qlib_backtest_runs"},
+            ).scalar()
+            is not None
+        ):
+            # backtest_id stays equal to the Celery task id even after a running
+            # upsert cleared task_id. Repair that shape, then release billing
+            # only after this transaction commits.
+            repaired = repair_qlib_backtest_terminals(session, budget.pool)
         for table in (
-            "qlib_backtest_runs",
             "qlib_optimization_runs",
             "strategy_loop_tasks",
         ):
@@ -138,6 +162,7 @@ def sync_business_terminal_states():
                 ),
                 {"pool": budget.pool},
             )
+    release_repaired_backtests(repaired)
 
 
 def recover_budget(*, initialize=False, legacy_drained=False):
@@ -148,7 +173,7 @@ def recover_budget(*, initialize=False, legacy_drained=False):
     budget.store.restore_projection(budget.pool, budget.projection)
     budget.store.expire_queued(
         budget.pool,
-        max_age_seconds=int(os.getenv("QLIB_PENDING_MAX_AGE_SECONDS", "21600")),
+        max_age_seconds=pending_max_age_seconds(),
     )
     sync_business_terminal_states()
 
@@ -229,6 +254,19 @@ def begin_execution(task_id, tenant_id, user_id):
         state = budget.store.task_state(budget.pool, task_id, tenant_id, user_id)
         if state == "queued":
             return None
+        if state in {"failed", "cancelled"}:
+            # Redelivery after WorkerLost: the lease is already terminal, so
+            # Ignore would otherwise drop the message and leave the hold open.
+            try:
+                from backend.services.engine.qlib_app.backtest_terminal import (
+                    settle_lost_backtest,
+                )
+
+                settle_lost_backtest(task_id, tenant_id, user_id, state)
+            except Exception:
+                logger.warning(
+                    "Lost backtest settlement failed for %s", task_id, exc_info=True
+                )
         if state is not None:
             from celery.exceptions import Ignore
 

@@ -1,6 +1,6 @@
 """A股模拟撮合器 —— 涨跌停、整手、费用、滑点。
 
-由 SimulationExecutionEngine 调用，不把规则堆在原类里。
+供日线回放使用，与实时模拟盘共用申报股数和滑点取整规则。
 所有价格均为不复权实际价格（与 LocalMarketData 的 DailyBar 口径一致）。
 """
 
@@ -12,7 +12,11 @@ from dataclasses import dataclass
 from datetime import date
 
 from backend.services.simulation.services.local_market_data import DailyBar
-from backend.services.simulation.services.market_rules import lot_size_for_symbol
+from backend.services.simulation.services.market_rules import (
+    floor_buy_quantity,
+    lot_size_for_symbol,
+    market_fill_price,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -51,18 +55,11 @@ class MatchResult:
     reason: str = ""
 
 
-def _pick_price(bar: DailyBar, mode: str) -> float:
-    if mode == "vwap" and bar.vwap > 0:
-        return bar.vwap
-    if mode == "open" and bar.open > 0:
-        return bar.open
-    return bar.close
-
-
-def _floor_to_lot(shares: float, lot_size: int) -> int:
-    if shares <= 0:
-        return 0
-    return int(shares // lot_size) * lot_size
+def execution_base_price(bar: DailyBar, mode: str, *, fallback_to_close: bool = True) -> float:
+    price = {"vwap": bar.vwap, "open": bar.open}.get(mode, bar.close)
+    if fallback_to_close and not price > 0:
+        return bar.close
+    return price
 
 
 def compute_fees(
@@ -72,12 +69,48 @@ def compute_fees(
     cfg: MatchConfig,
 ) -> tuple[float, float, float, float]:
     """计算 A 股三项费用。返回 (commission, stamp_duty, transfer_fee, total_fee)。"""
-    gross = quantity * price
+    if (
+        not isinstance(quantity, int)
+        or isinstance(quantity, bool)
+        or quantity <= 0
+        or isinstance(price, bool)
+        or not isinstance(price, (int, float))
+        or not math.isfinite(price)
+        or price <= 0
+        or side not in {"buy", "sell"}
+        or not _valid_fee_config(cfg)
+    ):
+        raise ValueError("费用计算参数无效")
+    try:
+        gross = quantity * price
+    except OverflowError as exc:
+        raise ValueError("成交金额非有限值") from exc
+    if not math.isfinite(gross):
+        raise ValueError("成交金额非有限值")
     commission = max(gross * cfg.commission_rate, cfg.commission_min)
     stamp_duty = gross * cfg.stamp_duty_rate if side == "sell" else 0.0
     transfer_fee = gross * cfg.transfer_fee_rate
     total_fee = commission + stamp_duty + transfer_fee
+    if not all(math.isfinite(value) for value in (commission, stamp_duty, transfer_fee, total_fee)):
+        raise ValueError("成交费用非有限值")
     return commission, stamp_duty, transfer_fee, total_fee
+
+
+def _valid_fee_config(cfg: MatchConfig) -> bool:
+    values = (
+        cfg.slippage_bps,
+        cfg.commission_rate,
+        cfg.commission_min,
+        cfg.stamp_duty_rate,
+        cfg.transfer_fee_rate,
+    )
+    return all(
+        not isinstance(value, bool)
+        and isinstance(value, (int, float))
+        and math.isfinite(value)
+        and value >= 0
+        for value in values
+    )
 
 
 def match_order(
@@ -96,18 +129,49 @@ def match_order(
         cfg: 撮合参数
         available_volume: T+1 可卖量（仅 sell 时需要）
     """
+    if side not in {"buy", "sell"}:
+        return MatchResult(success=False, reason="INVALID_SIDE")
+    if not isinstance(quantity, int) or isinstance(quantity, bool) or quantity <= 0:
+        return MatchResult(success=False, reason="INVALID_QUANTITY")
+    if not _valid_fee_config(cfg):
+        return MatchResult(success=False, reason="INVALID_CONFIG")
+
     # ── 停牌 ──
     if bar.suspended:
         return MatchResult(success=False, reason="SUSPENDED")
 
+    # ── 执行价格 ──
+    base_price = execution_base_price(bar, cfg.price_mode)
+    if not math.isfinite(base_price) or base_price <= 0:
+        return MatchResult(success=False, reason="INVALID_PRICE")
+
+    if (
+        (not math.isfinite(bar.limit_up) and bar.limit_up != math.inf)
+        or not math.isfinite(bar.limit_down)
+        or (math.isfinite(bar.limit_up) and bar.limit_up <= 0)
+        or bar.limit_down < 0
+    ):
+        return MatchResult(success=False, reason="INVALID_PRICE")
+
     # ── 涨跌停 ──
-    if side == "buy" and bar.close >= bar.limit_up:
+    # Daily OHLC bars do not show whether the limit was reached later in the
+    # session. Judge the fill against the selected execution price: otherwise
+    # an opening-price order is incorrectly rejected because the stock closed
+    # at limit-up/down after the opening fill window.
+    if side == "buy" and math.isfinite(bar.limit_up) and base_price >= bar.limit_up:
         return MatchResult(success=False, reason="LIMIT_UP")
-    if side == "sell" and bar.close <= bar.limit_down:
+    if side == "sell" and bar.limit_down > 0 and base_price <= bar.limit_down:
         return MatchResult(success=False, reason="LIMIT_DOWN")
 
     # ── T+1 可卖量 ──
     if side == "sell" and available_volume is not None:
+        if (
+            isinstance(available_volume, bool)
+            or not isinstance(available_volume, (int, float))
+            or not math.isfinite(available_volume)
+            or available_volume < 0
+        ):
+            return MatchResult(success=False, reason="INVALID_AVAILABLE_VOLUME")
         if quantity > available_volume:
             return MatchResult(
                 success=False,
@@ -117,7 +181,7 @@ def match_order(
     # ── 整手 ──
     lot_size = max(1, int(lot_size_for_symbol(bar.symbol) or cfg.lot_size or _LOT_SIZE))
     if side == "buy":
-        fill_qty = _floor_to_lot(quantity, lot_size)
+        fill_qty = floor_buy_quantity(bar.symbol, quantity, lot_size)
         if fill_qty <= 0:
             return MatchResult(success=False, reason="BELOW_LOT_SIZE")
     else:
@@ -125,24 +189,17 @@ def match_order(
         fill_qty = quantity
 
     # ── 成交价 + 滑点 ──
-    base_price = _pick_price(bar, cfg.price_mode)
-    if base_price <= 0:
-        return MatchResult(success=False, reason="INVALID_PRICE")
-
-    slippage = cfg.slippage_bps / 10000
-    direction = 1 if side == "buy" else -1
-    fill_price = round(base_price * (1 + direction * slippage), 4)
-
-    # 涨跌停价格钳制
-    if math.isfinite(bar.limit_up) and fill_price > bar.limit_up:
-        fill_price = bar.limit_up
-    if bar.limit_down > 0 and fill_price < bar.limit_down:
-        fill_price = bar.limit_down
+    fill_price = market_fill_price(
+        base_price, side, cfg.slippage_bps, bar.limit_up, bar.limit_down
+    )
 
     # ── 费用 ──
-    commission, stamp_duty, transfer_fee, total_fee = compute_fees(
-        fill_qty, fill_price, side, cfg
-    )
+    try:
+        commission, stamp_duty, transfer_fee, total_fee = compute_fees(
+            fill_qty, fill_price, side, cfg
+        )
+    except ValueError:
+        return MatchResult(success=False, reason="INVALID_NOTIONAL")
 
     return MatchResult(
         success=True,

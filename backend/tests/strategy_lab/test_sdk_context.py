@@ -21,7 +21,7 @@ def test_defaults():
     assert c.commission == 0.0003
     assert c.slippage == 0.0005
     assert c.execution_model == "a_share_strict"
-    assert c.engine == "qlib"
+    assert c.engine == "pandas"
     assert c.max_positions == 10
 
 
@@ -38,8 +38,8 @@ def test_universe_string_must_be_known():
 
 def test_universe_list_allowed():
     c = Context()
-    c.universe = ["SH600036", "SZ000001"]
-    assert c.universe == ["SH600036", "SZ000001"]
+    c.universe = ["600036.SH", "000001.SZ"]
+    assert c.universe == ["600036.SH", "000001.SZ"]
 
 
 def test_dates_validated():
@@ -167,12 +167,12 @@ def test_set_param_unknown_raises():
 # ---------------------------------------------------------------------------
 def test_buy_records_order():
     c = Context()
-    c.buy("SH600036", weight=0.05, reason="S1_hit", detail={"s1": 9.9})
+    c.buy("600036.SH", weight=0.05, reason="S1_hit", detail={"s1": 9.9})
     intents = c._drain_orders()
     assert len(intents) == 1
     o = intents[0]
     assert isinstance(o, OrderIntent)
-    assert o.symbol == "SH600036"
+    assert o.symbol == "600036.SH"
     assert o.side == "buy"
     assert o.weight == 0.05
     assert o.reason == "S1_hit"
@@ -184,38 +184,47 @@ def test_buy_records_order():
 def test_buy_requires_size():
     c = Context()
     with pytest.raises(ValueError):
-        c.buy("SH600036")
+        c.buy("600036.SH")
 
 
 def test_buy_weight_range():
     c = Context()
     with pytest.raises(ValueError):
-        c.buy("SH600036", weight=1.5)
+        c.buy("600036.SH", weight=1.5)
 
 
 def test_sell_all():
     c = Context()
-    c.sell("SH600036", all=True, reason="exit")
+    c.sell("600036.SH", all=True, reason="exit")
     o = c._drain_orders()[0]
     assert o.all is True
 
 
 def test_set_position():
     c = Context()
-    c.set_position("SH600036", weight=0.10, reason="rebalance")
+    c.set_position("600036.SH", weight=0.10, reason="rebalance")
     o = c._drain_orders()[0]
     assert o.side == "set_position"
     assert o.weight == 0.10
 
 
-def test_set_target_holdings_caps_at_max_positions():
+def test_pandas_rejects_overweight_target_list_before_queuing():
     c = Context()
+    c.max_positions = 3
+    with pytest.raises(ValueError, match="exceed max_positions"):
+        c.set_target_holdings(["600000.SH", "600001.SH", "600002.SH", "600003.SH"])
+    assert not c._drain_orders()
+
+
+def test_qlib_set_target_holdings_caps_at_max_positions():
+    c = Context()
+    c.engine = "qlib"
     c.max_positions = 3
     c.set_target_holdings(["a", "b", "c", "d", "e"], weight="equal")
     o = c._drain_orders()[0]
     assert o.side == "set_target_holdings"
     assert len(o.targets) == 3
-    assert o.targets == ["a", "b", "c"]
+    assert o.targets == ["A", "B", "C"]
 
 
 def test_set_target_holdings_only_equal_in_v1():
@@ -229,7 +238,7 @@ def test_set_target_holdings_only_equal_in_v1():
 # ---------------------------------------------------------------------------
 def test_set_stop_loss_records_rule():
     c = Context()
-    c.set_stop_loss("SH600036", -0.10)
+    c.set_stop_loss("600036.SH", -0.10)
     rules = c._drain_risk_rules()
     assert len(rules) == 1
     r = rules[0]
@@ -253,9 +262,17 @@ def test_set_take_profit_range():
         c.set_take_profit("x", -0.10)
 
 
+def test_account_stop_loss():
+    c = Context()
+    c.set_account_stop_loss(-0.20)
+    r = c._drain_risk_rules()[0]
+    assert r.kind == "account_stop_loss"
+    assert r.symbol is None
+
+
 def test_max_holding_days():
     c = Context()
-    c.set_max_holding_days("SH600036", 30)
+    c.set_max_holding_days("600036.SH", 30)
     r = c._drain_risk_rules()[0]
     assert r.kind == "max_holding_days"
     assert r.value == 30
@@ -268,7 +285,7 @@ def test_max_holding_days():
 # ---------------------------------------------------------------------------
 def test_position_default_empty():
     c = Context()
-    p = c.position("SH600036")
+    p = c.position("600036.SH")
     assert p.qty == 0
     assert isinstance(p, Position)
 
@@ -276,9 +293,9 @@ def test_position_default_empty():
 def test_position_returns_internal_record():
     c = Context()
     c._set_position(
-        Position(symbol="SH600036", qty=100, cost=10_000, market_value=12_000, last_price=120)
+        Position(symbol="600036.SH", qty=100, cost=10_000, market_value=12_000, last_price=120)
     )
-    p = c.position("SH600036")
+    p = c.position("600036.SH")
     assert p.qty == 100
     assert p.pnl == 2000
 
@@ -317,7 +334,7 @@ def test_log_levels():
 def test_plot_line_drops_nan():
     c = Context()
     c._set_today(pd.Timestamp("2025-06-12"))
-    c.plot_line("s1", 9.9, symbol="SH600036")
+    c.plot_line("s1", 9.9, symbol="600036.SH")
     c.plot_line("s1", float("nan"))
     c.plot_line("s1", float("inf"))
     c.plot_line("s1", "not-a-number")  # type: ignore[arg-type]
@@ -328,7 +345,7 @@ def test_plot_line_drops_nan():
 def test_plot_marker():
     c = Context()
     c._set_today(pd.Timestamp("2025-06-12"))
-    c.plot_marker("SH600036", type="alert", text="watch", price=10.5)
+    c.plot_marker("600036.SH", type="alert", text="watch", price=10.5)
     assert c._plot_markers[0]["text"] == "watch"
 
 
