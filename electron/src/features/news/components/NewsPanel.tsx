@@ -769,6 +769,15 @@ export const NewsPanel: React.FC = () => {
               </Tooltip>
               <Badge count={totalUnread} overflowCount={9999} style={{ backgroundColor: '#4f46e5' }} className="news-toolbar-badge" />
             </div>
+            <Input
+              allowClear
+              className="news-filter-search"
+              prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+              placeholder="搜索标题/内容/股票/标签..."
+              value={f.keyword}
+              onChange={(e) => updateF({ keyword: e.target.value })}
+              style={{ width: 220, marginLeft: 'auto' }}
+            />
           </div>
           {/* Row 2: filters — 系统 UI 胶囊分组（与页签/顶部操作条同款） */}
           <div className="news-toolbar-row news-toolbar-filters">
@@ -780,15 +789,6 @@ export const NewsPanel: React.FC = () => {
                 { value: 'events', label: '事件', icon: <ThunderboltOutlined /> },
                 { value: 'starred', label: '收藏', icon: <StarFilled /> },
               ]}
-            />
-            <Input
-              allowClear
-              className="news-filter-search"
-              prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
-              placeholder="搜索标题/内容/股票/标签..."
-              value={f.keyword}
-              onChange={(e) => updateF({ keyword: e.target.value })}
-              style={{ width: 220 }}
             />
             <Tooltip title="仅显示强信号 (|情感分|>=0.5)">
               <button
@@ -809,7 +809,6 @@ export const NewsPanel: React.FC = () => {
               </button>
             </Tooltip>
             <div style={{ flex: 1 }} />
-            <span className="news-filter-label">日期</span>
             <Select
               className="news-sort-select news-date-select"
               value={f.datePreset}
@@ -835,7 +834,7 @@ export const NewsPanel: React.FC = () => {
                 { value: '7d', label: '近7日' },
                 { value: '30d', label: '近30日' },
               ]}
-              style={{ width: 92 }}
+              style={{ width: 84 }}
             />
             <Tooltip title={`高级筛选${activeFilterCount > 0 ? ` (${activeFilterCount} 项激活)` : ''}`}>
               <button
@@ -1073,8 +1072,8 @@ export const NewsPanel: React.FC = () => {
                   options={parts.map((item) => ({ value: item.key, label: `${item.label} ${item.count}`, textColor: item.color }))}
                 />
                 {/* 情绪分布能量条：外圈加描边，色块可点击筛选 */}
-                <span style={{ flex: 1, maxWidth: 180, minWidth: 110, display: 'inline-flex', alignItems: 'center', padding: 2, border: '1px solid #e2e8f0', borderRadius: 9999, background: '#ffffff' }}>
-                  <span style={{ flex: 1, display: 'inline-flex', height: 8, borderRadius: 9999, overflow: 'hidden', background: '#e2e8f0' }}>
+                <span style={{ flex: 1, maxWidth: 180, minWidth: 110, height: 28, boxSizing: 'border-box', display: 'inline-flex', alignItems: 'center', padding: '0 8px', border: '1px solid #e2e8f0', borderRadius: 9999, background: '#ffffff' }}>
+                  <span style={{ flex: 1, display: 'inline-flex', height: 10, borderRadius: 9999, overflow: 'hidden', background: '#e2e8f0' }}>
                     {parts.map((item) => {
                       const active = f.sentiment === item.key;
                       const dim = hasSentimentFilter && !active;
