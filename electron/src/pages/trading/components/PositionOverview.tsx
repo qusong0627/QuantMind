@@ -311,14 +311,10 @@ const PositionOverview: React.FC<PositionOverviewProps> = ({ holdings, summary, 
             case 'tradeTime': {
                 const t = holding.tradeTime;
                 const datePart = t ? t.slice(0, 10) : '';
-                const timePart = t && t.length >= 19 ? t.slice(11, 19) : '';
                 return (
-                    <td key={key} className="px-1.5 py-1.5 text-center text-[11px] tabular-nums text-slate-600 whitespace-nowrap" title={t ? `最近买入成交：${t}` : '暂无成交时间'}>
-                        {t ? (
-                            <span className="inline-flex flex-col items-center leading-tight">
-                                <span className="text-slate-400">{datePart.slice(5)}</span>
-                                <span className="font-mono text-slate-700">{timePart || datePart}</span>
-                            </span>
+                    <td key={key} className="px-1.5 py-1.5 text-center text-xs tabular-nums text-slate-600 whitespace-nowrap" title={datePart ? `最近买入日期：${datePart}` : '暂无成交日期'}>
+                        {datePart ? (
+                            <span className="font-mono text-slate-600">{datePart.slice(5)}</span>
                         ) : (
                             <span className="text-slate-300">--</span>
                         )}
