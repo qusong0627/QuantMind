@@ -798,15 +798,11 @@ def _build_execution_plan_from_signals(
     for row in signal_plan["sell_candidates"]:
         symbol = str(row.get("symbol") or "").strip().upper()
         position = positions.get(symbol)
-        if not position or _to_int(position.get("available_volume"), 0) <= 0:
-            skipped_items.append(
-                {
-                    "symbol": symbol,
-                    "action": "SELL",
-                    "reason": "当前无可卖持仓",
-                    "source": "sell_signal",
-                }
-            )
+        if not position:
+            # 已无持仓（或非持仓标的），无需卖出，不写入策略候选
+            continue
+        if _to_int(position.get("available_volume"), 0) <= 0:
+            # T+1 当日买入不可卖：暂不可执行，不写入策略候选（次日可卖后自动恢复卖出调仓）
             continue
         quantity = max(0, _to_int(position.get("available_volume"), 0))
         expected_price = _to_float(row.get("expected_price"), 0.0)

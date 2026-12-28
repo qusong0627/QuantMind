@@ -667,7 +667,7 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
         if (emptyPlanNotice) setSubmitOpen(false);
     }, [emptyPlanNotice]);
 
-    // 当前计算无可执行调仓时，若本地没有（或已有更旧的）记录，则从服务端读取最近一次成功决策快照回显
+    // 当前计算无可执行调仓时，以服务端最近一次成功决策快照为准回显（服务端可被更正，时间相同也覆盖本地缓存）
     useEffect(() => {
         if (!emptyPlanNotice) return;
         let cancelled = false;
@@ -681,7 +681,7 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
                 setLastPlan((prev) => {
                     const prevTime = prev?.savedAt ? new Date(prev.savedAt).getTime() : 0;
                     const nextTime = new Date(savedAt).getTime();
-                    if (prev && prevTime >= nextTime) return prev;
+                    if (prev && prevTime > nextTime) return prev;
                     saveLastPlanEvaluation(userId, market, mapped, savedAt);
                     return { evaluation: mapped, savedAt };
                 });
