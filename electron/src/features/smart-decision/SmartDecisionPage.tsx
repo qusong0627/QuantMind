@@ -27,6 +27,7 @@ import {
     loadConfig,
     loadLastPlanEvaluation,
     mapJournalEntry,
+    mapServerPlanEvaluation,
     newEntryId,
     saveConfig,
     saveLastPlanEvaluation,
@@ -653,6 +654,31 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
     useEffect(() => {
         if (emptyPlanNotice) setSubmitOpen(false);
     }, [emptyPlanNotice]);
+
+    // 当前计算无可执行调仓时，若本地没有（或已有更旧的）记录，则从服务端读取最近一次成功决策快照回显
+    useEffect(() => {
+        if (!emptyPlanNotice) return;
+        let cancelled = false;
+        (async () => {
+            try {
+                const remote = await realTradingService.getSmartDecisionLastPlan();
+                if (cancelled) return;
+                const mapped = mapServerPlanEvaluation(remote?.evaluation);
+                if (!mapped) return;
+                const savedAt = remote?.saved_at || new Date().toISOString();
+                setLastPlan((prev) => {
+                    const prevTime = prev?.savedAt ? new Date(prev.savedAt).getTime() : 0;
+                    const nextTime = new Date(savedAt).getTime();
+                    if (prev && prevTime >= nextTime) return prev;
+                    saveLastPlanEvaluation(userId, market, mapped, savedAt);
+                    return { evaluation: mapped, savedAt };
+                });
+            } catch {
+                // 服务端暂无快照时保持当前展示
+            }
+        })();
+        return () => { cancelled = true; };
+    }, [emptyPlanNotice, userId, market]);
 
     useEffect(() => {
         if (!evaluation || !regime || !journalLoaded) return;

@@ -916,6 +916,21 @@ export const realTradingService = {
         });
     },
 
+    getSmartDecisionLastPlan: async (): Promise<{
+        saved_at: string | null;
+        preview_hash?: string;
+        evaluation: Record<string, unknown> | null;
+    }> => {
+        return await requestRealTradingWithFallback<{
+            saved_at: string | null;
+            preview_hash?: string;
+            evaluation: Record<string, unknown> | null;
+        }>({
+            method: 'get',
+            url: '/smart-decision/last-plan',
+        });
+    },
+
     listSmartDecisionAlerts: async (
         limit: number = 50,
         unreadOnly: boolean = false,

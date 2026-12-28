@@ -454,6 +454,15 @@ class SmartDecisionService:
             now=now,
         )
         result["binding"] = binding
+        if not result.get("empty_plan") and isinstance(result.get("evaluation"), dict):
+            try:
+                await smart_decision_persistence.save_plan_snapshot(
+                    tenant_id=tenant_id,
+                    user_id=user_id,
+                    evaluation=result["evaluation"],
+                )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("smart decision plan snapshot save failed: %s", exc)
         return result
 
     async def verify_submission(

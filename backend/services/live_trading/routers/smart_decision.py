@@ -146,6 +146,20 @@ async def get_smart_decision_status(auth: AuthContext = Depends(get_auth_context
     )
 
 
+@router.get("/last-plan")
+async def get_smart_decision_last_plan(auth: AuthContext = Depends(get_auth_context)):
+    """最近一次成功生成的决策评估快照；当前计算无可执行调仓时前端用于回显上一次决策记录。"""
+    try:
+        snapshot = await smart_decision_persistence.load_plan_snapshot(
+            tenant_id=auth.tenant_id, user_id=auth.user_id
+        )
+    except Exception:  # noqa: BLE001
+        snapshot = None
+    if not snapshot:
+        return {"saved_at": None, "preview_hash": "", "evaluation": None}
+    return snapshot
+
+
 @router.get("/alerts")
 async def list_smart_decision_alerts(
     limit: int = Query(30, ge=1, le=200),

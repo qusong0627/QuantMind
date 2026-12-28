@@ -89,6 +89,16 @@ class SmartDecisionPersistence:
             CREATE INDEX IF NOT EXISTS idx_trade_smart_decision_alerts_owner_time
               ON trade_smart_decision_alerts(tenant_id, user_id, created_at DESC);
             """,
+            """
+            CREATE TABLE IF NOT EXISTS trade_smart_decision_plan_snapshots (
+              tenant_id TEXT NOT NULL DEFAULT 'default',
+              user_id TEXT NOT NULL,
+              saved_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+              preview_hash TEXT NOT NULL DEFAULT '',
+              snapshot_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+              PRIMARY KEY (tenant_id, user_id)
+            );
+            """,
         ]
         async with get_session() as session:
             for stmt in statements:
@@ -406,6 +416,70 @@ class SmartDecisionPersistence:
                 )
             ).scalar()
         return bool(found)
+
+    # ── 上一次成功决策快照 ──────────────────────────────
+
+    async def save_plan_snapshot(
+        self,
+        *,
+        tenant_id: str,
+        user_id: str,
+        evaluation: dict[str, Any],
+        saved_at: datetime | None = None,
+    ) -> None:
+        """记录最近一次成功生成的决策评估快照（空预案时前端用于回显上一次决策记录）。"""
+        payload = json.dumps(evaluation or {}, ensure_ascii=False, default=str)
+        async with get_session() as session:
+            await session.execute(
+                text(
+                    """
+                    INSERT INTO trade_smart_decision_plan_snapshots (
+                      tenant_id, user_id, saved_at, preview_hash, snapshot_json
+                    ) VALUES (
+                      :tenant_id, :user_id, :saved_at, :preview_hash, CAST(:snapshot_json AS jsonb)
+                    )
+                    ON CONFLICT (tenant_id, user_id) DO UPDATE SET
+                      saved_at = EXCLUDED.saved_at,
+                      preview_hash = EXCLUDED.preview_hash,
+                      snapshot_json = EXCLUDED.snapshot_json
+                    """
+                ),
+                {
+                    "tenant_id": tenant_id,
+                    "user_id": user_id,
+                    "saved_at": saved_at or datetime.now(_CN_TZ),
+                    "preview_hash": str((evaluation or {}).get("preview_hash") or ""),
+                    "snapshot_json": payload,
+                },
+            )
+            await session.commit()
+
+    async def load_plan_snapshot(self, *, tenant_id: str, user_id: str) -> dict[str, Any] | None:
+        async with get_session(read_only=True) as session:
+            row = (
+                await session.execute(
+                    text(
+                        """
+                        SELECT saved_at, preview_hash, snapshot_json
+                        FROM trade_smart_decision_plan_snapshots
+                        WHERE tenant_id = :tenant_id AND user_id = :user_id
+                        LIMIT 1
+                        """
+                    ),
+                    {"tenant_id": tenant_id, "user_id": user_id},
+                )
+            ).mappings().first()
+        if not row:
+            return None
+        data = dict(row)
+        evaluation = self._parse_json(data.get("snapshot_json"))
+        if not isinstance(evaluation, dict) or not evaluation:
+            return None
+        return {
+            "saved_at": self._format_dt(data.get("saved_at")),
+            "preview_hash": str(data.get("preview_hash") or ""),
+            "evaluation": evaluation,
+        }
 
     # ── 配置 ─────────────────────────────────────────────────────
 
