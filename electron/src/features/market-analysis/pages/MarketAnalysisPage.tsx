@@ -365,14 +365,14 @@ export const MarketAnalysisPage: React.FC = () => {
             {dataDate && (
               <span
                 title="行情数据对应的最新交易日"
-                className="hidden lg:flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-50 text-slate-600 border border-slate-200/70 text-[11px] font-bold font-mono whitespace-nowrap"
+                className="hidden lg:flex items-center gap-1.5 h-8 px-3 rounded-full bg-slate-50 text-slate-600 border border-slate-200/70 text-xs font-bold font-mono whitespace-nowrap"
               >
                 <Clock className="w-3 h-3 text-indigo-500" />
                 <span>数据日期:</span>
                 <span className="text-indigo-700 font-extrabold">{dataDate}</span>
               </span>
             )}
-            <div className="relative w-48 sm:w-60">
+            <div className="relative w-48 sm:w-60 flex items-center">
               <Input
                 prefix={<Search className="w-3.5 h-3.5 text-indigo-400 mr-1.5" />}
                 placeholder="全局搜索行业或股票..."
@@ -380,7 +380,7 @@ export const MarketAnalysisPage: React.FC = () => {
                 onChange={(e) => { setSearchQuery(e.target.value); setIsSearchOpen(true); }}
                 onFocus={() => setIsSearchOpen(true)}
                 onBlur={() => setTimeout(() => setIsSearchOpen(false), 150)}
-                className="rounded-xl border border-indigo-200/80 bg-slate-50/60 text-xs text-slate-800 placeholder-slate-400 py-1 px-3 shadow-2xs hover:border-indigo-300 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition-all"
+                className="!h-8 rounded-xl border border-indigo-200/80 bg-slate-50/60 text-xs text-slate-800 placeholder-slate-400 !py-0 px-3 shadow-2xs hover:border-indigo-300 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition-all"
               />
               {isSearchOpen && searchQuery.trim() && searchResults.length > 0 && (
                 <div className="absolute left-0 right-0 top-full mt-1.5 bg-white rounded-xl border border-indigo-100 shadow-xl z-50 overflow-hidden max-h-80 overflow-y-auto">
@@ -408,8 +408,7 @@ export const MarketAnalysisPage: React.FC = () => {
                 disabled={analyzing}
                 disabledDate={(d) => (snapDates.length > 0 ? !snapDates.includes(d.format('YYYY-MM-DD')) : false)}
                 placeholder="快照日期(默认最新)"
-                className="!w-36 sm:!w-40"
-                size="small"
+                className="!w-36 sm:!w-40 !h-8 [&_input]:!text-xs [&_.ant-picker-suffix]:!text-xs"
                 suffixIcon={<Clock className="w-3 h-3 text-indigo-400" />}
               />
               {snapDate && (
@@ -430,7 +429,7 @@ export const MarketAnalysisPage: React.FC = () => {
                   window.open(url, '_blank', 'noopener,noreferrer');
                 }
               }}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-extrabold shadow-sm transition-all duration-200 whitespace-nowrap cursor-pointer bg-indigo-50 text-indigo-600 border border-indigo-200 hover:bg-indigo-100 hover:border-indigo-300 active:scale-95"
+              className="flex items-center gap-1.5 h-8 px-3.5 rounded-full text-xs font-extrabold shadow-sm transition-all duration-200 whitespace-nowrap cursor-pointer bg-indigo-50 text-indigo-600 border border-indigo-200 hover:bg-indigo-100 hover:border-indigo-300 active:scale-95"
               title="在浏览器中打开在线市场数据"
             >
               <ExternalLink className="w-3.5 h-3.5 text-indigo-600" />
@@ -441,7 +440,7 @@ export const MarketAnalysisPage: React.FC = () => {
             <button
               onClick={handleTriggerAnalysis}
               disabled={analyzing}
-              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-extrabold shadow-sm transition-all duration-200 whitespace-nowrap cursor-pointer ${
+              className={`flex items-center gap-1.5 h-8 px-3.5 rounded-full text-xs font-extrabold shadow-sm transition-all duration-200 whitespace-nowrap cursor-pointer border border-transparent ${
                 analyzing
                   ? 'bg-indigo-400 text-white cursor-wait opacity-80'
                   : 'bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white'
