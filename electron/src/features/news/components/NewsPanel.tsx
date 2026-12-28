@@ -862,13 +862,6 @@ export const NewsPanel: React.FC = () => {
                 { value: '30d', label: '近30日' },
               ]}
             />
-            <Select
-              className="news-sort-select"
-              value={f.sort}
-              onChange={(v) => updateF({ sort: v as SortMode })}
-              options={SORT_OPTIONS.map((o) => ({ value: o.value, label: o.label as any }))}
-              style={{ width: 140 }}
-            />
             <Tooltip title={`高级筛选${activeFilterCount > 0 ? ` (${activeFilterCount} 项激活)` : ''}`}>
               <button
                 type="button"
@@ -1046,7 +1039,19 @@ export const NewsPanel: React.FC = () => {
           {/* Sentiment stats bar */}
           {stats?.sentiment_counts && (() => {
             const total = (stats.sentiment_counts.bullish || 0) + (stats.sentiment_counts.bearish || 0) + (stats.sentiment_counts.neutral || 0);
-            if (total === 0) return null;
+            const rowStyle: React.CSSProperties = { padding: '6px 16px', borderBottom: '1px solid rgba(226, 232, 240, 0.8)', background: 'rgba(255, 255, 255, 0.85)', fontSize: 12, display: 'flex', gap: 8, color: '#64748b', alignItems: 'center', flexWrap: 'wrap' };
+            const sortSelect = (
+              <Select
+                className="news-sort-select"
+                value={f.sort}
+                onChange={(v) => updateF({ sort: v as SortMode })}
+                options={SORT_OPTIONS.map((o) => ({ value: o.value, label: o.label as any }))}
+                style={{ width: 140, marginLeft: 'auto' }}
+              />
+            );
+            if (total === 0) {
+              return <div style={rowStyle}>{sortSelect}</div>;
+            }
             const parts: Array<{ key: SentimentFilter; label: string; color: string; barColor: string; activeBg: string; count: number }> = [
               { key: 'bullish', label: '利好', color: COLOR_BULLISH, barColor: COLOR_BULLISH, activeBg: 'rgba(220,38,38,0.10)', count: stats.sentiment_counts.bullish || 0 },
               { key: 'bearish', label: '利空', color: COLOR_BEARISH, barColor: COLOR_BEARISH, activeBg: 'rgba(5,150,105,0.10)', count: stats.sentiment_counts.bearish || 0 },
@@ -1055,7 +1060,7 @@ export const NewsPanel: React.FC = () => {
             const hasSentimentFilter = f.sentiment !== 'any';
             const toggleSentiment = (key: SentimentFilter, active: boolean) => updateF({ sentiment: active ? 'any' : key });
             return (
-              <div style={{ padding: '6px 16px', borderBottom: '1px solid rgba(226, 232, 240, 0.8)', background: 'rgba(255, 255, 255, 0.85)', fontSize: 12, display: 'flex', gap: 8, color: '#64748b', alignItems: 'center', flexWrap: 'wrap' }}>
+              <div style={rowStyle}>
                 {activeFilterCount > 0 && <Tag style={{ ...TAG_TONE_STYLES.indigo, fontSize: 11, margin: 0, borderRadius: 6 }}>已筛选</Tag>}
                 <span>共 <b style={{ color: '#4f46e5' }}>{total.toLocaleString()}</b> 篇</span>
                 {/* 情绪计数：与上方「全部/利好/利空/中性」分段筛选联动，点击即筛选，再点取消 */}
@@ -1119,6 +1124,8 @@ export const NewsPanel: React.FC = () => {
                     );
                   })}
                 </span>
+                {/* 排序：从筛选行移入情绪统计栏右侧，紧跟分布条 */}
+                {sortSelect}
               </div>
             );
           })()}
