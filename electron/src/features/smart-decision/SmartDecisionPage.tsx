@@ -25,10 +25,13 @@ import { buildSignalLookup, drawdownFromSeries, evaluatePlan, executionWindowOpe
 import {
     DEFAULT_CONFIG,
     loadConfig,
+    loadLastPlanEvaluation,
     mapJournalEntry,
     newEntryId,
     saveConfig,
+    saveLastPlanEvaluation,
     toJournalPayload,
+    type SavedPlanRecord,
 } from './journal';
 import type {
     AccountSnapshot,
@@ -58,6 +61,8 @@ const ALERTS_POLL_MS = 30000;
 const CLOCK_MS = 60 * 1000;
 const JOURNAL_LIMIT = 300;
 const JOURNAL_PAGE_SIZE = 100;
+const EMPTY_PLAN_NOTICE = '计算后无可执行的调仓';
+const isNoExecutablePlanMessage = (message: string): boolean => /无可执行的?调仓/.test(message);
 
 interface SmartDecisionPageProps {
     currentMarket: string;
@@ -139,7 +144,9 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
     const [loadingRuns, setLoadingRuns] = useState(false);
     const [loadingPreview, setLoadingPreview] = useState(false);
     const [previewError, setPreviewError] = useState<string | null>(null);
+    const [emptyPlanNotice, setEmptyPlanNotice] = useState<string | null>(null);
     const [lastPlanAt, setLastPlanAt] = useState<Date | null>(null);
+    const [lastPlan, setLastPlan] = useState<SavedPlanRecord | null>(() => loadLastPlanEvaluation(userId, market));
     const [selectedKey, setSelectedKey] = useState<string | null>(null);
     const [refreshTick, setRefreshTick] = useState(0);
     const [tab, setTab] = useState<'orders' | 'gates' | 'market' | 'journal'>('orders');
@@ -155,6 +162,7 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
     const [configOpen, setConfigOpen] = useState(false);
 
     const requestSeqRef = useRef(0);
+    const lastSavedPlanSigRef = useRef('');
     const runsRef = useRef<InferenceRunRecord[]>([]);
     const journalRef = useRef<JournalEntry[]>([]);
     const journalReqSeqRef = useRef(0);
@@ -537,12 +545,6 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
         const stale = () => cancelled || reqId !== requestSeqRef.current;
         setLoadingPreview(true);
         setPreviewError(null);
-        setPlanReady(false);
-        setPreview(null);
-        setAccount(null);
-        setSignalLookup(new Map());
-        setKlines({});
-        setSelectedKey(null);
 
         (async () => {
             let plan: ManualExecutionPreview;
@@ -556,14 +558,18 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
                 });
             } catch (error) {
                 if (!stale()) {
-                    setPreviewError(extractError(error, '预案生成失败，请检查模型、推理批次与策略是否可用'));
+                    const message = extractError(error, '预案生成失败，请检查模型、推理批次与策略是否可用');
+                    if (isNoExecutablePlanMessage(message)) {
+                        // 计算后没有可执行调仓不是故障：保留上一次决策记录，仅在判定区做注释提示
+                        setEmptyPlanNotice(EMPTY_PLAN_NOTICE);
+                    } else {
+                        setPreviewError(message);
+                    }
                     setLoadingPreview(false);
                 }
                 return;
             }
             if (stale()) return;
-            setPreview(plan);
-            setLoadingPreview(false);
 
             let snapshot: AccountSnapshot | null = null;
             try {
@@ -572,7 +578,6 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
                 snapshot = null;
             }
             if (stale()) return;
-            setAccount(snapshot);
 
             const runMeta = runsRef.current.find((item) => item.run_id === selectedRunId);
             const dataDate = runMeta?.data_trade_date || runMeta?.inference_date || '';
@@ -592,12 +597,17 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
 
             const [signalResult, klineResult] = await Promise.all([signalPromise, klinePromise]);
             if (stale()) return;
-            setSignalLookup(buildSignalLookup(signalResult.items));
             const klineMap: Record<string, KlineBar[]> = {};
             klineResult.forEach(({ symbol, bars }) => { if (bars.length > 0) klineMap[symbol] = bars; });
+            // 新预案与依赖数据一次性提交，避免新预案配旧行情/旧信号的中间态闪烁
+            setPreview(plan);
+            setAccount(snapshot);
+            setSignalLookup(buildSignalLookup(signalResult.items));
             setKlines(klineMap);
             setPlanReady(true);
+            setEmptyPlanNotice(null);
             setLastPlanAt(new Date());
+            setLoadingPreview(false);
         })();
 
         return () => { cancelled = true; };
@@ -612,6 +622,37 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
         if (!preview || !planReady || !regime) return null;
         return evaluatePlan({ preview, account, klines, signals: signalLookup, regime, config, drawdownPct, now });
     }, [preview, planReady, account, klines, signalLookup, regime, config, drawdownPct, now]);
+    // 计算后无可执行调仓时，判定/仓位/委托继续展示上一次决策记录，直到新预案出现
+    const shownEvaluation = emptyPlanNotice ? (lastPlan?.evaluation ?? evaluation) : evaluation;
+
+    useEffect(() => {
+        lastSavedPlanSigRef.current = '';
+        setLastPlan(loadLastPlanEvaluation(userId, market));
+    }, [userId, market]);
+
+    useEffect(() => {
+        if (!evaluation || !planReady) return;
+        const sig = [
+            evaluation.previewHash,
+            evaluation.decision,
+            evaluation.exposure.post.toFixed(4),
+            evaluation.totals.buyCount,
+            evaluation.totals.sellCount,
+            evaluation.totals.skippedCount,
+            evaluation.totals.buyAmount.toFixed(2),
+            evaluation.totals.sellAmount.toFixed(2),
+            evaluation.checks.map((check) => `${check.id}:${check.status}`).join(','),
+        ].join('|');
+        if (lastSavedPlanSigRef.current === sig) return;
+        lastSavedPlanSigRef.current = sig;
+        const savedAt = new Date().toISOString();
+        setLastPlan({ evaluation, savedAt });
+        saveLastPlanEvaluation(userId, market, evaluation, savedAt);
+    }, [evaluation, planReady, userId, market]);
+
+    useEffect(() => {
+        if (emptyPlanNotice) setSubmitOpen(false);
+    }, [emptyPlanNotice]);
 
     useEffect(() => {
         if (!evaluation || !regime || !journalLoaded) return;
@@ -804,7 +845,7 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
     }), [strategies]);
 
     const loading = loadingPreview || marketLoading || loadingRuns;
-    const previewHash = evaluation?.previewHash;
+    const previewHash = shownEvaluation?.previewHash;
 
     useEffect(() => {
         setOrderFilter('all');
@@ -854,14 +895,14 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
         { key: 'warn', label: '提醒' },
         { key: 'pass', label: '通过' },
     ];
-    const gateChecks = evaluation?.checks || [];
+    const gateChecks = shownEvaluation?.checks || [];
     const tabFilter: {
         items: Array<{ key: string; label: string }>;
         value: string;
         onChange: (value: string) => void;
         ariaLabel: string;
         title: string;
-    } | null = tab === 'orders' && evaluation
+    } | null = tab === 'orders' && shownEvaluation
         ? {
             items: orderFilters,
             value: orderFilter,
@@ -869,7 +910,7 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
             ariaLabel: '委托状态筛选',
             title: '按风控状态筛选委托',
         }
-        : tab === 'gates' && evaluation
+        : tab === 'gates' && shownEvaluation
             ? {
                 items: [
                     { key: 'all', label: '全部' },
@@ -901,9 +942,10 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
         <div className="flex h-full min-h-0 flex-col gap-3 p-3">
             <CommandBar
                 regime={regime}
-                evaluation={evaluation}
+                evaluation={shownEvaluation}
                 loading={loading}
                 onOpenConfig={() => setConfigOpen(true)}
+                submitBlockedReason={emptyPlanNotice ? '当前计算后无可执行的调仓，展示为上一次决策记录，暂不可提交' : null}
                 onOpenAlerts={openAlerts}
                 unreadAlerts={unreadAlerts}
                 onSubmit={() => { setSubmitError(null); setSubmitOpen(true); }}
@@ -937,8 +979,10 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
             <div className="flex min-h-0 flex-1 gap-3 overflow-hidden">
                 <DecisionOverview
                     regime={regime}
-                    evaluation={evaluation}
+                    evaluation={shownEvaluation}
                     loading={loading}
+                    planNotice={emptyPlanNotice}
+                    planNoticeAt={lastPlan?.savedAt || null}
                     autoEnabled={config.autoEnabled}
                     autoLine={autoLine}
                     onToggleAuto={toggleAuto}
@@ -1013,15 +1057,16 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
                     <div className={`flex min-h-0 flex-1 flex-col overflow-hidden ${tab === 'market' ? 'bg-white p-4' : ''}`}>
                         {tab === 'orders' && (
                             <DecisionBoard
-                                evaluation={evaluation}
+                                evaluation={shownEvaluation}
                                 loading={loadingPreview}
+                                planNotice={emptyPlanNotice}
                                 selectedKey={selectedKey}
                                 onSelect={setSelectedKey}
                                 filter={orderFilter}
                             />
                         )}
                         {tab === 'gates' && (
-                            <GatesPanel checks={evaluation?.checks || []} loading={loadingPreview} filter={gateFilter} />
+                            <GatesPanel checks={shownEvaluation?.checks || []} loading={loadingPreview} filter={gateFilter} />
                         )}
                         {tab === 'market' && (
                             <MarketEnvironment
@@ -1054,12 +1099,12 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
 
             <SubmitModal
                 open={submitOpen}
-                evaluation={evaluation}
+                evaluation={shownEvaluation}
                 submitting={submitting}
                 submitError={submitError}
                 onClose={() => { if (!submitting) setSubmitOpen(false); }}
                 onSubmit={(note) => {
-                    if (evaluation) void submitPlan(evaluation, 'manual_execute', note);
+                    if (!emptyPlanNotice && shownEvaluation) void submitPlan(shownEvaluation, 'manual_execute', note);
                 }}
             />
 

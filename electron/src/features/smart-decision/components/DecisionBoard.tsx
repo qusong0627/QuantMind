@@ -10,6 +10,7 @@ export type StatusFilter = 'all' | 'block' | 'warn' | 'pass';
 interface DecisionBoardProps {
     evaluation: PlanEvaluation | null;
     loading: boolean;
+    planNotice?: string | null;
     selectedKey: string | null;
     onSelect: (key: string) => void;
     filter: StatusFilter;
@@ -130,7 +131,7 @@ const OrderDetail: React.FC<{ order: JudgedOrder | null }> = ({ order }) => {
 };
 
 /** 策略候选工作区：委托明细卡 + 常驻风控明细卡（窄屏改为抽屉） */
-export const DecisionBoard: React.FC<DecisionBoardProps> = ({ evaluation, loading, selectedKey, onSelect, filter }) => {
+export const DecisionBoard: React.FC<DecisionBoardProps> = ({ evaluation, loading, planNotice = null, selectedKey, onSelect, filter }) => {
     const previewHash = evaluation?.previewHash;
     const [wide, setWide] = useState<boolean>(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 1536px)').matches);
     const [drawerKey, setDrawerKey] = useState<string | null>(null);
@@ -180,7 +181,7 @@ export const DecisionBoard: React.FC<DecisionBoardProps> = ({ evaluation, loadin
                 <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-4">
                     {!evaluation && (
                         <div className="flex flex-1 items-center justify-center gap-2 text-xs text-slate-400">
-                            {loading ? (<><Loader2 size={14} className="animate-spin text-indigo-500" />正在生成预案…</>) : '暂无预案结果'}
+                            {loading ? (<><Loader2 size={14} className="animate-spin text-indigo-500" />正在生成预案…</>) : (planNotice || '暂无预案结果')}
                         </div>
                     )}
                     {evaluation && orders.length === 0 && (

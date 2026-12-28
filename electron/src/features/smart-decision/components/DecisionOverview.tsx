@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Switch } from 'antd';
-import { AlertTriangle, CheckCircle2, ChevronRight, History, Loader2, RefreshCw, Scissors, ShieldAlert, ShieldCheck, X, Zap, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronRight, History, Info, Loader2, RefreshCw, Scissors, ShieldAlert, ShieldCheck, X, Zap, type LucideIcon } from 'lucide-react';
 import { REGIME_LABEL } from '../regime';
 import type { Decision, PlanEvaluation, RegimeState } from '../types';
 import { ActionButton, DECISION_META, TAG, fmtRatio } from './ui';
@@ -9,6 +9,10 @@ interface DecisionOverviewProps {
     regime: RegimeState | null;
     evaluation: PlanEvaluation | null;
     loading: boolean;
+    /** 当前计算无调仓时的注释文案（非故障状态） */
+    planNotice?: string | null;
+    /** 当前展示的上一次决策记录时间 */
+    planNoticeAt?: string | null;
     autoEnabled: boolean;
     autoLine: string;
     onToggleAuto: () => void;
@@ -83,6 +87,8 @@ export const DecisionOverview: React.FC<DecisionOverviewProps> = ({
     regime,
     evaluation,
     loading,
+    planNotice = null,
+    planNoticeAt = null,
     autoEnabled,
     autoLine,
     onToggleAuto,
@@ -100,9 +106,9 @@ export const DecisionOverview: React.FC<DecisionOverviewProps> = ({
     let heroDesc = '';
     let heroDescFull = '';
     if (!regime && !evaluation) {
-        heroTitle = loading ? '正在判断市场环境' : '等待行情数据';
+        heroTitle = planNotice ? '暂不调仓' : loading ? '正在判断市场环境' : '等待行情数据';
     } else if (!evaluation) {
-        heroTitle = loading ? '正在生成预案' : '等待预案';
+        heroTitle = planNotice ? '暂不调仓' : loading ? '正在生成预案' : '等待预案';
     } else {
         const sep = evaluation.headline.indexOf('：');
         if (sep > 0) {
@@ -115,9 +121,14 @@ export const DecisionOverview: React.FC<DecisionOverviewProps> = ({
         heroDesc = shortenHeadline(heroDescFull);
     }
 
-    const hero = evaluation ? HERO_TONE[evaluation.decision] : { icon: Loader2, className: 'border-slate-100 bg-slate-100 text-slate-400', card: 'border-slate-100 bg-slate-50/60' };
+    const noticeTone = { icon: ShieldCheck, className: 'border-slate-200 bg-slate-50 text-slate-500', card: 'border-slate-200 bg-slate-50/60' };
+    const hero = evaluation ? HERO_TONE[evaluation.decision] : planNotice ? noticeTone : { icon: Loader2, className: 'border-slate-100 bg-slate-100 text-slate-400', card: 'border-slate-100 bg-slate-50/60' };
     const HeroIcon = hero.icon;
-    const spinning = !evaluation && loading;
+    const spinning = !evaluation && loading && !planNotice;
+    const noticeTime = planNoticeAt ? new Date(planNoticeAt) : null;
+    const noticeTimeText = noticeTime && !Number.isNaN(noticeTime.getTime())
+        ? noticeTime.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+        : '';
     const checks = evaluation?.checks || [];
     const blockCount = checks.filter((c) => c.status === 'block').length;
     const warnCount = checks.filter((c) => c.status === 'warn').length;
@@ -155,9 +166,25 @@ export const DecisionOverview: React.FC<DecisionOverviewProps> = ({
                             {heroDesc && <p className="mt-1 truncate text-xs leading-4 text-slate-500" title={heroDescFull}>{heroDesc}</p>}
                         </div>
                     </div>
+                    {planNotice && (
+                        <div
+                            title={evaluation ? '当前计算未产生可执行委托，以下仍展示上一次决策记录，出现新预案后自动刷新' : '当前计算未产生可执行委托，出现新预案后自动刷新'}
+                            className="mt-3 flex items-start gap-2 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-2 text-xs leading-4 text-slate-600"
+                        >
+                            <Info size={13} className="mt-0.5 shrink-0 text-slate-400" />
+                            <div className="min-w-0">
+                                <div className="font-bold text-slate-700">{planNotice}</div>
+                                <div className="mt-0.5 text-[11px] leading-4 text-slate-400">
+                                    {evaluation
+                                        ? `以下为上一次决策记录${noticeTimeText ? `（${noticeTimeText}）` : ''}，出现新预案后自动刷新`
+                                        : '出现新预案后自动刷新'}
+                                </div>
+                            </div>
+                        </div>
+                    )}
                     <div
                         title={autoLine}
-                        className={`mt-3 flex h-9 items-center justify-between gap-2 rounded-xl border px-3 ${
+                        className={`${planNotice ? 'mt-2.5' : 'mt-3'} flex h-9 items-center justify-between gap-2 rounded-xl border px-3 ${
                             autoEnabled
                                 ? 'border-indigo-300 bg-indigo-100/75 text-indigo-800 shadow-xs'
                                 : 'border-indigo-200 bg-indigo-50/80 text-indigo-700'
@@ -286,7 +313,7 @@ export const DecisionOverview: React.FC<DecisionOverviewProps> = ({
                                 <h3 className="shrink-0 text-sm font-bold leading-5 text-slate-800">决策仓位</h3>
                             </div>
                             <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-bold leading-4 text-slate-400">
-                                待生成
+                                {planNotice ? '暂不调仓' : '待生成'}
                             </span>
                         </div>
                         <div className="mt-3 flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-200 bg-slate-50/40 px-4 py-8 text-center">
@@ -296,12 +323,14 @@ export const DecisionOverview: React.FC<DecisionOverviewProps> = ({
                                 <ShieldCheck size={22} className="text-slate-300" strokeWidth={1.8} />
                             )}
                             <span className="text-xs font-bold text-slate-500">
-                                {loading ? '正在生成预案…' : '暂无裁决方案'}
+                                {loading ? '正在生成预案…' : (planNotice || '暂无裁决方案')}
                             </span>
                             <span className="max-w-[240px] text-[11px] leading-4 text-slate-400">
                                 {loading
                                     ? '正在结合最新行情与推理批次计算仓位方案，请稍候'
-                                    : '尚未生成可评估的调仓预案：请确认已完成最新推理并选择了可用策略，或点击下方重新评估'}
+                                    : planNotice
+                                        ? `${planNotice}，出现新预案后将自动刷新`
+                                        : '尚未生成可评估的调仓预案：请确认已完成最新推理并选择了可用策略，或点击下方重新评估'}
                             </span>
                         </div>
                         <div className="mt-4 grid grid-cols-2 gap-2">

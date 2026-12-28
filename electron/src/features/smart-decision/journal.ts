@@ -1,5 +1,5 @@
 import type { DecisionJournalApiEntry, DecisionJournalCreatePayload } from '../../services/realTradingService';
-import type { DecisionConfig, JournalEntry } from './types';
+import type { DecisionConfig, JournalEntry, PlanEvaluation } from './types';
 
 const CONFIG_KEY = 'qm:smart_decision:config:v2';
 
@@ -92,4 +92,47 @@ export function hasSubmittedFor(previewHash: string, entries: JournalEntry[]): b
 
 export function newEntryId(): string {
     return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+
+const LAST_PLAN_PREFIX = 'qm:smart_decision:last_plan:v1';
+
+export interface SavedPlanRecord {
+    evaluation: PlanEvaluation;
+    savedAt: string;
+}
+
+function lastPlanKey(userId: string, market: string): string {
+    return `${LAST_PLAN_PREFIX}:${userId || 'anonymous'}:${market || 'CN'}`;
+}
+
+export function loadLastPlanEvaluation(userId: string, market: string): SavedPlanRecord | null {
+    try {
+        const raw = localStorage.getItem(lastPlanKey(userId, market));
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as Partial<SavedPlanRecord> & Partial<PlanEvaluation>;
+        const ev = (parsed && 'evaluation' in parsed && parsed.evaluation ? parsed.evaluation : parsed) as Partial<PlanEvaluation> | null;
+        if (!ev || !ev.previewHash || !ev.exposure || !ev.totals || !Array.isArray(ev.orders) || !Array.isArray(ev.checks) || !ev.preview) {
+            return null;
+        }
+        return {
+            evaluation: ev as PlanEvaluation,
+            savedAt: typeof (parsed as Partial<SavedPlanRecord>).savedAt === 'string' ? (parsed as SavedPlanRecord).savedAt : '',
+        };
+    } catch {
+        return null;
+    }
+}
+
+export function saveLastPlanEvaluation(
+    userId: string,
+    market: string,
+    evaluation: PlanEvaluation,
+    savedAt: string,
+): void {
+    try {
+        localStorage.setItem(lastPlanKey(userId, market), JSON.stringify({ savedAt, evaluation }));
+    } catch {
+        // 本地缓存失败不影响页面使用，仅丢失刷新后的上一次记录回显
+    }
 }

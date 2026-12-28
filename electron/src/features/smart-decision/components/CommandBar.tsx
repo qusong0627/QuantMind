@@ -13,6 +13,8 @@ interface CommandBarProps {
     unreadAlerts: number;
     onSubmit: () => void;
     submitting: boolean;
+    /** 非空时禁用手动提交并作为悬浮说明 */
+    submitBlockedReason?: string | null;
 }
 
 /** 页面顶栏（对齐系统 TopologyConsole 头部控制条：圆角卡片 + 标题层次 + 状态胶囊 + 控件） */
@@ -25,9 +27,10 @@ export const CommandBar: React.FC<CommandBarProps> = ({
     unreadAlerts,
     onSubmit,
     submitting,
+    submitBlockedReason = null,
 }) => {
     const decision = evaluation?.decision;
-    const canSubmit = !!evaluation && decision !== 'HOLD' && !submitting;
+    const canSubmit = !!evaluation && decision !== 'HOLD' && !submitting && !submitBlockedReason;
 
     return (
         <header className={`flex h-[65px] shrink-0 items-center justify-between gap-3 px-4 ${CARD}`}>
@@ -75,7 +78,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
                     variant="primary"
                     onClick={onSubmit}
                     disabled={!canSubmit}
-                    title={decision === 'HOLD' ? '当前决策为暂缓，不允许提交' : undefined}
+                    title={submitBlockedReason || (decision === 'HOLD' ? '当前决策为暂缓，不允许提交' : undefined)}
                 >
                     {submitting ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
                     手动提交模拟执行
