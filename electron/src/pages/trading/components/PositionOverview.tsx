@@ -399,8 +399,8 @@ const PositionOverview: React.FC<PositionOverviewProps> = ({ holdings, summary, 
                     <div className="flex items-center gap-2 min-w-0">
                         <h3 className="text-base font-bold text-slate-800 whitespace-nowrap">持仓明细</h3>
                         {!compact && (
-                            <span className="px-2 py-0.5 rounded-full border border-slate-200 bg-slate-50 text-[11px] font-medium text-slate-500 whitespace-nowrap">
-                                （按{SORT_LABELS[sortKey]}{sortDir === 'desc' ? '降序' : '升序'}）
+                            <span className="px-2 py-0.5 rounded-full border border-indigo-200 bg-indigo-50 text-[11px] font-semibold text-indigo-600 whitespace-nowrap">
+                                按{SORT_LABELS[sortKey]}{sortDir === 'desc' ? '降序' : '升序'}
                             </span>
                         )}
                     </div>
