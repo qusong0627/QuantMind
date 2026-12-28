@@ -38,7 +38,11 @@ _INDEX_CACHE_TTL_SEC = 5.0
 _INDEX_CACHE: dict[str, tuple[float, dict[str, Any] | None]] = {}
 
 _CACHE_TTL_SEC = 8.0
-_CACHE: dict[str, Any] = {"ts": 0.0, "rows": None, "quote_ts": 0.0}
+# 行情 Redis 不可达后的短暂冷却：期间直接回退日线口径，避免每个请求都重试超时。
+_FAIL_COOLDOWN_SEC = 15.0
+# 单次拉取全市场快照的总时限，超时即判定失败并进入冷却。
+_PIPELINE_TIMEOUT_SEC = 12.0
+_CACHE: dict[str, Any] = {"ts": 0.0, "rows": None, "quote_ts": 0.0, "fail_ts": 0.0}
 _LOCK = asyncio.Lock()
 _UNIVERSE_KEYS: list[str] | None = None
 
@@ -121,8 +125,10 @@ def _load_st_symbols() -> frozenset[str]:
 
 
 async def _new_client():
-    """独立行情 Redis 连接：SCAN 全市场键耗时可能超过 5s，放宽读超时避免误超时。"""
+    """独立行情 Redis 连接：连接超时收紧到 1.5s，读超时 10s；整批拉取另设 12s 总限时。"""
     import redis.asyncio as aioredis
+    from redis.asyncio.retry import Retry
+    from redis.backoff import NoBackoff
 
     from backend.shared.quote_redis_config import (
         remote_quote_redis_db,
@@ -137,18 +143,23 @@ async def _new_client():
         password=remote_quote_redis_password(),
         db=remote_quote_redis_db(),
         decode_responses=True,
-        socket_connect_timeout=5,
-        socket_timeout=25,
+        socket_connect_timeout=1.5,
+        socket_timeout=10,
+        retry=Retry(NoBackoff(), 0),
     )
 
 
 async def _load_rows(max_age_sec: int) -> tuple[list[tuple[str, float, float, float, float, int]], int] | None:
     """扫描全市场快照并解析为 (symbol, now, pre_close, high, amount_yuan, ts)。"""
     now_ts = time.time()
+    if now_ts - float(_CACHE.get("fail_ts") or 0.0) < _FAIL_COOLDOWN_SEC:
+        return None, 0
     async with _LOCK:
         cached = _CACHE.get("rows")
         if cached is not None and now_ts - float(_CACHE.get("ts") or 0.0) < _CACHE_TTL_SEC:
             return cached, int(_CACHE.get("quote_ts") or 0)
+        if now_ts - float(_CACHE.get("fail_ts") or 0.0) < _FAIL_COOLDOWN_SEC:
+            return None, 0
 
         keys = await asyncio.to_thread(_snapshot_keys)
         if len(keys) < 1000:
@@ -158,9 +169,12 @@ async def _load_rows(max_age_sec: int) -> tuple[list[tuple[str, float, float, fl
             pipe = client.pipeline(transaction=False)
             for key in keys:
                 pipe.hgetall(key)
-            rows_raw = await pipe.execute()
+            rows_raw = await asyncio.wait_for(pipe.execute(), timeout=_PIPELINE_TIMEOUT_SEC)
         except Exception as exc:  # noqa: BLE001
             logger.warning("realtime snapshot pipeline failed: %s", exc)
+            _CACHE["fail_ts"] = time.time()
+            _CACHE["ts"] = 0.0
+            _CACHE["rows"] = None
             return None, 0
         finally:
             try:
@@ -202,6 +216,7 @@ async def _load_rows(max_age_sec: int) -> tuple[list[tuple[str, float, float, fl
         _CACHE["ts"] = now_ts
         _CACHE["rows"] = rows
         _CACHE["quote_ts"] = max_ts
+        _CACHE["fail_ts"] = 0.0
         return rows, max_ts
 
 
