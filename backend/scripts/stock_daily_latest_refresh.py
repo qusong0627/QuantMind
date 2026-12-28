@@ -290,7 +290,18 @@ def _enrich_gap_columns(db_url: str, start_date: date, end_date: date) -> None:
     for col, fname in _IDX_WEIGHT_FILES.items():
         p = os.path.join(base, "2_base_sector", "index_weights", fname)
         if os.path.exists(p):
-            df = pd.read_parquet(p, columns=["Symbol"])
+            # V1 指数权重文件含多年历史，仅取最新 Enddt 截面避免把历史剔除股误标为成分
+            import pyarrow.parquet as pq
+
+            names = pq.read_schema(p).names
+            date_col = next(
+                (c for c in ("Enddt", "enddt", "trade_date", "date", "dt") if c in names),
+                None,
+            )
+            read_cols = ["Symbol", date_col] if date_col else ["Symbol"]
+            df = pd.read_parquet(p, columns=read_cols)
+            if date_col and not df.empty and df[date_col].notna().any():
+                df = df[df[date_col] == df[date_col].dropna().max()]
             idx_members[col] = {StockCodeUtil.normalize(str(s)) for s in df["Symbol"]}
 
     symbols = set(concept_flags)

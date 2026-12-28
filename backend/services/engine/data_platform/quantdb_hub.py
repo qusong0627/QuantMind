@@ -925,13 +925,22 @@ class QuantDBDataHub:
                 df = df[df[col] == index_symbol]
                 break
 
-        # 同一成分可能在多份快照中重复出现，按成分代码去重
+        # V1 指数权重文件含多年历史，默认仅保留最新日期截面，避免保留 2016 年旧权重
+        date_col = next(
+            (c for c in ("Enddt", "enddt", "trade_date", "date", "dt") if c in df.columns),
+            None,
+        )
+        if date_col and df[date_col].notna().any():
+            max_date = df[date_col].dropna().max()
+            df = df[df[date_col] == max_date]
+
+        # 同一成分可能在多份快照中重复出现，按成分代码去重（保留最后一条）
         symbol_col = next(
             (c for c in ("Symbol", "symbol", "wind_code", "ConstituentCode") if c in df.columns),
             None,
         )
         if symbol_col:
-            df = df.drop_duplicates(subset=[symbol_col])
+            df = df.drop_duplicates(subset=[symbol_col], keep="last")
 
         return df.reset_index(drop=True)
 

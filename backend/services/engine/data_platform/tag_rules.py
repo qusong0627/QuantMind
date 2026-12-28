@@ -111,6 +111,13 @@ def _build_metrics() -> pd.DataFrame:
                 continue
             try:
                 w = pd.read_parquet(f)
+                # V1 指数权重文件含多年历史，仅取最新日期截面
+                date_col = next(
+                    (c for c in ("Enddt", "enddt", "trade_date", "date", "dt") if c in w.columns),
+                    None,
+                )
+                if date_col and not w.empty and w[date_col].notna().any():
+                    w = w[w[date_col] == w[date_col].dropna().max()]
                 sym_col = "Symbol" if "Symbol" in w.columns else "symbol"
                 members = set(w[sym_col].astype(str))
                 df[col] = df["symbol"].astype(str).isin(members).astype(int)

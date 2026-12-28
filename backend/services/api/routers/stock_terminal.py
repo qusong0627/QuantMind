@@ -279,14 +279,32 @@ def _index_membership(symbol: str) -> list[dict[str, Any]]:
             except Exception as exc:  # noqa: BLE001
                 logger.warning("read index weights %s failed: %s", file.name, exc)
                 continue
+            # V1 指数权重文件含多年历史，仅取最新日期截面（避免取到 2016 年旧权重与已剔除成分）
+            date_col = next(
+                (c for c in ("Enddt", "enddt", "trade_date", "date", "dt") if c in w.columns),
+                None,
+            )
+            if date_col and not w.empty and w[date_col].notna().any():
+                w = w[w[date_col] == w[date_col].dropna().max()]
             sym_col = "Symbol" if "Symbol" in w.columns else "symbol"
-            for sym in w[sym_col].astype(str).dropna().unique():
-                weight = _safe_f(w.loc[w[sym_col].astype(str) == sym, "Weight"].iloc[0]) if "Weight" in w.columns else None
-                out.setdefault(sym, []).append({
-                    "index_code": code,
-                    "index_name": _INDEX_NAMES[code],
-                    "weight": weight,
-                })
+            has_weight = "Weight" in w.columns
+            if has_weight:
+                w = w.drop_duplicates(subset=[sym_col], keep="last")
+                for sym_val, weight_val in zip(w[sym_col], w["Weight"], strict=False):
+                    if pd.isna(sym_val):
+                        continue
+                    out.setdefault(str(sym_val), []).append({
+                        "index_code": code,
+                        "index_name": _INDEX_NAMES[code],
+                        "weight": _safe_f(weight_val),
+                    })
+            else:
+                for sym in w[sym_col].astype(str).dropna().unique():
+                    out.setdefault(sym, []).append({
+                        "index_code": code,
+                        "index_name": _INDEX_NAMES[code],
+                        "weight": None,
+                    })
     _index_membership_cache.update({"ts": now, "map": out})
     return out.get(symbol, [])
 
@@ -1310,6 +1328,13 @@ def _index_members(index_code: str) -> set[str]:
         return set()
     try:
         w = pd.read_parquet(f)
+        # V1 指数权重文件含多年历史，仅取最新日期截面
+        date_col = next(
+            (c for c in ("Enddt", "enddt", "trade_date", "date", "dt") if c in w.columns),
+            None,
+        )
+        if date_col and not w.empty and w[date_col].notna().any():
+            w = w[w[date_col] == w[date_col].dropna().max()]
         sym_col = "Symbol" if "Symbol" in w.columns else "symbol"
         return set(w[sym_col].astype(str))
     except Exception as exc:  # noqa: BLE001
