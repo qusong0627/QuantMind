@@ -73,42 +73,6 @@
   margin-left: 2px;
 }
 
-/* —— 顶部操作：复用 Ant Design Segmented 滑动分段控件（与其他页面同一套系统 UI 风格），仅补充图标色调 —— */
-.news-action-switch {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-}
-.news-action-switch .ant-segmented-item-label {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.news-action-seg {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  line-height: 1;
-  white-space: nowrap;
-}
-.news-action-seg-icon {
-  display: inline-flex;
-  align-items: center;
-  font-size: 12px;
-}
-.news-action-seg-label {
-  font-size: 12px;
-  font-weight: 500;
-}
-.news-action-seg[data-tone='primary'] .news-action-seg-icon { color: #1677ff; }
-.news-action-seg[data-tone='warning'] .news-action-seg-icon { color: #d97706; }
-.news-action-seg[data-tone='danger'] .news-action-seg-icon { color: #e11d48; }
-.news-action-seg[data-tone='indigo'] .news-action-seg-icon { color: #4f46e5; }
-.news-action-seg[data-active='true'][data-tone='primary'] { color: #1677ff; }
-.news-action-seg[data-active='true'][data-tone='warning'] { color: #b45309; }
-.news-action-seg[data-active='true'][data-tone='danger'] { color: #be123c; }
-.news-action-seg[data-active='true'][data-tone='indigo'] { color: #4338ca; }
-
 /* —— Advanced filter panel —— */
 .news-advanced-panel {
   padding: 12px 20px;

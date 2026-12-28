@@ -774,25 +774,25 @@ export const NewsPanel: React.FC = () => {
               <NewsActionSwitch
                 actions={[
                   {
-                    key: 'refresh', title: '立即刷新', tone: 'primary', busy: loading,
+                    key: 'refresh', title: '立即刷新', busy: loading,
                     icon: <ReloadOutlined spin={loading} />, label: '刷新', onClick: handleRefresh,
                   },
                   {
-                    key: 'rebuild', title: '重建标签', tone: 'warning', busy: rebuilding,
+                    key: 'rebuild', title: '重建标签', busy: rebuilding,
                     icon: <SyncOutlined spin={rebuilding} />, label: '重建', onClick: handleRebuildTags,
                   },
                   {
-                    key: 'rebuildAll', title: '一键重建全部', tone: 'warning', busy: rebuildingAll,
+                    key: 'rebuildAll', title: '一键重建全部', busy: rebuildingAll,
                     icon: <SyncOutlined spin={rebuildingAll} />,
                     label: rebuildingAll && rebuildProgress && rebuildProgress.total > 0 ? `${rebuildProgress.processed}/${rebuildProgress.total}` : '全量',
                     onClick: handleRebuildAll,
                   },
                   {
-                    key: 'purge', title: '一键清理超过 24 小时的资讯（不可恢复）', tone: 'danger', busy: purging,
+                    key: 'purge', title: '一键清理超过 24 小时的资讯（不可恢复）', busy: purging,
                     icon: <DeleteOutlined />, label: '清理', onClick: handlePurgeOld,
                   },
                   ...(isAdmin ? [{
-                    key: 'admin', title: '前往后台管理（RSS 源、标签词典、FinBERT）', tone: 'indigo' as const,
+                    key: 'admin', title: '前往后台管理（RSS 源、标签词典、FinBERT）',
                     icon: <SettingOutlined />, label: '后台', onClick: () => navigate('/admin/news'),
                   }] : []),
                 ]}
@@ -1297,47 +1297,49 @@ function highlightText(text: string, enrichment: any): React.ReactNode {
   return parts;
 }
 
-// —— 顶部操作条：复用 Ant Design Segmented 滑动分段控件（与其他页面同一套系统 UI 风格） ——
-// 滑块跟随悬停项平滑滑动；执行中强制停在当前操作项上，直到操作结束
+// —— 顶部操作条：与决策中心页签同一套胶囊分段按钮（浅灰轨道 + 白色选中块 + 靛蓝图标/文字） ——
+// 白色选中块跟随悬停项切换；执行中固定停留在当前操作项上，直到操作结束
 type SlideAction = {
   key: string;
   label: React.ReactNode;
   icon: React.ReactNode;
   title: string;
   onClick: () => void;
-  tone?: 'primary' | 'warning' | 'danger' | 'indigo';
   busy?: boolean;
 };
 
 const NewsActionSwitch: React.FC<{ actions: SlideAction[] }> = ({ actions }) => {
   const [hoverKey, setHoverKey] = useState<string | undefined>(actions[0]?.key);
   const busyKey = actions.find((a) => a.busy)?.key;
-  const value = busyKey ?? hoverKey;
+  const activeKey = busyKey ?? hoverKey ?? actions[0]?.key;
   return (
-    <div className="news-action-switch">
-      <Segmented
-        size="small"
-        value={value}
-        options={actions.map((a) => ({
-          value: a.key,
-          label: (
-            <Tooltip title={a.title} mouseEnterDelay={0.3}>
-              <span
-                className="news-action-seg"
-                data-tone={a.tone ?? 'neutral'}
-                data-action={a.key}
-                data-active={value === a.key ? 'true' : 'false'}
-                onMouseEnter={() => setHoverKey(a.key)}
-                onFocus={() => setHoverKey(a.key)}
-                onClick={a.onClick}
-              >
-                <span className="news-action-seg-icon">{a.icon}</span>
-                <span className="news-action-seg-label">{a.label}</span>
-              </span>
-            </Tooltip>
-          ),
-        }))}
-      />
+    <div
+      className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-slate-200 bg-slate-100 p-1"
+      onMouseLeave={() => setHoverKey(undefined)}
+    >
+      {actions.map((a) => {
+        const active = activeKey === a.key;
+        return (
+          <Tooltip key={a.key} title={a.title} mouseEnterDelay={0.3}>
+            <button
+              type="button"
+              data-action={a.key}
+              onMouseEnter={() => setHoverKey(a.key)}
+              onFocus={() => setHoverKey(a.key)}
+              onBlur={() => setHoverKey((k) => (k === a.key ? undefined : k))}
+              onClick={a.onClick}
+              className={`inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-100 ${
+                active
+                  ? 'bg-white font-bold text-indigo-600 shadow-sm'
+                  : 'font-medium text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <span className={`inline-flex items-center text-[13px] ${active ? 'text-indigo-500' : 'text-slate-400'}`}>{a.icon}</span>
+              {a.label}
+            </button>
+          </Tooltip>
+        );
+      })}
     </div>
   );
 };
