@@ -2087,12 +2087,15 @@ class ManualExecutionService:
 
     async def _enrich_signal_names(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """信号表不带证券简称，按 symbol 批量补齐（ST 判定/展示均依赖简称）。"""
-        missing = [
-            r
-            for r in rows
-            if isinstance(r, dict)
-            and not str(r.get("name") or r.get("symbol_name") or "").strip()
-        ]
+        def _needs_name(r: dict[str, Any]) -> bool:
+            nm = str(r.get("name") or r.get("symbol_name") or "").strip()
+            sym = str(r.get("symbol") or "").strip().upper()
+            if not nm:
+                return True
+            # 有些信号行的 name 直接回退成了代码本身，同样按代码补简称
+            return bool(sym) and nm.upper() == sym
+
+        missing = [r for r in rows if isinstance(r, dict) and _needs_name(r)]
         if not missing:
             return rows
         symbols = sorted(
