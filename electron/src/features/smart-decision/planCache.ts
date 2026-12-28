@@ -1,5 +1,5 @@
 import type { ManualExecutionPreview } from '../../services/realTradingService';
-import type { AccountSnapshot, InferenceSignalItem, KlineBar } from './types';
+import type { AccountSnapshot, InferenceSignalItem, KlineBar, PlanEvaluation } from './types';
 
 const PLAN_CACHE_PREFIX = 'qm:smart_decision:plan_cache:v1';
 
@@ -17,6 +17,8 @@ export interface PlanCachePayload {
     account: AccountSnapshot | null;
     signals?: InferenceSignalItem[];
     klines?: Record<string, KlineBar[]>;
+    /** 生成时的评估结论快照：进入页面时先直接展示，不必等待行情与上下文加载 */
+    evaluation?: PlanEvaluation | null;
 }
 
 function storageKey(userId: string, market: string): string {
@@ -72,6 +74,19 @@ export function accountSignature(snapshot: AccountSnapshot | null): string {
     ].join('|');
 }
 
+function isPlanEvaluation(value: unknown): value is PlanEvaluation {
+    if (!value || typeof value !== 'object') return false;
+    const v = value as Partial<PlanEvaluation>;
+    return typeof v.decision === 'string'
+        && typeof v.headline === 'string'
+        && Array.isArray(v.checks)
+        && Array.isArray(v.orders)
+        && !!v.exposure
+        && typeof v.exposure === 'object'
+        && !!v.totals
+        && typeof v.totals === 'object';
+}
+
 export function loadPlanCache(userId: string, market: string): PlanCachePayload | null {
     try {
         const raw = localStorage.getItem(storageKey(userId, market));
@@ -91,6 +106,7 @@ export function loadPlanCache(userId: string, market: string): PlanCachePayload 
             account: parsed.account ?? null,
             signals: Array.isArray(parsed.signals) ? parsed.signals : [],
             klines: parsed.klines && typeof parsed.klines === 'object' ? parsed.klines : {},
+            evaluation: isPlanEvaluation(parsed.evaluation) ? parsed.evaluation : null,
         };
     } catch {
         return null;
@@ -109,6 +125,25 @@ export function savePlanCache(userId: string, market: string, payload: PlanCache
         localStorage.setItem(key, JSON.stringify({ ...payload, signals: [], klines: {} }));
     } catch {
         // 本地缓存失败不影响页面使用
+    }
+}
+
+/** 预案保存后评估结论才算出：把评估快照回写到同一份缓存（上下文或日期不匹配时忽略） */
+export function updateCachedPlanEvaluation(
+    userId: string,
+    market: string,
+    key: string,
+    day: string,
+    evaluation: PlanEvaluation,
+): void {
+    try {
+        const raw = localStorage.getItem(storageKey(userId, market));
+        if (!raw) return;
+        const parsed = JSON.parse(raw) as Partial<PlanCachePayload>;
+        if (!parsed || parsed.key !== key || parsed.day !== day || parsed.empty || !parsed.preview) return;
+        localStorage.setItem(storageKey(userId, market), JSON.stringify({ ...parsed, evaluation }));
+    } catch {
+        // 回写失败不影响页面使用
     }
 }
 

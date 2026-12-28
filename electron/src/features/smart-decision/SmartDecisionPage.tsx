@@ -53,6 +53,7 @@ import {
     loadPlanCache,
     localDayKey,
     savePlanCache,
+    updateCachedPlanEvaluation,
 } from './planCache';
 import { CommandBar } from './components/CommandBar';
 import { DecisionOverview } from './components/DecisionOverview';
@@ -151,6 +152,10 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
     const [account, setAccount] = useState<AccountSnapshot | null>(null);
     const [signalLookup, setSignalLookup] = useState<Map<string, InferenceSignalItem>>(new Map());
     const [klines, setKlines] = useState<Record<string, KlineBar[]>>({});
+    // 从本机预案缓存恢复的评估快照：行情/上下文加载完成前先直接展示，避免每次进入都空转等待
+    const [restoredEvaluation, setRestoredEvaluation] = useState<PlanEvaluation | null>(null);
+    const hydratedCacheKeyRef = useRef('');
+    const savedEvalSigRef = useRef('');
     const [planReady, setPlanReady] = useState(false);
     const [loadingContext, setLoadingContext] = useState(false);
     const [loadingRuns, setLoadingRuns] = useState(false);
@@ -588,6 +593,33 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
         targetExposure: exposureTarget ?? -1,
     }), [market, selectedModelId, selectedRunId, selectedStrategyId, selectedStrategyParams, exposureTarget]);
 
+    // 进入页面即刻回显本机缓存的上一次预案与评估结论（不等模型/批次/策略/行情接口返回），
+    // 随后再由下方预案 effect 在上下文就绪后校验指纹：一致则沿用，不一致才重新生成。
+    useEffect(() => {
+        if (!isActive) return;
+        const cacheKey = `${userId || 'anonymous'}:${market || 'CN'}`;
+        if (hydratedCacheKeyRef.current === cacheKey) return;
+        hydratedCacheKeyRef.current = cacheKey;
+        const cached = loadPlanCache(userId, market);
+        if (!cached || cached.day !== localDayKey()) return;
+        if (cached.empty) {
+            setEmptyPlanNotice(cached.message || EMPTY_PLAN_NOTICE);
+            setAccount(cached.account);
+            setLastPlanAt(new Date(cached.savedAt));
+            return;
+        }
+        if (!cached.preview) return;
+        setPreview(cached.preview);
+        setAccount(cached.account);
+        setSignalLookup(buildSignalLookup(cached.signals || []));
+        setKlines(cached.klines || {});
+        setPlanReady(true);
+        setRestoredEvaluation(cached.evaluation ?? null);
+        setEmptyPlanNotice(null);
+        setPreviewError(null);
+        setLastPlanAt(new Date(cached.savedAt));
+    }, [isActive, userId, market]);
+
     useEffect(() => {
         if (!isActive || !selectedModelId || !selectedRunId || !selectedStrategyId || exposureTarget === null) return;
         const reqId = ++requestSeqRef.current;
@@ -605,6 +637,7 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
                 setSignalLookup(new Map());
                 setKlines({});
                 setPlanReady(false);
+                setRestoredEvaluation(null);
                 setEmptyPlanNotice(cached.message || EMPTY_PLAN_NOTICE);
             } else if (cached.preview) {
                 setPreview(cached.preview);
@@ -612,6 +645,7 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
                 setSignalLookup(buildSignalLookup(cached.signals || []));
                 setKlines(cached.klines || {});
                 setPlanReady(true);
+                setRestoredEvaluation(cached.evaluation ?? null);
                 setEmptyPlanNotice(null);
             }
             setLastPlanAt(new Date(cached.savedAt));
@@ -619,6 +653,11 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
             return () => { cancelled = true; };
         }
 
+        // 上下文与缓存不一致（首次使用 / 切换了模型批次策略 / 目标仓位或账户变化）：清掉旧展示后重新生成
+        setRestoredEvaluation(null);
+        setPreview(null);
+        setPlanReady(false);
+        setEmptyPlanNotice(null);
         setLoadingPreview(true);
 
         (async () => {
@@ -714,6 +753,7 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
             setSignalLookup(buildSignalLookup(signalResult.items));
             setKlines(klineMap);
             setPlanReady(true);
+            setRestoredEvaluation(null);
             setEmptyPlanNotice(null);
             const savedAt = Date.now();
             setLastPlanAt(new Date(savedAt));
@@ -763,7 +803,8 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
         return evaluatePlan({ preview, account, klines, signals: signalLookup, regime, config, drawdownPct, now });
     }, [preview, planReady, account, klines, signalLookup, regime, config, drawdownPct, now]);
     // 计算后无可执行调仓时，判定/仓位/委托继续展示上一次决策记录，直到新预案出现
-    const shownEvaluation = emptyPlanNotice ? (lastPlan?.evaluation ?? evaluation) : evaluation;
+    const resolvedEvaluation = evaluation ?? restoredEvaluation;
+    const shownEvaluation = emptyPlanNotice ? (lastPlan?.evaluation ?? resolvedEvaluation) : resolvedEvaluation;
 
     useEffect(() => {
         lastSavedPlanSigRef.current = '';
@@ -789,6 +830,22 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
         setLastPlan({ evaluation, savedAt });
         saveLastPlanEvaluation(userId, market, evaluation, savedAt);
     }, [evaluation, planReady, userId, market]);
+
+    // 评估结论随行情/回撤变化重算后回写进本机预案缓存，下次进入可直接首屏回显
+    useEffect(() => {
+        if (!evaluation || !planReady || emptyPlanNotice) return;
+        const sig = [
+            evaluation.previewHash,
+            evaluation.decision,
+            evaluation.exposure.post.toFixed(4),
+            evaluation.totals.buyCount,
+            evaluation.totals.sellCount,
+            evaluation.checks.map((check) => `${check.id}:${check.status}`).join(','),
+        ].join('|');
+        if (savedEvalSigRef.current === sig) return;
+        savedEvalSigRef.current = sig;
+        updateCachedPlanEvaluation(userId, market, planContextKey, planDayKey, evaluation);
+    }, [evaluation, planReady, emptyPlanNotice, userId, market, planContextKey, planDayKey]);
 
     useEffect(() => {
         if (emptyPlanNotice) setSubmitOpen(false);
@@ -1018,6 +1075,8 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
     }), [strategies]);
 
     const loading = loadingPreview || marketLoading || loadingRuns;
+    // 已可直接展示评估结论（首屏缓存回显 / 新预案）时，后台的行情与上下文刷新不再表现为整页等待
+    const blockingLoading = loading && !shownEvaluation;
     const previewHash = shownEvaluation?.previewHash;
 
     useEffect(() => {
@@ -1116,7 +1175,7 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
             <CommandBar
                 regime={regime}
                 evaluation={shownEvaluation}
-                loading={loading}
+                loading={blockingLoading}
                 onOpenConfig={() => setConfigOpen(true)}
                 submitBlockedReason={emptyPlanNotice ? '当前计算后无可执行的调仓，展示已执行决策，暂不可提交' : null}
                 onOpenAlerts={openAlerts}
@@ -1153,7 +1212,7 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
                 <DecisionOverview
                     regime={regime}
                     evaluation={shownEvaluation}
-                    loading={loading}
+                    loading={blockingLoading}
                     planNotice={emptyPlanNotice}
                     planNoticeAt={lastPlan?.savedAt || null}
                     autoEnabled={config.autoEnabled}
