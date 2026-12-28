@@ -305,11 +305,16 @@ export function evaluatePlan(params: {
         }
     }
 
-    const indexLag = weekdaysBetween(regime.asOf, expected);
-    if (indexLag > config.staleTradingDays) {
-        checks.push({ id: 'index_fresh', label: '行情时效', status: 'block', detail: `${regime.indexCode} 最新 ${regime.asOf}，落后 ${indexLag} 个交易日` });
+    if (regime.realtime) {
+        const proxyText = regime.indexProxy ? `${regime.indexProxy} 代理，` : '';
+        checks.push({ id: 'index_fresh', label: '行情时效', status: 'pass', detail: `${regime.indexCode} 盘中实时（${proxyText}${regime.quoteTime || ''}）` });
     } else {
-        checks.push({ id: 'index_fresh', label: '行情时效', status: 'pass', detail: `${regime.indexCode} 最新 ${regime.asOf}` });
+        const indexLag = weekdaysBetween(regime.asOf, expected);
+        if (indexLag > config.staleTradingDays) {
+            checks.push({ id: 'index_fresh', label: '行情时效', status: 'block', detail: `${regime.indexCode} 最新 ${regime.asOf}，落后 ${indexLag} 个交易日` });
+        } else {
+            checks.push({ id: 'index_fresh', label: '行情时效', status: 'pass', detail: `${regime.indexCode} 最新 ${regime.asOf}` });
+        }
     }
 
     if (buys.length > 0) {

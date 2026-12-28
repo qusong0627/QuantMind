@@ -200,6 +200,16 @@ async def get_market_breadth(
 ) -> MarketBreadthResponse:
     """获取大盘情绪温度计与赚钱效应指标（优先快照，缺失回退实时聚合；显式历史日期无快照则空）。"""
     _ = current_user
+    if realtime and not date:
+        try:
+            from backend.services.live_trading.services import realtime_market
+
+            rt_breadth = await realtime_market.load_realtime_breadth()
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("realtime breadth unavailable: %s", exc)
+            rt_breadth = None
+        if rt_breadth:
+            return MarketBreadthResponse(**rt_breadth)
     if not realtime:
         data = _snap.breadth(date)
         if data:

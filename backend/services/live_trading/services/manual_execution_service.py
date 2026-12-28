@@ -2474,6 +2474,7 @@ class ManualExecutionService:
         idempotency_key: str | None = None,
         allow_review: bool = True,
         actor: str = "user",
+        realtime: bool = True,
     ) -> dict[str, Any]:
         del actor  # 仅用于审计标注，保留关键字兼容调用方
         if preview_hash:
@@ -2491,6 +2492,7 @@ class ManualExecutionService:
                 trigger_mode=trigger_mode,
                 idempotency_key=idempotency_key,
                 allow_review=allow_review,
+                realtime=realtime,
             )
 
         prepared = await self.prepare_manual_execution(
@@ -2640,6 +2642,7 @@ class ManualExecutionService:
         trigger_mode: str = "manual",
         idempotency_key: str | None = None,
         allow_review: bool = True,
+        realtime: bool = True,
     ) -> dict[str, Any]:
         from backend.services.live_trading.services.smart_decision_service import (
             SmartDecisionError,
@@ -2677,6 +2680,7 @@ class ManualExecutionService:
                 target_exposure=target_exposure,
                 preview_hash=preview_hash,
                 allow_review=allow_review,
+                realtime=realtime,
             )
         except SmartDecisionError as exc:
             status_code = 409 if exc.code in {"gate_blocked", "preview_stale"} else 400

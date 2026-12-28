@@ -405,6 +405,7 @@ async def get_kline_by_path(
 async def get_index_kline(
     symbol: str = Query("000001.SH", description="指数代码，缺省上证指数"),
     days: int = Query(120, ge=20, le=500),
+    realtime: bool = Query(False, description="true 时盘中拼接跟踪 ETF 实时涨跌幅合成今日点位"),
     current_user: dict = Depends(get_current_user),
 ):
     """上证指数(000001.SH) 日线 + MA20，用于 K 线图大盘趋势叠加。
@@ -426,6 +427,22 @@ async def get_index_kline(
         df = df.sort_values("trade_date").tail(days).reset_index(drop=True)
         closes = df["close"].astype(float).tolist()
         dates = [str(x)[:10] for x in df["trade_date"].tolist()]
+        realtime_meta: dict[str, object] | None = None
+        if realtime:
+            try:
+                from backend.services.live_trading.services import realtime_market
+
+                rt = await realtime_market.load_realtime_index(symbol)
+            except Exception:  # noqa: BLE001
+                rt = None
+            if rt and closes and dates[-1] < str(rt["as_of"]):
+                closes = [*closes, round(closes[-1] * (1.0 + float(rt["pct"])), 2)]
+                dates = [*dates, str(rt["as_of"])]
+                realtime_meta = {
+                    "quote_time": str(rt["quote_time"]),
+                    "proxy": str(rt["proxy"]),
+                    "proxy_pct": round(float(rt["pct"]) * 100.0, 2),
+                }
         # MA20
         ma20_list: list[float | None] = []
         for i in range(len(closes)):
@@ -446,7 +463,10 @@ async def get_index_kline(
                 "below_ma20": below_ma20,
                 "latest_close": round(latest, 2) if latest is not None else None,
                 "latest_ma20": ma20_latest,
-                "source_used": "quantdb_index_daily",
+                "realtime": bool(realtime_meta),
+                "quote_time": (realtime_meta or {}).get("quote_time") or "",
+                "proxy": (realtime_meta or {}).get("proxy") or "",
+                "source_used": "quantdb_index_daily_realtime" if realtime_meta else "quantdb_index_daily",
             },
         }
     except Exception as exc:  # noqa: BLE001

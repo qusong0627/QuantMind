@@ -124,9 +124,9 @@ export async function fetchStockKline(symbol: string, days = 60): Promise<KlineB
     return bars;
 }
 
-export async function fetchIndexSeries(code: string, days = 500): Promise<IndexSeries> {
+export async function fetchIndexSeries(code: string, days = 500, realtime = false): Promise<IndexSeries> {
     const response = await client.get('/api/v1/market/index-kline', {
-        params: { symbol: code, days },
+        params: realtime ? { symbol: code, days, realtime: true } : { symbol: code, days },
         timeout: 20000,
     });
     const payload = unwrap<any>(response.data) || {};
@@ -139,11 +139,16 @@ export async function fetchIndexSeries(code: string, days = 500): Promise<IndexS
         code,
         dates: pairs.map((pair) => pair.date),
         closes: pairs.map((pair) => pair.close),
+        realtime: payload.realtime === true,
+        quoteTime: String(payload.quote_time || ''),
+        proxy: String(payload.proxy || ''),
     };
 }
 
-export async function fetchLatestBreadth(): Promise<BreadthSnapshot | null> {
-    const response = await client.get('/api/v1/market-analysis/breadth');
+export async function fetchLatestBreadth(realtime = false): Promise<BreadthSnapshot | null> {
+    const response = await client.get('/api/v1/market-analysis/breadth', {
+        params: realtime ? { realtime: true } : undefined,
+    });
     const body = response.data || {};
     if (!body.trade_date) return null;
     return {
@@ -156,5 +161,7 @@ export async function fetchLatestBreadth(): Promise<BreadthSnapshot | null> {
         turnoverYi: num(body.total_turnover_yi, 0),
         brokenRatioPct: num(body.limit_up_broken_ratio ?? body.exploded_ratio, 0),
         profitEffectPct: num(body.profit_effect, 0),
+        realtime: body.realtime === true,
+        quoteTime: String(body.quote_time || ''),
     };
 }

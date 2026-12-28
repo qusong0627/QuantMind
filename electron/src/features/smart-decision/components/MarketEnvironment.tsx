@@ -270,10 +270,15 @@ export const MarketEnvironment: React.FC<MarketEnvironmentProps> = ({ regime, br
                             <span className={`font-mono sd-mono text-xl font-bold ${regime.score >= 0 ? 'text-indigo-600' : 'text-slate-700'}`}>{scoreText}</span>
                         </span>
                         <span className="h-5 w-px bg-slate-200" />
-                        <span className="font-mono sd-mono text-xs font-semibold text-slate-600">{regime.indexCode} · 收盘 {regime.latestClose.toFixed(2)}</span>
-                        <span className="font-mono sd-mono text-xs text-slate-400">截至 {regime.asOf}</span>
+                        <span className="font-mono sd-mono text-xs font-semibold text-slate-600">{regime.indexCode} · {regime.realtime ? '现价' : '收盘'} {regime.latestClose.toFixed(2)}</span>
+                        <span className="font-mono sd-mono text-xs text-slate-400">{regime.realtime ? `实时 ${regime.quoteTime?.slice(11, 19) || ''}` : `截至 ${regime.asOf}`}</span>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
+                        {regime.realtime && (
+                            <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 text-[11px] font-bold text-indigo-700" title={`盘中实时：指数由 ${regime.indexProxy || 'ETF'} 实时涨跌幅代理，宽度为全市场实时快照`}>
+                                <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />盘中实时{regime.indexProxy ? ` · ${regime.indexProxy} 代理` : ''}
+                            </span>
+                        )}
                         {regime.overlayApplied && regime.overlayFlags.length === 0 && (
                             <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 text-[11px] font-bold text-emerald-700">
                                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />宽度未触发降档
@@ -324,7 +329,7 @@ export const MarketEnvironment: React.FC<MarketEnvironmentProps> = ({ regime, br
                         </div>
                     </Panel>
 
-                    <Panel tag="BREADTH" title="市场宽度" right={breadthMatched && breadth ? <span className="font-mono sd-mono text-[11px]">成交 {breadth.turnoverYi.toFixed(0)} 亿</span> : undefined}>
+                    <Panel tag="BREADTH" title="市场宽度" right={breadthMatched && breadth ? <span className="font-mono sd-mono text-[11px]">{breadth.realtime ? `实时 ${breadth.quoteTime?.slice(11, 19) || ''} · ` : ''}成交 {breadth.turnoverYi.toFixed(0)} 亿</span> : undefined}>
                         {!breadth && (
                             <div className="rounded-xl bg-slate-50 py-7 text-center text-xs text-slate-400">宽度数据暂不可用，仅由指数判断环境</div>
                         )}

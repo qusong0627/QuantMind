@@ -62,12 +62,17 @@ export interface BreadthSnapshot {
     turnoverYi: number;
     brokenRatioPct: number;
     profitEffectPct: number;
+    realtime?: boolean;
+    quoteTime?: string;
 }
 
 export interface IndexSeries {
     code: string;
     dates: string[];
     closes: number[];
+    realtime?: boolean;
+    quoteTime?: string;
+    proxy?: string;
 }
 
 export interface RegimeDimension {
@@ -110,6 +115,9 @@ export interface RegimeState {
     timeline: RegimeTimelinePoint[];
     forward: ForwardStat[];
     exposureTarget: number;
+    realtime?: boolean;
+    quoteTime?: string;
+    indexProxy?: string;
 }
 
 export interface GuardCheck {

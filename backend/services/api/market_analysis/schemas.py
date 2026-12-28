@@ -110,6 +110,8 @@ class MarketBreadthResponse(BaseModel):
     profit_effect_score: float = 50.0  # 赚钱效应指数 0-100
     profit_effect: float = 50.0  # 前端字段别名（上涨占比 %）
     limit_up_broken_ratio: float = 0.0  # 前端字段别名（炸板率 %）
+    realtime: bool = False  # true 表示盘中行情 Redis 实时统计口径
+    quote_time: str = ""  # 实时快照时间 YYYY-MM-DD HH:MM:SS
 
 
 class HeatmapSectorItem(BaseModel):

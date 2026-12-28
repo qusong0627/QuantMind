@@ -284,6 +284,7 @@ def compute_regime(
     closes: list[float],
     breadth: dict[str, Any] | None,
     config: dict[str, Any] | None = None,
+    realtime: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """计算市场环境。返回精简版 RegimeState（前端展示仍由前端自行计算）。"""
     cfg = normalize_config(config)
@@ -325,7 +326,7 @@ def compute_regime(
         {"key": k, "label": label, "score": round(score, 6), "weight": weight, "summary": summary, "detail": detail}
         for k, label, score, weight, summary, detail in schedule
     ]
-    return {
+    result = {
         "index_code": cfg["index_code"],
         "as_of": as_of,
         "latest_close": closes[n - 1],
@@ -339,6 +340,19 @@ def compute_regime(
         "dimensions": dimensions,
         "exposure_target": cfg["exposure"].get(regime, 0.4),
     }
+    if realtime:
+        result.update(
+            {
+                "realtime": True,
+                "quote_time": str(realtime.get("quote_time") or ""),
+                "index_proxy": str(realtime.get("index_proxy") or ""),
+                "index_proxy_pct": realtime.get("index_proxy_pct"),
+                "breadth_source": str((breadth or {}).get("source") or "realtime"),
+            }
+        )
+    else:
+        result["realtime"] = False
+    return result
 
 
 # ── 委托与计划闸门（policy.ts 移植） ─────────────────────────────
@@ -654,6 +668,16 @@ def evaluate_plan(
     index_lag = weekdays_between(index_as_of, expected)
     if index_lag > cfg["stale_trading_days"]:
         checks.append({"id": "index_fresh", "label": "行情时效", "status": "block", "detail": f"{regime.get('index_code', '')} 最新 {index_as_of}，落后 {index_lag} 个交易日"})
+    elif regime.get("realtime"):
+        proxy_text = f"{regime.get('index_proxy', '')} 代理，" if regime.get("index_proxy") else ""
+        checks.append(
+            {
+                "id": "index_fresh",
+                "label": "行情时效",
+                "status": "pass",
+                "detail": f"{regime.get('index_code', '')} 盘中实时（{proxy_text}{regime.get('quote_time', '')}）",
+            }
+        )
     else:
         checks.append({"id": "index_fresh", "label": "行情时效", "status": "pass", "detail": f"{regime.get('index_code', '')} 最新 {index_as_of}"})
 

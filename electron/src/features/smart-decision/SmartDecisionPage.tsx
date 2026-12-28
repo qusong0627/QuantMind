@@ -505,12 +505,24 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
         setMarketLoading(true);
         setMarketError(null);
         Promise.all([
-            fetchIndexSeries(config.indexCode, 500),
-            fetchLatestBreadth().catch(() => null),
-        ]).then(([series, breadthData]) => {
+            fetchIndexSeries(config.indexCode, 500, true),
+            fetchLatestBreadth(true).catch(() => null),
+        ]).then(async ([series, breadthData]) => {
+            let nextSeries = series;
+            let nextBreadth = breadthData;
+            // 与服务端口径保持一致：实时指数与实时宽度必须同时可用才走盘中口径，
+            // 否则整体回退到日线收盘数据，避免前端与后端评估出现口径差。
+            if (!(series.realtime && breadthData?.realtime)) {
+                const [dailySeries, dailyBreadth] = await Promise.all([
+                    fetchIndexSeries(config.indexCode, 500, false),
+                    fetchLatestBreadth(false).catch(() => null),
+                ]);
+                nextSeries = dailySeries;
+                nextBreadth = dailyBreadth;
+            }
             if (cancelled) return;
-            setIndexSeries(series);
-            setBreadth(breadthData);
+            setIndexSeries(nextSeries);
+            setBreadth(nextBreadth);
         }).catch((error) => {
             if (!cancelled) setMarketError(extractError(error, '指数行情加载失败'));
         }).finally(() => {
@@ -1075,7 +1087,7 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
                                 </>
                             )}
                             {tab === 'market' && regime && (
-                                <span className="hidden truncate font-mono sd-mono text-[11px] text-slate-400 min-[1400px]:inline">{regime.indexCode} · 截至 {regime.asOf}</span>
+                                <span className="hidden truncate font-mono sd-mono text-[11px] text-slate-400 min-[1400px]:inline">{regime.indexCode} · {regime.realtime ? `实时 ${regime.quoteTime?.slice(11, 19) || ''}` : `截至 ${regime.asOf}`}</span>
                             )}
                         </div>
                     </div>

@@ -9,6 +9,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from backend.services.live_trading.services import realtime_market
 from backend.services.live_trading.services import smart_decision_engine as engine
 from backend.services.live_trading.services.smart_decision_persistence import (
     smart_decision_persistence,
@@ -218,14 +219,45 @@ class SmartDecisionService:
 
     # ── 市场环境 ─────────────────────────────────────────────────
 
-    async def build_regime(self, config: dict[str, Any]) -> dict[str, Any] | None:
+    async def build_regime(
+        self, config: dict[str, Any], *, realtime: bool = False
+    ) -> dict[str, Any] | None:
+        """计算市场环境。
+
+        realtime=True（手动评估/人工提交路径）时，若行情 Redis 快照新鲜且当日
+        日线尚未落库，则用跟踪 ETF 实时涨跌幅合成今日指数点位、用全市场实时
+        快照覆盖当日宽度，得到盘中口径；自动巡检保持日线收盘口径。
+        """
         cfg = engine.normalize_config(config)
         index_code = cfg["index_code"]
         dates, closes = await asyncio.to_thread(self._load_index_series, index_code)
         if not closes:
             return None
         breadth = await asyncio.to_thread(self._load_breadth)
-        return engine.compute_regime(dates=dates, closes=closes, breadth=breadth, config=cfg)
+        realtime_meta: dict[str, Any] | None = None
+        if realtime:
+            try:
+                rt = await realtime_market.load_realtime_market(
+                    index_code=index_code,
+                    st_symbols=await asyncio.to_thread(self._load_st_symbols),
+                )
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("realtime market unavailable: %s", exc)
+                rt = None
+            if rt and str(dates[-1])[:10] < str(rt["as_of"]):
+                idx = rt["index"]
+                synthesized = round(closes[-1] * (1.0 + float(idx["pct"])), 2)
+                dates = [*dates, str(rt["as_of"])]
+                closes = [*closes, synthesized]
+                breadth = rt["breadth"]
+                realtime_meta = {
+                    "quote_time": str(rt["quote_time"]),
+                    "index_proxy": str(idx["proxy"]),
+                    "index_proxy_pct": float(idx["pct"]),
+                }
+        return engine.compute_regime(
+            dates=dates, closes=closes, breadth=breadth, config=cfg, realtime=realtime_meta
+        )
 
     # ── 绑定解析 ─────────────────────────────────────────────────
 
@@ -277,6 +309,7 @@ class SmartDecisionService:
         config: dict[str, Any],
         now: datetime | None = None,
         expected_preview_hash: str | None = None,
+        realtime: bool = False,
     ) -> dict[str, Any]:
         from backend.services.live_trading.services.manual_execution_service import (
             manual_execution_service,
@@ -285,7 +318,7 @@ class SmartDecisionService:
         now = now or _now()
         cfg = engine.normalize_config(config)
 
-        regime = await self.build_regime(cfg)
+        regime = await self.build_regime(cfg, realtime=realtime)
         if not regime:
             raise SmartDecisionError("no_regime", "指数行情不足，无法计算市场环境")
 
@@ -422,9 +455,17 @@ class SmartDecisionService:
         }
 
     async def evaluate_for_user(
-        self, *, tenant_id: str, user_id: str, now: datetime | None = None
+        self,
+        *,
+        tenant_id: str,
+        user_id: str,
+        now: datetime | None = None,
+        realtime: bool = True,
     ) -> dict[str, Any]:
-        """按已保存的配置与绑定，完整评估一次（自动执行 / 状态接口用）。"""
+        """按已保存的配置与绑定，完整评估一次。
+
+        realtime 默认 True：手动评估/状态展示使用盘中实时行情（若可用）。
+        """
         stored = await self.get_config(tenant_id=tenant_id, user_id=user_id)
         binding = await self._resolve_binding(
             tenant_id=tenant_id, user_id=user_id, binding=stored.get("binding") or {}
@@ -452,6 +493,7 @@ class SmartDecisionService:
             target_exposure=None,
             config=stored["config"],
             now=now,
+            realtime=realtime,
         )
         result["binding"] = binding
         if not result.get("empty_plan") and isinstance(result.get("evaluation"), dict):
@@ -477,12 +519,14 @@ class SmartDecisionService:
         target_exposure: float | None,
         preview_hash: str,
         allow_review: bool,
+        realtime: bool = True,
     ) -> dict[str, Any]:
         """提交前服务端闸门复核。
 
         - 用服务端行情/环境/配置重算预案并比对 preview_hash（防篡改/过期）；
         - 评估后 HOLD 一律拒绝；REVIEW 仅允许人工提交（allow_review=True），
-          自动执行必须 EXECUTE。
+          自动执行必须 EXECUTE；
+        - realtime 须与提交侧评估口径一致：人工提交 True，自动执行 False。
         """
         stored = await self.get_config(tenant_id=tenant_id, user_id=user_id)
         result = await self._evaluate_core(
@@ -495,6 +539,7 @@ class SmartDecisionService:
             target_exposure=target_exposure,
             config=stored["config"],
             expected_preview_hash=preview_hash,
+            realtime=realtime,
         )
         if result.get("empty_plan"):
             raise HTTPException(status_code=400, detail=result.get("detail") or "策略计算后无可执行调仓动作")
@@ -733,19 +778,6 @@ class SmartDecisionService:
             "action": "noop",
         }
 
-        # 每个交易日最多自动执行一次：首个预案成交后，盘中不再因账户变化反复补单。
-        if not force_window:
-            day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-            if await smart_decision_persistence.has_auto_executed_between(
-                tenant_id=tenant_id,
-                user_id=user_id,
-                start=day_start,
-                end=day_start + timedelta(days=1),
-            ):
-                action["action"] = "already_executed_today"
-                action["headline"] = "今日已完成自动执行，盘中不再重复提交"
-                return action
-
         resolved = await self._resolve_binding(tenant_id=tenant_id, user_id=user_id, binding=binding)
         result = await self._evaluate_core(
             tenant_id=tenant_id,
@@ -757,6 +789,8 @@ class SmartDecisionService:
             target_exposure=None,
             config=cfg,
             now=now,
+            # 自动巡检保持上一交易日收盘口径（不使用盘中实时合成指数）
+            realtime=False,
         )
 
         if result.get("empty_plan"):
@@ -795,6 +829,32 @@ class SmartDecisionService:
                 "skipped_count": evaluation["totals"]["skipped_count"],
             }
         )
+
+        # 同一交易日：同一环境 + 同一信号批次 + 同一策略已自动执行过 → 跳过，
+        # 避免成交后账户/价格漂移导致每 30s 重复小额补单；
+        # 若出现新推理批次、新策略或环境档位变化（新预案周期），允许再次自动执行。
+        if not force_window:
+            day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            executed_today = await smart_decision_persistence.list_auto_executed_between(
+                tenant_id=tenant_id,
+                user_id=user_id,
+                start=day_start,
+                end=day_start + timedelta(days=1),
+            )
+            same_cycle = next(
+                (
+                    row
+                    for row in executed_today
+                    if row["regime"] == regime_key
+                    and row["prediction_date"] == prediction_date
+                    and row["strategy_name"] == strategy_name
+                ),
+                None,
+            )
+            if same_cycle:
+                action["action"] = "already_executed_today"
+                action["headline"] = "同一环境与信号批次今日已完成自动执行，盘中不重复补单；出现新预案后再次评估"
+                return action
 
         # 1) 决策日志：同一预案同一结论只记一次
         if not await smart_decision_persistence.has_entry(
@@ -901,6 +961,7 @@ class SmartDecisionService:
                 idempotency_key=f"auto:{preview_hash}",
                 allow_review=False,
                 actor="server_auto",
+                realtime=False,
             )
             task_id = str(response.get("task_id") or "")
             await self._write_journal(

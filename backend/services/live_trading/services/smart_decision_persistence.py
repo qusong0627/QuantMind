@@ -417,6 +417,51 @@ class SmartDecisionPersistence:
             ).scalar()
         return bool(found)
 
+    async def list_auto_executed_between(
+        self,
+        *,
+        tenant_id: str,
+        user_id: str,
+        start: datetime,
+        end: datetime,
+    ) -> list[dict[str, Any]]:
+        """时间窗内成功提交的自动执行记录（用于同一环境/信号批次去重，允许新预案再次执行）。"""
+        async with get_session(read_only=True) as session:
+            rows = (
+                await session.execute(
+                    text(
+                        """
+                        SELECT regime, prediction_date, strategy_name, preview_hash, entry_at
+                        FROM trade_smart_decision_journal
+                        WHERE tenant_id = :tenant_id
+                          AND user_id = :user_id
+                          AND kind = 'auto_execute'
+                          AND task_id IS NOT NULL
+                          AND (error IS NULL OR error = '')
+                          AND entry_at >= :start
+                          AND entry_at < :end
+                        ORDER BY entry_at DESC
+                        """
+                    ),
+                    {
+                        "tenant_id": tenant_id,
+                        "user_id": user_id,
+                        "start": start,
+                        "end": end,
+                    },
+                )
+            ).mappings().all()
+        return [
+            {
+                "regime": str(r.get("regime") or ""),
+                "prediction_date": str(r.get("prediction_date") or ""),
+                "strategy_name": str(r.get("strategy_name") or ""),
+                "preview_hash": str(r.get("preview_hash") or ""),
+                "entry_at": r.get("entry_at"),
+            }
+            for r in rows
+        ]
+
     # ── 上一次成功决策快照 ──────────────────────────────
 
     async def save_plan_snapshot(
