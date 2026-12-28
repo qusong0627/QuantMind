@@ -971,7 +971,7 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
                 evaluation={shownEvaluation}
                 loading={loading}
                 onOpenConfig={() => setConfigOpen(true)}
-                submitBlockedReason={emptyPlanNotice ? '当前计算后无可执行的调仓，展示为上一次决策记录，暂不可提交' : null}
+                submitBlockedReason={emptyPlanNotice ? '当前计算后无可执行的调仓，展示已执行决策记录，暂不可提交' : null}
                 onOpenAlerts={openAlerts}
                 unreadAlerts={unreadAlerts}
                 onSubmit={() => { setSubmitError(null); setSubmitOpen(true); }}
