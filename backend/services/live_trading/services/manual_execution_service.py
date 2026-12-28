@@ -768,9 +768,11 @@ def _build_execution_plan_from_signals(
         sym = str(row.get("symbol") or "").strip()
         if sym:
             row["symbol"] = StockCodeUtil.to_suffix(sym)
-    st_skipped_items: list[dict[str, Any]] = []
+    st_filtered_count = 0
     if exclude_st:
-        # 剔除 ST 在候选池入口完成，让后续名次顺延补位（而不是买单生成后再拦截）
+        # 剔除 ST 在候选池入口完成，让后续名次顺延补位（而不是买单生成后再拦截）。
+        # 被剔除的 ST 股不再写入 skipped_items / 策略候选列表，避免全市场 ST 刷屏；
+        # 仅在摘要里保留剔除数量供审计。
         kept_rows: list[dict[str, Any]] = []
         for row in filtered_rows:
             side = str(row.get("signal_side") or "").strip().lower()
@@ -780,15 +782,7 @@ def _build_execution_plan_from_signals(
             symbol = str(row.get("symbol") or "").strip().upper()
             name = str(row.get("name") or row.get("symbol_name") or "").strip()
             if _is_st_stock(symbol, name, st_symbols):
-                st_skipped_items.append(
-                    {
-                        "symbol": symbol,
-                        "name": name or symbol,
-                        "action": "BUY",
-                        "reason": "风险警示股（ST/*ST/退市风险），配置已开启剔除 ST",
-                        "source": "st_filter",
-                    }
-                )
+                st_filtered_count += 1
                 continue
             kept_rows.append(row)
         filtered_rows = kept_rows
@@ -797,7 +791,7 @@ def _build_execution_plan_from_signals(
         account_snapshot.get("available_cash") or account_snapshot.get("cash"), 0.0
     )
     signal_plan = _filter_signal_rows(filtered_rows, strategy_params, positions)
-    skipped_items: list[dict[str, Any]] = list(st_skipped_items)
+    skipped_items: list[dict[str, Any]] = []
     sell_orders: list[dict[str, Any]] = []
     buy_orders: list[dict[str, Any]] = []
 
@@ -1099,7 +1093,7 @@ def _build_execution_plan_from_signals(
             "signal_count": len(filtered_rows),
             "raw_signal_count": len(signal_rows),
             "fundamental_filtered_count": fundamental_dropped,
-            "st_filtered_count": len(st_skipped_items),
+            "st_filtered_count": st_filtered_count,
             "buy_candidate_count": len(raw_buy_candidates),
             "sell_candidate_count": len(signal_plan["sell_candidates"]),
             "sell_order_count": len(sell_orders),
