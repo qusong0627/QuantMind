@@ -806,7 +806,7 @@ export const NewsPanel: React.FC = () => {
               options={[
                 { value: 'all', label: '全部', icon: <GlobalOutlined /> },
                 { value: 'events', label: '事件', icon: <ThunderboltOutlined /> },
-                { value: 'starred', label: '收藏', icon: <StarFilled />, iconColor: '#fbbf24' },
+                { value: 'starred', label: '收藏', icon: <StarFilled /> },
               ]}
             />
             <Input
