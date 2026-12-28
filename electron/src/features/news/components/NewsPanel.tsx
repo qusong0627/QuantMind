@@ -767,7 +767,18 @@ export const NewsPanel: React.FC = () => {
               <Tooltip title={latestPublishedAt ? `最新发布于 ${new Date(latestPublishedAt).toLocaleString('zh-CN')}` : '暂无'}>
                 <Tag icon={<SyncOutlined spin={loading} />} style={{ ...TAG_TONE_STYLES.slate, margin: 0, borderRadius: 9999 }}>最新：{formatRelative(latestPublishedAt)}</Tag>
               </Tooltip>
-              <Badge count={totalUnread} overflowCount={9999} style={{ backgroundColor: '#4f46e5' }} className="news-toolbar-badge" />
+              {totalUnread > 0 && (
+                <span
+                  title={`未读 ${totalUnread.toLocaleString()} 篇`}
+                  style={{
+                    display: 'inline-flex', alignItems: 'center', height: 22, padding: '0 10px',
+                    borderRadius: 9999, background: '#eef2ff', border: '1px solid #e0e7ff',
+                    color: '#4f46e5', fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap',
+                  }}
+                >
+                  共 {totalUnread.toLocaleString()} 篇
+                </span>
+              )}
             </div>
             <Input
               allowClear
@@ -1048,7 +1059,7 @@ export const NewsPanel: React.FC = () => {
           {/* Sentiment stats bar */}
           {stats?.sentiment_counts && (() => {
             const total = (stats.sentiment_counts.bullish || 0) + (stats.sentiment_counts.bearish || 0) + (stats.sentiment_counts.neutral || 0);
-            const rowStyle: React.CSSProperties = { padding: '6px 16px', borderBottom: '1px solid rgba(226, 232, 240, 0.8)', background: 'rgba(255, 255, 255, 0.85)', fontSize: 12, display: 'flex', gap: 8, color: '#64748b', alignItems: 'center', flexWrap: 'wrap' };
+            const rowStyle: React.CSSProperties = { padding: '6px 16px', borderBottom: '1px solid rgba(226, 232, 240, 0.8)', background: 'rgba(255, 255, 255, 0.85)', fontSize: 12, display: 'flex', gap: 18, color: '#64748b', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap' };
             if (total === 0) return null;
             const parts: Array<{ key: SentimentFilter; label: string; color: string; barColor: string; count: number }> = [
               { key: 'bullish', label: '利好', color: COLOR_BULLISH, barColor: COLOR_BULLISH, count: stats.sentiment_counts.bullish || 0 },
@@ -1094,7 +1105,7 @@ export const NewsPanel: React.FC = () => {
                   );
                 })}
                 {/* 情绪分布能量条：无外框、更细更长，各色块可点击筛选 */}
-                <span style={{ flex: '0 1 240px', maxWidth: 240, minWidth: 120, display: 'inline-flex', height: 6, borderRadius: 9999, overflow: 'hidden', background: '#e2e8f0' }}>
+                <span style={{ flex: '0 1 260px', maxWidth: 260, minWidth: 140, display: 'inline-flex', height: 6, borderRadius: 9999, overflow: 'hidden', background: '#e2e8f0' }}>
                   {parts.map((item) => {
                     const active = f.sentiment === item.key;
                     const dim = hasSentimentFilter && !active;
