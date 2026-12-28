@@ -755,7 +755,7 @@ export const NewsPanel: React.FC = () => {
                 style={{
                   ...(health?.huntly_status === 'up' ? TAG_TONE_STYLES.emerald : TAG_TONE_STYLES.red),
                   margin: 0,
-                  borderRadius: 6,
+                  borderRadius: 9999,
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 6,
@@ -765,37 +765,9 @@ export const NewsPanel: React.FC = () => {
                 {health?.huntly_status === 'up' ? '已连接' : '未连接'}
               </Tag>
               <Tooltip title={latestPublishedAt ? `最新发布于 ${new Date(latestPublishedAt).toLocaleString('zh-CN')}` : '暂无'}>
-                <Tag icon={<SyncOutlined spin={loading} />} style={{ ...TAG_TONE_STYLES.slate, margin: 0, borderRadius: 6 }}>最新：{formatRelative(latestPublishedAt)}</Tag>
+                <Tag icon={<SyncOutlined spin={loading} />} style={{ ...TAG_TONE_STYLES.slate, margin: 0, borderRadius: 9999 }}>最新：{formatRelative(latestPublishedAt)}</Tag>
               </Tooltip>
               <Badge count={totalUnread} overflowCount={9999} style={{ backgroundColor: '#4f46e5' }} className="news-toolbar-badge" />
-            </div>
-            <div className="news-toolbar-actions">
-              <NewsActionSwitch
-                actions={[
-                  {
-                    key: 'refresh', title: '立即刷新', busy: loading,
-                    icon: <ReloadOutlined spin={loading} />, label: '刷新', onClick: handleRefresh,
-                  },
-                  {
-                    key: 'rebuild', title: '重建标签', busy: rebuilding,
-                    icon: <SyncOutlined spin={rebuilding} />, label: '重建', onClick: handleRebuildTags,
-                  },
-                  {
-                    key: 'rebuildAll', title: '一键重建全部', busy: rebuildingAll,
-                    icon: <SyncOutlined spin={rebuildingAll} />,
-                    label: rebuildingAll && rebuildProgress && rebuildProgress.total > 0 ? `${rebuildProgress.processed}/${rebuildProgress.total}` : '全量',
-                    onClick: handleRebuildAll,
-                  },
-                  {
-                    key: 'purge', title: '一键清理超过 24 小时的资讯（不可恢复）', busy: purging,
-                    icon: <DeleteOutlined />, label: '清理', onClick: handlePurgeOld,
-                  },
-                  ...(isAdmin ? [{
-                    key: 'admin', title: '前往后台管理（RSS 源、标签词典、FinBERT）',
-                    icon: <SettingOutlined />, label: '后台', onClick: () => navigate('/admin/news'),
-                  }] : []),
-                ]}
-              />
             </div>
           </div>
           {/* Row 2: filters — 系统 UI 胶囊分组（与页签/顶部操作条同款） */}
@@ -837,7 +809,9 @@ export const NewsPanel: React.FC = () => {
               </button>
             </Tooltip>
             <div style={{ flex: 1 }} />
-            <PillSegmented
+            <span className="news-filter-label">日期</span>
+            <Select
+              className="news-sort-select news-date-select"
               value={f.datePreset}
               onChange={(v) => {
                 const today = dayjs().endOf('day');
@@ -861,6 +835,7 @@ export const NewsPanel: React.FC = () => {
                 { value: '7d', label: '近7日' },
                 { value: '30d', label: '近30日' },
               ]}
+              style={{ width: 92 }}
             />
             <Tooltip title={`高级筛选${activeFilterCount > 0 ? ` (${activeFilterCount} 项激活)` : ''}`}>
               <button
@@ -880,6 +855,34 @@ export const NewsPanel: React.FC = () => {
                 筛选{activeFilterCount > 0 ? `(${activeFilterCount})` : ''}
               </button>
             </Tooltip>
+            <div className="news-toolbar-actions">
+              <NewsActionSwitch
+                actions={[
+                  {
+                    key: 'refresh', title: '立即刷新', busy: loading,
+                    icon: <ReloadOutlined spin={loading} />, label: '刷新', onClick: handleRefresh,
+                  },
+                  {
+                    key: 'rebuild', title: '重建标签', busy: rebuilding,
+                    icon: <SyncOutlined spin={rebuilding} />, label: '重建', onClick: handleRebuildTags,
+                  },
+                  {
+                    key: 'rebuildAll', title: '一键重建全部', busy: rebuildingAll,
+                    icon: <SyncOutlined spin={rebuildingAll} />,
+                    label: rebuildingAll && rebuildProgress && rebuildProgress.total > 0 ? `${rebuildProgress.processed}/${rebuildProgress.total}` : '全量',
+                    onClick: handleRebuildAll,
+                  },
+                  {
+                    key: 'purge', title: '一键清理超过 24 小时的资讯（不可恢复）', busy: purging,
+                    icon: <DeleteOutlined />, label: '清理', onClick: handlePurgeOld,
+                  },
+                  ...(isAdmin ? [{
+                    key: 'admin', title: '前往后台管理（RSS 源、标签词典、FinBERT）',
+                    icon: <SettingOutlined />, label: '后台', onClick: () => navigate('/admin/news'),
+                  }] : []),
+                ]}
+              />
+            </div>
           </div>
         </div>
 
@@ -1052,79 +1055,55 @@ export const NewsPanel: React.FC = () => {
             if (total === 0) {
               return <div style={rowStyle}>{sortSelect}</div>;
             }
-            const parts: Array<{ key: SentimentFilter; label: string; color: string; barColor: string; activeBg: string; count: number }> = [
-              { key: 'bullish', label: '利好', color: COLOR_BULLISH, barColor: COLOR_BULLISH, activeBg: 'rgba(220,38,38,0.10)', count: stats.sentiment_counts.bullish || 0 },
-              { key: 'bearish', label: '利空', color: COLOR_BEARISH, barColor: COLOR_BEARISH, activeBg: 'rgba(5,150,105,0.10)', count: stats.sentiment_counts.bearish || 0 },
-              { key: 'neutral', label: '中性', color: COLOR_NEUTRAL, barColor: '#cbd5e1', activeBg: 'rgba(100,116,139,0.12)', count: stats.sentiment_counts.neutral || 0 },
+            const parts: Array<{ key: SentimentFilter; label: string; color: string; barColor: string; count: number }> = [
+              { key: 'bullish', label: '利好', color: COLOR_BULLISH, barColor: COLOR_BULLISH, count: stats.sentiment_counts.bullish || 0 },
+              { key: 'bearish', label: '利空', color: COLOR_BEARISH, barColor: COLOR_BEARISH, count: stats.sentiment_counts.bearish || 0 },
+              { key: 'neutral', label: '中性', color: COLOR_NEUTRAL, barColor: '#cbd5e1', count: stats.sentiment_counts.neutral || 0 },
             ];
             const hasSentimentFilter = f.sentiment !== 'any';
-            const toggleSentiment = (key: SentimentFilter, active: boolean) => updateF({ sentiment: active ? 'any' : key });
+            const toggleSentiment = (key: SentimentFilter) => updateF({ sentiment: f.sentiment === key ? 'any' : key });
             return (
               <div style={rowStyle}>
                 {activeFilterCount > 0 && <Tag style={{ ...TAG_TONE_STYLES.indigo, fontSize: 11, margin: 0, borderRadius: 6 }}>已筛选</Tag>}
-                <span>共 <b style={{ color: '#4f46e5' }}>{total.toLocaleString()}</b> 篇</span>
-                {/* 情绪计数：与上方「全部/利好/利空/中性」分段筛选联动，点击即筛选，再点取消 */}
-                {parts.map((item) => {
-                  const active = f.sentiment === item.key;
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      data-sentiment={item.key}
-                      aria-pressed={active}
-                      title={active ? `取消「${item.label}」筛选` : `只看${item.label}资讯`}
-                      onClick={() => toggleSentiment(item.key, active)}
-                      style={{
-                        display: 'inline-flex', alignItems: 'center', gap: 4,
-                        border: `1px solid ${active ? item.color : 'transparent'}`,
-                        background: active ? item.activeBg : 'transparent',
-                        color: item.color,
-                        borderRadius: 9999,
-                        padding: '1px 8px',
-                        fontSize: 12,
-                        lineHeight: '18px',
-                        fontWeight: active ? 700 : 500,
-                        cursor: 'pointer',
-                        transition: 'background 0.15s ease, border-color 0.15s ease',
-                        fontFamily: 'inherit',
-                      }}
-                      onMouseEnter={(e) => { if (!active) e.currentTarget.style.background = 'rgba(15,23,42,0.05)'; }}
-                      onMouseLeave={(e) => { if (!active) e.currentTarget.style.background = 'transparent'; }}
-                    >
-                      {item.label} {item.count}
-                    </button>
-                  );
-                })}
-                {/* 情绪分布横条：各色块可点击筛选，当前筛选色块高亮、其余淡化 */}
-                <span style={{ flex: 1, maxWidth: 160, minWidth: 90, display: 'inline-flex', height: 8, borderRadius: 9999, overflow: 'hidden', background: '#e2e8f0' }}>
-                  {parts.map((item) => {
-                    const active = f.sentiment === item.key;
-                    const dim = hasSentimentFilter && !active;
-                    return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        data-sentiment-bar={item.key}
-                        title={`${item.label} ${item.count} 篇${active ? '（点击取消筛选）' : '，点击筛选'}`}
-                        onClick={() => toggleSentiment(item.key, active)}
-                        style={{
-                          width: `${(item.count / total * 100).toFixed(2)}%`,
-                          height: '100%',
-                          background: item.barColor,
-                          border: 'none',
-                          padding: 0,
-                          margin: 0,
-                          cursor: 'pointer',
-                          opacity: dim ? 0.25 : 1,
-                          transition: 'opacity 0.15s ease',
-                        }}
-                        onMouseEnter={(e) => { e.currentTarget.style.opacity = '0.75'; }}
-                        onMouseLeave={(e) => { e.currentTarget.style.opacity = dim ? '0.25' : '1'; }}
-                      />
-                    );
-                  })}
+                {/* 情绪计数：胶囊滑动按钮，点击筛选 / 再点取消，与分布能量条联动 */}
+                <PillSegmented
+                  alwaysColored
+                  value={hasSentimentFilter ? f.sentiment : ''}
+                  onChange={(v) => toggleSentiment(v as SentimentFilter)}
+                  options={parts.map((item) => ({ value: item.key, label: `${item.label} ${item.count}`, textColor: item.color }))}
+                />
+                {/* 情绪分布能量条：外圈加描边，色块可点击筛选 */}
+                <span style={{ flex: 1, maxWidth: 180, minWidth: 110, display: 'inline-flex', alignItems: 'center', padding: 2, border: '1px solid #e2e8f0', borderRadius: 9999, background: '#ffffff' }}>
+                  <span style={{ flex: 1, display: 'inline-flex', height: 8, borderRadius: 9999, overflow: 'hidden', background: '#e2e8f0' }}>
+                    {parts.map((item) => {
+                      const active = f.sentiment === item.key;
+                      const dim = hasSentimentFilter && !active;
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          data-sentiment-bar={item.key}
+                          title={`${item.label} ${item.count} 篇${active ? '（点击取消筛选）' : '，点击筛选'}`}
+                          onClick={() => toggleSentiment(item.key)}
+                          style={{
+                            width: `${(item.count / total * 100).toFixed(2)}%`,
+                            height: '100%',
+                            background: item.barColor,
+                            border: 'none',
+                            padding: 0,
+                            margin: 0,
+                            cursor: 'pointer',
+                            opacity: dim ? 0.25 : 1,
+                            transition: 'opacity 0.15s ease',
+                          }}
+                          onMouseEnter={(e) => { e.currentTarget.style.opacity = '0.75'; }}
+                          onMouseLeave={(e) => { e.currentTarget.style.opacity = dim ? '0.25' : '1'; }}
+                        />
+                      );
+                    })}
+                  </span>
                 </span>
-                {/* 排序：从筛选行移入情绪统计栏右侧，紧跟分布条 */}
+                {/* 排序：位于能量条右侧 */}
                 {sortSelect}
               </div>
             );
@@ -1387,7 +1366,9 @@ const PillSegmented: React.FC<{
   value: string;
   options: PillOption[];
   onChange: (value: string) => void;
-}> = ({ value, options, onChange }) => (
+  /** 文字语义色在未选中时也保留（如情绪统计栏） */
+  alwaysColored?: boolean;
+}> = ({ value, options, onChange, alwaysColored }) => (
   <div className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-slate-200 bg-slate-100 p-[2px]">
     {options.map((o) => {
       const active = o.value === value;
@@ -1403,7 +1384,7 @@ const PillSegmented: React.FC<{
               ? `bg-white font-bold shadow-sm ${o.textColor ? '' : 'text-indigo-600'}`
               : 'font-medium text-slate-500 hover:text-slate-800'
           }`}
-          style={active && o.textColor ? { color: o.textColor } : undefined}
+          style={o.textColor && (active || alwaysColored) ? { color: o.textColor } : undefined}
         >
           {o.icon && (
             <span

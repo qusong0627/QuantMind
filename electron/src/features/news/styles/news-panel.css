@@ -73,6 +73,14 @@
   margin-left: 2px;
 }
 
+.news-filter-label {
+  font-size: 12px;
+  color: #64748b;
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-left: 2px;
+}
+
 /* —— 筛选行：系统 UI 胶囊控件（搜索框 / 排序下拉与胶囊分组同高 28px） —— */
 .news-filter-search.ant-input-affix-wrapper {
   height: 28px;
