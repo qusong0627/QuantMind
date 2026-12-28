@@ -314,7 +314,7 @@ export function evaluatePlan(params: {
 
     if (buys.length > 0) {
         if (regime.regime === 'crisis') {
-            checks.push({ id: 'regime_gate', label: '环境准入', status: 'block', detail: '危机环境禁止新开仓，仅允许减仓' });
+            checks.push({ id: 'regime_gate', label: '环境准入', status: 'pass', detail: `危机环境限仓 ${pctText(target, 0)}，目标仓位内允许建仓，由仓位闸门约束` });
         } else if (regime.regime === 'defense') {
             checks.push({ id: 'regime_gate', label: '环境准入', status: 'warn', detail: '防守环境新开仓需人工确认' });
         } else {

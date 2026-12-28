@@ -281,7 +281,9 @@ class SmartDecisionService:
         if target is None:
             target = float(regime.get("exposure_target") or 0.0)
 
-        try:
+        async def _run_once(
+            exclude: set[str] | None = None,
+        ) -> tuple[dict[str, Any], dict[str, Any]]:
             preview = await manual_execution_service.build_execution_preview(
                 tenant_id=tenant_id,
                 user_id=user_id,
@@ -290,7 +292,63 @@ class SmartDecisionService:
                 strategy_id=strategy_id,
                 trading_mode=trading_mode,
                 target_exposure=target,
+                exclude_keys=exclude or None,
             )
+            account: dict[str, Any] | None = None
+            if str(trading_mode).upper() == "SIMULATION":
+                account = await manual_execution_service._load_simulation_account_snapshot(
+                    tenant_id=tenant_id, user_id=user_id
+                )
+            symbols = sorted(
+                {
+                    str(o.get("symbol") or "").strip().upper()
+                    for o in list(preview.get("buy_orders") or [])
+                    + list(preview.get("sell_orders") or [])
+                    + list(preview.get("skipped_items") or [])
+                    if str(o.get("symbol") or "").strip()
+                }
+            )
+            klines = await asyncio.to_thread(self._load_klines, symbols)
+
+            signals: dict[str, dict[str, Any]] = {}
+            for item in list(preview.get("buy_orders") or []) + list(preview.get("sell_orders") or []) + list(preview.get("skipped_items") or []):
+                sym = str(item.get("symbol") or "").strip().upper()
+                if not sym or sym in signals:
+                    continue
+                score = item.get("fusion_score")
+                if score is None and item.get("action") in {"BUY", "SELL"} and item.get("reason"):
+                    # skipped_items 无分数时仍视为有信号来源（模型内有该标的），但不提供分数
+                    score = None
+                signals[sym] = {
+                    "symbol": sym,
+                    "stock_name": item.get("name") or "",
+                    "fusion_score": score,
+                    "display_rank": item.get("display_rank"),
+                    "industry": item.get("industry"),
+                }
+
+            totals = await self._load_snapshot_totals(
+                tenant_id=tenant_id, user_id=user_id, market="CN"
+            )
+            current_asset = (
+                engine._f((account or {}).get("total_asset"), 0.0)
+                or engine._f((preview.get("account_snapshot") or {}).get("total_asset"), 0.0)
+            )
+            drawdown_pct = self._drawdown(totals, current_asset or None)
+            evaluation = engine.evaluate_plan(
+                preview=preview,
+                account=account or {},
+                klines=klines,
+                signals=signals,
+                regime=regime,
+                config=cfg,
+                drawdown_pct=drawdown_pct,
+                now=now,
+            )
+            return preview, evaluation
+
+        try:
+            preview, evaluation = await _run_once()
         except HTTPException as exc:
             detail = str(exc.detail or "预案生成失败")
             if expected_preview_hash is None and "无可执行调仓" in detail:
@@ -305,64 +363,37 @@ class SmartDecisionService:
                 }
             raise SmartDecisionError("preview_failed", detail)
 
-        if expected_preview_hash is not None:
-            actual = str(preview.get("preview_hash") or "").strip()
-            if actual != str(expected_preview_hash or "").strip():
-                raise SmartDecisionError("preview_stale", "预览结果已失效，请重新计算调仓预案后再提交")
-
-        account: dict[str, Any] | None = None
-        if str(trading_mode).upper() == "SIMULATION":
-            account = await manual_execution_service._load_simulation_account_snapshot(
-                tenant_id=tenant_id, user_id=user_id
+        expected_hash = str(expected_preview_hash or "").strip()
+        full_hash = str(preview.get("preview_hash") or "").strip()
+        blocked_keys = self._order_block_exclusions(evaluation)
+        stale_error = SmartDecisionError("preview_stale", "预览结果已失效，请重新计算调仓预案后再提交")
+        if expected_hash and full_hash != expected_hash:
+            # 提交侧持有的是“剔除被拦委托后”的预案哈希：按订单级拦截重算并比对
+            if not blocked_keys:
+                raise stale_error
+            try:
+                filtered_preview, filtered_evaluation = await _run_once(blocked_keys)
+            except (HTTPException, SmartDecisionError):
+                raise stale_error from None
+            if str(filtered_preview.get("preview_hash") or "").strip() != expected_hash:
+                raise stale_error
+            preview, evaluation = self._mark_dropped_orders(
+                filtered_preview, filtered_evaluation, evaluation
             )
+        elif blocked_keys and not evaluation.get("plan_blocks") and not expected_hash:
+            # 评估口径（后台自动执行 / 状态展示）：仅因个别委托触发风控拦截时，
+            # 剔除被拦委托并按剩余委托重新评估，避免整单被拖成 REVIEW。
+            filtered_preview = None
+            filtered_evaluation: dict[str, Any] = {}
+            try:
+                filtered_preview, filtered_evaluation = await _run_once(blocked_keys)
+            except (HTTPException, SmartDecisionError):
+                filtered_preview = None
+            if filtered_preview is not None:
+                preview, evaluation = self._mark_dropped_orders(
+                    filtered_preview, filtered_evaluation, evaluation
+                )
 
-        symbols = sorted(
-            {
-                str(o.get("symbol") or "").strip().upper()
-                for o in list(preview.get("buy_orders") or [])
-                + list(preview.get("sell_orders") or [])
-                + list(preview.get("skipped_items") or [])
-                if str(o.get("symbol") or "").strip()
-            }
-        )
-        klines = await asyncio.to_thread(self._load_klines, symbols)
-
-        signals: dict[str, dict[str, Any]] = {}
-        for item in list(preview.get("buy_orders") or []) + list(preview.get("sell_orders") or []) + list(preview.get("skipped_items") or []):
-            sym = str(item.get("symbol") or "").strip().upper()
-            if not sym or sym in signals:
-                continue
-            score = item.get("fusion_score")
-            if score is None and item.get("action") in {"BUY", "SELL"} and item.get("reason"):
-                # skipped_items 无分数时仍视为有信号来源（模型内有该标的），但不提供分数
-                score = None
-            signals[sym] = {
-                "symbol": sym,
-                "stock_name": item.get("name") or "",
-                "fusion_score": score,
-                "display_rank": item.get("display_rank"),
-                "industry": item.get("industry"),
-            }
-
-        totals = await self._load_snapshot_totals(
-            tenant_id=tenant_id, user_id=user_id, market="CN"
-        )
-        current_asset = (
-            engine._f((account or {}).get("total_asset"), 0.0)
-            or engine._f((preview.get("account_snapshot") or {}).get("total_asset"), 0.0)
-        )
-        drawdown_pct = self._drawdown(totals, current_asset or None)
-
-        evaluation = engine.evaluate_plan(
-            preview=preview,
-            account=account or {},
-            klines=klines,
-            signals=signals,
-            regime=regime,
-            config=cfg,
-            drawdown_pct=drawdown_pct,
-            now=now,
-        )
         return {
             "empty_plan": False,
             "preview": preview,
@@ -535,6 +566,45 @@ class SmartDecisionService:
 
     # ── 自动执行 ─────────────────────────────────────────────────
 
+    @staticmethod
+    def _order_block_exclusions(evaluation: dict[str, Any]) -> set[str]:
+        """返回订单级风控拦截的委托键集合（形如 BUY:002193.SZ）。"""
+        keys: set[str] = set()
+        for block in evaluation.get("order_blocks") or []:
+            key = str(block.get("key") or "").strip().upper()
+            if key:
+                keys.add(key)
+        return keys
+
+    @staticmethod
+    def _mark_dropped_orders(
+        preview: dict[str, Any],
+        evaluation: dict[str, Any],
+        blocked_evaluation: dict[str, Any],
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """记录被剔除的拦截委托，并在结论文案中说明按剩余委托执行。"""
+        blocks = list(blocked_evaluation.get("order_blocks") or [])
+        if not blocks:
+            return preview, evaluation
+        dropped = [
+            {
+                "key": str(b.get("key") or ""),
+                "symbol": str(b.get("symbol") or ""),
+                "name": str(b.get("name") or ""),
+                "action_label": str(b.get("action_label") or ""),
+                "details": list(b.get("details") or []),
+            }
+            for b in blocks
+        ]
+        evaluation["dropped_orders"] = dropped
+        names = "、".join(
+            f"{d['action_label']} {d['name'] or d['symbol']}（{d['symbol']}）" for d in dropped[:3]
+        )
+        suffix = f"；已剔除 {len(dropped)} 笔风控拦截委托（{names}），按剩余委托执行"
+        if evaluation.get("headline"):
+            evaluation["headline"] = f"{evaluation['headline']}{suffix}"
+        return preview, evaluation
+
     def _lock_for(self, key: str) -> asyncio.Lock:
         lock = self._process_locks.get(key)
         if lock is None:
@@ -637,6 +707,19 @@ class SmartDecisionService:
             "window_open": window_open,
             "action": "noop",
         }
+
+        # 每个交易日最多自动执行一次：首个预案成交后，盘中不再因账户变化反复补单。
+        if not force_window:
+            day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            if await smart_decision_persistence.has_auto_executed_between(
+                tenant_id=tenant_id,
+                user_id=user_id,
+                start=day_start,
+                end=day_start + timedelta(days=1),
+            ):
+                action["action"] = "already_executed_today"
+                action["headline"] = "今日已完成自动执行，盘中不再重复提交"
+                return action
 
         resolved = await self._resolve_binding(tenant_id=tenant_id, user_id=user_id, binding=binding)
         result = await self._evaluate_core(

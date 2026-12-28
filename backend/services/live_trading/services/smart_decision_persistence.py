@@ -372,6 +372,41 @@ class SmartDecisionPersistence:
             ).scalar()
         return bool(found)
 
+    async def has_auto_executed_between(
+        self,
+        *,
+        tenant_id: str,
+        user_id: str,
+        start: datetime,
+        end: datetime,
+    ) -> bool:
+        """指定时间窗内是否已有成功的自动执行提交（每交易日最多一次自动执行，避免盘中反复补单）。"""
+        async with get_session(read_only=True) as session:
+            found = (
+                await session.execute(
+                    text(
+                        """
+                        SELECT 1 FROM trade_smart_decision_journal
+                        WHERE tenant_id = :tenant_id
+                          AND user_id = :user_id
+                          AND kind = 'auto_execute'
+                          AND task_id IS NOT NULL
+                          AND (error IS NULL OR error = '')
+                          AND entry_at >= :start
+                          AND entry_at < :end
+                        LIMIT 1
+                        """
+                    ),
+                    {
+                        "tenant_id": tenant_id,
+                        "user_id": user_id,
+                        "start": start,
+                        "end": end,
+                    },
+                )
+            ).scalar()
+        return bool(found)
+
     # ── 配置 ─────────────────────────────────────────────────────
 
     async def get_config(self, *, tenant_id: str, user_id: str) -> dict[str, Any] | None:

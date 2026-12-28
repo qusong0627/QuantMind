@@ -2192,6 +2192,7 @@ class ManualExecutionService:
         trading_mode: Any,
         target_exposure: float | None = None,
         note: str | None = None,
+        exclude_keys: set[str] | list[str] | None = None,
     ) -> dict[str, Any]:
         mode = _normalize_trading_mode(trading_mode)
 
@@ -2257,6 +2258,48 @@ class ManualExecutionService:
                 target_exposure=target_exposure,
                 signal_scores=plan.get("signal_scores") or {},
             )
+        if exclude_keys:
+            _excluded = {str(k or "").strip().upper() for k in exclude_keys if str(k or "").strip()}
+            _dropped_notes: list[dict[str, Any]] = []
+            _dropped_buy_amount = 0.0
+            _dropped_sell_amount = 0.0
+            if _excluded:
+                for _side, _bucket in (("SELL", "sell_orders"), ("BUY", "buy_orders")):
+                    _kept: list[dict[str, Any]] = []
+                    for _order in plan[_bucket]:
+                        _symbol = str(_order.get("symbol") or "").strip().upper()
+                        if f"{_side}:{_symbol}" in _excluded:
+                            _dropped_notes.append(
+                                {
+                                    "symbol": _symbol,
+                                    "action": _side,
+                                    "reason": "风控拦截，已从执行预案剔除该笔委托",
+                                    "source": "risk_filter",
+                                }
+                            )
+                            if _side == "BUY":
+                                _dropped_buy_amount += _to_float(_order.get("estimated_notional"), 0.0)
+                            else:
+                                _dropped_sell_amount += _to_float(_order.get("estimated_notional"), 0.0)
+                            continue
+                        _kept.append(_order)
+                    plan[_bucket] = _kept
+            if _dropped_notes:
+                plan["skipped_items"] = list(plan.get("skipped_items") or []) + _dropped_notes
+                _summary = plan.get("summary")
+                if isinstance(_summary, dict):
+                    _summary["sell_order_count"] = len(plan["sell_orders"])
+                    _summary["buy_order_count"] = len(plan["buy_orders"])
+                    _summary["skipped_count"] = len(plan["skipped_items"])
+                    _summary["estimated_buy_amount"] = round(
+                        sum(_to_float(o.get("estimated_notional"), 0.0) for o in plan["buy_orders"]), 2
+                    )
+                    _summary["estimated_remaining_cash"] = round(
+                        _to_float(_summary.get("estimated_remaining_cash"), 0.0)
+                        + _dropped_buy_amount
+                        - _dropped_sell_amount,
+                        2,
+                    )
         if not plan["sell_orders"] and not plan["buy_orders"]:
             raise HTTPException(status_code=400, detail="策略计算后无可执行调仓动作")
 

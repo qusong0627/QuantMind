@@ -642,7 +642,7 @@ def evaluate_plan(
     regime_key = str(regime.get("regime") or "shock")
     if buys:
         if regime_key == "crisis":
-            checks.append({"id": "regime_gate", "label": "环境准入", "status": "block", "detail": "危机环境禁止新开仓，仅允许减仓"})
+            checks.append({"id": "regime_gate", "label": "环境准入", "status": "pass", "detail": f"危机环境限仓 {target * 100:.0f}%，目标仓位内允许建仓，由仓位闸门约束"})
         elif regime_key == "defense":
             checks.append({"id": "regime_gate", "label": "环境准入", "status": "warn", "detail": "防守环境新开仓需人工确认"})
         else:
