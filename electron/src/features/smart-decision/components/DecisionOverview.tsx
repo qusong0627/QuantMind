@@ -168,7 +168,7 @@ export const DecisionOverview: React.FC<DecisionOverviewProps> = ({
                     </div>
                     {planNotice && (
                         <div
-                            title={evaluation ? '当前计算未产生可执行委托，以下展示已执行决策记录，新预案生成后自动刷新' : '当前计算未产生可执行委托，新预案生成后自动刷新'}
+                            title={evaluation ? '当前计算未产生可执行委托，以下展示已执行决策，新预案生成后自动刷新' : '当前计算未产生可执行委托，新预案生成后自动刷新'}
                             className="mt-3 flex items-start gap-2 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-2 text-xs leading-4 text-slate-600"
                         >
                             <Info size={13} className="mt-0.5 shrink-0 text-slate-400" />
@@ -176,7 +176,7 @@ export const DecisionOverview: React.FC<DecisionOverviewProps> = ({
                                 <div className="font-bold text-slate-700">{planNotice}</div>
                                 <div className="mt-0.5 text-[11px] leading-4 text-slate-400">
                                     {evaluation
-                                        ? `已执行决策记录${noticeTimeText ? `（${noticeTimeText}）` : ''}，新预案生成后自动刷新`
+                                        ? `已执行决策${noticeTimeText ? `（${noticeTimeText}）` : ''}，新预案生成后自动刷新`
                                         : '新预案生成后自动刷新'}
                                 </div>
                             </div>
