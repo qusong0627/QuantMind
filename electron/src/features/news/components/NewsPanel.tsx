@@ -1060,43 +1060,67 @@ export const NewsPanel: React.FC = () => {
             return (
               <div style={rowStyle}>
                 {activeFilterCount > 0 && <Tag style={{ ...TAG_TONE_STYLES.indigo, fontSize: 11, margin: 0, borderRadius: 6 }}>已筛选</Tag>}
-                {/* 情绪计数：胶囊滑动按钮，点击筛选 / 再点取消，与分布能量条联动 */}
-                <PillSegmented
-                  alwaysColored
-                  value={hasSentimentFilter ? f.sentiment : ''}
-                  onChange={(v) => toggleSentiment(v as SentimentFilter)}
-                  options={parts.map((item) => ({ value: item.key, label: `${item.label} ${item.count}`, textColor: item.color }))}
-                />
-                {/* 情绪分布能量条：外圈加描边，色块可点击筛选 */}
-                <span style={{ flex: 1, maxWidth: 180, minWidth: 110, height: 28, boxSizing: 'border-box', display: 'inline-flex', alignItems: 'center', padding: '0 8px', border: '1px solid #e2e8f0', borderRadius: 9999, background: '#ffffff' }}>
-                  <span style={{ flex: 1, display: 'inline-flex', height: 10, borderRadius: 9999, overflow: 'hidden', background: '#e2e8f0' }}>
-                    {parts.map((item) => {
-                      const active = f.sentiment === item.key;
-                      const dim = hasSentimentFilter && !active;
-                      return (
-                        <button
-                          key={item.key}
-                          type="button"
-                          data-sentiment-bar={item.key}
-                          title={`${item.label} ${item.count} 篇${active ? '（点击取消筛选）' : '，点击筛选'}`}
-                          onClick={() => toggleSentiment(item.key)}
-                          style={{
-                            width: `${(item.count / total * 100).toFixed(2)}%`,
-                            height: '100%',
-                            background: item.barColor,
-                            border: 'none',
-                            padding: 0,
-                            margin: 0,
-                            cursor: 'pointer',
-                            opacity: dim ? 0.25 : 1,
-                            transition: 'opacity 0.15s ease',
-                          }}
-                          onMouseEnter={(e) => { e.currentTarget.style.opacity = '0.75'; }}
-                          onMouseLeave={(e) => { e.currentTarget.style.opacity = dim ? '0.25' : '1'; }}
-                        />
-                      );
-                    })}
-                  </span>
+                {/* 情绪计数：纯文字按钮（无胶囊底），点击筛选 / 再点取消，与分布能量条联动 */}
+                {parts.map((item) => {
+                  const active = f.sentiment === item.key;
+                  const dim = hasSentimentFilter && !active;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      data-sentiment={item.key}
+                      aria-pressed={active}
+                      title={active ? `取消「${item.label}」筛选` : `只看${item.label}资讯`}
+                      onClick={() => toggleSentiment(item.key)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        border: 'none',
+                        background: 'transparent',
+                        padding: '1px 2px',
+                        color: item.color,
+                        fontSize: 12,
+                        fontWeight: active ? 700 : 500,
+                        cursor: 'pointer',
+                        fontFamily: 'inherit',
+                        whiteSpace: 'nowrap',
+                        opacity: dim ? 0.55 : 1,
+                        transition: 'opacity 0.15s ease',
+                      }}
+                    >
+                      {item.label} {item.count}
+                    </button>
+                  );
+                })}
+                {/* 情绪分布能量条：无外框、更细更长，各色块可点击筛选 */}
+                <span style={{ flex: 1, minWidth: 120, display: 'inline-flex', height: 6, borderRadius: 9999, overflow: 'hidden', background: '#e2e8f0' }}>
+                  {parts.map((item) => {
+                    const active = f.sentiment === item.key;
+                    const dim = hasSentimentFilter && !active;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        data-sentiment-bar={item.key}
+                        title={`${item.label} ${item.count} 篇${active ? '（点击取消筛选）' : '，点击筛选'}`}
+                        onClick={() => toggleSentiment(item.key)}
+                        style={{
+                          width: `${(item.count / total * 100).toFixed(2)}%`,
+                          height: '100%',
+                          background: item.barColor,
+                          border: 'none',
+                          padding: 0,
+                          margin: 0,
+                          cursor: 'pointer',
+                          opacity: dim ? 0.25 : 1,
+                          transition: 'opacity 0.15s ease',
+                        }}
+                        onMouseEnter={(e) => { e.currentTarget.style.opacity = '0.75'; }}
+                        onMouseLeave={(e) => { e.currentTarget.style.opacity = dim ? '0.25' : '1'; }}
+                      />
+                    );
+                  })}
                 </span>
               </div>
             );
