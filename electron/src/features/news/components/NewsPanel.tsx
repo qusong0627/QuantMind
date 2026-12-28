@@ -771,32 +771,32 @@ export const NewsPanel: React.FC = () => {
               <Badge count={totalUnread} overflowCount={9999} style={{ backgroundColor: '#4f46e5' }} className="news-toolbar-badge" />
             </div>
             <div className="news-toolbar-actions">
-              <Tooltip title="立即刷新">
-                <Button size="small" type="primary" ghost icon={<ReloadOutlined spin={loading} />} onClick={handleRefresh}>刷新</Button>
-              </Tooltip>
-              <Tooltip title="重建标签">
-                <Button size="small" ghost danger icon={<SyncOutlined spin={rebuilding} />} loading={rebuilding} onClick={handleRebuildTags}>重建</Button>
-              </Tooltip>
-              <Tooltip title="一键重建全部">
-                <Button size="small" type="primary" danger ghost icon={<SyncOutlined spin={rebuildingAll} />} loading={rebuildingAll} onClick={handleRebuildAll}>
-                  {rebuildingAll && rebuildProgress && rebuildProgress.total > 0 ? `${rebuildProgress.processed}/${rebuildProgress.total}` : '全量'}
-                </Button>
-              </Tooltip>
-              <Tooltip title="一键清理超过 24 小时的资讯（不可恢复）">
-                <Button size="small" danger icon={<DeleteOutlined />} loading={purging} onClick={handlePurgeOld}>清理</Button>
-              </Tooltip>
-              {isAdmin && (
-                <Tooltip title="前往后台管理（RSS 源、标签词典、FinBERT）">
-                  <Button
-                    size="small"
-                    icon={<SettingOutlined />}
-                    onClick={() => navigate('/admin/news')}
-                    className="!rounded-lg !border-indigo-200 !bg-indigo-50 !text-indigo-600 hover:!bg-indigo-100"
-                  >
-                    后台
-                  </Button>
-                </Tooltip>
-              )}
+              <NewsActionSwitch
+                actions={[
+                  {
+                    key: 'refresh', title: '立即刷新', tone: 'primary', busy: loading,
+                    icon: <ReloadOutlined spin={loading} />, label: '刷新', onClick: handleRefresh,
+                  },
+                  {
+                    key: 'rebuild', title: '重建标签', tone: 'warning', busy: rebuilding,
+                    icon: <SyncOutlined spin={rebuilding} />, label: '重建', onClick: handleRebuildTags,
+                  },
+                  {
+                    key: 'rebuildAll', title: '一键重建全部', tone: 'warning', busy: rebuildingAll,
+                    icon: <SyncOutlined spin={rebuildingAll} />,
+                    label: rebuildingAll && rebuildProgress && rebuildProgress.total > 0 ? `${rebuildProgress.processed}/${rebuildProgress.total}` : '全量',
+                    onClick: handleRebuildAll,
+                  },
+                  {
+                    key: 'purge', title: '一键清理超过 24 小时的资讯（不可恢复）', tone: 'danger', busy: purging,
+                    icon: <DeleteOutlined />, label: '清理', onClick: handlePurgeOld,
+                  },
+                  ...(isAdmin ? [{
+                    key: 'admin', title: '前往后台管理（RSS 源、标签词典、FinBERT）', tone: 'indigo' as const,
+                    icon: <SettingOutlined />, label: '后台', onClick: () => navigate('/admin/news'),
+                  }] : []),
+                ]}
+              />
             </div>
           </div>
           {/* Row 2: filters — always aligned */}
@@ -892,7 +892,7 @@ export const NewsPanel: React.FC = () => {
           fontSize: 12, padding: '1px 10px', borderRadius: 12, margin: 0, lineHeight: '20px', fontWeight: active ? 600 : 400,
         });
         return (
-          <div data-testid="news-category-bar" style={{ position: 'relative', padding: '6px 116px 6px 16px', borderBottom: '1px solid rgba(226,232,240,0.8)', background: 'rgba(255,255,255,0.85)' }}>
+          <div data-testid="news-category-bar" className="news-category-bar" style={{ position: 'relative', padding: '6px 116px 6px 16px', borderBottom: '1px solid rgba(226,232,240,0.8)', background: 'rgba(255,255,255,0.85)' }}>
             {/* 词典大类 */}
             <div style={rowStyle}>
               <Text type="secondary" style={labelStyle}>分类</Text>
@@ -970,7 +970,7 @@ export const NewsPanel: React.FC = () => {
               <span style={{ width: 18, height: 18, borderRadius: '50%', border: '1px solid #cbd5e1', background: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 9, color: '#64748b', lineHeight: 1 }}>
                 {catCollapsed ? <DownOutlined /> : <UpOutlined />}
               </span>
-              <span>{catCollapsed ? `展开标签${eventTags.length ? ` (${eventTags.length})` : ''}` : '收起'}</span>
+              <span>{catCollapsed ? '展开标签' : '收起'}</span>
             </Button>
           </div>
         );
@@ -1296,6 +1296,51 @@ function highlightText(text: string, enrichment: any): React.ReactNode {
   }
   return parts;
 }
+
+// —— 顶部操作条：复用 Ant Design Segmented 滑动分段控件（与其他页面同一套系统 UI 风格） ——
+// 滑块跟随悬停项平滑滑动；执行中强制停在当前操作项上，直到操作结束
+type SlideAction = {
+  key: string;
+  label: React.ReactNode;
+  icon: React.ReactNode;
+  title: string;
+  onClick: () => void;
+  tone?: 'primary' | 'warning' | 'danger' | 'indigo';
+  busy?: boolean;
+};
+
+const NewsActionSwitch: React.FC<{ actions: SlideAction[] }> = ({ actions }) => {
+  const [hoverKey, setHoverKey] = useState<string | undefined>(actions[0]?.key);
+  const busyKey = actions.find((a) => a.busy)?.key;
+  const value = busyKey ?? hoverKey;
+  return (
+    <div className="news-action-switch">
+      <Segmented
+        size="small"
+        value={value}
+        options={actions.map((a) => ({
+          value: a.key,
+          label: (
+            <Tooltip title={a.title} mouseEnterDelay={0.3}>
+              <span
+                className="news-action-seg"
+                data-tone={a.tone ?? 'neutral'}
+                data-action={a.key}
+                data-active={value === a.key ? 'true' : 'false'}
+                onMouseEnter={() => setHoverKey(a.key)}
+                onFocus={() => setHoverKey(a.key)}
+                onClick={a.onClick}
+              >
+                <span className="news-action-seg-icon">{a.icon}</span>
+                <span className="news-action-seg-label">{a.label}</span>
+              </span>
+            </Tooltip>
+          ),
+        }))}
+      />
+    </div>
+  );
+};
 
 const FilterSelect: React.FC<{
   label: string;
