@@ -119,7 +119,7 @@ const PositionOverview: React.FC<PositionOverviewProps> = ({ holdings, summary, 
 
                 <div className="flex-1 overflow-y-auto overflow-x-auto custom-scrollbar pb-2">
                     {currentHoldings.length > 0 ? (
-                        <table className={`w-full table-fixed ${compact ? 'min-w-[520px]' : 'min-w-[700px] [&_td]:!py-[8px] [&_th]:!py-[8.5px]'}`}>
+                        <table className={`w-full table-fixed ${compact ? 'min-w-[520px]' : 'min-w-[700px] [&_td]:!py-[8px] [&_th]:!py-[8.5px] [&_th]:!border-r [&_th]:!border-slate-200 [&_td]:!border-r [&_td]:!border-slate-100 [&_th:last-child]:!border-r-0 [&_td:last-child]:!border-r-0'}`}>
                             <thead className="sticky top-0 bg-slate-100 border-b border-slate-200">
                                 <tr>
                                     {compact ? (
