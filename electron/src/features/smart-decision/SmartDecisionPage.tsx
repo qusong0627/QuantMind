@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import './smart-decision.css';
-import { AlertTriangle, ClipboardList, LineChart, RefreshCw, ScrollText, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Bot, ClipboardList, LineChart, RefreshCw, ScrollText, ShieldCheck } from 'lucide-react';
 import { Modal, Select, message } from 'antd';
 import type {
     ManualExecutionPreview,
     SmartDecisionAlert,
     SmartDecisionConfigResponse,
+    SmartDecisionRobotOverview,
     SmartDecisionStatus,
 } from '../../services/realTradingService';
 import { realTradingService } from '../../services/realTradingService';
@@ -61,6 +62,7 @@ import { MarketEnvironment } from './components/MarketEnvironment';
 import { DecisionBoard, type StatusFilter } from './components/DecisionBoard';
 import { GatesPanel, type GateFilter } from './components/GatesPanel';
 import { JournalPanel, type JournalFilter } from './components/JournalPanel';
+import RobotPanel from './components/RobotPanel';
 import { AlertsModal } from './components/AlertsModal';
 import { ConfigModal, RecordsModal, SubmitModal } from './components/ExecutionModals';
 import { CARD, type SelectOption } from './components/ui';
@@ -168,7 +170,11 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
     const [refreshTick, setRefreshTick] = useState(0);
     const [planTick, setPlanTick] = useState(0);
     const [accountTick, setAccountTick] = useState(0);
-    const [tab, setTab] = useState<'orders' | 'gates' | 'market' | 'journal'>('orders');
+    const [tab, setTab] = useState<'orders' | 'gates' | 'market' | 'journal' | 'robot'>('orders');
+    const [robot, setRobot] = useState<SmartDecisionRobotOverview | null>(null);
+    const [robotLoading, setRobotLoading] = useState(false);
+    const [robotError, setRobotError] = useState<string | null>(null);
+    const [robotTick, setRobotTick] = useState(0);
     const [orderFilter, setOrderFilter] = useState<StatusFilter>('all');
     const [gateFilter, setGateFilter] = useState<GateFilter>('all');
     const [journalFilter, setJournalFilter] = useState<JournalFilter>('all');
@@ -1109,6 +1115,33 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
         }
     };
 
+    useEffect(() => {
+        if (!isActive || tab !== 'robot') return;
+        let cancelled = false;
+        setRobotLoading(true);
+        realTradingService
+            .getSmartDecisionRobot()
+            .then((res) => {
+                if (cancelled) return;
+                setRobot(res);
+                setRobotError(null);
+            })
+            .catch((error) => {
+                if (cancelled) return;
+                setRobotError(extractError(error, '读取机器人状态失败'));
+            })
+            .finally(() => {
+                if (!cancelled) setRobotLoading(false);
+            });
+        return () => { cancelled = true; };
+    }, [isActive, tab, robotTick, refreshTick]);
+
+    useEffect(() => {
+        if (!isActive || tab !== 'robot') return;
+        const timer = window.setInterval(() => setRobotTick((value) => value + 1), 15000);
+        return () => window.clearInterval(timer);
+    }, [isActive, tab]);
+
     const openAlerts = () => {
         setAlertsOpen(true);
         void loadAlerts(true);
@@ -1119,6 +1152,7 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
         { key: 'gates' as const, label: '计划闸门', icon: ShieldCheck },
         { key: 'market' as const, label: '市场环境', icon: LineChart },
         { key: 'journal' as const, label: '决策日志', icon: ScrollText },
+        { key: 'robot' as const, label: '机器人', icon: Bot },
     ];
 
     const orderFilters: Array<{ key: StatusFilter; label: string }> = [
@@ -1324,6 +1358,14 @@ const SmartDecisionPage: React.FC<SmartDecisionPageProps> = ({ currentMarket, us
                                 onEndChange={setJournalEnd}
                                 onLoadMore={() => { void handleLoadMoreJournal(); }}
                                 onExport={() => { void handleExportJournal(); }}
+                            />
+                        )}
+                        {tab === 'robot' && (
+                            <RobotPanel
+                                data={robot}
+                                loading={robotLoading}
+                                error={robotError}
+                                onRefresh={() => setRobotTick((value) => value + 1)}
                             />
                         )}
                     </div>

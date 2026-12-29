@@ -90,6 +90,18 @@ class SmartDecisionService:
         if patch is None:
             current = await self.get_config(tenant_id=tenant_id, user_id=user_id)
             patch = current["config"]
+        else:
+            # normalize_config 只保留白名单字段；保存前端配置时不能把机器人专属配置抹掉
+            stored = await smart_decision_persistence.get_config(
+                tenant_id=tenant_id, user_id=user_id
+            ) or {}
+            stored_cfg = stored.get("config") or {}
+            raw_in = dict(config or {})
+            for key in ("robot", "robot_enabled"):
+                if key in raw_in and raw_in[key] is not None:
+                    patch[key] = raw_in[key]
+                elif key in stored_cfg:
+                    patch[key] = stored_cfg[key]
         saved = await smart_decision_persistence.save_config(
             tenant_id=tenant_id,
             user_id=user_id,

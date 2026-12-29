@@ -1040,6 +1040,49 @@ class SmartDecisionPersistence:
             )
         return [dict(r) for r in rows]
 
+    async def list_robot_tasks(
+        self, *, tenant_id: str, user_id: str, limit: int = 10
+    ) -> list[dict[str, Any]]:
+        """最近机器人自动任务（task_source='smart_decision_robot'）。"""
+        async with get_session(read_only=True) as session:
+            rows = (
+                (
+                    await session.execute(
+                        text(
+                            """
+                            SELECT task_id, status, error_message,
+                                   order_count, success_count, failed_count,
+                                   request_json->'robot_meta'->>'purpose' AS purpose,
+                                   request_json->'execution_plan'->'summary' AS summary,
+                                   created_at, updated_at
+                            FROM trade_manual_execution_tasks
+                            WHERE tenant_id = :tenant_id AND user_id = :user_id
+                              AND task_source = 'smart_decision_robot'
+                            ORDER BY created_at DESC
+                            LIMIT :limit
+                            """
+                        ),
+                        {
+                            "tenant_id": tenant_id,
+                            "user_id": user_id,
+                            "limit": max(1, min(50, int(limit))),
+                        },
+                    )
+                )
+                .mappings()
+                .all()
+            )
+        out: list[dict[str, Any]] = []
+        for r in rows:
+            item = dict(r)
+            item["summary"] = self._parse_json(item.get("summary")) or {}
+            if item.get("created_at") is not None and hasattr(item["created_at"], "isoformat"):
+                item["created_at"] = item["created_at"].isoformat()
+            if item.get("updated_at") is not None and hasattr(item["updated_at"], "isoformat"):
+                item["updated_at"] = item["updated_at"].isoformat()
+            out.append(item)
+        return out
+
     async def add_robot_intents(
         self,
         *,

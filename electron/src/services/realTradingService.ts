@@ -321,6 +321,106 @@ export interface SmartDecisionConfigResponse {
     updated_at?: string | null;
 }
 
+export interface SmartDecisionRobotHolding {
+    symbol: string;
+    name: string;
+    rank?: number | null;
+    score?: number | null;
+    target_amount: number;
+    current_value: number;
+    current_volume: number;
+    available_volume: number;
+    weight_pct: number;
+    drift_pct?: number | null;
+    opened?: string | null;
+    held_days: number;
+    expired: boolean;
+    is_new: boolean;
+}
+
+export interface SmartDecisionRobotIntent {
+    id: string;
+    purpose: string;
+    side: string;
+    symbol: string;
+    quantity: number;
+    price: number;
+    notional: number;
+    status: string;
+    task_status?: string | null;
+    task_id?: string | null;
+    created_at?: string | null;
+}
+
+export interface SmartDecisionRobotTask {
+    task_id: string;
+    status: string;
+    error_message?: string | null;
+    order_count?: number | null;
+    success_count?: number | null;
+    failed_count?: number | null;
+    purpose?: string | null;
+    created_at?: string | null;
+    updated_at?: string | null;
+}
+
+export interface SmartDecisionRobotOverview {
+    enabled: boolean;
+    auto_enabled: boolean;
+    window_open: boolean;
+    server_time: string;
+    trade_date: string;
+    policy: {
+        policy_version: number;
+        mode: string;
+        target_positions: number;
+        daily_new_entries: number;
+        hold_days: number;
+        risk_degree: number;
+        weight_by_score: boolean;
+        trend_bonus: number;
+        max_single_weight: number;
+        intraday_band: number;
+        intraday_min_notional: number;
+        intraday_cooldown_seconds: number;
+        intraday_max_per_symbol: number;
+        min_order_value: number;
+        dd_trigger: number;
+        dd_cut: number;
+        dd_stop: number;
+        dd_stop_cut: number;
+        exclude_st: boolean;
+    };
+    target: {
+        trade_date: string;
+        is_today: boolean;
+        model_id: string;
+        run_id: string;
+        strategy_id: string;
+        regime: string;
+        target_exposure: number;
+        target_amount_per_slot: number;
+        count: number;
+        holdings: SmartDecisionRobotHolding[];
+        updated_at?: string | null;
+    } | null;
+    account: {
+        total_asset: number;
+        cash: number;
+        market_value: number;
+        position_count: number;
+        exposure: number;
+    };
+    drawdown: {
+        ratio: number;
+        tier: 'normal' | 'cut' | 'stop' | string;
+        label: string;
+        target_exposure: number;
+    };
+    intents: SmartDecisionRobotIntent[];
+    tasks: SmartDecisionRobotTask[];
+}
+
 export interface SmartDecisionAlert {
     id: string;
     category: string;
@@ -913,6 +1013,13 @@ export const realTradingService = {
         return await requestRealTradingWithFallback<SmartDecisionStatus>({
             method: 'get',
             url: '/smart-decision/status',
+        });
+    },
+
+    getSmartDecisionRobot: async (): Promise<SmartDecisionRobotOverview> => {
+        return await requestRealTradingWithFallback<SmartDecisionRobotOverview>({
+            method: 'get',
+            url: '/smart-decision/robot',
         });
     },
 

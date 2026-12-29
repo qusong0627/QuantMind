@@ -5,7 +5,7 @@ import hashlib
 import json
 import logging
 import math
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import text
@@ -57,6 +57,23 @@ DEFAULT_POLICY: dict[str, Any] = {
 
 def _now() -> datetime:
     return datetime.now(engine.CN_TZ)
+
+
+def _local_ts(value: Any) -> str | None:
+    """数据库时间统一转北京时间字符串（naive 视为 UTC）。"""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        dt = value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+        return dt.astimezone(engine.CN_TZ).strftime("%Y-%m-%d %H:%M:%S")
+    text = str(value)
+    try:
+        dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(engine.CN_TZ).strftime("%Y-%m-%d %H:%M:%S")
+    except Exception:  # noqa: BLE001
+        return text
 
 
 def _f(value: Any, default: float = 0.0) -> float:
@@ -291,6 +308,29 @@ async def _has_active_robot_task(tenant_id: str, user_id: str) -> bool:
         return row is not None
     except Exception as exc:  # noqa: BLE001
         logger.debug("robot active task check failed: %s", exc)
+        return False
+
+
+async def _has_pending_simulation_orders(tenant_id: str, user_id: str) -> bool:
+    """存在待成交的模拟委托（午休/挂单等待成交）时不再重复提交。"""
+    try:
+        async with get_session(read_only=True) as session:
+            row = (
+                await session.execute(
+                    text(
+                        """
+                        SELECT 1 FROM simulation_orders
+                        WHERE tenant_id = :tenant_id AND user_id = :user_id
+                          AND status = 'pending'
+                        LIMIT 1
+                        """
+                    ),
+                    {"tenant_id": tenant_id, "user_id": str(user_id)},
+                )
+            ).first()
+        return row is not None
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("pending simulation order check failed: %s", exc)
         return False
 
 
@@ -1003,6 +1043,10 @@ class SmartDecisionRobot:
             action["action"] = "waiting_task"
             action["headline"] = "上一笔自动任务仍在执行，等待完成"
             return action
+        if await _has_pending_simulation_orders(tenant_id, user_id):
+            action["action"] = "waiting_order"
+            action["headline"] = "存在待成交的模拟委托，等待成交后再评估"
+            return action
 
         resolved = await smart_decision_service._resolve_binding(
             tenant_id=tenant_id, user_id=user_id, binding=binding
@@ -1112,6 +1156,14 @@ class SmartDecisionRobot:
                 for i in intent_rows
             )
         )
+        flat_account = not any(_f(p.get("volume"), 0) > 0 for p in positions.values())
+        account_reset = bool(
+            daily_ok and flat_account and saved and saved.get("holdings_json")
+        )
+        if account_reset:
+            # 目标还在但账户持仓被清空（重置模拟盘）：当日重新走一次建仓，幂等键带分钟戳
+            daily_ok = False
+            action["account_reset"] = True
         prev_saved = saved
         if not prev_saved:
             prev_saved = await smart_decision_persistence.get_latest_robot_target(
@@ -1212,6 +1264,9 @@ class SmartDecisionRobot:
                     now=moment,
                     existing_intents=intent_rows,
                     action=action,
+                    idem_suffix=(
+                        f":reset{moment.strftime('%Y%m%d%H%M')}" if account_reset else ""
+                    ),
                 )
             if rebuilt:
                 if not daily_marked:
@@ -1288,6 +1343,203 @@ class SmartDecisionRobot:
         )
         return action
 
+    async def overview(
+        self,
+        *,
+        tenant_id: str,
+        user_id: str,
+        now: datetime | None = None,
+    ) -> dict[str, Any]:
+        """决策中心「机器人」面板：目标组合、当前仓位、回撤档位、今日意图与最近任务。"""
+        from .manual_execution_service import (
+            _normalize_positions,
+            manual_execution_service,
+        )
+
+        moment = now or _now()
+        today = moment.date().isoformat()
+
+        stored = await smart_decision_persistence.get_config(
+            tenant_id=tenant_id, user_id=user_id
+        ) or {}
+        stored_config = stored.get("config") or {}
+        cfg = engine.normalize_config(stored_config)
+        robot_enabled = bool(stored_config.get("robot_enabled", True))
+        policy = normalize_policy(stored_config, {}, cfg)
+
+        target = await smart_decision_persistence.get_robot_target(
+            tenant_id=tenant_id, user_id=user_id, trade_date=today
+        )
+        target_is_today = target is not None
+        if not target:
+            target = await smart_decision_persistence.get_latest_robot_target(
+                tenant_id=tenant_id, user_id=user_id
+            )
+        target_policy = (target or {}).get("policy_json") or {}
+        if target_policy:
+            merged = dict(policy)
+            merged.update({k: v for k, v in target_policy.items() if v is not None})
+            policy = merged
+
+        account = None
+        try:
+            account = await manual_execution_service._load_simulation_account_snapshot(
+                tenant_id=tenant_id, user_id=user_id
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("robot overview account failed: %s", exc)
+        account = account or {}
+        positions = _normalize_positions(account.get("positions"))
+        total_asset = _f(account.get("total_asset"), 0.0)
+        cash = _f(account.get("available_cash") or account.get("cash"), 0.0)
+        market_value = _f(account.get("market_value"), 0.0)
+        if market_value <= 0:
+            market_value = sum(_f(p.get("market_value"), 0.0) for p in positions.values())
+        exposure_now = (market_value / total_asset) if total_asset > 0 else 0.0
+
+        drawdown = await _load_account_drawdown(tenant_id, user_id, total_asset)
+        dd_trigger = _f(policy.get("dd_trigger"), 0.12)
+        dd_stop = _f(policy.get("dd_stop"), 0.18)
+        if drawdown >= dd_stop:
+            dd_tier, dd_label = "stop", f"回撤≥{dd_stop * 100:.0f}% 降档至 {_f(policy.get('dd_stop_cut'), 0.4) * 100:.0f}%"
+        elif drawdown >= dd_trigger:
+            dd_tier, dd_label = "cut", f"回撤≥{dd_trigger * 100:.0f}% 降档至 {_f(policy.get('dd_cut'), 0.7) * 100:.0f}%"
+        else:
+            dd_tier, dd_label = "normal", "正常档（满仓）"
+        target_exposure = exposure_for_drawdown(policy, drawdown)
+
+        open_dates = await _load_open_dates(tenant_id, user_id)
+        hold_days = _i(policy.get("hold_days"), 5)
+        holdings_out: list[dict[str, Any]] = []
+        for item in list((target or {}).get("holdings_json") or []):
+            sym = _sym(item.get("symbol"))
+            pos = positions.get(sym) or {}
+            current_value = _f(pos.get("market_value"), 0.0)
+            target_amount = _f(item.get("target_amount"), 0.0)
+            opened = open_dates.get(sym) or item.get("opened")
+            held_days = engine.weekdays_between(opened, today) if opened else 0
+            drift = (current_value / target_amount - 1.0) if target_amount > 0 else None
+            holdings_out.append(
+                {
+                    "symbol": sym,
+                    "name": item.get("name") or pos.get("name") or "",
+                    "rank": item.get("rank"),
+                    "score": item.get("score"),
+                    "target_amount": round(target_amount, 2),
+                    "current_value": round(current_value, 2),
+                    "current_volume": _i(pos.get("volume"), 0),
+                    "available_volume": _i(pos.get("available_volume"), 0),
+                    "weight_pct": round(current_value / total_asset * 100, 2) if total_asset > 0 else 0.0,
+                    "drift_pct": round(drift * 100, 2) if drift is not None else None,
+                    "opened": opened,
+                    "held_days": held_days,
+                    "expired": bool(opened) and held_days >= hold_days,
+                    "is_new": bool(item.get("is_new")),
+                }
+            )
+        holdings_out.sort(key=lambda x: (_i(x.get("rank"), 9999), x["symbol"]))
+
+        intents: list[dict[str, Any]] = []
+        try:
+            for row in await smart_decision_persistence.list_robot_intents(
+                tenant_id=tenant_id, user_id=user_id, trade_date=today
+            ):
+                created = row.get("created_at")
+                intents.append(
+                    {
+                        "id": row.get("id"),
+                        "purpose": row.get("purpose"),
+                        "side": row.get("side"),
+                        "symbol": row.get("symbol"),
+                        "quantity": _i(row.get("quantity"), 0),
+                        "price": _f(row.get("price"), 0.0),
+                        "notional": _f(row.get("notional"), 0.0),
+                        "status": row.get("status"),
+                        "task_status": row.get("task_status") or row.get("status"),
+                        "task_id": row.get("task_id"),
+                        "created_at": _local_ts(created),
+                    }
+                )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("robot overview intents failed: %s", exc)
+
+        tasks: list[dict[str, Any]] = []
+        try:
+            tasks = await smart_decision_persistence.list_robot_tasks(
+                tenant_id=tenant_id, user_id=user_id, limit=10
+            )
+            for t in tasks:
+                t["created_at"] = _local_ts(t.get("created_at"))
+                t["updated_at"] = _local_ts(t.get("updated_at"))
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("robot overview tasks failed: %s", exc)
+
+        policy_out = {
+            "policy_version": _i(policy.get("policy_version"), 1),
+            "mode": str(policy.get("mode") or "strategy"),
+            "target_positions": _i(policy.get("target_positions"), 20),
+            "daily_new_entries": _i(policy.get("daily_new_entries"), 4),
+            "hold_days": hold_days,
+            "risk_degree": _f(policy.get("risk_degree"), 1.0),
+            "weight_by_score": bool(policy.get("weight_by_score", True)),
+            "trend_bonus": _f(policy.get("trend_bonus"), 0.0),
+            "max_single_weight": _f(policy.get("max_single_weight"), 0.15),
+            "intraday_band": _f(policy.get("intraday_band"), 0.2),
+            "intraday_min_notional": _f(policy.get("intraday_min_notional"), 2000.0),
+            "intraday_cooldown_seconds": _i(policy.get("intraday_cooldown_seconds"), 600),
+            "intraday_max_per_symbol": _i(policy.get("intraday_max_per_symbol"), 2),
+            "min_order_value": _f(policy.get("min_order_value"), 1000.0),
+            "dd_trigger": dd_trigger,
+            "dd_cut": _f(policy.get("dd_cut"), 0.7),
+            "dd_stop": dd_stop,
+            "dd_stop_cut": _f(policy.get("dd_stop_cut"), 0.4),
+            "exclude_st": bool(policy.get("exclude_st", True)),
+        }
+
+        target_out = None
+        if target:
+            target_out = {
+                "trade_date": str(target.get("trade_date"))[:10],
+                "is_today": target_is_today,
+                "model_id": target.get("model_id") or "",
+                "run_id": target.get("run_id") or "",
+                "strategy_id": str(target.get("strategy_id") or ""),
+                "regime": target.get("regime") or "",
+                "target_exposure": _f(target.get("target_exposure"), target_exposure),
+                "target_amount_per_slot": _f(
+                    target.get("target_amount_per_slot"),
+                    (total_asset * target_exposure / max(1, _i(policy.get("target_positions"), 20))),
+                ),
+                "count": len(holdings_out),
+                "holdings": holdings_out,
+                "updated_at": _local_ts(target.get("updated_at")),
+            }
+
+        return {
+            "enabled": robot_enabled,
+            "auto_enabled": bool(cfg.get("auto_enabled", False)),
+            "window_open": engine.execution_window_open(moment),
+            "server_time": moment.isoformat(),
+            "trade_date": today,
+            "policy": policy_out,
+            "target": target_out,
+            "account": {
+                "total_asset": round(total_asset, 2),
+                "cash": round(cash, 2),
+                "market_value": round(market_value, 2),
+                "position_count": len(positions),
+                "exposure": round(exposure_now, 6),
+            },
+            "drawdown": {
+                "ratio": round(drawdown, 6),
+                "tier": dd_tier,
+                "label": dd_label,
+                "target_exposure": round(target_exposure, 6),
+            },
+            "intents": intents,
+            "tasks": tasks,
+        }
+
     async def _submit(
         self,
         *,
@@ -1309,6 +1561,7 @@ class SmartDecisionRobot:
         now: datetime,
         existing_intents: list[dict[str, Any]],
         action: dict[str, Any],
+        idem_suffix: str = "",
     ) -> dict[str, Any]:
         orders = list(plan.get("sell_orders") or []) + list(plan.get("buy_orders") or [])
         purpose_tag = "daily_rebalance" if purpose == "daily_rebalance" else "intraday"
@@ -1347,7 +1600,7 @@ class SmartDecisionRobot:
                 note=f"智能决策机器人（{'每日调仓' if purpose == 'daily_rebalance' else '盘中控仓'}）",
                 task_source=ROBOT_TASK_SOURCE,
                 trigger_mode=ROBOT_TRIGGER_MODE,
-                idempotency_key=f"robot:{purpose_tag}:{trade_date}:{preview_hash[:16]}",
+                idempotency_key=f"robot:{purpose_tag}:{trade_date}:{preview_hash[:16]}{idem_suffix}",
             )
             task_id = str(response.get("task_id") or "")
             await smart_decision_persistence.add_robot_intents(

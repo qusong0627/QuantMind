@@ -146,6 +146,21 @@ async def get_smart_decision_status(auth: AuthContext = Depends(get_auth_context
     )
 
 
+@router.get("/robot")
+async def get_smart_decision_robot_overview(auth: AuthContext = Depends(get_auth_context)):
+    """决策中心「机器人」面板：目标组合、当前仓位、回撤档位、今日意图与最近任务。"""
+    from backend.services.live_trading.services.smart_decision_robot import (
+        smart_decision_robot,
+    )
+
+    try:
+        return await smart_decision_robot.overview(
+            tenant_id=auth.tenant_id, user_id=auth.user_id
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"机器人状态读取失败: {exc}") from exc
+
+
 @router.get("/last-plan")
 async def get_smart_decision_last_plan(auth: AuthContext = Depends(get_auth_context)):
     """最近一次成功生成的决策评估快照；当前计算无可执行调仓时前端用于回显上一次决策记录。"""
