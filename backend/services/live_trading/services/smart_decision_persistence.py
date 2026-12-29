@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import text
@@ -12,6 +12,14 @@ from backend.shared.database_manager_v2 import get_session
 logger = logging.getLogger(__name__)
 
 _CN_TZ = timezone(timedelta(hours=8))
+
+
+def _to_date(value: Any) -> date:
+    if isinstance(value, date) and not isinstance(value, datetime):
+        return value
+    if isinstance(value, datetime):
+        return value.date()
+    return date.fromisoformat(str(value or "")[:10])
 
 ALERT_CATEGORIES = {"task_failed", "risk_blocked", "gate_blocked", "data_stale", "auto_failed", "system"}
 
@@ -98,6 +106,48 @@ class SmartDecisionPersistence:
               snapshot_json JSONB NOT NULL DEFAULT '{}'::jsonb,
               PRIMARY KEY (tenant_id, user_id)
             );
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS trade_smart_decision_robot_targets (
+              tenant_id TEXT NOT NULL DEFAULT 'default',
+              user_id TEXT NOT NULL,
+              trade_date DATE NOT NULL,
+              model_id TEXT NOT NULL DEFAULT '',
+              run_id TEXT NOT NULL DEFAULT '',
+              strategy_id TEXT NOT NULL DEFAULT '',
+              regime TEXT NOT NULL DEFAULT '',
+              target_exposure DOUBLE PRECISION NOT NULL DEFAULT 0,
+              policy_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+              holdings_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+              created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+              updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+              PRIMARY KEY (tenant_id, user_id, trade_date)
+            );
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS trade_smart_decision_robot_intents (
+              id TEXT NOT NULL,
+              tenant_id TEXT NOT NULL DEFAULT 'default',
+              user_id TEXT NOT NULL,
+              trade_date DATE NOT NULL,
+              purpose TEXT NOT NULL DEFAULT 'daily_rebalance',
+              symbol TEXT NOT NULL,
+              side TEXT NOT NULL,
+              quantity INTEGER NOT NULL DEFAULT 0,
+              price DOUBLE PRECISION NOT NULL DEFAULT 0,
+              notional DOUBLE PRECISION NOT NULL DEFAULT 0,
+              dedup_key TEXT NOT NULL,
+              task_id TEXT,
+              status TEXT NOT NULL DEFAULT 'submitted',
+              note TEXT,
+              created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+              PRIMARY KEY (tenant_id, user_id, id),
+              UNIQUE (tenant_id, user_id, dedup_key)
+            );
+            """,
+            """
+            CREATE INDEX IF NOT EXISTS idx_trade_smart_decision_robot_intents_day
+              ON trade_smart_decision_robot_intents(tenant_id, user_id, trade_date, created_at);
             """,
         ]
         async with get_session() as session:
@@ -840,6 +890,175 @@ class SmartDecisionPersistence:
             )
             await session.commit()
             return int(result.rowcount or 0)
+
+
+    # ── 机器人：目标持仓与意图台账 ─────────────────────────────────
+
+    async def get_robot_target(
+        self, *, tenant_id: str, user_id: str, trade_date: str
+    ) -> dict[str, Any] | None:
+        async with get_session(read_only=True) as session:
+            row = (
+                (
+                    await session.execute(
+                        text(
+                            """
+                            SELECT * FROM trade_smart_decision_robot_targets
+                            WHERE tenant_id = :tenant_id AND user_id = :user_id
+                              AND trade_date = CAST(:trade_date AS DATE)
+                            """
+                        ),
+                        {
+                            "tenant_id": tenant_id,
+                            "user_id": user_id,
+                            "trade_date": _to_date(trade_date),
+                        },
+                    )
+                )
+                .mappings()
+                .first()
+            )
+        if not row:
+            return None
+        data = dict(row)
+        data["policy_json"] = self._parse_json(data.get("policy_json"))
+        data["holdings_json"] = self._parse_json(data.get("holdings_json"))
+        return data
+
+    async def save_robot_target(
+        self,
+        *,
+        tenant_id: str,
+        user_id: str,
+        trade_date: str,
+        model_id: str,
+        run_id: str,
+        strategy_id: str,
+        regime: str,
+        target_exposure: float,
+        policy: dict[str, Any],
+        holdings: list[dict[str, Any]],
+    ) -> None:
+        async with get_session() as session:
+            await session.execute(
+                text(
+                    """
+                    INSERT INTO trade_smart_decision_robot_targets (
+                        tenant_id, user_id, trade_date, model_id, run_id, strategy_id,
+                        regime, target_exposure, policy_json, holdings_json, updated_at
+                    ) VALUES (
+                        :tenant_id, :user_id, CAST(:trade_date AS DATE), :model_id, :run_id, :strategy_id,
+                        :regime, :target_exposure, CAST(:policy AS JSONB), CAST(:holdings AS JSONB), NOW()
+                    )
+                    ON CONFLICT (tenant_id, user_id, trade_date) DO UPDATE SET
+                        model_id = EXCLUDED.model_id,
+                        run_id = EXCLUDED.run_id,
+                        strategy_id = EXCLUDED.strategy_id,
+                        regime = EXCLUDED.regime,
+                        target_exposure = EXCLUDED.target_exposure,
+                        policy_json = EXCLUDED.policy_json,
+                        holdings_json = EXCLUDED.holdings_json,
+                        updated_at = NOW()
+                    """
+                ),
+                {
+                    "tenant_id": tenant_id,
+                    "user_id": user_id,
+                    "trade_date": _to_date(trade_date),
+                    "model_id": model_id,
+                    "run_id": run_id,
+                    "strategy_id": strategy_id,
+                    "regime": regime,
+                    "target_exposure": float(target_exposure or 0.0),
+                    "policy": json.dumps(policy or {}, ensure_ascii=False),
+                    "holdings": json.dumps(holdings or [], ensure_ascii=False),
+                },
+            )
+            await session.commit()
+
+    async def list_robot_intents(
+        self, *, tenant_id: str, user_id: str, trade_date: str
+    ) -> list[dict[str, Any]]:
+        async with get_session(read_only=True) as session:
+            rows = (
+                (
+                    await session.execute(
+                        text(
+                            """
+                            SELECT i.*, t.status AS task_status
+                            FROM trade_smart_decision_robot_intents i
+                            LEFT JOIN trade_manual_execution_tasks t
+                              ON t.task_id = i.task_id
+                            WHERE i.tenant_id = :tenant_id AND i.user_id = :user_id
+                              AND i.trade_date = CAST(:trade_date AS DATE)
+                            ORDER BY i.created_at ASC
+                            """
+                        ),
+                        {
+                            "tenant_id": tenant_id,
+                            "user_id": user_id,
+                            "trade_date": _to_date(trade_date),
+                        },
+                    )
+                )
+                .mappings()
+                .all()
+            )
+        return [dict(r) for r in rows]
+
+    async def add_robot_intents(
+        self,
+        *,
+        tenant_id: str,
+        user_id: str,
+        trade_date: str,
+        purpose: str,
+        orders: list[dict[str, Any]],
+        task_id: str,
+        note: str = "",
+    ) -> int:
+        inserted = 0
+        async with get_session() as session:
+            for order in orders or []:
+                dedup_key = str(order.get("dedup_key") or "").strip()
+                if not dedup_key:
+                    continue
+                result = await session.execute(
+                    text(
+                        """
+                        INSERT INTO trade_smart_decision_robot_intents (
+                            id, tenant_id, user_id, trade_date, purpose, symbol, side,
+                            quantity, price, notional, dedup_key, task_id, status, note
+                        ) VALUES (
+                            :id, :tenant_id, :user_id, CAST(:trade_date AS DATE), :purpose, :symbol, :side,
+                            :quantity, :price, :notional, :dedup_key, :task_id, 'submitted', :note
+                        )
+                        ON CONFLICT (tenant_id, user_id, dedup_key) DO NOTHING
+                        """
+                    ),
+                    {
+                        "id": f"rint_{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S%f')}_{symbol_safe(order.get('symbol'))}",
+                        "tenant_id": tenant_id,
+                        "user_id": user_id,
+                        "trade_date": _to_date(trade_date),
+                        "purpose": purpose,
+                        "symbol": str(order.get("symbol") or "").strip().upper(),
+                        "side": str(order.get("side") or "").strip().upper(),
+                        "quantity": int(order.get("quantity") or 0),
+                        "price": float(order.get("price") or 0.0),
+                        "notional": float(order.get("estimated_notional") or 0.0),
+                        "dedup_key": dedup_key,
+                        "task_id": task_id,
+                        "note": (note or "")[:300],
+                    },
+                )
+                inserted += int(result.rowcount or 0)
+            await session.commit()
+        return inserted
+
+
+def symbol_safe(value: Any) -> str:
+    return "".join(ch for ch in str(value or "").upper() if ch.isalnum())[:16] or "X"
 
 
 smart_decision_persistence = SmartDecisionPersistence()

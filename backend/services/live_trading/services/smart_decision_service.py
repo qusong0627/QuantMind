@@ -850,6 +850,20 @@ class SmartDecisionService:
     ) -> dict[str, Any]:
         cfg = engine.normalize_config(stored_config)
         window_open = force_window or engine.execution_window_open(now)
+        # 机器人闭环：目标组合（每日）+ 差量调仓 + 盘中控仓/加仓。
+        # 可通过配置 robot_enabled=false 退回旧的"单次 ExECUTE 预案"模式。
+        if bool(stored_config.get("robot_enabled", True)) and not force_window:
+            from backend.services.live_trading.services.smart_decision_robot import (
+                smart_decision_robot,
+            )
+
+            return await smart_decision_robot.process_user(
+                tenant_id=tenant_id,
+                user_id=user_id,
+                stored_config=stored_config,
+                binding=binding,
+                now=now,
+            )
         action: dict[str, Any] = {
             "tenant_id": tenant_id,
             "user_id": user_id,

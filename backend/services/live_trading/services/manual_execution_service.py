@@ -394,10 +394,7 @@ def _rebuild_buy_orders_with_budget(
         normalized_rows.append(dict(row, symbol=symbol))
 
     recalculated: list[dict[str, Any]] = []
-    for index, row in enumerate(normalized_rows):
-        slots = max(1, len(normalized_rows) - index)
-        per_slot_budget = remaining_budget / slots
-
+    for row in normalized_rows:
         symbol = row["symbol"]
         reference_price = _to_float(
             row.get("reference_price") or row.get("price"),
@@ -417,7 +414,17 @@ def _rebuild_buy_orders_with_budget(
             continue
 
         lot_size = _resolve_board_lot_size(symbol)
-        quantity = _floor_board_lot(per_slot_budget / reference_price, lot_size)
+        # 以计划金额为上限：卖出回款到账后可用现金可能变多，但不得放大原计划买单，
+        # 否则机器人/预案的目标金额约束会被"按剩余现金均分"覆盖（历史上曾把
+        # 20% 目标仓位的一次买入放大到 96%）。资金不足时只按剩余现金向下缩量。
+        planned_notional = _to_float(row.get("estimated_notional"), 0.0)
+        if planned_notional <= 0:
+            planned_qty = _to_int(row.get("quantity"), 0)
+            planned_notional = round(planned_qty * reference_price, 2)
+        allow = remaining_budget if planned_notional <= 0 else min(remaining_budget, planned_notional)
+        quantity = _floor_board_lot(allow / reference_price, lot_size)
+        while quantity > 0 and quantity * reference_price > allow + 0.01:
+            quantity -= lot_size
         if quantity <= 0:
             skipped_items.append(
                 {
@@ -2782,6 +2789,129 @@ class ManualExecutionService:
             "status": "queued",
             "task": task,
             "preview_summary": preview_summary,
+        }
+
+    async def submit_robot_plan(
+        self,
+        *,
+        tenant_id: str,
+        user_id: str,
+        model_id: str,
+        run_id: str,
+        strategy_id: str,
+        trading_mode: Any,
+        sell_orders: list[dict[str, Any]],
+        buy_orders: list[dict[str, Any]],
+        skipped_items: list[dict[str, Any]] | None = None,
+        plan_meta: dict[str, Any] | None = None,
+        note: str | None = None,
+        task_source: str = "smart_decision_robot",
+        trigger_mode: str = "auto",
+        idempotency_key: str | None = None,
+    ) -> dict[str, Any]:
+        """提交机器人生成的执行计划（服务端已按目标组合与风控约束算好持仓差量）。
+
+        与 ``submit_execution_plan`` 的差别：不再按推理 top-K 重算预案，
+        直接落库给定的 sell_orders/buy_orders，保留幂等键去重与任务执行链路。
+        """
+        idem_key = str(idempotency_key or "").strip() or None
+        if idem_key:
+            existing = await manual_execution_persistence.get_task_by_idempotency_key(
+                tenant_id=tenant_id, user_id=user_id, idempotency_key=idem_key
+            )
+            if existing:
+                existing_status = str(existing.get("status") or "")
+                if existing_status not in {"failed", "cancelled"}:
+                    existing_plan = (existing.get("request_json") or {}).get("execution_plan") or {}
+                    return {
+                        "task_id": existing.get("task_id"),
+                        "status": existing_status or "queued",
+                        "task": existing,
+                        "preview_summary": existing_plan.get("summary") or {},
+                        "deduped": True,
+                    }
+                idem_key = f"{idem_key}:{uuid4().hex[:6]}"
+
+        prepared = await self.prepare_manual_execution(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            run_id=run_id,
+            strategy_id=strategy_id,
+            model_id=model_id,
+            trading_mode=trading_mode,
+            note=note,
+        )
+        meta = dict(plan_meta or {})
+        meta.setdefault("preview_hash", hashlib.sha256(_stable_json(meta).encode("utf-8")).hexdigest())
+        meta["robot"] = True
+        summary = dict(meta.get("summary") or {})
+        summary.setdefault("sell_order_count", len(sell_orders))
+        summary.setdefault("buy_order_count", len(buy_orders))
+        summary.setdefault("skipped_count", len(skipped_items or []))
+        summary.setdefault(
+            "estimated_buy_amount",
+            round(sum(_to_float(o.get("estimated_notional"), 0.0) for o in buy_orders), 2),
+        )
+        summary.setdefault(
+            "estimated_sell_amount",
+            round(sum(_to_float(o.get("estimated_notional"), 0.0) for o in sell_orders), 2),
+        )
+        task_id = f"manual_{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}_{uuid4().hex[:8]}"
+        created_at = datetime.now(timezone.utc)
+        request_payload = {
+            **prepared.request_payload,
+            "preview_hash": meta["preview_hash"],
+            "robot_meta": meta,
+            "execution_plan": {
+                "sell_orders": sell_orders or [],
+                "buy_orders": buy_orders or [],
+                "skipped_items": skipped_items or [],
+                "summary": summary,
+            },
+        }
+        await self._cancel_previous_manual_tasks(
+            user_id=prepared.user_id,
+            tenant_id=prepared.tenant_id,
+            run_id=prepared.run_id,
+            strategy_id=prepared.strategy_id,
+        )
+        task = await self._persist_task(
+            prepared=prepared,
+            task_id=task_id,
+            request_payload=request_payload,
+            created_at=created_at,
+            task_type="manual",
+            task_source=task_source,
+            trigger_mode=trigger_mode,
+            trigger_context={"robot": meta},
+            strategy_snapshot=self._build_strategy_snapshot(strategy=prepared.strategy),
+            idempotency_key=idem_key,
+            initial_summary={
+                "run_id": prepared.run_id,
+                "model_id": prepared.model_id,
+                "strategy_id": prepared.strategy_id,
+                "strategy_name": prepared.strategy_name,
+                "prediction_trade_date": prepared.prediction_trade_date.isoformat(),
+                "trading_mode": prepared.trading_mode,
+                "robot_meta": meta,
+                "preview_summary": summary,
+                "signal_count": int(prepared.run.get("signals_count") or 0),
+                "buy_order_count": _to_int(summary.get("buy_order_count"), 0),
+                "sell_order_count": _to_int(summary.get("sell_order_count"), 0),
+                "estimated_buy_amount": _to_float(summary.get("estimated_buy_amount"), 0.0),
+                "estimated_sell_amount": _to_float(summary.get("estimated_sell_amount"), 0.0),
+            },
+            initial_line=(
+                f"机器人任务已创建: run_id={prepared.run_id} strategy={prepared.strategy_name} "
+                f"buy={len(buy_orders)} sell={len(sell_orders)} "
+                f"purpose={meta.get('purpose')}"
+            ),
+        )
+        return {
+            "task_id": task_id,
+            "status": "queued",
+            "task": task,
+            "preview_summary": summary,
         }
 
     async def list_tasks(
