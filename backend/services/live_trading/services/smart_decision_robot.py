@@ -14,6 +14,7 @@ from backend.shared.database_manager_v2 import get_session
 from backend.shared.stock_utils import StockCodeUtil
 
 from . import smart_decision_engine as engine
+from . import smart_decision_trend_gate
 from .smart_decision_persistence import smart_decision_persistence
 
 logger = logging.getLogger(__name__)
@@ -21,7 +22,12 @@ logger = logging.getLogger(__name__)
 ROBOT_TASK_SOURCE = "smart_decision_robot"
 ROBOT_TRIGGER_MODE = "auto"
 
+# 默认参数 = 策略 101（CompoundPlanStrategy）口径：
+# 20 仓 / 每日 4 只 / T+5 到期 / 满仓 risk_degree=1.0 / 组内按分数加权 /
+# 周线×日线趋势加分 1.5σ / 账户回撤 -12%→0.7、-18%→0.4 / 不做大盘择时。
 DEFAULT_POLICY: dict[str, Any] = {
+    "policy_version": 2,
+    "mode": "strategy",
     "target_positions": 20,
     "daily_new_entries": 4,
     "hold_days": 5,
@@ -32,6 +38,20 @@ DEFAULT_POLICY: dict[str, Any] = {
     "intraday_max_per_symbol": 2,
     "min_order_value": 1000.0,
     "exposure_band": 0.05,
+    # 策略 101 参数
+    "risk_degree": 1.0,
+    "weight_by_score": True,
+    "trend_bonus": 1.5,
+    "dd_trigger": 0.12,
+    "dd_cut": 0.7,
+    "dd_stop": 0.18,
+    "dd_stop_cut": 0.4,
+    "weekly_ma": 26,
+    "weekly_slope_lag": 4,
+    "daily_fast": 3,
+    "daily_slow": 8,
+    "max_day_gain": 0.095,
+    "min_price": 2.0,
 }
 
 
@@ -119,15 +139,101 @@ def normalize_policy(
         "intraday_max_per_symbol",
         "min_order_value",
         "exposure_band",
+        "risk_degree",
+        "trend_bonus",
+        "dd_trigger",
+        "dd_cut",
+        "dd_stop",
+        "dd_stop_cut",
+        "weekly_ma",
+        "weekly_slope_lag",
+        "daily_fast",
+        "daily_slow",
+        "max_day_gain",
+        "min_price",
     ):
         if raw.get(key) is not None:
             policy[key] = _f(raw.get(key), DEFAULT_POLICY[key])
+        elif params.get(key) is not None:
+            policy[key] = _f(params.get(key), DEFAULT_POLICY[key])
+    if raw.get("weight_by_score") is not None:
+        policy["weight_by_score"] = bool(raw.get("weight_by_score"))
+    elif params.get("weight_by_score") is not None:
+        policy["weight_by_score"] = bool(params.get("weight_by_score"))
+    if raw.get("mode") in {"strategy", "regime"}:
+        policy["mode"] = str(raw.get("mode"))
     policy["max_single_weight"] = _f(
         raw.get("max_single_weight"), _f(cfg.get("max_single_weight"), 0.15)
     )
     policy["exclude_st"] = bool(cfg.get("exclude_st", True))
     policy["exposure_tolerance"] = _f(cfg.get("exposure_tolerance"), 0.1)
     return policy
+
+
+def exposure_for_drawdown(policy: dict[str, Any], drawdown: float) -> float:
+    """账户回撤阶梯降仓（策略 101 ``_dynamic_risk_degree`` 口径）。"""
+    base = _f(policy.get("risk_degree"), 1.0)
+    risk = base
+    dd = max(0.0, _f(drawdown, 0.0))
+    if dd >= _f(policy.get("dd_stop"), 0.18):
+        risk = min(risk, base * _f(policy.get("dd_stop_cut"), 0.4))
+    elif dd >= _f(policy.get("dd_trigger"), 0.12):
+        risk = min(risk, base * _f(policy.get("dd_cut"), 0.7))
+    return max(0.0, min(1.0, risk))
+
+
+async def _load_account_drawdown(
+    tenant_id: str, user_id: str, total_asset: float
+) -> float:
+    """模拟账户回撤：当前总资产相对历史峰值（含初始资金）的跌幅。"""
+    if total_asset <= 0:
+        return 0.0
+    peak = total_asset
+    try:
+        async with get_session(read_only=True) as session:
+            row = (
+                (
+                    await session.execute(
+                        text(
+                            """
+                            SELECT MAX(total_asset) AS peak
+                            FROM simulation_account_daily
+                            WHERE tenant_id = :tenant_id AND user_id = :user_id
+                            """
+                        ),
+                        {"tenant_id": tenant_id, "user_id": str(user_id)},
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            if row and row.get("peak"):
+                peak = max(peak, _f(row.get("peak"), 0.0))
+            row2 = (
+                (
+                    await session.execute(
+                        text(
+                            """
+                            SELECT initial_equity
+                            FROM simulation_accounts
+                            WHERE tenant_id = :tenant_id AND user_id = :user_id
+                            LIMIT 1
+                            """
+                        ),
+                        {"tenant_id": tenant_id, "user_id": str(user_id)},
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            if row2 and row2.get("initial_equity"):
+                peak = max(peak, _f(row2.get("initial_equity"), 0.0))
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("robot account drawdown query failed: %s", exc)
+        return 0.0
+    if peak <= 0:
+        return 0.0
+    return max(0.0, 1.0 - total_asset / peak)
 
 
 async def _load_open_dates(tenant_id: str, user_id: str) -> dict[str, str]:
@@ -233,13 +339,21 @@ def build_daily_target(
     today: str,
     total_asset: float,
     exposure: float,
+    prev_holdings: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """生成当日目标组合：在目标池内且未到期的保留；到期/掉榜的卖出；空位按排名补新。"""
+    """策略 101 目标组合：持有到 T+5 到期才卖；每日按分数补新（最多 daily_buy 只，
+    组内按调整后分数加权分配 4×slot 预算）；已有持仓不因掉榜卖出。"""
     n = int(policy["target_positions"])
     hold_days = int(policy["hold_days"])
     daily_new = int(policy["daily_new_entries"])
+    weight_by_score = bool(policy.get("weight_by_score", True))
     rank_map = {r["symbol"]: r for r in ranked}
-    top_set = {r["symbol"] for r in ranked[:n]}
+    prev_amt: dict[str, float] = {}
+    for item in prev_holdings or []:
+        if isinstance(item, dict) and item.get("symbol"):
+            amt = _f(item.get("target_amount"), 0.0)
+            if amt > 0:
+                prev_amt[_sym(item["symbol"])] = amt
 
     kept: list[dict[str, Any]] = []
     sold: list[dict[str, Any]] = []
@@ -250,22 +364,26 @@ def build_daily_target(
         opened = open_dates.get(sym)
         held_days = engine.weekdays_between(opened, today) if opened else 0
         expired = bool(opened) and held_days >= hold_days
-        in_target = sym in top_set
         info = rank_map.get(sym) or {}
-        if in_target and not expired:
-            kept.append(
-                {
-                    "symbol": sym,
-                    "name": pos.get("name") or info.get("name") or "",
-                    "rank": info.get("rank"),
-                    "score": info.get("score"),
-                    "opened": opened,
-                    "held_days": held_days,
-                }
+        if expired:
+            sold.append(
+                {"symbol": sym, "reason": "到期换仓(T+{})".format(hold_days), "held_days": held_days}
             )
-        else:
-            reason = "到期换仓(T+{})".format(hold_days) if expired else "掉出目标池"
-            sold.append({"symbol": sym, "reason": reason, "held_days": held_days})
+            continue
+        kept.append(
+            {
+                "symbol": sym,
+                "name": pos.get("name") or info.get("name") or "",
+                "rank": info.get("rank"),
+                "score": info.get("score"),
+                "opened": opened,
+                "held_days": held_days,
+                "is_new": False,
+                "target_amount": round(
+                    max(0.0, prev_amt.get(sym) or _f(pos.get("market_value"), 0.0)), 2
+                ),
+            }
+        )
 
     held_all = {_sym(s) for s in positions if _f((positions.get(s) or {}).get("volume"), 0.0) > 0}
     sold_set = {s["symbol"] for s in sold}
@@ -285,23 +403,35 @@ def build_daily_target(
                 "score": row["score"],
                 "opened": None,
                 "held_days": 0,
+                "is_new": True,
             }
         )
 
-    targets = kept + new_targets
-    per_slot = (total_asset * exposure / n) if n > 0 else 0.0
+    slot_amt = (total_asset * exposure / n) if n > 0 else 0.0
     max_single = total_asset * _f(policy.get("max_single_weight"), 0.15)
-    per_slot = min(per_slot, max_single) if max_single > 0 else per_slot
-    for item in targets:
-        item["target_amount"] = round(max(0.0, per_slot), 2)
+    if max_single > 0:
+        slot_amt = min(slot_amt, max_single)
+    if new_targets:
+        if weight_by_score:
+            weights = [max(_f(t.get("score"), 0.0), 0.0) + 1e-9 for t in new_targets]
+        else:
+            weights = [1.0 for _ in new_targets]
+        total_w = sum(weights) or 1.0
+        total_budget = slot_amt * len(new_targets)
+        for item, w in zip(new_targets, weights):
+            amt = total_budget * w / total_w
+            if max_single > 0:
+                amt = min(amt, max_single)
+            item["target_amount"] = round(max(0.0, amt), 2)
 
+    targets = kept + new_targets
     return {
         "trade_date": trade_date,
         "exposure": round(exposure, 6),
         "target_positions": n,
         "daily_new_entries": daily_new,
         "hold_days": hold_days,
-        "target_amount_per_slot": round(max(0.0, per_slot), 2),
+        "target_amount_per_slot": round(max(0.0, slot_amt), 2),
         "holdings": targets,
         "sold": sold,
         "ranked_count": len(ranked),
@@ -356,8 +486,7 @@ def build_daily_orders(
     ranked_lookup: dict[str, dict[str, Any]],
     total_asset: float,
 ) -> dict[str, Any]:
-    """每日差量调仓：卖到期/掉榜，买低配/新进，再按目标敞口与现金约束裁剪。"""
-    band = _f(policy.get("rebalance_band"), 0.12)
+    """每日调仓（策略 101 口径）：卖 T+5 到期持仓；买当日新进的加权目标；受敞口与现金约束。"""
     min_order_value = _f(policy.get("min_order_value"), 1000.0)
     exposure = _f(target.get("exposure"), 0.0)
     current_market_value = sum(_f(p.get("market_value"), 0.0) for p in positions.values())
@@ -421,98 +550,54 @@ def build_daily_orders(
     buy_room = max(0.0, target_value - post_sell_mv)
     active_cash = max(0.0, min(cash + est_sell_proceeds, buy_room))
 
-    # 2) 目标持仓：低配（新进/加仓）买入，超配减仓
+    # 2) 买单：仅当日新进目标（is_new）；策略 101 不补已有持仓、不因掉榜卖出。
+    fresh = [
+        item
+        for item in (target.get("holdings") or [])
+        if item.get("is_new") and _sym(item["symbol"]) not in positions
+    ]
+    fresh.sort(key=lambda x: (_i(x.get("rank"), 9999), x["symbol"]))
     buy_candidates: list[dict[str, Any]] = []
-    holdings_sorted = sorted(target.get("holdings") or [], key=lambda x: (_i(x.get("rank"), 9999), x["symbol"]))
-    for item in holdings_sorted:
+    for item in fresh:
         symbol = _sym(item["symbol"])
-        pos = positions.get(symbol)
         info = ranked_lookup.get(symbol) or {}
-        price = _order_price(symbol, _f(info.get("expected_price"), 0.0), pos)
+        price = _order_price(symbol, _f(info.get("expected_price"), 0.0), None)
         desired = _f(item.get("target_amount"), 0.0)
         if price <= 0 or desired <= 0:
-            continue
-        per_symbol_price[symbol] = price
-        current_value = _f(pos.get("market_value"), 0.0) if pos else 0.0
-        if pos is None:
-            buy_candidates.append(
+            skipped.append(
                 {
                     "symbol": symbol,
-                    "name": item.get("name") or info.get("name") or "",
-                    "price": price,
-                    "amount": desired,
-                    "score": _f(info.get("score"), 0.0),
-                    "rank": _i(item.get("rank"), 9999),
-                    "reason": f"机器人调仓：新进目标持仓（排名 {item.get('rank')}）",
-                    "fusion_score": _f(info.get("score"), 0.0),
-                    "current_value": 0.0,
+                    "action": "BUY",
+                    "reason": "新进目标缺价或目标金额为 0",
+                    "source": "robot",
                 }
             )
             continue
-        if current_value < desired * (1.0 - band):
-            buy_candidates.append(
-                {
-                    "symbol": symbol,
-                    "name": item.get("name") or pos.get("name") or "",
-                    "price": price,
-                    "amount": desired - current_value,
-                    "score": _f(info.get("score"), 0.0),
-                    "rank": _i(item.get("rank"), 9999),
-                    "reason": "机器人调仓：补足目标权重",
-                    "fusion_score": _f(info.get("score"), 0.0),
-                    "current_value": current_value,
-                }
-            )
-        elif current_value > desired * (1.0 + band):
-            available = _i(pos.get("available_volume"), 0)
-            if available <= 0:
-                skipped.append(
-                    {
-                        "symbol": symbol,
-                        "action": "SELL",
-                        "reason": "超配减仓，但 T+1 锁定不可卖",
-                        "source": "robot",
-                    }
-                )
-                continue
-            lot = _board_lot(symbol)
-            qty = min(available, _floor_lot((current_value - desired) / price, lot))
-            if qty <= 0:
-                continue
-            notional = round(qty * price, 2)
-            if notional < min_order_value:
-                continue
-            sell_orders.append(
-                {
-                    "symbol": symbol,
-                    "name": pos.get("name") or item.get("name") or "",
-                    "side": "SELL",
-                    "trade_action": "SELL_TO_CLOSE",
-                    "quantity": qty,
-                    "order_type": "LIMIT",
-                    "price": price,
-                    "reference_price": price,
-                    "estimated_notional": notional,
-                    "current_volume": _i(pos.get("volume"), 0),
-                    "current_market_value": round(current_value, 2),
-                    "reason": "机器人调仓：超配减仓回到目标权重",
-                    "fusion_score": _f(info.get("score"), 0.0),
-                }
-            )
-            est_sell_proceeds += max(notional - _fee(notional, True), 0.0)
-            sell_notional += notional
-            post_sell_mv = max(0.0, current_market_value - sell_notional)
-            buy_room = max(0.0, target_value - post_sell_mv)
-            active_cash = max(0.0, min(cash + est_sell_proceeds, buy_room))
+        buy_candidates.append(
+            {
+                "symbol": symbol,
+                "name": item.get("name") or info.get("name") or "",
+                "price": price,
+                "amount": desired,
+                "score": _f(item.get("score"), 0.0),
+                "rank": _i(item.get("rank"), 9999),
+                "reason": "机器人每日调仓：T+{} 新进（排名 {}）".format(
+                    _i(policy.get("hold_days"), 5), item.get("rank")
+                ),
+                "fusion_score": _f(info.get("score"), 0.0),
+                "current_value": 0.0,
+            }
+        )
 
-    # 3) 买单按排名优先分配现金（卖单已先行回款）
+    # 3) 买单金额：per = min(target_amount, 可用预算 / 新进数量)，与 101 一致
     buy_orders: list[dict[str, Any]] = []
     remaining = active_cash
-    for cand in sorted(buy_candidates, key=lambda c: (c["rank"], c["symbol"])):
+    per_cap = (active_cash / len(buy_candidates)) if buy_candidates else 0.0
+    for cand in buy_candidates:
         symbol = cand["symbol"]
         price = cand["price"]
         lot = _board_lot(symbol)
-        allow = min(remaining, cand["amount"])
+        allow = min(remaining, per_cap, cand["amount"])
         if allow <= 0:
             continue
         qty = _floor_lot(allow / price, lot)
@@ -529,7 +614,7 @@ def build_daily_orders(
             )
             continue
         notional = round(qty * price, 2)
-        if notional < min_order_value and _i((positions.get(symbol) or {}).get("volume"), 0) == 0:
+        if notional < min_order_value:
             skipped.append(
                 {
                     "symbol": symbol,
@@ -540,7 +625,6 @@ def build_daily_orders(
             )
             continue
         remaining = max(0.0, remaining - notional - _fee(notional, False))
-        pos = positions.get(symbol)
         buy_orders.append(
             {
                 "symbol": symbol,
@@ -552,8 +636,8 @@ def build_daily_orders(
                 "price": price,
                 "reference_price": price,
                 "estimated_notional": notional,
-                "current_volume": _i((pos or {}).get("volume"), 0),
-                "current_market_value": round(_f(cand.get("current_value"), 0.0), 2),
+                "current_volume": 0,
+                "current_market_value": 0.0,
                 "reason": cand.get("reason") or "机器人调仓买入",
                 "fusion_score": _f(cand.get("fusion_score"), 0.0),
                 "rank": cand.get("rank"),
@@ -628,10 +712,12 @@ def build_intraday_orders(
     intents: list[dict[str, Any]],
     now: datetime,
 ) -> dict[str, Any]:
-    """盘中控仓/加仓：按目标金额漂移小步买卖；环境降档时先减超配。"""
+    """盘中控仓/加仓：按目标金额漂移小步买卖；超总敞口时先按低排名减仓。"""
     n = max(1, int(policy["target_positions"]))
     band = _f(policy.get("intraday_band"), 0.20)
-    min_notional = max(_f(policy.get("intraday_min_notional"), 2000.0), _f(policy.get("min_order_value"), 1000.0))
+    raw_min = _f(policy.get("intraday_min_notional"), 2000.0)
+    base_min = _f(policy.get("min_order_value"), 1000.0)
+    min_notional = max(raw_min, base_min)
     cooldown = _f(policy.get("intraday_cooldown_seconds"), 600.0)
     max_per = max(1, _i(policy.get("intraday_max_per_symbol"), 2))
     tol = _f(policy.get("exposure_tolerance"), 0.1)
@@ -701,7 +787,7 @@ def build_intraday_orders(
                     "estimated_notional": notional,
                     "current_volume": _i(pos.get("volume"), 0),
                     "current_market_value": round(_f(pos.get("market_value"), notional), 2),
-                    "reason": f"机器人盘中控仓：仓位超过环境目标 {exposure * 100:.0f}%，减仓",
+                    "reason": f"机器人盘中控仓：仓位超过目标敞口 {exposure * 100:.0f}%，减仓",
                     "fusion_score": _f(item.get("score"), 0.0),
                 }
             )
@@ -709,17 +795,18 @@ def build_intraday_orders(
             est_proceeds += max(notional - _fee(notional, True), 0.0)
             sold_symbols.add(symbol)
 
-    # 2) 单票漂移：低配加仓 / 超配减仓（按降仓后剩余目标持仓数均分目标敞口）
+    # 2) 单票漂移：低配加仓 / 超配减仓；每票目标金额=当日 target_amount（买入时
+    #    按分数加权分配），缺失时回退为总资产×敞口/剩余目标数。
     remaining_targets = [
         h for h in (holdings or [])
         if _sym(h.get("symbol")) in positions and _sym(h.get("symbol")) not in sold_symbols
     ]
     denom = max(1, len(remaining_targets))
-    per_slot = (total_asset * exposure / denom) if exposure > 0 else 0.0
+    fallback_slot = (total_asset * exposure / denom) if exposure > 0 else 0.0
     max_single = total_asset * _f(policy.get("max_single_weight"), 0.15)
     if max_single > 0 and exposure > 0:
-        per_slot = min(per_slot, max_single)
-    if exposure > 0 and per_slot > 0:
+        fallback_slot = min(fallback_slot, max_single)
+    if exposure > 0:
         for item in sorted(holdings, key=lambda h: (_i(h.get("rank"), 9999), h["symbol"])):
             symbol = _sym(item["symbol"])
             pos = positions.get(symbol)
@@ -730,6 +817,11 @@ def build_intraday_orders(
             price = _f(pos.get("last_price"), 0.0)
             if price <= 0:
                 continue
+            per_slot = _f(item.get("target_amount"), 0.0) or fallback_slot
+            if per_slot <= 0:
+                continue
+            # 门槛随单仓金额自适应：min(原固定门槛, 单票目标×偏离带×0.5)，下限=最小下单额
+            threshold = max(base_min, min(raw_min, per_slot * band * 0.5))
             current_value = _f(pos.get("market_value"), 0.0)
             if current_value < per_slot * (1.0 - band):
                 if _recent_block(symbol, "BUY"):
@@ -740,7 +832,7 @@ def build_intraday_orders(
                 if qty <= 0:
                     continue
                 notional = round(qty * price, 2)
-                if notional < min_notional:
+                if notional < threshold:
                     continue
                 buy_orders.append(
                     {
@@ -755,7 +847,7 @@ def build_intraday_orders(
                         "estimated_notional": notional,
                         "current_volume": _i(pos.get("volume"), 0),
                         "current_market_value": round(current_value, 2),
-                        "reason": f"机器人盘中加仓：低于目标权重 {band * 100:.0f}% 阈值，补足至目标金额",
+                        "reason": f"机器人盘中加仓：低于目标 {band * 100:.0f}% 阈值，补足至目标金额",
                         "fusion_score": _f(item.get("score"), 0.0),
                     }
                 )
@@ -770,7 +862,7 @@ def build_intraday_orders(
                 if qty <= 0:
                     continue
                 notional = round(qty * price, 2)
-                if notional < min_notional:
+                if notional < threshold:
                     continue
                 sell_orders.append(
                     {
@@ -785,7 +877,7 @@ def build_intraday_orders(
                         "estimated_notional": notional,
                         "current_volume": _i(pos.get("volume"), 0),
                         "current_market_value": round(current_value, 2),
-                        "reason": f"机器人盘中控仓：高于目标权重 {band * 100:.0f}% 阈值，减回目标金额",
+                        "reason": f"机器人盘中控仓：高于目标 {band * 100:.0f}% 阈值，减回目标金额",
                         "fusion_score": _f(item.get("score"), 0.0),
                     }
                 )
@@ -966,13 +1058,12 @@ class SmartDecisionRobot:
         policy = normalize_policy(
             stored_config, _normalize_strategy_params(prepared.strategy), cfg
         )
-        regime_daily = await smart_decision_service.build_regime(cfg, realtime=False)
-        if not regime_daily:
-            action["action"] = "error"
-            action["headline"] = "行情不足，无法计算市场环境"
-            return action
-        baseline_exposure = _f(regime_daily.get("exposure_target"), 0.0)
-        regime_key = str(regime_daily.get("regime") or "shock")
+        try:
+            regime_daily = await smart_decision_service.build_regime(cfg, realtime=False)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("robot regime unavailable: %s", exc)
+            regime_daily = None
+        regime_key = str((regime_daily or {}).get("regime") or "unknown")
 
         st_symbols = (
             await asyncio.to_thread(smart_decision_service._load_st_symbols)
@@ -982,11 +1073,24 @@ class SmartDecisionRobot:
         ranked = _rank_signals(
             signal_rows, exclude_st=bool(policy.get("exclude_st")), st_symbols=st_symbols
         )
+        trend_bonus = _f(policy.get("trend_bonus"), 0.0)
+        if trend_bonus > 0 and ranked:
+            gate = await asyncio.to_thread(
+                smart_decision_trend_gate.load_trend_gate, pred_date, policy
+            )
+            if gate:
+                ranked = smart_decision_trend_gate.apply_trend_bonus(ranked, gate, trend_bonus)
+                action["trend_gate_passed"] = sum(1 for r in ranked if r.get("trend_gate"))
+            else:
+                action["trend_gate_unavailable"] = True
         ranked_lookup = {r["symbol"]: r for r in ranked}
         positions = {_sym(k): v for k, v in _normalize_positions(account.get("positions")).items()}
         open_dates = await _load_open_dates(tenant_id, user_id)
         cash = _f(account.get("available_cash") or account.get("cash"), 0.0)
         total_asset = _f(account.get("total_asset"), 0.0)
+        drawdown = await _load_account_drawdown(tenant_id, user_id, total_asset)
+        baseline_exposure = exposure_for_drawdown(policy, drawdown)
+        action["drawdown"] = round(drawdown, 6)
 
         saved = await smart_decision_persistence.get_robot_target(
             tenant_id=tenant_id, user_id=user_id, trade_date=trade_date
@@ -994,11 +1098,26 @@ class SmartDecisionRobot:
         intent_rows = await smart_decision_persistence.list_robot_intents(
             tenant_id=tenant_id, user_id=user_id, trade_date=trade_date
         )
-        daily_ok = any(
-            str(i.get("purpose")) == "daily_rebalance"
-            and str(i.get("task_status") or "") not in {"failed", "cancelled"}
-            for i in intent_rows
+        policy_version = _i(policy.get("policy_version"), 1)
+        saved_policy = (saved or {}).get("policy_json") or {}
+        version_ok = bool(saved) and _i(saved_policy.get("policy_version"), 0) == policy_version
+        daily_marked = str(saved_policy.get("daily_checked") or "") == trade_date
+        version_tag = f":v{policy_version}:"
+        daily_ok = version_ok and (
+            daily_marked
+            or any(
+                str(i.get("purpose")) == "daily_rebalance"
+                and version_tag in str(i.get("dedup_key") or "")
+                and str(i.get("task_status") or "") not in {"failed", "cancelled"}
+                for i in intent_rows
+            )
         )
+        prev_saved = saved
+        if not prev_saved:
+            prev_saved = await smart_decision_persistence.get_latest_robot_target(
+                tenant_id=tenant_id, user_id=user_id, before_date=trade_date
+            )
+        prev_holdings = list((prev_saved or {}).get("holdings_json") or [])
         rebuilt = False
         if not saved or str(saved.get("run_id") or "") != run_id or not daily_ok:
             target = build_daily_target(
@@ -1010,8 +1129,23 @@ class SmartDecisionRobot:
                 today=today,
                 total_asset=total_asset,
                 exposure=baseline_exposure,
+                prev_holdings=prev_holdings,
             )
-            if not saved or str(saved.get("run_id") or "") != run_id:
+            if not saved or str(saved.get("run_id") or "") != run_id or not version_ok:
+                await smart_decision_persistence.save_robot_target(
+                    tenant_id=tenant_id,
+                    user_id=user_id,
+                    trade_date=trade_date,
+                    model_id=model_id,
+                    run_id=run_id,
+                    strategy_id=strategy_id,
+                    regime=regime_key,
+                    target_exposure=baseline_exposure,
+                    policy=policy,
+                    holdings=target["holdings"],
+                )
+            elif not daily_ok and not daily_marked:
+                # 目标结构/版本变化或持仓变化后重建，同日只保留一份最新目标
                 await smart_decision_persistence.save_robot_target(
                     tenant_id=tenant_id,
                     user_id=user_id,
@@ -1080,6 +1214,21 @@ class SmartDecisionRobot:
                     action=action,
                 )
             if rebuilt:
+                if not daily_marked:
+                    marked = dict(policy)
+                    marked["daily_checked"] = trade_date
+                    await smart_decision_persistence.save_robot_target(
+                        tenant_id=tenant_id,
+                        user_id=user_id,
+                        trade_date=trade_date,
+                        model_id=model_id,
+                        run_id=run_id,
+                        strategy_id=strategy_id,
+                        regime=regime_key,
+                        target_exposure=baseline_exposure,
+                        policy=marked,
+                        holdings=target["holdings"],
+                    )
                 await self._safe_journal(
                     smart_decision_service,
                     tenant_id=tenant_id,
@@ -1095,13 +1244,8 @@ class SmartDecisionRobot:
                     moment=moment,
                 )
 
-        # ── 阶段二：盘中控仓/加仓（实时环境风险只降不升）──
-        regime_live = await smart_decision_service.build_regime(cfg, realtime=True)
+        # ── 阶段二：盘中控仓/加仓（口径=当日目标敞口，不做大盘择时）──
         live_exposure = baseline_exposure
-        if regime_live:
-            live_exposure = min(
-                baseline_exposure, _f(regime_live.get("exposure_target"), baseline_exposure)
-            )
         saved_holdings = list(target.get("holdings") or [])
         live_plan = build_intraday_orders(
             holdings=saved_holdings,
@@ -1176,7 +1320,9 @@ class SmartDecisionRobot:
             symbol = str(order.get("symbol") or "").upper()
             side = str(order.get("side") or "").upper()
             n = n_by_key.get(f"{symbol}:{side}", 0) + 1
-            order["dedup_key"] = f"{trade_date}:{purpose_tag}:{symbol}:{side}:{n}"
+            order["dedup_key"] = (
+                f"{trade_date}:{purpose_tag}:v{_i(policy.get('policy_version'), 1)}:{symbol}:{side}:{n}"
+            )
 
         preview_hash = _plan_hash(trade_date=trade_date, purpose=purpose, orders=plan)
         try:

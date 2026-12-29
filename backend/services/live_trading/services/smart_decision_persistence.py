@@ -925,6 +925,40 @@ class SmartDecisionPersistence:
         data["holdings_json"] = self._parse_json(data.get("holdings_json"))
         return data
 
+    async def get_latest_robot_target(
+        self, *, tenant_id: str, user_id: str, before_date: str | None = None
+    ) -> dict[str, Any] | None:
+        """取最近一份目标组合（可限定 trade_date < before_date），用于继承持仓目标金额。"""
+        cond = "tenant_id = :tenant_id AND user_id = :user_id"
+        params: dict[str, Any] = {"tenant_id": tenant_id, "user_id": user_id}
+        if before_date:
+            cond += " AND trade_date < CAST(:before_date AS DATE)"
+            params["before_date"] = _to_date(before_date)
+        async with get_session(read_only=True) as session:
+            row = (
+                (
+                    await session.execute(
+                        text(
+                            f"""
+                            SELECT * FROM trade_smart_decision_robot_targets
+                            WHERE {cond}
+                            ORDER BY trade_date DESC
+                            LIMIT 1
+                            """
+                        ),
+                        params,
+                    )
+                )
+                .mappings()
+                .first()
+            )
+        if not row:
+            return None
+        data = dict(row)
+        data["policy_json"] = self._parse_json(data.get("policy_json"))
+        data["holdings_json"] = self._parse_json(data.get("holdings_json"))
+        return data
+
     async def save_robot_target(
         self,
         *,
