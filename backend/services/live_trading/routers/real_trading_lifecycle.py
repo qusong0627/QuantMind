@@ -25,7 +25,9 @@ from backend.services.simulation.services.simulation_hosted_scheduler import (
 )
 
 
-def _build_next_trigger(active_live_cfg: dict | None, started_at_raw: object) -> dict | None:
+def _build_next_trigger(
+    active_live_cfg: dict | None, started_at_raw: object
+) -> dict | None:
     """由托管配置算下次调仓窗口（与 SimulationHostedScheduler 同口径）。
 
     仅 SIMULATION 托管有意义；算不出时返回 None，前端回退原“今日暂未触发”文案。
@@ -69,6 +71,7 @@ def _build_next_trigger(active_live_cfg: dict | None, started_at_raw: object) ->
         "window_end_at": nxt.window_end_at.isoformat(),
         "reason": nxt.reason,
     }
+
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -137,7 +140,9 @@ async def _resolve_strategy_detail(*, strategy_id: str, user_id: str) -> dict:
     if not live_cfg.get("pool_id"):
         strategy_pool = resolve_strategy_pool_ref(
             code_str=strategy.get("code") or "",
-            parameters=strategy.get("parameters") if isinstance(strategy.get("parameters"), dict) else None,
+            parameters=strategy.get("parameters")
+            if isinstance(strategy.get("parameters"), dict)
+            else None,
         )
         if strategy_pool:
             live_cfg["pool_id"] = strategy_pool
@@ -239,7 +244,9 @@ def _extract_code_trade_overrides(code_str: str) -> tuple[dict, dict]:
         if not isinstance(node, (ast.Assign, ast.AnnAssign)):
             continue
         targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-        if not any(isinstance(t, ast.Name) and t.id == "STRATEGY_CONFIG" for t in targets):
+        if not any(
+            isinstance(t, ast.Name) and t.id == "STRATEGY_CONFIG" for t in targets
+        ):
             continue
         try:
             cfg = ast.literal_eval(node.value)
@@ -251,7 +258,10 @@ def _extract_code_trade_overrides(code_str: str) -> tuple[dict, dict]:
         # 兼容顶层直写（少数模板把交易参数放 STRATEGY_CONFIG 顶层）
         merged_source = {**kwargs}
         for key in list(cfg.keys()):
-            if key in _CODE_LIVE_OVERRIDE_KEYS + _CODE_EXEC_OVERRIDE_KEYS and key not in merged_source:
+            if (
+                key in _CODE_LIVE_OVERRIDE_KEYS + _CODE_EXEC_OVERRIDE_KEYS
+                and key not in merged_source
+            ):
                 merged_source[key] = cfg[key]
         for key in _CODE_EXEC_OVERRIDE_KEYS:
             if merged_source.get(key) is not None:
@@ -414,7 +424,11 @@ async def start_trading(
             }
 
         run_id = f"run_{int(time.time())}"
-        started_at_iso = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
+        started_at_iso = (
+            __import__("datetime")
+            .datetime.now(__import__("datetime").timezone.utc)
+            .isoformat()
+        )
         strategy_dir = get_strategy_path(resolved_user_id)
         os.makedirs(strategy_dir, exist_ok=True)
         file_path = os.path.join(strategy_dir, f"{run_id}.py")
@@ -427,7 +441,11 @@ async def start_trading(
         else:
             # 从存储加载的策略代码也持久化一份快照，供重启恢复直接使用
             try:
-                _detail_code = detail.get("code") if 'detail' in locals() and isinstance(detail, dict) else None
+                _detail_code = (
+                    detail.get("code")
+                    if "detail" in locals() and isinstance(detail, dict)
+                    else None
+                )
                 if _detail_code:
                     code_str = str(_detail_code)
             except Exception:
@@ -441,7 +459,9 @@ async def start_trading(
         try:
             _code_exec_over, _code_live_over = _extract_code_trade_overrides(code_str)
             if not (live_config or {}).get("pool_id"):
-                from backend.shared.strategy_config_parser import resolve_strategy_pool_ref
+                from backend.shared.strategy_config_parser import (
+                    resolve_strategy_pool_ref,
+                )
 
                 _code_pool = resolve_strategy_pool_ref(code_str=code_str)
                 if _code_pool:
@@ -512,7 +532,11 @@ async def start_trading(
         # 4. 状态持久化（started_at 锚定调仓节奏，code_str 保障重启可恢复）
         import hashlib as _hashlib
 
-        _code_sha = _hashlib.sha256(code_str.encode("utf-8")).hexdigest()[:12] if code_str else None
+        _code_sha = (
+            _hashlib.sha256(code_str.encode("utf-8")).hexdigest()[:12]
+            if code_str
+            else None
+        )
         redis.client.set(
             _active_strategy_key(resolved_tenant_id, resolved_user_id),
             json.dumps(
@@ -534,6 +558,7 @@ async def start_trading(
                     # 重启恢复/托管调度解析身份用，避免按键后缀反推（历史 000admin 坑）
                     "runtime_tenant_id": resolved_tenant_id,
                     "runtime_user_id": resolved_user_id,
+                    "task_id": "legacy",
                 }
             ),
         )
@@ -547,17 +572,24 @@ async def start_trading(
         if mode == "SIMULATION" and hosted_trade_enabled(
             {"trading_permission": trading_permission}, exec_config, live_config
         ):
-            if os.getenv("SIM_BOOTSTRAP_FIRST_RUN_ENABLED", "true").strip().lower() == "true":
+            if (
+                os.getenv("SIM_BOOTSTRAP_FIRST_RUN_ENABLED", "true").strip().lower()
+                == "true"
+            ):
                 try:
-                    bootstrap_lock_key = (
-                        f"qm:hosted:simulation:bootstrap:{resolved_tenant_id}:{resolved_user_id}:{strategy_id or strategy_name}"
+                    bootstrap_lock_key = f"qm:hosted:simulation:bootstrap:{resolved_tenant_id}:{resolved_user_id}:{strategy_id or strategy_name}"
+                    bootstrap_task_id = (
+                        f"bootstrap_{run_id}_{strategy_id or strategy_name}"
                     )
-                    bootstrap_task_id = f"bootstrap_{run_id}_{strategy_id or strategy_name}"
                     # 24h 内同一策略只 bootstrap 一次，避免重复启动短时间内重复建单
                     try:
-                        acquired = redis.client.set(bootstrap_lock_key, bootstrap_task_id, ex=24 * 3600, nx=True)
+                        acquired = redis.client.set(
+                            bootstrap_lock_key, bootstrap_task_id, ex=24 * 3600, nx=True
+                        )
                     except Exception:
-                        acquired = True  # Redis 异常不阻断，仍尝试建单（靠 task_id 去重兜底）
+                        acquired = (
+                            True  # Redis 异常不阻断，仍尝试建单（靠 task_id 去重兜底）
+                        )
                     if acquired:
                         try:
                             bootstrap_result = await run_simulation_cycle_for_active(
@@ -574,7 +606,8 @@ async def start_trading(
                             )
                             if bootstrap_result.get("status") == "failed":
                                 bootstrap_skipped_reason = str(
-                                    bootstrap_result.get("error") or "simulation cycle failed"
+                                    bootstrap_result.get("error")
+                                    or "simulation cycle failed"
                                 )[:300]
                                 # 失败不占 24h 锁，否则重置后再启动仍被跳过
                                 try:
@@ -583,8 +616,11 @@ async def start_trading(
                                     pass
                             logger.info(
                                 "[SimBootstrap] 首次启动已走 SimulationEngine tenant=%s user=%s strategy=%s task=%s status=%s filled=%s",
-                                resolved_tenant_id, resolved_user_id, strategy_id or strategy_name,
-                                bootstrap_task_id, (bootstrap_result or {}).get("status"),
+                                resolved_tenant_id,
+                                resolved_user_id,
+                                strategy_id or strategy_name,
+                                bootstrap_task_id,
+                                (bootstrap_result or {}).get("status"),
                                 (bootstrap_result or {}).get("filled_count"),
                             )
                         except Exception:
@@ -597,42 +633,61 @@ async def start_trading(
                         bootstrap_skipped_reason = "bootstrap_lock_exists"
                         logger.info(
                             "[SimBootstrap] 跳过（24h 内已 bootstrap） tenant=%s user=%s strategy=%s",
-                            resolved_tenant_id, resolved_user_id, strategy_id or strategy_name,
+                            resolved_tenant_id,
+                            resolved_user_id,
+                            strategy_id or strategy_name,
                         )
                 except Exception as exc:
                     # HTTPException 409/400（无可用推理/无模拟账户）等仅 warning，不阻断 start_trading 成功返回
                     from fastapi import HTTPException as _HTTPException
 
-                    if isinstance(exc, _HTTPException) and exc.status_code in (400, 409):
-                        bootstrap_skipped_reason = str(exc.detail)[:300] if isinstance(exc.detail, str) else str(exc.detail)[:300]
+                    if isinstance(exc, _HTTPException) and exc.status_code in (
+                        400,
+                        409,
+                    ):
+                        bootstrap_skipped_reason = (
+                            str(exc.detail)[:300]
+                            if isinstance(exc.detail, str)
+                            else str(exc.detail)[:300]
+                        )
                         logger.warning(
                             "[SimBootstrap] 跳过（推理/账户未就绪） tenant=%s user=%s strategy=%s reason=%s",
-                            resolved_tenant_id, resolved_user_id, strategy_id or strategy_name, bootstrap_skipped_reason,
+                            resolved_tenant_id,
+                            resolved_user_id,
+                            strategy_id or strategy_name,
+                            bootstrap_skipped_reason,
                         )
                     else:
                         bootstrap_skipped_reason = str(exc)[:300]
                         logger.warning(
                             "[SimBootstrap] 创建失败 tenant=%s user=%s strategy=%s err=%s",
-                            resolved_tenant_id, resolved_user_id, strategy_id or strategy_name, exc, exc_info=True,
+                            resolved_tenant_id,
+                            resolved_user_id,
+                            strategy_id or strategy_name,
+                            exc,
+                            exc_info=True,
                         )
 
         # 通知放在 bootstrap 之后：失败时用 warning，避免「已启动成功」但 filled=0 的假象
         # lock_exists 表示 24h 内已建仓，不算失败
         _benign_skip = {"bootstrap_lock_exists"}
         bootstrap_failed = bool(
-            (
-                bootstrap_skipped_reason
-                and bootstrap_skipped_reason not in _benign_skip
-            )
+            (bootstrap_skipped_reason and bootstrap_skipped_reason not in _benign_skip)
             or (
                 isinstance(bootstrap_result, dict)
                 and bootstrap_result.get("status") == "failed"
             )
         )
         if bootstrap_failed:
-            detail = bootstrap_skipped_reason or (
-                (bootstrap_result or {}).get("error") if isinstance(bootstrap_result, dict) else None
-            ) or "bootstrap 未成交"
+            detail = (
+                bootstrap_skipped_reason
+                or (
+                    (bootstrap_result or {}).get("error")
+                    if isinstance(bootstrap_result, dict)
+                    else None
+                )
+                or "bootstrap 未成交"
+            )
             _schedule_user_notification(
                 user_id=resolved_user_id,
                 tenant_id=resolved_tenant_id,
@@ -689,14 +744,23 @@ async def start_trading(
             "trading_permission": trading_permission,
             "signal_readiness": signal_readiness,
             "bootstrap": {
-                "attempted": mode == "SIMULATION" and hosted_trade_enabled(
+                "attempted": mode == "SIMULATION"
+                and hosted_trade_enabled(
                     {"trading_permission": trading_permission}, exec_config, live_config
                 ),
-                "task_id": (bootstrap_result or {}).get("task_id") if isinstance(bootstrap_result, dict) else None,
-                "status": (bootstrap_result or {}).get("status") if isinstance(bootstrap_result, dict) else None,
-                "filled_count": (bootstrap_result or {}).get("filled_count") if isinstance(bootstrap_result, dict) else None,
+                "task_id": (bootstrap_result or {}).get("task_id")
+                if isinstance(bootstrap_result, dict)
+                else None,
+                "status": (bootstrap_result or {}).get("status")
+                if isinstance(bootstrap_result, dict)
+                else None,
+                "filled_count": (bootstrap_result or {}).get("filled_count")
+                if isinstance(bootstrap_result, dict)
+                else None,
                 "skipped_reason": bootstrap_skipped_reason,
-            } if mode == "SIMULATION" else None,
+            }
+            if mode == "SIMULATION"
+            else None,
         }
     except HTTPException:
         _schedule_user_notification(
@@ -763,10 +827,7 @@ async def stop_trading(
         # 直接绕过 rebalance_days 等调仓周期约束（实测同一天连续触发 3 轮建仓，
         # 仅因盘后行情陈旧才未重复成交）。确需「停止后允许重新建仓」时，
         # 用 SIM_BOOTSTRAP_UNLOCK_ON_STOP=true 显式开启。
-        if (
-            os.getenv("SIM_BOOTSTRAP_UNLOCK_ON_STOP", "false").strip().lower()
-            == "true"
-        ):
+        if os.getenv("SIM_BOOTSTRAP_UNLOCK_ON_STOP", "false").strip().lower() == "true":
             try:
                 redis.delete_pattern(
                     f"qm:hosted:simulation:bootstrap:"
@@ -774,9 +835,7 @@ async def stop_trading(
                 )
             except Exception:
                 pass
-        for pat in (
-            f"qm:hosted:simulation:{resolved_tenant_id}:{resolved_user_id}:*",
-        ):
+        for pat in (f"qm:hosted:simulation:{resolved_tenant_id}:{resolved_user_id}:*",):
             try:
                 redis.delete_pattern(pat)
             except Exception:
@@ -797,12 +856,17 @@ async def stop_trading(
 
         # 同步更新数据库中 portfolio 的 run_status
         try:
-            stmt = select(Portfolio).where(
-                Portfolio.tenant_id == resolved_tenant_id,
-                Portfolio.user_id == resolved_user_id,
-                Portfolio.run_status == "running",
-                Portfolio.is_deleted.is_(False),
-            ).order_by(desc(Portfolio.updated_at)).limit(1)
+            stmt = (
+                select(Portfolio)
+                .where(
+                    Portfolio.tenant_id == resolved_tenant_id,
+                    Portfolio.user_id == resolved_user_id,
+                    Portfolio.run_status == "running",
+                    Portfolio.is_deleted.is_(False),
+                )
+                .order_by(desc(Portfolio.updated_at))
+                .limit(1)
+            )
             db_result = await db.execute(stmt)
             portfolio = db_result.scalars().first()
 
@@ -813,7 +877,8 @@ async def stop_trading(
                 await db.commit()
                 logger.info(
                     "Updated portfolio %d run_status: %s -> stopped",
-                    portfolio.id, old_status
+                    portfolio.id,
+                    old_status,
                 )
         except Exception as db_err:
             logger.warning("Failed to update portfolio run_status: %s", db_err)
@@ -1066,8 +1131,12 @@ async def get_status(
                 "strategy": strategy_info,
                 "execution_config": active_exec_config,
                 "live_trade_config": active_live_trade_config,
-                "daily_pnl": portfolio_snapshot["daily_pnl"] if portfolio_snapshot else None,
-                "daily_return": portfolio_snapshot["daily_return"] if portfolio_snapshot else None,
+                "daily_pnl": portfolio_snapshot["daily_pnl"]
+                if portfolio_snapshot
+                else None,
+                "daily_return": portfolio_snapshot["daily_return"]
+                if portfolio_snapshot
+                else None,
                 "portfolio": portfolio_snapshot,
                 "latest_hosted_task": latest_hosted_task,
                 "latest_signal_run_id": latest_signal_run_id,
@@ -1082,8 +1151,12 @@ async def get_status(
             "strategy": strategy_info,
             "execution_config": active_exec_config,
             "live_trade_config": active_live_trade_config,
-            "daily_pnl": portfolio_snapshot["daily_pnl"] if portfolio_snapshot else None,
-            "daily_return": portfolio_snapshot["daily_return"] if portfolio_snapshot else None,
+            "daily_pnl": portfolio_snapshot["daily_pnl"]
+            if portfolio_snapshot
+            else None,
+            "daily_return": portfolio_snapshot["daily_return"]
+            if portfolio_snapshot
+            else None,
             "portfolio": portfolio_snapshot,
             "latest_hosted_task": latest_hosted_task,
             "latest_signal_run_id": latest_signal_run_id,
@@ -1102,7 +1175,9 @@ async def get_status(
         "execution_config": active_exec_config,
         "live_trade_config": active_live_trade_config,
         "daily_pnl": portfolio_snapshot["daily_pnl"] if portfolio_snapshot else None,
-        "daily_return": portfolio_snapshot["daily_return"] if portfolio_snapshot else None,
+        "daily_return": portfolio_snapshot["daily_return"]
+        if portfolio_snapshot
+        else None,
         "portfolio": portfolio_snapshot,
         "latest_hosted_task": latest_hosted_task,
         "latest_signal_run_id": latest_signal_run_id,
@@ -1123,7 +1198,11 @@ async def get_logs(
     resolved_user_id, resolved_tenant_id = _normalize_identity(
         auth, user_id=user_id, tenant_id=tenant_id
     )
-    return {"user_id": resolved_user_id, "logs": [], "message": "模拟盘日志暂不支持远程查看"}
+    return {
+        "user_id": resolved_user_id,
+        "logs": [],
+        "message": "模拟盘日志暂不支持远程查看",
+    }
 
 
 @router.get("/orders")

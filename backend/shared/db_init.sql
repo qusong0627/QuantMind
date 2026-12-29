@@ -1148,6 +1148,10 @@ CREATE TABLE IF NOT EXISTS sim_orders (
     user_id         INTEGER NOT NULL,
     portfolio_id    INTEGER NOT NULL,
     strategy_id     INTEGER,
+    strategy_key    VARCHAR(96),
+    task_id         VARCHAR(64) NOT NULL DEFAULT 'legacy',
+    account_id      VARCHAR(128),
+    model_id        VARCHAR(128),
     symbol          VARCHAR(20) NOT NULL,
     side            orderside NOT NULL,
     order_type      ordertype NOT NULL,
@@ -1182,6 +1186,10 @@ CREATE TABLE IF NOT EXISTS sim_trades (
     tenant_id       VARCHAR(64) NOT NULL DEFAULT 'default',
     user_id         INTEGER NOT NULL,
     portfolio_id    INTEGER NOT NULL,
+    task_id         VARCHAR(64) NOT NULL DEFAULT 'legacy',
+    account_id      VARCHAR(128),
+    model_id        VARCHAR(128),
+    strategy_key    VARCHAR(96),
     symbol          VARCHAR(20) NOT NULL,
     side            orderside NOT NULL,
     trading_mode    tradingmode NOT NULL DEFAULT 'SIMULATION',
@@ -1205,6 +1213,7 @@ CREATE TABLE IF NOT EXISTS simulation_fund_snapshots (
     id              SERIAL PRIMARY KEY,
     tenant_id       VARCHAR(50) NOT NULL DEFAULT 'default',
     user_id         VARCHAR(50) NOT NULL,
+    task_id         VARCHAR(64) NOT NULL DEFAULT 'legacy',
     snapshot_date   DATE NOT NULL,
     total_asset     FLOAT NOT NULL DEFAULT 0,
     available_balance FLOAT NOT NULL DEFAULT 0,
@@ -1215,7 +1224,7 @@ CREATE TABLE IF NOT EXISTS simulation_fund_snapshots (
     today_pnl       FLOAT NOT NULL DEFAULT 0,
     source          VARCHAR(64) NOT NULL DEFAULT 'sim',
     updated_at      TIMESTAMP NOT NULL DEFAULT NOW(),
-    UNIQUE (tenant_id, user_id, snapshot_date)
+    UNIQUE (tenant_id, user_id, task_id, snapshot_date)
 );
 
 -- 44.1 SIMULATION_MARKET_FUND_SNAPSHOTS（分市场模拟资金日快照）
@@ -1890,9 +1899,12 @@ CREATE INDEX IF NOT EXISTS idx_user_sessions_token_jti ON user_sessions (token_j
 
 -- 60.1 SIMULATION_ACCOUNTS
 CREATE TABLE IF NOT EXISTS simulation_accounts (
-    account_id              VARCHAR(96) PRIMARY KEY,
+    account_id              VARCHAR(128) PRIMARY KEY,
     tenant_id               VARCHAR(64) NOT NULL DEFAULT 'default',
     user_id                 VARCHAR(64) NOT NULL,
+    task_id                 VARCHAR(64) NOT NULL DEFAULT 'legacy',
+    model_id                VARCHAR(128),
+    strategy_id             VARCHAR(96),
     base_currency           VARCHAR(16) NOT NULL DEFAULT 'CNY',
     account_type            VARCHAR(32) NOT NULL DEFAULT 'cash',
     status                  VARCHAR(32) NOT NULL DEFAULT 'active',
@@ -1911,15 +1923,16 @@ CREATE TABLE IF NOT EXISTS simulation_accounts (
     created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-CREATE UNIQUE INDEX IF NOT EXISTS idx_simulation_accounts_tenant_user
-    ON simulation_accounts (tenant_id, user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_simulation_accounts_tenant_user_task
+    ON simulation_accounts (tenant_id, user_id, task_id);
 
 -- 60.2 SIMULATION_ACCOUNT_DAILY
 CREATE TABLE IF NOT EXISTS simulation_account_daily (
     id                  SERIAL PRIMARY KEY,
-    account_id          VARCHAR(96) NOT NULL,
+    account_id          VARCHAR(128) NOT NULL,
     tenant_id           VARCHAR(64) NOT NULL DEFAULT 'default',
     user_id             VARCHAR(64) NOT NULL,
+    task_id             VARCHAR(64) NOT NULL DEFAULT 'legacy',
     snapshot_date       DATE NOT NULL,
     snapshot_at         TIMESTAMP NOT NULL,
     cash                FLOAT NOT NULL DEFAULT 0,
@@ -1947,7 +1960,8 @@ CREATE INDEX IF NOT EXISTS idx_sim_account_daily_snapshot_date
 -- 60.3 SIMULATION_CASH_LEDGER
 CREATE TABLE IF NOT EXISTS simulation_cash_ledger (
     id              SERIAL PRIMARY KEY,
-    account_id      VARCHAR(96) NOT NULL,
+    account_id      VARCHAR(128) NOT NULL,
+    task_id         VARCHAR(64) NOT NULL DEFAULT 'legacy',
     tenant_id       VARCHAR(64) NOT NULL DEFAULT 'default',
     user_id         VARCHAR(64) NOT NULL,
     event_type      VARCHAR(64) NOT NULL,
@@ -2003,6 +2017,8 @@ CREATE TABLE IF NOT EXISTS simulation_fills (
     user_id         VARCHAR(32) NOT NULL,
     account_id      VARCHAR(128) NOT NULL,
     strategy_id     VARCHAR(64),
+    task_id         VARCHAR(64) NOT NULL DEFAULT 'legacy',
+    model_id        VARCHAR(128),
     portfolio_id    INTEGER NOT NULL DEFAULT 0,
     symbol          VARCHAR(20) NOT NULL,
     side            VARCHAR(16) NOT NULL,
@@ -2037,6 +2053,8 @@ CREATE TABLE IF NOT EXISTS simulation_orders (
     user_id             VARCHAR(32) NOT NULL,
     strategy_id         VARCHAR(64),
     account_id          VARCHAR(128) NOT NULL,
+    task_id             VARCHAR(64) NOT NULL DEFAULT 'legacy',
+    model_id            VARCHAR(128),
     portfolio_id        INTEGER NOT NULL DEFAULT 0,
     legacy_order_id     INTEGER,
     symbol              VARCHAR(20) NOT NULL,
@@ -2066,9 +2084,10 @@ CREATE INDEX IF NOT EXISTS idx_simulation_orders_symbol ON simulation_orders (sy
 -- 60.7 SIMULATION_POSITION_DAILY
 CREATE TABLE IF NOT EXISTS simulation_position_daily (
     id                  SERIAL PRIMARY KEY,
-    account_id          VARCHAR(96) NOT NULL,
+    account_id          VARCHAR(128) NOT NULL,
     tenant_id           VARCHAR(64) NOT NULL DEFAULT 'default',
     user_id             VARCHAR(64) NOT NULL,
+    task_id             VARCHAR(64) NOT NULL DEFAULT 'legacy',
     snapshot_date       DATE NOT NULL,
     snapshot_at         TIMESTAMP NOT NULL,
     symbol              VARCHAR(20) NOT NULL,
@@ -2093,7 +2112,8 @@ CREATE INDEX IF NOT EXISTS idx_sim_position_daily_snapshot_date
 -- 60.8 SIMULATION_POSITION_LOTS
 CREATE TABLE IF NOT EXISTS simulation_position_lots (
     id                  SERIAL PRIMARY KEY,
-    account_id          VARCHAR(96) NOT NULL,
+    account_id          VARCHAR(128) NOT NULL,
+    task_id             VARCHAR(64) NOT NULL DEFAULT 'legacy',
     tenant_id           VARCHAR(64) NOT NULL DEFAULT 'default',
     user_id             VARCHAR(64) NOT NULL,
     symbol              VARCHAR(20) NOT NULL,
@@ -3873,6 +3893,58 @@ CREATE TABLE IF NOT EXISTS qm_user_report_archive (
 
 CREATE INDEX IF NOT EXISTS idx_qm_user_report_archive_owner_date
     ON qm_user_report_archive (tenant_id, user_id, generated_at DESC);
+
+-- ========================
+-- 69. 模拟实盘多任务（task_id）
+-- ========================
+-- 存量库靠 data/upgrade_v1.0.22.sql / v1.0.23.sql 拉齐（与本节同 DDL，幂等可重放）。
+CREATE TABLE IF NOT EXISTS simulation_live_tasks (
+    task_id           VARCHAR(64) NOT NULL,
+    tenant_id         VARCHAR(64) NOT NULL DEFAULT 'default',
+    user_id           VARCHAR(64) NOT NULL,
+    model_id          VARCHAR(128),
+    strategy_id       VARCHAR(96) NOT NULL,
+    strategy_name     VARCHAR(255),
+    task_name         VARCHAR(64),
+    account_id        VARCHAR(128) NOT NULL,
+    status            VARCHAR(32) NOT NULL DEFAULT 'running',
+    live_trade_config JSONB NOT NULL DEFAULT '{}'::jsonb,
+    execution_config  JSONB NOT NULL DEFAULT '{}'::jsonb,
+    initial_capital   FLOAT NOT NULL DEFAULT 1000000,
+    started_at        TIMESTAMPTZ,
+    stopped_at        TIMESTAMPTZ,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (tenant_id, user_id, task_id)
+);
+ALTER TABLE simulation_live_tasks ADD COLUMN IF NOT EXISTS task_name VARCHAR(64);
+CREATE INDEX IF NOT EXISTS idx_sim_live_tasks_owner_status
+    ON simulation_live_tasks (tenant_id, user_id, status);
+
+ALTER TABLE simulation_accounts ADD COLUMN IF NOT EXISTS task_id VARCHAR(64) NOT NULL DEFAULT 'legacy';
+ALTER TABLE simulation_accounts ADD COLUMN IF NOT EXISTS model_id VARCHAR(128);
+ALTER TABLE simulation_accounts ADD COLUMN IF NOT EXISTS strategy_id VARCHAR(96);
+DROP INDEX IF EXISTS idx_simulation_accounts_tenant_user;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_simulation_accounts_tenant_user_task
+    ON simulation_accounts (tenant_id, user_id, task_id);
+
+ALTER TABLE simulation_account_daily ADD COLUMN IF NOT EXISTS task_id VARCHAR(64) NOT NULL DEFAULT 'legacy';
+ALTER TABLE simulation_cash_ledger ADD COLUMN IF NOT EXISTS task_id VARCHAR(64) NOT NULL DEFAULT 'legacy';
+ALTER TABLE simulation_position_lots ADD COLUMN IF NOT EXISTS task_id VARCHAR(64) NOT NULL DEFAULT 'legacy';
+ALTER TABLE simulation_position_daily ADD COLUMN IF NOT EXISTS task_id VARCHAR(64) NOT NULL DEFAULT 'legacy';
+ALTER TABLE sim_orders ADD COLUMN IF NOT EXISTS task_id VARCHAR(64) NOT NULL DEFAULT 'legacy';
+ALTER TABLE sim_orders ADD COLUMN IF NOT EXISTS account_id VARCHAR(128);
+ALTER TABLE sim_orders ADD COLUMN IF NOT EXISTS model_id VARCHAR(128);
+ALTER TABLE sim_orders ADD COLUMN IF NOT EXISTS strategy_key VARCHAR(96);
+ALTER TABLE sim_trades ADD COLUMN IF NOT EXISTS task_id VARCHAR(64) NOT NULL DEFAULT 'legacy';
+ALTER TABLE sim_trades ADD COLUMN IF NOT EXISTS account_id VARCHAR(128);
+ALTER TABLE sim_trades ADD COLUMN IF NOT EXISTS model_id VARCHAR(128);
+ALTER TABLE sim_trades ADD COLUMN IF NOT EXISTS strategy_key VARCHAR(96);
+ALTER TABLE simulation_orders ADD COLUMN IF NOT EXISTS task_id VARCHAR(64) NOT NULL DEFAULT 'legacy';
+ALTER TABLE simulation_orders ADD COLUMN IF NOT EXISTS model_id VARCHAR(128);
+ALTER TABLE simulation_fills ADD COLUMN IF NOT EXISTS task_id VARCHAR(64) NOT NULL DEFAULT 'legacy';
+ALTER TABLE simulation_fills ADD COLUMN IF NOT EXISTS model_id VARCHAR(128);
+ALTER TABLE simulation_fund_snapshots ADD COLUMN IF NOT EXISTS task_id VARCHAR(64) NOT NULL DEFAULT 'legacy';
 
 -- ========================
 -- DONE - 所有缺失表已创建

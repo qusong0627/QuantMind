@@ -1,10 +1,14 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { LayoutDashboard, PieChart, FileText, Settings, User, ClipboardList, Clock, ShieldCheck } from 'lucide-react';
+import { LayoutDashboard, PieChart, FileText, Settings, User, ClipboardList, ShieldCheck, PlusCircle, LineChart, History } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Button, Collapse, Modal, Spin, Tag, message } from 'antd';
 import TopBar from './components/TopBar';
+import type { TopBarLiveTaskOption } from './components/TopBar';
 import { TradingShell, TradingSidebar, TradingMain } from '../../components/layout/TradingShell';
 import TopologyConsole from './tabs/StrategyConsole/TopologyConsole';
+import CreateLiveTaskPage from './tabs/CreateLiveTaskPage';
+import PerformanceAnalysisPage from './tabs/PerformanceAnalysisPage';
+import HistoryTasksPage from './tabs/HistoryTasksPage';
 import ManualTaskPage from './tabs/ManualTaskPage';
 import PersonalCenter from './tabs/PersonalCenter';
 import PositionMonitor from './tabs/PositionMonitor';
@@ -23,7 +27,9 @@ import LiveTradeConfigWizard from './components/LiveTradeConfigWizard';
 import type { DeployMode, ExecutionConfig, LiveTradeConfig } from '../../types/liveTrading';
 
 type TradingMode = 'real' | 'simulation'; // 仅保留模拟交易：实盘入口已隐藏，store 被强制为 simulation（恢复见 git 历史）
-type ActiveTab = 'manage' | 'manual-task' | 'personal' | 'position' | 'history' | 'settings' | 'replay' | 'risk';
+type ActiveTab = 'manage' | 'create-task' | 'manual-task' | 'personal' | 'position' | 'history' | 'task-history' | 'performance' | 'settings' | 'replay' | 'risk';
+
+const SELECTED_TASK_STORAGE_KEY = 'quantmind.sim.selectedTaskId';
 type PreflightStage = 'trading-readiness' | 'preflight';
 type PendingDeploy = {
     strategyId: string;
@@ -100,6 +106,14 @@ const RealTradingPage: React.FC = () => {
     const tradingMode: TradingMode = 'simulation';
     const [status, setStatus] = useState<RealTradingStatus | null>(null);
     const [accountInfo, setAccountInfo] = useState<AccountInfo | null>(null);
+    const [selectedTaskId, setSelectedTaskId] = useState<string>(() => {
+        try {
+            return localStorage.getItem(SELECTED_TASK_STORAGE_KEY) || 'legacy';
+        } catch {
+            return 'legacy';
+        }
+    });
+    const [liveTaskOptions, setLiveTaskOptions] = useState<TopBarLiveTaskOption[]>([]);
     const [preflightResult, setPreflightResult] = useState<PreflightCheckResponse | null>(null);
     const [preflightModalOpen, setPreflightModalOpen] = useState(false);
     const [preflightLoading, setPreflightLoading] = useState(false);
@@ -120,6 +134,9 @@ const RealTradingPage: React.FC = () => {
     const preflightRequestSeqRef = useRef(0);
     const isFetchingRef = useRef(false);
 
+    const selectedTaskIdRef = useRef(selectedTaskId);
+    selectedTaskIdRef.current = selectedTaskId;
+
     const fetchData = useCallback(async () => {
         if (isFetchingRef.current) return;
 
@@ -132,12 +149,18 @@ const RealTradingPage: React.FC = () => {
             return;
         }
 
+        const taskIdForFetch = selectedTaskIdRef.current;
         isFetchingRef.current = true;
         try {
             const { realTradingService } = await import('../../services/realTradingService');
             const statusData = await realTradingService.getStatus(userId, tradingMode, tenantId);
             const runtimeMode = resolveTradingAccountMode(statusData?.mode, tradingMode);
-            const accountData = await realTradingService.getRuntimeAccount(userId, tenantId, runtimeMode, currentMarket).catch(() => null);
+            const accountData = await realTradingService.getRuntimeAccount(userId, tenantId, runtimeMode, currentMarket, taskIdForFetch).catch(() => null);
+
+            // 切换任务后丢弃过期响应，避免串户展示
+            if (selectedTaskIdRef.current !== taskIdForFetch) {
+                return;
+            }
 
             setStatus(statusData);
             setAccountInfo(accountData);
@@ -169,7 +192,77 @@ const RealTradingPage: React.FC = () => {
         } finally {
             isFetchingRef.current = false;
         }
-    }, [tenantId, userId, tradingMode]);
+    }, [tenantId, userId, tradingMode, currentMarket]);
+
+    // 选中任务变化时立即拉一次账户（不等轮询）
+    useEffect(() => {
+        if (pollingPausedByAuth) return;
+        isFetchingRef.current = false;
+        void fetchData();
+    }, [selectedTaskId, fetchData, pollingPausedByAuth]);
+
+    const handleSelectTask = useCallback((taskId: string) => {
+        const next = String(taskId || 'legacy');
+        setSelectedTaskId((prev) => {
+            if (prev === next) return prev;
+            return next;
+        });
+        try {
+            localStorage.setItem(SELECTED_TASK_STORAGE_KEY, next);
+        } catch {
+            // ignore
+        }
+    }, []);
+
+    // 切换任务时清空账户缓存，避免短暂展示上一任务资金/持仓（首屏不清空）
+    const prevSelectedTaskIdRef = useRef(selectedTaskId);
+    useEffect(() => {
+        if (prevSelectedTaskIdRef.current === selectedTaskId) return;
+        prevSelectedTaskIdRef.current = selectedTaskId;
+        setAccountInfo(null);
+    }, [selectedTaskId]);
+
+    const refreshLiveTasks = useCallback(async () => {
+        try {
+            const { realTradingService } = await import('../../services/realTradingService');
+            const resp = await realTradingService.listLiveTasks();
+            const tasks = Array.isArray(resp.tasks) ? resp.tasks : [];
+            // 顶栏只展示未移除任务（running / stopped）；已移除进「历史任务」页
+            const options: TopBarLiveTaskOption[] = tasks
+                .filter((t) => String(t.status || 'running').toLowerCase() !== 'removed')
+                .map((t) => {
+                const tid = String(t.task_id || 'legacy');
+                const strategyName = String(t.strategy_name || t.strategy_id || tid);
+                const modelId = t.model_id != null ? String(t.model_id) : '';
+                const permission = String(t.trading_permission || '');
+                const statusText = String(t.status || 'running');
+                const taskName = t.task_name != null ? String(t.task_name) : '';
+                return {
+                    task_id: tid,
+                    label: strategyName,
+                    strategy_name: strategyName,
+                    task_name: taskName,
+                    model_id: modelId,
+                    model_label: modelId,
+                    detail: `${tid.slice(0, 18)}${tid.length > 18 ? '…' : ''}${modelId ? ` · ${modelId.slice(0, 24)}` : ''}${permission || statusText ? ` · ${permission || statusText}` : ''}`,
+                    status: statusText,
+                    trading_permission: permission || undefined,
+                };
+            });
+            setLiveTaskOptions(options);
+            if (options.length > 0 && !options.some((o) => o.task_id === selectedTaskId)) {
+                handleSelectTask(options[0].task_id);
+            }
+        } catch {
+            setLiveTaskOptions([]);
+        }
+    }, [handleSelectTask, selectedTaskId]);
+
+    useEffect(() => {
+        void refreshLiveTasks();
+        const timer = window.setInterval(() => void refreshLiveTasks(), 10000);
+        return () => window.clearInterval(timer);
+    }, [refreshLiveTasks]);
 
     useEffect(() => {
         if (pollingPausedByAuth) {
@@ -219,7 +312,11 @@ const RealTradingPage: React.FC = () => {
         }, [fetchData]),
     });
 
-    const runtimeStatus = status?.status;
+    const selectedTaskMeta = liveTaskOptions.find((t) => t.task_id === selectedTaskId);
+    const selectedTaskStatus = String(selectedTaskMeta?.status || '').toLowerCase();
+    const runtimeStatus = selectedTaskMeta
+        ? (selectedTaskStatus === 'stopped' || selectedTaskStatus === 'removed' ? 'stopped' : 'running')
+        : status?.status;
     const isRuntimeActive = runtimeStatus === 'running' || runtimeStatus === 'starting';
     const strategyStatus: 'running' | 'starting' | 'stopped' = runtimeStatus === 'running'
         ? 'running'
@@ -475,6 +572,7 @@ const RealTradingPage: React.FC = () => {
             setEffectiveExecutionConfig(null);
             setEffectiveLiveTradeConfig(null);
             fetchData();
+            void refreshLiveTasks();
         } catch (err: unknown) {
             const { realTradingService } = await import('../../services/realTradingService');
             const errorMsg = realTradingService.getFriendlyError(err);
@@ -490,13 +588,55 @@ const RealTradingPage: React.FC = () => {
         }
     };
 
+    const handleStopSelectedTask = async (taskId: string) => {
+        try {
+            const { realTradingService } = await import('../../services/realTradingService');
+            if (taskId === 'legacy') {
+                await handleStop();
+            } else {
+                await realTradingService.stopLiveTask(taskId);
+                message.success('任务已停止');
+                fetchData();
+            }
+            await refreshLiveTasks();
+        } catch (err: unknown) {
+            const { realTradingService } = await import('../../services/realTradingService');
+            message.error(realTradingService.getFriendlyError(err));
+        }
+    };
+
+    const handleRemoveSelectedTask = async (taskId: string) => {
+        try {
+            const { realTradingService } = await import('../../services/realTradingService');
+            if (taskId === 'legacy') {
+                await handleStop();
+            } else {
+                await realTradingService.removeLiveTask(taskId);
+                message.success('任务已移除，历史记录仍可查看');
+                fetchData();
+            }
+            await refreshLiveTasks();
+        } catch (err: unknown) {
+            const { realTradingService } = await import('../../services/realTradingService');
+            message.error(realTradingService.getFriendlyError(err));
+        }
+    };
+
+    const selectedTaskLabel = useMemo(() => {
+        const hit = liveTaskOptions.find((t) => t.task_id === selectedTaskId);
+        return hit?.label || selectedTaskId;
+    }, [liveTaskOptions, selectedTaskId]);
+
     const tabs: Array<{ id: ActiveTab; label: string; icon: LucideIcon }> = [
+        { id: 'create-task', label: '创建任务', icon: PlusCircle },
         { id: 'manage', label: '策略管理', icon: LayoutDashboard },
         // 时光回放功能尚存多处问题，暂时隐藏入口，完善后取消注释即可恢复（ReplayPage 渲染分支保留）
         // { id: 'replay', label: '时光回放', icon: Clock },
         { id: 'manual-task', label: '手动任务', icon: ClipboardList },
+        { id: 'task-history', label: '历史任务', icon: History },
         { id: 'position', label: '持仓监控', icon: PieChart },
         { id: 'history', label: '交易记录', icon: FileText },
+        { id: 'performance', label: '收益分析', icon: LineChart },
         { id: 'risk', label: '风险控制', icon: ShieldCheck },
         { id: 'personal', label: '个人中心', icon: User },
         { id: 'settings', label: '设置', icon: Settings },
@@ -504,8 +644,8 @@ const RealTradingPage: React.FC = () => {
 
     // 侧边栏分组（顺序与上方 tabs 对应；增删 tab 时同步维护）
     const tabSections: Array<{ label: string; ids: ActiveTab[] }> = [
-        { label: '交易', ids: ['manage', 'manual-task'] },
-        { label: '组合与风控', ids: ['position', 'history', 'risk'] },
+        { label: '交易', ids: ['create-task', 'manage', 'manual-task', 'task-history'] },
+        { label: '组合与风控', ids: ['position', 'history', 'performance', 'risk'] },
         { label: '账户', ids: ['personal', 'settings'] },
     ];
 
@@ -520,6 +660,9 @@ const RealTradingPage: React.FC = () => {
                         tradingMode={tradingMode}
                         runMode={resolvedRunMode}
                         orchestrationMode={resolvedOrchestrationMode}
+                        selectedTaskId={selectedTaskId}
+                        liveTasks={liveTaskOptions}
+                        onSelectTask={handleSelectTask}
                         accountInfo={(() => {
                             return accountInfo ? buildTradingTopBarAccountInfo(accountInfo, status) : undefined;
                         })()}
@@ -591,15 +734,37 @@ const RealTradingPage: React.FC = () => {
 
                     {/* 右侧内容区：带细点网格底纹 */}
                     <TradingMain>
+                        {activeTab === 'create-task' && (
+                            <CreateLiveTaskPage
+                                userId={userId}
+                                tenantId={tenantId}
+                                selectedTaskId={selectedTaskId}
+                                onSelectTask={handleSelectTask}
+                                onTaskStarted={(taskId) => {
+                                    handleSelectTask(taskId);
+                                    void refreshLiveTasks();
+                                    setActiveTab('manage');
+                                    fetchData();
+                                }}
+                                onTaskStopped={() => {
+                                    void refreshLiveTasks();
+                                    fetchData();
+                                }}
+                            />
+                        )}
                         {activeTab === 'manage' && (
                             <TopologyConsole
                                 tenantId={tenantId}
                                 userId={userId}
                                 tradingMode={tradingMode}
-                                onDeploy={handleDeploy}
                                 onStop={handleStop}
+                                onStopTask={handleStopSelectedTask}
+                                onRemoveTask={handleRemoveSelectedTask}
                                 onOpenManualTask={() => setActiveTab('manual-task')}
                                 onOpenHistory={() => setActiveTab('history')}
+                                onOpenCreateTask={() => setActiveTab('create-task')}
+                                selectedTaskId={selectedTaskId}
+                                selectedTaskLabel={selectedTaskLabel}
                             />
                         )}
                         {activeTab === 'manual-task' && (
@@ -611,6 +776,7 @@ const RealTradingPage: React.FC = () => {
                                 userId={userId}
                                 status={status}
                                 tradingMode={tradingMode}
+                                taskId={selectedTaskId}
                             />
                         )}
                         {activeTab === 'position' && (
@@ -619,6 +785,7 @@ const RealTradingPage: React.FC = () => {
                                 isActive={activeTab === 'position'}
                                 accountInfo={accountInfo}
                                 tradingMode={tradingMode}
+                                taskId={selectedTaskId}
                             />
                         )}
                         {activeTab === 'history' && (
@@ -626,7 +793,17 @@ const RealTradingPage: React.FC = () => {
                                 userId={userId}
                                 isActive={activeTab === 'history'}
                                 tradingMode={tradingMode}
+                                taskId={selectedTaskId}
                             />
+                        )}
+                        {activeTab === 'performance' && (
+                            <PerformanceAnalysisPage
+                                taskId={selectedTaskId}
+                                isActive={activeTab === 'performance'}
+                            />
+                        )}
+                        {activeTab === 'task-history' && (
+                            <HistoryTasksPage isActive={activeTab === 'task-history'} />
                         )}
                         {activeTab === 'risk' && <RiskControlTab tenantId={tenantId} />}
                         {activeTab === 'settings' && <SettingsCenter userId={userId} isActive={activeTab === 'settings'} />}

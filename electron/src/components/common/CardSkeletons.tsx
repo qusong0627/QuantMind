@@ -87,7 +87,7 @@ export const TradeRecordsSkeleton: React.FC = () => (
   </Card>
 );
 
-// ── 策略监控：状态徽标 + 3条策略 ─────────────────────────────────
+// ── 任务监控：状态徽标 + 3条任务 ─────────────────────────────────
 export const StrategyMonitorSkeleton: React.FC = () => (
   <div className="w-full h-full rounded-2xl p-1 bg-white/60 border border-white/40 shadow-sm flex flex-col p-4 gap-3">
     {/* 标题行 */}
@@ -95,7 +95,7 @@ export const StrategyMonitorSkeleton: React.FC = () => (
       <Shimmer className="w-24 h-5" />
       <Shimmer className="w-16 h-6 rounded-full" />
     </div>
-    {/* 3 条策略 */}
+    {/* 3 条任务 */}
     {Array.from({ length: 3 }).map((_, i) => (
       <div key={i} className="rounded-xl bg-slate-50/50 p-3 flex flex-col gap-2">
         <div className="flex items-center justify-between">

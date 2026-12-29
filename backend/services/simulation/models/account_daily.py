@@ -14,7 +14,10 @@ class SimulationAccountDaily(Base, TimestampMixin):
     __tablename__ = "simulation_account_daily"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    account_id: Mapped[str] = mapped_column(String(96), nullable=False, index=True)
+    account_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    task_id: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="legacy", index=True
+    )
     tenant_id: Mapped[str] = mapped_column(
         String(64), nullable=False, default="default", index=True
     )
@@ -27,7 +30,9 @@ class SimulationAccountDaily(Base, TimestampMixin):
     available_cash: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     frozen_cash: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     long_market_value: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    short_market_value: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    short_market_value: Mapped[float] = mapped_column(
+        Float, nullable=False, default=0.0
+    )
     total_asset: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     liabilities: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     equity: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)

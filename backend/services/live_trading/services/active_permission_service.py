@@ -126,6 +126,7 @@ async def _evaluate_permission(
     client: Any,
     tenant_id: str,
     user_id: str,
+    model_id: str | None = None,
 ) -> dict | None:
     try:
         from backend.services.live_trading.services.signal_readiness_service import (
@@ -139,6 +140,7 @@ async def _evaluate_permission(
                 tenant_id=tenant_id,
                 user_id=user_id,
                 mode="SIMULATION",
+                model_id=model_id,
             )
 
         from backend.shared.database_manager_v2 import get_session
@@ -150,6 +152,7 @@ async def _evaluate_permission(
                 tenant_id=tenant_id,
                 user_id=user_id,
                 mode="SIMULATION",
+                model_id=model_id,
             )
     except Exception as exc:
         logger.warning(
@@ -192,7 +195,7 @@ def _write_back(
     try:
         client.set(key, encoded)
         canonical = active_strategy_key(tenant_id, user_id)
-        if canonical != key:
+        if canonical != key and str(key).startswith("trade:active_strategy:"):
             client.set(canonical, encoded)
     except Exception as exc:
         logger.warning(
@@ -234,12 +237,17 @@ async def refresh_active_permission(
     if mode not in _REFRESHABLE_MODES:
         return payload
 
-    gate_key = f"{_REFRESH_GATE_PREFIX}{tenant}:{uid}"
+    task_part = str(payload.get("task_id") or "legacy")
+    gate_key = f"{_REFRESH_GATE_PREFIX}{tenant}:{uid}:{task_part}"
     if not _acquire_gate(client, gate_key, min_interval_sec):
         return payload
 
     readiness = await _evaluate_permission(
-        db, client=client, tenant_id=tenant, user_id=uid
+        db,
+        client=client,
+        tenant_id=tenant,
+        user_id=uid,
+        model_id=str(payload.get("model_id") or "").strip() or None,
     )
     if not isinstance(readiness, dict):
         return payload

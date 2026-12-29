@@ -16,6 +16,10 @@ from backend.services.simulation.services.fund_snapshot_service import (
 def test_parse_account_key_accepts_all_markets():
     # CN（无后缀）与带市场后缀的键都应解析成功，交给 capture_all 合并
     assert _parse_account_key("simulation:account:default:1") == ("default", "1")
+    assert _parse_account_key("simulation:account:default:1:task:simtask_abc") == (
+        "default",
+        "1",
+    )
     assert _parse_account_key("simulation:account:default:1:CN") == ("default", "1")
     assert _parse_account_key("simulation:account:default:1:HK") == ("default", "1")
     assert _parse_account_key("simulation:account:default:1:US") == ("default", "1")
@@ -25,7 +29,9 @@ def test_parse_account_key_accepts_all_markets():
 
 
 def test_scheduler_trading_day_fallback():
-    scheduler = SimulationScheduler.__new__(SimulationScheduler)  # 不走 __init__（避免连 Redis）
+    scheduler = SimulationScheduler.__new__(
+        SimulationScheduler
+    )  # 不走 __init__（避免连 Redis）
     sh = ZoneInfo("Asia/Shanghai")
     # 周六无论日历与否必非交易日（日历可用时同样返回 False）
     saturday = datetime(2026, 9, 12, 9, 35, tzinfo=sh)

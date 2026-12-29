@@ -14,9 +14,10 @@ interface PersonalCenterProps {
     userId: string;
     status: RealTradingStatus | null;
     tradingMode: 'real' | 'simulation';
+    taskId?: string;
 }
 
-const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, status, tradingMode }) => {
+const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, status, tradingMode, taskId }) => {
     const currentMarket = useAppSelector(selectCurrentMarket);
     const isRunning = status?.status === 'running';
     const activeStrategy = status?.strategy;
@@ -82,7 +83,13 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
         try {
             const runtimeMode = resolveTradingAccountMode(status?.mode, tradingMode);
             const { realTradingService } = await import('../../../services/realTradingService');
-            const accountResp = await realTradingService.getRuntimeAccount(userId, tenantId, runtimeMode, currentMarket).catch(() => null);
+            const accountResp = await realTradingService.getRuntimeAccount(
+                userId,
+                tenantId,
+                runtimeMode,
+                currentMarket,
+                tradingMode === 'simulation' ? taskId : undefined,
+            ).catch(() => null);
 
             if (!mounted) return;
 
@@ -117,7 +124,7 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
         } finally {
             if (mounted) setLoadingSettings(false);
         }
-    }, [status?.mode, tenantId, tradingMode, userId]);
+    }, [status?.mode, tenantId, tradingMode, userId, currentMarket, taskId]);
 
     useEffect(() => {
         let mounted = true;
@@ -125,7 +132,7 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
         return () => {
             mounted = false;
         };
-    }, [loadAccountSettings, tenantId, tradingMode, userId]);
+    }, [loadAccountSettings, tenantId, tradingMode, userId, taskId]);
 
     const modeAccount = selectedAccount;
 

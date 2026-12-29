@@ -15,6 +15,8 @@ interface TradingHistoryProps {
     userId: string;
     isActive: boolean;
     tradingMode?: 'real' | 'simulation';
+    /** 模拟多任务：按 task_id 过滤交易记录 */
+    taskId?: string;
 }
 
 interface TradeRow {
@@ -84,7 +86,7 @@ function inferMarketOfSymbol(symbol: string): string {
     return 'CN';
 }
 
-const TradingHistory: React.FC<TradingHistoryProps> = ({ userId, isActive, tradingMode }) => {
+const TradingHistory: React.FC<TradingHistoryProps> = ({ userId, isActive, tradingMode, taskId }) => {
     const isSimulation = tradingMode === 'simulation';
     const currentMarket = useAppSelector(selectCurrentMarket);
     const [timeRange, setTimeRange] = useState<'today' | 'week' | 'month' | 'all'>('all');
@@ -120,6 +122,7 @@ const TradingHistory: React.FC<TradingHistoryProps> = ({ userId, isActive, tradi
                     ...rangeQuery,
                     limit: PAGE_SIZE,
                     offset,
+                    taskId: tradingMode === 'simulation' ? taskId : undefined,
                 });
                 allOrders.push(...batch);
 
@@ -220,7 +223,7 @@ const TradingHistory: React.FC<TradingHistoryProps> = ({ userId, isActive, tradi
         } finally {
             loadingRef.current = false;
         }
-    }, [timeRange, tradingMode, userId]);
+    }, [timeRange, tradingMode, userId, taskId, currentMarket]);
 
     React.useEffect(() => {
         if (isActive && userId) {
@@ -230,7 +233,7 @@ const TradingHistory: React.FC<TradingHistoryProps> = ({ userId, isActive, tradi
             }, 5000);
             return () => clearInterval(interval);
         }
-    }, [isActive, loadOrders, userId]);
+    }, [isActive, loadOrders, userId, taskId]);
 
     React.useEffect(() => {
         setCurrentPage(1);

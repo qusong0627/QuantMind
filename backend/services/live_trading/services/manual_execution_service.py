@@ -247,7 +247,9 @@ def _resolve_pool_id_from_prepared(
         if pool_ref:
             return pool_ref
 
-    payload = prepared.request_payload if isinstance(prepared.request_payload, dict) else {}
+    payload = (
+        prepared.request_payload if isinstance(prepared.request_payload, dict) else {}
+    )
     pool_ref = str(payload.get("pool_id") or "").strip()
     return pool_ref or None
 
@@ -809,14 +811,22 @@ def _build_execution_plan_from_signals(
     sequential_budget = buy_budget
 
     raw_buy_candidates = signal_plan["buy_candidates"]
-    if positions and signal_plan["n_drop"] == 0 and (
-        signal_plan["inferred"] or signal_plan["strategy_type"] in _TOPK_STYLE_STRATEGIES
+    if (
+        positions
+        and signal_plan["n_drop"] == 0
+        and (
+            signal_plan["inferred"]
+            or signal_plan["strategy_type"] in _TOPK_STYLE_STRATEGIES
+        )
     ):
         # 只有整笔退出才能释放名额，T+1 锁定及部分卖出仍占仓位。
-        exits = sum(order["quantity"] >= order["current_volume"] for order in sell_orders)
+        exits = sum(
+            order["quantity"] >= order["current_volume"] for order in sell_orders
+        )
         slots = max(0, signal_plan["topk"] - len(positions) + exits)
         raw_buy_candidates = [
-            row for row in raw_buy_candidates
+            row
+            for row in raw_buy_candidates
             if str(row.get("symbol") or "").strip().upper() not in positions
         ][:slots]
     if positions and signal_plan["n_drop"] > 0:
@@ -1094,9 +1104,7 @@ class ManualExecutionService:
         if not account:
             return None
         positions = dict(account.get("positions") or {})
-        cash = _to_float(
-            account.get("available_cash") or account.get("cash"), 0.0
-        )
+        cash = _to_float(account.get("available_cash") or account.get("cash"), 0.0)
         return {
             "account_id": f"sim-{tenant_id}-{uid}",
             "snapshot_at": account.get("timestamp"),
@@ -1315,21 +1323,67 @@ class ManualExecutionService:
             )
         return dict(row) if row else None
 
+    async def _load_user_model_record(
+        self, *, tenant_id: str, user_id: str, model_id: str
+    ) -> dict[str, Any] | None:
+        mid = str(model_id or "").strip()
+        if not mid:
+            return None
+        async with get_session(read_only=True) as session:
+            row = (
+                (
+                    await session.execute(
+                        text(
+                            """
+                        SELECT model_id, metadata_json, status, activated_at, updated_at
+                        FROM qm_user_models
+                        WHERE tenant_id = :tenant_id
+                          AND user_id = :user_id
+                          AND model_id = :model_id
+                          AND status IN ('ready', 'active')
+                        LIMIT 1
+                        """
+                        ),
+                        {
+                            "tenant_id": tenant_id,
+                            "user_id": user_id,
+                            "model_id": mid,
+                        },
+                    )
+                )
+                .mappings()
+                .first()
+            )
+        return dict(row) if row else None
+
     async def get_default_model_hosted_status(
-        self, *, tenant_id: str, user_id: str
+        self, *, tenant_id: str, user_id: str, model_id: str | None = None
     ) -> dict[str, Any]:
         tenant = (tenant_id or "").strip() or "default"
         uid = str(user_id or "").strip()
-        default_model = await self._load_user_default_model_record(
-            tenant_id=tenant, user_id=uid
-        )
-        if not default_model:
-            return {
-                "available": False,
-                "source": "missing",
-                "reason_code": "missing_default_model",
-                "message": "未找到当前用户的默认模型，请先设置可用的用户默认模型",
-            }
+        requested_model_id = str(model_id or "").strip()
+        if requested_model_id:
+            default_model = await self._load_user_model_record(
+                tenant_id=tenant, user_id=uid, model_id=requested_model_id
+            )
+            if not default_model:
+                return {
+                    "available": False,
+                    "source": "missing",
+                    "reason_code": "missing_model",
+                    "message": f"未找到可用模型 {requested_model_id}",
+                }
+        else:
+            default_model = await self._load_user_default_model_record(
+                tenant_id=tenant, user_id=uid
+            )
+            if not default_model:
+                return {
+                    "available": False,
+                    "source": "missing",
+                    "reason_code": "missing_default_model",
+                    "message": "未找到当前用户的默认模型，请先设置可用的用户默认模型",
+                }
 
         default_model_id = str(default_model.get("model_id") or "").strip()
         model_meta_raw = default_model.get("metadata_json")
@@ -1387,7 +1441,10 @@ class ManualExecutionService:
         _run_matches_default = run_model_id == default_model_id or (
             bool(run_effective_id) and run_effective_id == default_model_id
         )
-        if latest_model_source in {"explicit_model_id", "strategy_binding"} and _run_matches_default:
+        if (
+            latest_model_source in {"explicit_model_id", "strategy_binding"}
+            and _run_matches_default
+        ):
             latest_model_source = "user_default"
         if _run_matches_default and latest_model_source.strip().lower() in {
             "",
@@ -1533,7 +1590,12 @@ class ManualExecutionService:
             # 写入端已原子 rename，读取到半写文件时仅本次返回空，下次调度重试
             logger.warning(
                 "pred.parquet 回退命中 tenant=%s user=%s model=%s date=%s rows=%d storage=%s",
-                tenant_id, user_id, model, dtd, len(_pred_rows), _storage_path,
+                tenant_id,
+                user_id,
+                model,
+                dtd,
+                len(_pred_rows),
+                _storage_path,
             )
             return [
                 {
@@ -1553,7 +1615,11 @@ class ManualExecutionService:
         except Exception as exc:  # pragma: no cover - pred.parquet fallback
             logger.warning(
                 "pred.parquet 截面读取失败 tenant=%s user=%s model=%s date=%s err=%s",
-                tenant_id, user_id, model, dtd, exc,
+                tenant_id,
+                user_id,
+                model,
+                dtd,
+                exc,
             )
             return []
 
@@ -1668,12 +1734,21 @@ class ManualExecutionService:
             normalized.extend(fallback_rows)
             logger.warning(
                 "手动任务信号回退命中 tenant=%s user=%s model=%s run_id=%s date=%s rows=%d",
-                tenant_id, user_id, model_id, run_id, str(data_trade_date)[:10], len(fallback_rows),
+                tenant_id,
+                user_id,
+                model_id,
+                run_id,
+                str(data_trade_date)[:10],
+                len(fallback_rows),
             )
         else:
             logger.warning(
                 "手动任务信号回退为空 tenant=%s user=%s model=%s run_id=%s date=%s",
-                tenant_id, user_id, model_id, run_id, str(data_trade_date)[:10],
+                tenant_id,
+                user_id,
+                model_id,
+                run_id,
+                str(data_trade_date)[:10],
             )
         return normalized
 
@@ -2548,7 +2623,9 @@ class ManualExecutionService:
                 )
                 portfolio = (await db.execute(stmt)).scalar_one_or_none()
                 if not portfolio:
-                    error_msg = "当前未发现可用的实盘组合，请先启动实盘策略或完成组合初始化"
+                    error_msg = (
+                        "当前未发现可用的实盘组合，请先启动实盘策略或完成组合初始化"
+                    )
                     manual_execution_log_stream.append_log(
                         task_id=task_id,
                         tenant_id=tenant_id,
@@ -3034,9 +3111,7 @@ class ManualExecutionService:
                 snapshot_wait_timeout_sec = (
                     _manual_task_wait_next_account_timeout_seconds()
                 )
-                account_poll_interval_sec = (
-                    _manual_task_account_poll_interval_seconds()
-                )
+                account_poll_interval_sec = _manual_task_account_poll_interval_seconds()
                 snapshot_wait_seconds = 0
 
                 baseline_snapshot = (
@@ -3251,9 +3326,11 @@ class ManualExecutionService:
                     next_snapshot.get("available_cash") or next_snapshot.get("cash"),
                     0.0,
                 )
-                recalculated_buy_orders, buy_skipped_items, buy_remaining_cash = _rebuild_buy_orders_with_budget(
-                    buy_orders=buy_orders,
-                    buy_budget=buy_budget_from_snapshot,
+                recalculated_buy_orders, buy_skipped_items, buy_remaining_cash = (
+                    _rebuild_buy_orders_with_budget(
+                        buy_orders=buy_orders,
+                        buy_budget=buy_budget_from_snapshot,
+                    )
                 )
                 if buy_skipped_items:
                     skipped_items.extend(buy_skipped_items)
@@ -3278,7 +3355,9 @@ class ManualExecutionService:
                         "snapshot_wait_timeout_seconds": snapshot_wait_timeout_sec,
                         "account_poll_interval_seconds": account_poll_interval_sec,
                         "snapshot_wait_seconds": snapshot_wait_seconds,
-                        "baseline_snapshot_at": (baseline_snapshot or {}).get("snapshot_at"),
+                        "baseline_snapshot_at": (baseline_snapshot or {}).get(
+                            "snapshot_at"
+                        ),
                         "used_snapshot_at": (next_snapshot or {}).get("snapshot_at"),
                         "buy_budget_from_snapshot": round(buy_budget_from_snapshot, 2),
                         "estimated_remaining_cash": round(buy_remaining_cash, 2),
@@ -3367,16 +3446,20 @@ class ManualExecutionService:
                 ]
                 if buy_client_ids:
                     buy_order_rows = (
-                        await db.execute(
-                            select(Order).where(
-                                and_(
-                                    Order.tenant_id == tenant_id,
-                                    Order.user_id == str(user_id),
-                                    Order.client_order_id.in_(buy_client_ids),
+                        (
+                            await db.execute(
+                                select(Order).where(
+                                    and_(
+                                        Order.tenant_id == tenant_id,
+                                        Order.user_id == str(user_id),
+                                        Order.client_order_id.in_(buy_client_ids),
+                                    )
                                 )
                             )
                         )
-                    ).scalars().all()
+                        .scalars()
+                        .all()
+                    )
                     order_map = {
                         str(getattr(order, "client_order_id", "") or ""): order
                         for order in buy_order_rows

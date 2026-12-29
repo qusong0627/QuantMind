@@ -1,8 +1,10 @@
 """模拟账户 Redis 键唯一规范（纯标准库，沙箱子进程也可 import）。
 
 键格式（CN 无后缀是历史存量，不迁移）：
-    simulation:account:{tenant}:{user}            # CN / A 股
+    simulation:account:{tenant}:{user}            # CN / A 股 / legacy 任务
     simulation:account:{tenant}:{user}:{MARKET}   # HK / US / ...
+    simulation:account:{tenant}:{user}:task:{task_id}            # 新任务 CN
+    simulation:account:{tenant}:{user}:{MARKET}:task:{task_id}   # 新任务非 CN
     simulation:settings:{tenant}:{user}
 
 所有读写必须经本模块，禁止各处手写 f-string，避免跨链路 key 漂移
@@ -32,13 +34,30 @@ def normalize_market(market: str | None) -> str:
     return market_upper
 
 
-def account_key(tenant_id: str | None, user_id: object, market: str | None = "CN") -> str:
-    """构造模拟账户 Redis 键。user_id 保持调用方原样（不做 zfill/int 改写）。"""
+def account_key(
+    tenant_id: str | None,
+    user_id: object,
+    market: str | None = "CN",
+    task_id: object | None = None,
+) -> str:
+    """构造模拟账户 Redis 键。user_id 保持调用方原样（不做 zfill/int 改写）。
+
+    legacy / 空 task_id 保持历史键，新任务追加 ``:task:{task_id}``。
+    """
+    from backend.shared.simulation_task_ids import is_legacy_task, normalize_task_id
+
     tenant = normalize_tenant(tenant_id)
     user = str(user_id).strip()
-    if normalize_market(market) == "CN":
-        return f"{ACCOUNT_KEY_PREFIX}{tenant}:{user}"
-    return f"{ACCOUNT_KEY_PREFIX}{tenant}:{user}:{normalize_market(market)}"
+    mkt = normalize_market(market)
+    base = (
+        f"{ACCOUNT_KEY_PREFIX}{tenant}:{user}"
+        if mkt == "CN"
+        else f"{ACCOUNT_KEY_PREFIX}{tenant}:{user}:{mkt}"
+    )
+    tid = normalize_task_id(task_id)
+    if is_legacy_task(tid):
+        return base
+    return f"{base}:task:{tid}"
 
 
 def is_admin_sim_user(user_id: object) -> bool:
@@ -95,13 +114,16 @@ def _user_id_aliases(user_id: object) -> list[str]:
 
 
 def account_lookup_keys(
-    tenant_id: str | None, user_id: object, market: str | None = "CN"
+    tenant_id: str | None,
+    user_id: object,
+    market: str | None = "CN",
+    task_id: object | None = None,
 ) -> list[str]:
     """读取账户时的候选键：调用方原样 + 数字用户的 int / zfill(8) / 管理员历史 0。"""
     seen: set[str] = set()
     keys: list[str] = []
     for candidate in _user_id_aliases(user_id):
-        key = account_key(tenant_id, candidate, market)
+        key = account_key(tenant_id, candidate, market, task_id=task_id)
         if key not in seen:
             seen.add(key)
             keys.append(key)
@@ -156,13 +178,21 @@ def account_payload_score(data: dict | None) -> tuple[int, float, float]:
     return (count, total, cash)
 
 
-def parse_account_key(key: str) -> tuple[str, str, str] | None:
-    """解析账户键 -> (tenant, user原文, market)，CN 无后缀时 market='CN'。
+def parse_account_identity(
+    key: str,
+) -> tuple[str, str, str, str] | None:
+    """解析账户键 -> (tenant, user原文, market, task_id)。
 
-    5 段（带市场后缀）与 4 段（CN）都接受；其余返回 None。
+    兼容：
+    - 4 段 CN legacy
+    - 5 段带市场 legacy
+    - 6 段 CN 新任务 ``...:task:{task_id}``
+    - 7 段非 CN 新任务 ``...:{MARKET}:task:{task_id}``
     """
+    from backend.shared.simulation_task_ids import LEGACY_TASK_ID
+
     parts = str(key or "").split(":")
-    if len(parts) not in (4, 5):
+    if len(parts) < 4:
         return None
     if parts[0] != "simulation" or parts[1] != "account":
         return None
@@ -170,7 +200,32 @@ def parse_account_key(key: str) -> tuple[str, str, str] | None:
     user = parts[3].strip()
     if not tenant or not user:
         return None
-    market = normalize_market(parts[4]) if len(parts) == 5 else "CN"
+    if len(parts) == 4:
+        return tenant, user, "CN", LEGACY_TASK_ID
+    if len(parts) == 5:
+        return tenant, user, normalize_market(parts[4]), LEGACY_TASK_ID
+    if len(parts) == 6 and parts[4] == "task":
+        task_id = parts[5].strip()
+        if not task_id:
+            return None
+        return tenant, user, "CN", task_id
+    if len(parts) == 7 and parts[5] == "task":
+        task_id = parts[6].strip()
+        if not task_id:
+            return None
+        return tenant, user, normalize_market(parts[4]), task_id
+    return None
+
+
+def parse_account_key(key: str) -> tuple[str, str, str] | None:
+    """解析账户键 -> (tenant, user原文, market)，CN 无后缀时 market='CN'。
+
+    旧调用方仍拿 3 元组；任务维度请用 ``parse_account_identity``。
+    """
+    parsed = parse_account_identity(key)
+    if not parsed:
+        return None
+    tenant, user, market, _task_id = parsed
     return tenant, user, market
 
 
@@ -184,6 +239,42 @@ def parse_account_key(key: str) -> tuple[str, str, str] | None:
 # ---------------------------------------------------------------------------
 
 ACTIVE_STRATEGY_KEY_PREFIX = "trade:active_strategy:"
+SIM_TASK_KEY_PREFIX = "trade:sim_task:"
+SIM_TASKS_INDEX_PREFIX = "trade:sim_tasks:"
+
+
+def sim_task_key(tenant_id: object, user_id: object, task_id: object) -> str:
+    from backend.shared.simulation_task_ids import normalize_task_id
+
+    return (
+        f"{SIM_TASK_KEY_PREFIX}"
+        f"{normalize_runtime_tenant(tenant_id)}:"
+        f"{normalize_runtime_user(user_id)}:"
+        f"{normalize_task_id(task_id)}"
+    )
+
+
+def sim_tasks_index_key(tenant_id: object, user_id: object) -> str:
+    return (
+        f"{SIM_TASKS_INDEX_PREFIX}"
+        f"{normalize_runtime_tenant(tenant_id)}:"
+        f"{normalize_runtime_user(user_id)}"
+    )
+
+
+def parse_sim_task_key(key: str) -> tuple[str, str, str] | None:
+    """解析 trade:sim_task:{tenant}:{user}:{task_id}。"""
+    parts = str(key or "").split(":")
+    if len(parts) < 5:
+        return None
+    if parts[0] != "trade" or parts[1] != "sim_task":
+        return None
+    tenant = parts[2].strip() or "default"
+    user = parts[3].strip()
+    task_id = ":".join(parts[4:]).strip()
+    if not user or not task_id:
+        return None
+    return tenant, user, task_id
 
 
 def normalize_runtime_user(raw_user_id: object) -> str:

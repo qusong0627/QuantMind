@@ -30,9 +30,28 @@ class SimulationRuntimeRestorer:
         try:
             migrated = await self.backfill_legacy_accounts()
             if migrated > 0:
-                logger.info("simulation runtime backfilled legacy accounts: %s", migrated)
+                logger.info(
+                    "simulation runtime backfilled legacy accounts: %s", migrated
+                )
         except Exception as exc:
             logger.warning("simulation legacy backfill failed: %s", exc)
+
+        try:
+            from backend.shared.simulation_account_keys import (
+                parse_sim_task_key,
+                sim_tasks_index_key,
+            )
+
+            for raw_key in self.redis.client.scan_iter(
+                match="trade:sim_task:*", count=500
+            ):
+                parsed = parse_sim_task_key(str(raw_key))
+                if not parsed:
+                    continue
+                tenant_id, user_id, task_id = parsed
+                self.redis.client.sadd(sim_tasks_index_key(tenant_id, user_id), task_id)
+        except Exception as exc:
+            logger.warning("simulation sim_task index restore failed: %s", exc)
 
         restored = 0
         for raw_key in self.redis.client.scan_iter(
@@ -158,12 +177,17 @@ class SimulationRuntimeRestorer:
                     migrated += 1
                     logger.info(
                         "simulation legacy migrated tenant=%s user=%s strategy=%s market=%s",
-                        tenant_n, user_n, info["strategy_id"], info.get("market"),
+                        tenant_n,
+                        user_n,
+                        info["strategy_id"],
+                        info.get("market"),
                     )
             except Exception as exc:
                 logger.warning(
                     "simulation legacy backfill skipped tenant=%s user=%s: %s",
-                    tenant_n, user_n, exc,
+                    tenant_n,
+                    user_n,
+                    exc,
                 )
                 continue
         return migrated
@@ -226,7 +250,9 @@ class SimulationRuntimeRestorer:
         # 优先用启动时持久化的代码快照（覆盖 strategy_file 上传场景），避免重启后因存储查不到而丢运行态
         code_str = str(active_data.get("code_str") or "").strip()
         if not code_str:
-            code_str = await self._resolve_code(strategy_id=strategy_id, user_id=user_id)
+            code_str = await self._resolve_code(
+                strategy_id=strategy_id, user_id=user_id
+            )
         if not code_str.strip():
             logger.warning(
                 "simulation runtime restore skipped missing code: tenant=%s user=%s strategy=%s",
@@ -290,7 +316,9 @@ class SimulationRuntimeRestorer:
             from sqlalchemy import desc as _desc
             from sqlalchemy import select as _select
 
-            from backend.services.trade_shared.portfolio.models import Portfolio as _Portfolio
+            from backend.services.trade_shared.portfolio.models import (
+                Portfolio as _Portfolio,
+            )
             from backend.shared.database_manager_v2 import get_session as _get_session
 
             async with _get_session() as session:

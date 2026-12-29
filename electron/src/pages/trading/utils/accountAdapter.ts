@@ -206,11 +206,20 @@ export const buildTradingTopBarAccountInfo = (
     ? status.portfolio.daily_return / 100
     : (status?.daily_return != null ? (status.daily_return as number) / 100 : Number.NaN);
 
+  // 多任务下 status.portfolio 仍是全局/legacy 口径；只要账户快照在，盈亏以账户为准
+  // （含明确的 0），禁止回退到 status 造成「无成交却有收益」。
+  const hasAccountPnl = accountInfo != null && !isNotInitialized;
   const dailyPnl = Number.isFinite(accountDailyPnl)
     ? accountDailyPnl
-    : (Number.isFinite(accountTodayPnl) ? accountTodayPnl : statusDailyPnl);
-  const totalPnl = Number.isFinite(accountTotalPnl) ? accountTotalPnl : statusTotalPnl;
-  const floatingPnl = Number.isFinite(accountFloatingPnl) ? accountFloatingPnl : deriveFloatingPnl(accountInfo);
+    : (Number.isFinite(accountTodayPnl)
+      ? accountTodayPnl
+      : (hasAccountPnl ? 0 : statusDailyPnl));
+  const totalPnl = Number.isFinite(accountTotalPnl)
+    ? accountTotalPnl
+    : (hasAccountPnl ? 0 : statusTotalPnl);
+  const floatingPnl = Number.isFinite(accountFloatingPnl)
+    ? accountFloatingPnl
+    : deriveFloatingPnl(accountInfo);
   const positionCount = extractPositionCount(accountInfo) || toFiniteNumber(status?.portfolio?.position_count, 0);
   const explicitInitialEquity = toFiniteNumber((accountInfo as any)?.initial_equity, Number.NaN);
   const initialEquity = Number.isFinite(explicitInitialEquity)

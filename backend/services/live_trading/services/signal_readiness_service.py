@@ -62,6 +62,7 @@ class SignalReadinessService:
         tenant_id: str,
         user_id: str,
         mode: str,
+        model_id: str | None = None,
     ) -> dict[str, Any]:
         normalized_mode = str(mode or "REAL").strip().upper()
         tenant = (tenant_id or "").strip() or "default"
@@ -70,6 +71,7 @@ class SignalReadinessService:
         hosted_status = await manual_execution_service.get_default_model_hosted_status(
             tenant_id=tenant,
             user_id=uid,
+            model_id=model_id,
         )
         result = {
             "available": bool(hosted_status.get("available")),

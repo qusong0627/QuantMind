@@ -329,6 +329,8 @@ export interface OrdersQueryOptions {
     endDate?: string;
     limit?: number;
     offset?: number;
+    /** 模拟多任务：按 task_id 过滤订单 */
+    taskId?: string;
 }
 
 export interface Trade {
@@ -370,6 +372,34 @@ export interface SimulationFundSnapshot {
     total_pnl: string;
     today_pnl: string;
     source: string;
+}
+
+export interface LiveTaskPerformancePoint {
+    date: string;
+    total_asset: number;
+    total_pnl: number;
+    today_pnl: number;
+    initial_capital: number;
+}
+
+export interface LiveTaskPerformance {
+    task_id: string;
+    task_name?: string | null;
+    strategy_id?: string;
+    strategy_name?: string;
+    model_id?: string | null;
+    status?: string;
+    started_at?: string | null;
+    initial_capital: number;
+    current_asset: number;
+    total_pnl: number;
+    return_ratio: number;
+    today_pnl: number;
+    max_drawdown: number;
+    daily_win_rate: number;
+    trade_count: number;
+    total_fee: number;
+    equity_curve: LiveTaskPerformancePoint[];
 }
 
 export interface RealAccountLedgerDailySnapshot {
@@ -641,6 +671,71 @@ export const realTradingService = {
         });
     },
 
+    listLiveTasks: async (): Promise<{ tasks: Array<Record<string, unknown>>; max_tasks: number }> => {
+        return await requestRealTradingWithFallback({
+            method: 'get',
+            url: '/tasks',
+        });
+    },
+
+    startLiveTask: async (payload: {
+        strategy_id: string;
+        model_id?: string;
+        initial_capital?: number;
+        task_name?: string;
+        execution_config?: ExecutionConfig;
+        live_trade_config?: LiveTradeConfig;
+    }) => {
+        const formData = new FormData();
+        formData.append('strategy_id', payload.strategy_id);
+        if (payload.model_id) formData.append('model_id', payload.model_id);
+        formData.append('initial_capital', String(payload.initial_capital ?? 1000000));
+        if (payload.task_name) formData.append('task_name', payload.task_name);
+        if (payload.execution_config) {
+            formData.append('execution_config', JSON.stringify(payload.execution_config));
+        }
+        if (payload.live_trade_config) {
+            formData.append('live_trade_config', JSON.stringify(payload.live_trade_config));
+        }
+        return await requestRealTradingWithFallback({
+            method: 'post',
+            url: '/tasks/start',
+            data: formData,
+            headers: { 'Content-Type': 'multipart/form-data' },
+        });
+    },
+
+    stopLiveTask: async (taskId: string) => {
+        return await requestRealTradingWithFallback({
+            method: 'post',
+            url: `/tasks/${encodeURIComponent(taskId)}/stop`,
+            data: {},
+        });
+    },
+
+    getLiveTaskStatus: async (taskId: string): Promise<Record<string, unknown>> => {
+        return await requestRealTradingWithFallback({
+            method: 'get',
+            url: `/tasks/${encodeURIComponent(taskId)}/status`,
+        });
+    },
+
+    removeLiveTask: async (taskId: string) => {
+        return await requestRealTradingWithFallback({
+            method: 'post',
+            url: `/tasks/${encodeURIComponent(taskId)}/remove`,
+            data: {},
+        });
+    },
+
+    getLiveTaskPerformance: async (taskId: string, days = 365): Promise<LiveTaskPerformance> => {
+        return await requestRealTradingWithFallback({
+            method: 'get',
+            url: `/tasks/${encodeURIComponent(taskId)}/performance`,
+            params: { days },
+        });
+    },
+
     // Get Logs
     getLogs: async (_userId: string, tail: number = 100, _tenantId: string = getTenantId()): Promise<RealTradingLogs> => {
         return await requestRealTradingWithFallback<RealTradingLogs>({
@@ -766,6 +861,7 @@ export const realTradingService = {
                 end_date: options?.endDate,
                 limit: options?.limit,
                 offset: options?.offset,
+                task_id: options?.taskId,
             },
             headers: token ? new AxiosHeaders({ Authorization: `Bearer ${token}` }) : undefined,
             timeout: 30000,
@@ -801,10 +897,11 @@ export const realTradingService = {
         tenantId: string = getTenantId(),
         runtimeMode?: string | null,
         market?: string,
+        taskId?: string,
     ): Promise<AccountInfo | null> => {
         const normalizedMode = String(runtimeMode || '').trim().toUpperCase();
         if (normalizedMode === 'SIMULATION') {
-            return await realTradingService.getSimulationAccount(userId, tenantId, market).catch(() => null);
+            return await realTradingService.getSimulationAccount(userId, tenantId, market, { taskId }).catch(() => null);
         }
         return await realTradingService.getAccount(userId, tenantId).catch(() => null);
     },
@@ -814,12 +911,15 @@ export const realTradingService = {
         _userId: string,
         _tenantId: string = getTenantId(),
         market?: string,
-        options?: { timeoutMs?: number },
+        options?: { timeoutMs?: number; taskId?: string },
     ): Promise<AccountInfo | null> => {
         const token = authService.getAccessToken();
         const timeoutMs = Number(options?.timeoutMs);
+        const params: Record<string, string> = {};
+        if (market) params.market = market;
+        if (options?.taskId) params.task_id = options.taskId;
         const response = await axios.get(`${SERVICE_ENDPOINTS.API_GATEWAY}/simulation/account`, {
-            params: market ? { market } : undefined,
+            params: Object.keys(params).length ? params : undefined,
             headers: token ? new AxiosHeaders({ Authorization: `Bearer ${token}` }) : undefined,
             // 资金概览等仪表盘入口用更短超时，避免 30s 挂起后被前端兜成「假 100 万」
             timeout: Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 30000,
@@ -870,6 +970,7 @@ export const realTradingService = {
         cancel_open_orders?: boolean;
         force_immediate?: boolean;
         idempotency_key?: string;
+        task_id?: string;
     }): Promise<{
         batch_id: string;
         market: string;

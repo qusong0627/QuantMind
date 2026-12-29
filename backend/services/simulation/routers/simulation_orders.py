@@ -117,6 +117,7 @@ async def list_orders(
     symbol: str | None = Query(default=None),
     start_date: datetime | None = Query(default=None),
     end_date: datetime | None = Query(default=None),
+    task_id: str | None = Query(default=None, description="模拟任务 ID，缺省不过滤"),
     limit: int = Query(default=50, ge=1, le=1000),
     offset: int = Query(default=0, ge=0),
     auth: AuthContext = Depends(get_auth_context),
@@ -132,6 +133,7 @@ async def list_orders(
         symbol=symbol,
         start_date=start_date,
         end_date=end_date,
+        task_id=task_id,
         limit=limit,
         offset=offset,
     )

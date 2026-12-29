@@ -7,6 +7,7 @@
 本部署未开启该调度器，导致模拟盘持仓可卖量永远为 0、卖出被永久锁定。
 本任务与调度器解耦，每交易日 09:16 后把全部模拟账户解锁一次（幂等）。
 """
+
 import asyncio
 import logging
 from datetime import datetime
@@ -55,10 +56,12 @@ async def _unlock_all_accounts(
     unlocked_count = 0
     for key in keys:
         try:
-            parsed = SimulationAccountManager.parse_account_key(str(key))
+            from backend.shared.simulation_account_keys import parse_account_identity
+
+            parsed = parse_account_identity(str(key))
             if not parsed:
                 continue
-            tenant, user_raw, market = parsed
+            tenant, user_raw, market, task_id = parsed
             if not user_raw.isdigit():
                 continue
             if market == "CN":
@@ -67,10 +70,14 @@ async def _unlock_all_accounts(
                     tenant_id=tenant,
                     market=market,
                     as_of_date=as_of_date,
+                    task_id=task_id,
                 )
             else:
                 result = await manager.unlock_t1(
-                    user_id=int(user_raw), tenant_id=tenant, market=market
+                    user_id=int(user_raw),
+                    tenant_id=tenant,
+                    market=market,
+                    task_id=task_id,
                 )
             if result.get("success") and result.get("unlocked", 0) > 0:
                 unlocked_count += 1
@@ -92,17 +99,15 @@ async def run_simulation_t1_unlock_task(
         try:
             now = datetime.now(_SH_TZ)
             today = now.strftime("%Y%m%d")
-            if (
-                today != last_date
-                and (now.hour, now.minute) >= (_UNLOCK_HOUR, _UNLOCK_MINUTE)
+            if today != last_date and (now.hour, now.minute) >= (
+                _UNLOCK_HOUR,
+                _UNLOCK_MINUTE,
             ):
                 last_date = today
                 if not _is_cn_trade_date(now.date()):
                     logger.info("模拟盘 T+1 跳过非交易日: %s", today)
                     continue
-                unlocked = await _unlock_all_accounts(
-                    manager, as_of_date=now.date()
-                )
+                unlocked = await _unlock_all_accounts(manager, as_of_date=now.date())
                 logger.info(
                     "模拟盘 T+1 同步完成: date=%s unlocked_accounts=%d",
                     today,

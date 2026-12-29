@@ -77,6 +77,7 @@ def _to_bool(value: Any, default: bool) -> bool:
 @dataclass
 class ExecutionReport:
     """执行报告"""
+
     tenant_id: str
     user_id: str
     strategy_id: str
@@ -190,7 +191,9 @@ async def check_sim_order_gate(
         if order_value <= 0:
             # 市价无价单：金额类规则无法评估，只执行日笔数限制
             gate_rules = [
-                r for r in gate_rules if str(getattr(r, "rule_type", "")) == "max_daily_trades"
+                r
+                for r in gate_rules
+                if str(getattr(r, "rule_type", "")) == "max_daily_trades"
             ]
             if not gate_rules:
                 return []
@@ -248,6 +251,8 @@ class SimulationEngine:
         signal_run_id: str | None = None,
         allow_stale_quotes: bool | None = None,
         max_orders: int | None = None,
+        task_id: str | None = None,
+        model_id: str | None = None,
     ) -> ExecutionReport:
         """
         执行一次模拟盘调仓周期。
@@ -271,6 +276,20 @@ class SimulationEngine:
         """
         tenant = (tenant_id or "").strip() or "default"
         uid = str(user_id or "").strip()
+        from backend.shared.simulation_task_ids import normalize_task_id
+        from backend.services.simulation.services.ledger_service import (
+            SimulationLedgerService,
+        )
+
+        cycle_task_id = normalize_task_id(task_id)
+        cycle_model_id = str(model_id or "").strip() or None
+        cycle_account_id = SimulationLedgerService.build_account_id(
+            tenant, uid, cycle_task_id
+        )
+        self._cycle_task_id = cycle_task_id
+        self._cycle_model_id = cycle_model_id
+        self._cycle_account_id = cycle_account_id
+        self._cycle_strategy_key = str(strategy_id or "").strip() or None
         now = datetime.now()
         exec_run_id = run_id or f"sim_{now.strftime('%Y%m%d%H%M%S')}"
         stale_ok = (
@@ -331,7 +350,10 @@ class SimulationEngine:
                 # 绝不放行全市场信号（否则模拟盘会买进池外标的）。
                 # 优先级：调用方 pool_id > params_override.pool_id/stock_pool > 策略自带 pool_id
                 override_pool = (
-                    (params_override.get("pool_id") or params_override.get("stock_pool"))
+                    (
+                        params_override.get("pool_id")
+                        or params_override.get("stock_pool")
+                    )
                     if isinstance(params_override, dict)
                     else None
                 )
@@ -356,7 +378,11 @@ class SimulationEngine:
                     )
                     outcome = filter_signals_by_pool(
                         [
-                            {"symbol": s.symbol, "score": getattr(s, "score", 0.0), "_ref": s}
+                            {
+                                "symbol": s.symbol,
+                                "score": getattr(s, "score", 0.0),
+                                "_ref": s,
+                            }
                             for s in signals
                         ],
                         pool_snapshot,
@@ -388,6 +414,7 @@ class SimulationEngine:
                     user_id=canonical_sim_uid(uid),
                     tenant_id=tenant,
                     market=market.value,
+                    task_id=cycle_task_id,
                 )
                 if not account_data:
                     logger.warning(
@@ -407,7 +434,9 @@ class SimulationEngine:
                     for sym, pos in (account.positions or {}).items()
                     if int(float((pos or {}).get("volume") or 0)) > 0
                 ]
-                symbols = list(dict.fromkeys([s.symbol for s in signals] + position_symbols))
+                symbols = list(
+                    dict.fromkeys([s.symbol for s in signals] + position_symbols)
+                )
                 quotes, live_ticks = await self._load_live_quotes(symbols)
                 if stale_ok and len(live_ticks) < len(symbols):
                     # Bootstrap / 盘后：实时行情停更后往往只剩零星几只新鲜
@@ -447,10 +476,12 @@ class SimulationEngine:
                     return report
 
                 # 5. 调仓计算（先过 ST + 基本面宇宙过滤，持仓 ST 经调仓差分自然卖出）
-                signals, st_dropped, fundamental_dropped = (
-                    await self._apply_universe_filters(
-                        signals, strategy_config, market=market
-                    )
+                (
+                    signals,
+                    st_dropped,
+                    fundamental_dropped,
+                ) = await self._apply_universe_filters(
+                    signals, strategy_config, market=market
                 )
                 report.signal_count = len(signals)
                 report.st_filtered_count = st_dropped
@@ -550,12 +581,12 @@ class SimulationEngine:
                             strategy_id=strategy_id,
                             market=market,
                             run_id=exec_run_id,
-                            live_tick=self._tick_for_symbol(
-                                live_ticks, order.symbol
-                            ),
+                            live_tick=self._tick_for_symbol(live_ticks, order.symbol),
                             allow_stale_fill=stale_ok,
                             gate_rules=gate_rules,
-                            portfolio_value=float(getattr(account, "total_asset", 0) or 0),
+                            portfolio_value=float(
+                                getattr(account, "total_asset", 0) or 0
+                            ),
                             daily_trade_count=sim_day_count,
                         )
                         # 被闸门拦截的不计入当日笔数（与实盘排除 REJECTED 口径对齐），
@@ -676,7 +707,9 @@ class SimulationEngine:
                 market_data = get_local_market_data(market)
                 st_set = await asyncio.to_thread(market_data.st_symbols)
             except Exception as exc:
-                logger.warning("SimulationEngine: ST 名单读取失败，本轮跳过 ST 过滤: %s", exc)
+                logger.warning(
+                    "SimulationEngine: ST 名单读取失败，本轮跳过 ST 过滤: %s", exc
+                )
                 st_set = frozenset()
             if st_set:
                 norm_st = {StockCodeUtil.normalize(str(s)) for s in st_set}
@@ -684,7 +717,8 @@ class SimulationEngine:
                 kept = [
                     s
                     for s in signals
-                    if StockCodeUtil.normalize(str(getattr(s, "symbol", ""))) not in norm_st
+                    if StockCodeUtil.normalize(str(getattr(s, "symbol", "")))
+                    not in norm_st
                 ]
                 st_dropped = len(signals) - len(kept)
                 if st_dropped:
@@ -707,7 +741,8 @@ class SimulationEngine:
                 kept = [
                     s
                     for s in signals
-                    if StockCodeUtil.normalize(str(getattr(s, "symbol", ""))) in norm_kept
+                    if StockCodeUtil.normalize(str(getattr(s, "symbol", "")))
+                    in norm_kept
                 ]
                 fundamental_dropped = len(signals) - len(kept)
                 if fundamental_dropped:
@@ -963,8 +998,12 @@ class SimulationEngine:
             quote = Quote(
                 symbol=sym,
                 current_price=bar.close,
-                is_limit_up=(bar.close >= bar.limit_up) if math.isfinite(bar.limit_up) else False,
-                is_limit_down=(bar.close <= bar.limit_down) if bar.limit_down > 0 else False,
+                is_limit_up=(bar.close >= bar.limit_up)
+                if math.isfinite(bar.limit_up)
+                else False,
+                is_limit_down=(bar.close <= bar.limit_down)
+                if bar.limit_down > 0
+                else False,
                 is_suspended=bar.suspended,
                 pre_close=bar.pre_close if bar.pre_close > 0 else None,
             )
@@ -1063,7 +1102,9 @@ class SimulationEngine:
                 params = getattr(rule, "parameters", None) or {}
                 if not isinstance(params, dict):
                     continue
-                if not rule_matches_trading_mode(params.get("trading_mode"), "SIMULATION"):
+                if not rule_matches_trading_mode(
+                    params.get("trading_mode"), "SIMULATION"
+                ):
                     continue
                 if not rule_matches_market(params.get("markets"), market_str):
                     continue
@@ -1133,9 +1174,7 @@ class SimulationEngine:
             logger.warning("SimulationEngine: 读取风控禁买锁失败: %s", exc)
             return orders
 
-    def _load_execution_risk_config(
-        self, tenant: str, user_id: str
-    ) -> dict[str, Any]:
+    def _load_execution_risk_config(self, tenant: str, user_id: str) -> dict[str, Any]:
         """
         读取用户在活跃策略里保存的执行风控参数（execution_config）。
 
@@ -1345,8 +1384,8 @@ class SimulationEngine:
     ) -> ExecutionResult:
         """执行单个订单（虚拟撮合；成功后按开关镜像一笔真单到 QMT）
 
-        gate_rules 非空时先过管理后台闸门风控，不通过则落 REJECTED
-       （remarks 带 risk_blocked，前端交易记录可见），不进撮合。
+         gate_rules 非空时先过管理后台闸门风控，不通过则落 REJECTED
+        （remarks 带 risk_blocked，前端交易记录可见），不进撮合。
         """
         from backend.services.simulation.models.order import (
             OrderSide,
@@ -1364,7 +1403,15 @@ class SimulationEngine:
             quantity=order.quantity,
             price=order.price,
             strategy_id=int(strategy_id) if strategy_id.isdigit() else None,
-            remarks=(str(order.reason).strip()[:500] if getattr(order, "reason", None) else None)
+            strategy_key=str(strategy_id or "").strip() or None,
+            task_id=str(getattr(self, "_cycle_task_id", None) or "legacy"),
+            account_id=getattr(self, "_cycle_account_id", None),
+            model_id=getattr(self, "_cycle_model_id", None),
+            remarks=(
+                str(order.reason).strip()[:500]
+                if getattr(order, "reason", None)
+                else None
+            )
             or "策略托管自动调仓",
         )
         db.add(sim_order)
@@ -1474,7 +1521,9 @@ class SimulationEngine:
             "message": result.message if not result.success else None,
         }
 
-    async def _sync_snapshot(self, tenant_id: str, user_id: str, market: Any = None) -> None:
+    async def _sync_snapshot(
+        self, tenant_id: str, user_id: str, market: Any = None
+    ) -> None:
         """同步快照"""
         try:
             await SimulationFundSnapshotService.capture_all(self.redis)

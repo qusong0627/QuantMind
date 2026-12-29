@@ -467,22 +467,112 @@ def _get_sim_trade_redis():
         return None
 
 
+def _pick_strategy_monitor_task_id(
+    redis_client: Any,
+    tenant_id: str,
+    user_sub: str,
+    available_task_ids: set[str],
+) -> str:
+    """策略监控只归因一个任务沙箱，禁止把闲置 task 账户和运行中账户累加。
+
+    多任务上线后每个任务各有一份初始资金账户；若把全部 ``:task:`` 账户
+    total_asset 加总、却只用一份 settings.initial_cash 做分母，会出现首页
+    「总收益率 +500%」这类假盈利。
+    """
+    from backend.shared.simulation_account_keys import (
+        active_strategy_lookup_keys,
+        ledger_user_id_candidates,
+        sim_task_key,
+        sim_tasks_index_key,
+    )
+    from backend.shared.simulation_task_ids import LEGACY_TASK_ID, normalize_task_id
+
+    tenant = str(tenant_id or "default")
+    aliases = ledger_user_id_candidates(user_sub)
+    running: list[str] = []
+    for alias in aliases:
+        try:
+            members = redis_client.smembers(sim_tasks_index_key(tenant, alias)) or []
+        except Exception:
+            members = []
+        for raw in members:
+            tid = normalize_task_id(
+                raw.decode() if isinstance(raw, bytes) else str(raw)
+            )
+            if tid not in available_task_ids:
+                continue
+            try:
+                payload_raw = redis_client.get(sim_task_key(tenant, alias, tid))
+                if not payload_raw:
+                    # legacy 可能只在 active_strategy 键上
+                    if tid == LEGACY_TASK_ID:
+                        running.append(tid)
+                    continue
+                import json as _json
+
+                payload = _json.loads(payload_raw)
+                status = str((payload or {}).get("status") or "").lower()
+                if status in {"", "running", "starting"}:
+                    running.append(tid)
+            except Exception:
+                continue
+    # 去重保序
+    seen: set[str] = set()
+    running_unique = []
+    for tid in running:
+        if tid not in seen:
+            seen.add(tid)
+            running_unique.append(tid)
+    if running_unique:
+        # 多个运行中时优先 legacy（首页策略监控当前按单活跃策略归因）
+        if LEGACY_TASK_ID in running_unique:
+            return LEGACY_TASK_ID
+        return running_unique[0]
+
+    # 无任务索引时看 active_strategy
+    import json as _json
+
+    for alias in aliases:
+        for akey in active_strategy_lookup_keys(tenant, alias):
+            try:
+                raw = redis_client.get(akey)
+            except Exception:
+                raw = None
+            if not raw:
+                continue
+            try:
+                data = _json.loads(raw)
+            except Exception:
+                data = None
+            if isinstance(data, dict):
+                tid = normalize_task_id(data.get("task_id") or LEGACY_TASK_ID)
+                if tid in available_task_ids:
+                    return tid
+                if LEGACY_TASK_ID in available_task_ids:
+                    return LEGACY_TASK_ID
+
+    if LEGACY_TASK_ID in available_task_ids:
+        return LEGACY_TASK_ID
+    # 兜底：任意一个已有账户（仍保证只取一个 task，不再跨 task 累加）
+    return sorted(available_task_ids)[0]
+
+
 def _read_sim_live_account(
     redis_client: Any, tenant_id: str, user_sub: str
-) -> tuple[float, float] | None:
-    """读实时模拟账户：跨市场 total 累加 + settings 初始资金。
+) -> tuple[float, float, str] | None:
+    """读实时模拟账户：同一任务内跨市场 total 累加 + 该任务初始资金。
 
-    与 `SimulationFundSnapshotService.capture_all` 合并口径一致
-    （同一用户 CN/HK/US 账户累加）。返回 (live_total, initial_capital)，
-    无账户返回 None。
+    返回 (live_total, initial_capital, task_id)。多任务沙箱彼此独立，
+    策略监控只取当前运行任务（或 legacy），禁止跨 task 累加。
     """
     import json as _json
 
     from backend.shared.simulation_account_keys import (
         ledger_user_id_candidates,
-        parse_account_key,
+        parse_account_identity,
         settings_lookup_keys,
     )
+    from backend.shared.simulation_task_ids import is_legacy_task, normalize_task_id
 
     tenant = str(tenant_id or "default")
     aliases = set(ledger_user_id_candidates(user_sub))
@@ -493,15 +583,15 @@ def _read_sim_live_account(
     except Exception as exc:
         logger.warning("sim live account scan failed: %s", exc)
         return None
-    live_total = 0.0
-    found = False
+
+    by_task: dict[str, float] = {}
     for key in keys:
         try:
             key_str = key.decode() if isinstance(key, bytes) else str(key)
-            parsed = parse_account_key(key_str)
+            parsed = parse_account_identity(key_str)
             if not parsed:
                 continue
-            key_tenant, key_user, _market = parsed
+            key_tenant, key_user, _market, task_id = parsed
             if key_tenant != tenant or key_user not in aliases:
                 continue
             raw = redis_client.get(key_str)
@@ -510,43 +600,57 @@ def _read_sim_live_account(
             account = _json.loads(raw)
             if not isinstance(account, dict):
                 continue
-            live_total += float(account.get("total_asset") or 0.0)
-            found = True
+            tid = normalize_task_id(task_id)
+            by_task[tid] = by_task.get(tid, 0.0) + float(
+                account.get("total_asset") or 0.0
+            )
         except Exception:
             continue
-    if not found:
+    if not by_task:
         return None
+
+    preferred_task = _pick_strategy_monitor_task_id(
+        redis_client, tenant, user_sub, set(by_task.keys())
+    )
+    live_total = float(by_task.get(preferred_task) or 0.0)
+
+    # 同步路径只读 settings（legacy）；非 legacy 初始资金由 _fetch_sim_fund_fallback
+    # 异步补齐台账，避免在 sync 函数里拉 asyncio/DB。
     initial_capital = 0.0
-    try:
-        for skey in settings_lookup_keys(tenant, user_sub):
-            sraw = redis_client.get(skey)
-            if not sraw:
-                continue
-            sdata = _json.loads(sraw)
-            if isinstance(sdata, dict) and sdata.get("initial_cash") is not None:
-                initial_capital = float(sdata.get("initial_cash") or 0.0)
-                break
-    except Exception:
-        pass
-    return live_total, initial_capital
+    if is_legacy_task(preferred_task):
+        try:
+            for skey in settings_lookup_keys(tenant, user_sub):
+                sraw = redis_client.get(skey)
+                if not sraw:
+                    continue
+                sdata = _json.loads(sraw)
+                if isinstance(sdata, dict) and sdata.get("initial_cash") is not None:
+                    initial_capital = float(sdata.get("initial_cash") or 0.0)
+                    break
+        except Exception:
+            pass
+    return live_total, initial_capital, preferred_task
 
 
 async def _query_sim_pg_snapshot_row(
-    tenant_id: str, user_sub: str
+    tenant_id: str, user_sub: str, *, task_id: str | None = None
 ) -> tuple[float, float, float, float] | None:
     """读 PG 资金快照最新行：(total_asset, today_pnl, total_pnl, initial_capital)。"""
     from backend.shared.simulation_account_keys import ledger_user_id_candidates
+    from backend.shared.simulation_task_ids import LEGACY_TASK_ID, normalize_task_id
 
     candidates = ledger_user_id_candidates(user_sub)
     if not candidates:
         return None
     preferred = candidates[0]
+    tid = normalize_task_id(task_id) if task_id else LEGACY_TASK_ID
     try:
         async with get_session(read_only=True) as session:
             placeholders = ",".join(f":u{i}" for i in range(len(candidates)))
             params: dict[str, Any] = {
                 "tid": str(tenant_id or "default"),
                 "preferred": preferred,
+                "task_id": tid,
             }
             params.update({f"u{i}": c for i, c in enumerate(candidates)})
             row = (
@@ -555,6 +659,7 @@ async def _query_sim_pg_snapshot_row(
                         "SELECT total_asset, today_pnl, total_pnl, initial_capital "
                         "FROM simulation_fund_snapshots "
                         f"WHERE tenant_id = :tid AND CAST(user_id AS varchar) IN ({placeholders}) "
+                        "AND task_id = :task_id "
                         "ORDER BY snapshot_date DESC, "
                         "CASE WHEN CAST(user_id AS varchar) = :preferred THEN 0 ELSE 1 END "
                         "LIMIT 1"
@@ -585,15 +690,13 @@ async def _fetch_sim_fund_fallback(
 
     资金概览（`simulation.py` 账户接口）：total 取 Redis 实时，
     日初基线取 PG `get_baselines`，今日收益 = 今日盈亏 / 日初权益。
-    此前这里只读 PG 快照最新行：EOD 落库后周期采集当天不再更新
-    （`capture_all(skip_eod_completed=True)`），盘后实时重估只进 Redis
-    不进 PG，策略卡片显示的是 EOD 时刻陈旧值；且今日收益误用初始资金
-    作分母。现改为 Redis 实时优先，PG 快照仅作 Redis 不可达时的降级
-    （分母同样按日初修正）。
+    多任务后必须按 task_id 隔离：只统计当前运行任务账户，初始资金与
+    日初基线也取同一 task，避免把闲置 1M 沙箱累加进总资产。
     """
     from decimal import Decimal
 
     from backend.shared.simulation_account_keys import ledger_user_id_candidates
+    from backend.shared.simulation_task_ids import LEGACY_TASK_ID, is_legacy_task
 
     tenant = str(tenant_id or "default")
     candidates = ledger_user_id_candidates(user_sub)
@@ -607,7 +710,7 @@ async def _fetch_sim_fund_fallback(
         logger.warning("sim fund baselines import failed: %s", exc)
         SimulationFundSnapshotService = None  # type: ignore[no-redef]
 
-    async def _day_open(initial: float) -> float:
+    async def _day_open(initial: float, task_id: str) -> float:
         if SimulationFundSnapshotService is None:
             return initial
         try:
@@ -615,14 +718,37 @@ async def _fetch_sim_fund_fallback(
                 tenant_id=tenant,
                 user_id=preferred,
                 initial_capital=Decimal(str(initial)),
+                task_id=task_id,
             )
             return float(baselines.get("day_open_equity") or initial)
         except Exception as exc:
             logger.warning("sim fund baselines query failed: %s", exc)
             return initial
 
+    async def _resolve_initial(task_id: str, live_total: float) -> float:
+        initial = 0.0
+        if SimulationFundSnapshotService is not None:
+            try:
+                ledger_initial = (
+                    await SimulationFundSnapshotService._read_ledger_initial_equity(
+                        tenant, preferred, task_id=task_id
+                    )
+                )
+                if ledger_initial > 0:
+                    initial = float(ledger_initial)
+            except Exception as exc:
+                logger.debug("ledger initial for monitor failed: %s", exc)
+        if initial <= 0:
+            pg_row = await _query_sim_pg_snapshot_row(tenant, user_sub, task_id=task_id)
+            if pg_row is not None and pg_row[3] > 0:
+                initial = pg_row[3]
+        if initial <= 0:
+            initial = live_total if live_total > 0 else 0.0
+        return initial
+
     # 1) Redis 实时优先
     redis_client = _get_sim_trade_redis()
+    preferred_task = LEGACY_TASK_ID
     if redis_client is not None:
         try:
             live = _read_sim_live_account(redis_client, tenant, user_sub)
@@ -635,35 +761,35 @@ async def _fetch_sim_fund_fallback(
             except Exception:
                 pass
         if live is not None:
-            live_total, initial = live
+            live_total, initial_from_settings, preferred_task = live
+            initial = initial_from_settings
+            if initial <= 0 or not is_legacy_task(preferred_task):
+                # 非 legacy 必须走任务台账；legacy 也可被台账覆盖
+                resolved = await _resolve_initial(preferred_task, live_total)
+                if resolved > 0:
+                    initial = resolved
             if initial <= 0:
-                pg_row = await _query_sim_pg_snapshot_row(tenant, user_sub)
-                if pg_row is not None and pg_row[3] > 0:
-                    initial = pg_row[3]
-                else:
-                    initial = live_total
-            day_open = await _day_open(initial if initial > 0 else live_total)
+                initial = live_total
+            day_open = await _day_open(
+                initial if initial > 0 else live_total, preferred_task
+            )
             today_pnl = live_total - day_open
             total_pnl = live_total - initial if initial > 0 else 0.0
             return {
                 "today_pnl": today_pnl,
                 "total_pnl": total_pnl,
-                "today_return": (
-                    today_pnl / day_open * 100.0 if day_open > 0 else 0.0
-                ),
-                "total_return": (
-                    total_pnl / initial * 100.0 if initial > 0 else 0.0
-                ),
+                "today_return": (today_pnl / day_open * 100.0 if day_open > 0 else 0.0),
+                "total_return": (total_pnl / initial * 100.0 if initial > 0 else 0.0),
             }
 
     # 2) PG 快照降级：total 为快照时刻值，今日盈亏按日初基线重算
-    pg_row = await _query_sim_pg_snapshot_row(tenant, user_sub)
+    pg_row = await _query_sim_pg_snapshot_row(tenant, user_sub, task_id=preferred_task)
     if pg_row is None:
         return None
     snap_total, _snap_today, snap_total_pnl, initial = pg_row
     if initial <= 0:
         initial = snap_total
-    day_open = await _day_open(initial)
+    day_open = await _day_open(initial, preferred_task)
     today_pnl = snap_total - day_open
     total_pnl = snap_total - initial if initial > 0 else snap_total_pnl
     return {
@@ -892,13 +1018,17 @@ async def list_user_strategies(
                 else:
                     if trade_today_return is not None:
                         today_return = _to_float(trade_today_return, today_return)
-                    elif trade_daily_pnl is not None and isinstance(trade_portfolio, dict):
+                    elif trade_daily_pnl is not None and isinstance(
+                        trade_portfolio, dict
+                    ):
                         initial_capital = _to_float(
                             trade_portfolio.get("initial_capital"), 0.0
                         )
                         if initial_capital > 0:
                             today_return = (
-                                _to_float(trade_daily_pnl, 0.0) / initial_capital * 100.0
+                                _to_float(trade_daily_pnl, 0.0)
+                                / initial_capital
+                                * 100.0
                             )
                     if trade_daily_pnl is not None:
                         today_pnl = _to_float(trade_daily_pnl, 0.0)

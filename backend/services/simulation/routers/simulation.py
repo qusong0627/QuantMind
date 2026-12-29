@@ -4,7 +4,12 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 
-from backend.services.trade_shared.deps import AuthContext, get_auth_context, get_db, get_redis
+from backend.services.trade_shared.deps import (
+    AuthContext,
+    get_auth_context,
+    get_db,
+    get_redis,
+)
 from backend.services.trade_shared.redis_client import RedisClient
 from backend.services.simulation.services.fund_snapshot_service import (
     SimulationFundSnapshotService,
@@ -29,6 +34,7 @@ router = APIRouter()
 def _require_user_id(raw_user_id: str, tenant_id: str = "default") -> int:
     """兼容别名，统一走 require_sim_user_id（OSS admin 归 10000001）。"""
     return require_sim_user_id(raw_user_id, tenant_id=tenant_id)
+
 
 def _to_quantdb_suffix(symbol: str) -> str:
     """prefix(SH600036) → suffix(600036.SH)；返回空即无法归一化，原样返回。"""
@@ -180,7 +186,9 @@ async def _get_latest_price(symbol: str) -> float:
             resp = await client.get(f"{market_url}/api/v1/quotes/{symbol}")
             if resp.status_code == 200:
                 q_data = resp.json()
-                price = float(q_data.get("current_price") or q_data.get("last_price") or 0)
+                price = float(
+                    q_data.get("current_price") or q_data.get("last_price") or 0
+                )
     except Exception as e:
         logger.warning(f"Failed to fetch real-time price for {symbol}: {e}")
 
@@ -244,10 +252,10 @@ async def get_simulation_settings(
         "success": True,
         "data": {
             "initial_cash": data.get("initial_cash", DEFAULT_INITIAL_CASH),
-            "can_modify": False, # Modification deprecated
+            "can_modify": False,  # Modification deprecated
             "amount_step": SIM_AMOUNT_STEP,
-            "cooldown_days": COOLDOWN_DAYS
-        }
+            "cooldown_days": COOLDOWN_DAYS,
+        },
     }
 
 
@@ -274,6 +282,7 @@ class LiquidatePositionsRequest(BaseModel):
     cancel_open_orders: bool = True
     force_immediate: bool = False
     idempotency_key: str | None = None
+    task_id: str | None = None  # 多任务：只清指定任务账户，缺省 legacy
 
 
 async def _stop_simulation_runtime_and_clear_locks(
@@ -334,7 +343,9 @@ async def _stop_simulation_runtime_and_clear_locks(
                         pass
                 for sid in _sids:
                     try:
-                        sandbox_manager.stop_strategy(_runtime_tenant, _runtime_user, sid)
+                        sandbox_manager.stop_strategy(
+                            _runtime_tenant, _runtime_user, sid
+                        )
                         stopped_any = True
                     except Exception:
                         pass
@@ -372,7 +383,9 @@ async def _stop_simulation_runtime_and_clear_locks(
     try:
         from sqlalchemy import desc as _desc
         from sqlalchemy import select as _select
-        from backend.services.trade_shared.portfolio.models import Portfolio as _Portfolio
+        from backend.services.trade_shared.portfolio.models import (
+            Portfolio as _Portfolio,
+        )
 
         for _pu in {_runtime_user, _raw_sub}:
             try:
@@ -453,22 +466,41 @@ async def reset_simulation_account(
     try:
         from sqlalchemy import text as _text
         from backend.shared.database_manager_v2 import get_session as _get_session
+
         uid_str_variants = {str(uid), str(auth.user_id)}
         async with _get_session() as _session:
             await SimulationFundSnapshotService.clear_user_daily(
                 _session, auth.tenant_id, uid_str_variants
             )
-            await _session.execute(_text("DELETE FROM sim_trades WHERE tenant_id=:tid AND user_id=:uid"), {"tid": auth.tenant_id, "uid": uid})
-            await _session.execute(_text("DELETE FROM sim_orders WHERE tenant_id=:tid AND user_id=:uid"), {"tid": auth.tenant_id, "uid": uid})
+            await _session.execute(
+                _text("DELETE FROM sim_trades WHERE tenant_id=:tid AND user_id=:uid"),
+                {"tid": auth.tenant_id, "uid": uid},
+            )
+            await _session.execute(
+                _text("DELETE FROM sim_orders WHERE tenant_id=:tid AND user_id=:uid"),
+                {"tid": auth.tenant_id, "uid": uid},
+            )
             for uv in uid_str_variants:
-                await _session.execute(_text("DELETE FROM sim_trades WHERE tenant_id=:tid AND cast(user_id as varchar)=:uid_str"), {"tid": auth.tenant_id, "uid_str": uv})
-                await _session.execute(_text("DELETE FROM sim_orders WHERE tenant_id=:tid AND cast(user_id as varchar)=:uid_str"), {"tid": auth.tenant_id, "uid_str": uv})
+                await _session.execute(
+                    _text(
+                        "DELETE FROM sim_trades WHERE tenant_id=:tid AND cast(user_id as varchar)=:uid_str"
+                    ),
+                    {"tid": auth.tenant_id, "uid_str": uv},
+                )
+                await _session.execute(
+                    _text(
+                        "DELETE FROM sim_orders WHERE tenant_id=:tid AND cast(user_id as varchar)=:uid_str"
+                    ),
+                    {"tid": auth.tenant_id, "uid_str": uv},
+                )
                 for _table in _NEW_LEDGER_TABLES:
                     try:
                         # SAVEPOINT 隔离：表不存在（如旧库）只回滚本条，不影响已删数据
                         async with _session.begin_nested():
                             await _session.execute(
-                                _text(f"DELETE FROM {_table} WHERE tenant_id=:tid AND user_id=:uid2"),
+                                _text(
+                                    f"DELETE FROM {_table} WHERE tenant_id=:tid AND user_id=:uid2"
+                                ),
                                 {"tid": auth.tenant_id, "uid2": uv},
                             )
                     except Exception:
@@ -525,12 +557,15 @@ async def liquidate_simulation_positions(
     manager = SimulationAccountManager(redis)
     uid = _require_user_id(auth.user_id, auth.tenant_id)
     market = str(request.market or "CN").upper()
+    from backend.shared.simulation_task_ids import is_legacy_task, normalize_task_id
+
+    task_id = normalize_task_id(request.task_id)
     batch_id = f"liq_{uuid4().hex[:12]}"
 
-    # 防重复点击短时幂等锁（30s）
+    # 防重复点击短时幂等锁（30s）——按任务隔离，避免并行任务互相挡
     idem_key = (request.idempotency_key or "").strip()
     if idem_key and redis.client:
-        redis_idem = f"sim:liquidate:idem:{auth.tenant_id}:{uid}:{idem_key}"
+        redis_idem = f"sim:liquidate:idem:{auth.tenant_id}:{uid}:{task_id}:{idem_key}"
         acquired = redis.client.set(redis_idem, batch_id, nx=True, ex=30)
         if not acquired:
             raise HTTPException(
@@ -552,15 +587,33 @@ async def liquidate_simulation_positions(
     try:
         async with SimulationAccountManager.locked_execution(uid, auth.tenant_id):
             if request.stop_running_strategy:
-                strategy_stopped = await _stop_simulation_runtime_and_clear_locks(
-                    auth, uid, redis, db
-                )
+                if is_legacy_task(task_id):
+                    strategy_stopped = await _stop_simulation_runtime_and_clear_locks(
+                        auth, uid, redis, db
+                    )
+                else:
+                    from backend.services.simulation.services.live_task_service import (
+                        SimulationLiveTaskService,
+                    )
+
+                    svc = SimulationLiveTaskService(redis, db)
+                    try:
+                        await svc.stop_task(auth.tenant_id, str(uid), task_id)
+                        strategy_stopped = True
+                    except Exception as exc:
+                        logger.warning(
+                            "Liquidate stop task %s failed: %s", task_id, exc
+                        )
 
             if request.cancel_open_orders:
                 for st in ("PENDING", "SUBMITTED", "QUEUED"):
                     try:
                         open_orders = await order_service.list_orders(
-                            auth.tenant_id, uid, status=st, limit=200
+                            auth.tenant_id,
+                            uid,
+                            status=st,
+                            task_id=task_id,
+                            limit=200,
                         )
                     except Exception:
                         open_orders = []
@@ -576,7 +629,7 @@ async def liquidate_simulation_positions(
                             )
 
             account = await manager.get_account(
-                uid, tenant_id=auth.tenant_id, market=market
+                uid, tenant_id=auth.tenant_id, market=market, task_id=task_id
             )
             if not account:
                 return {
@@ -606,7 +659,10 @@ async def liquidate_simulation_positions(
                 for raw_pos in positions:
                     if isinstance(raw_pos, dict):
                         pos_entries.append(
-                            (str(raw_pos.get("symbol") or raw_pos.get("code") or ""), raw_pos)
+                            (
+                                str(raw_pos.get("symbol") or raw_pos.get("code") or ""),
+                                raw_pos,
+                            )
                         )
 
             for raw_key, raw_pos in pos_entries:
@@ -619,9 +675,15 @@ async def liquidate_simulation_positions(
                 if vol <= 0:
                     continue
 
-                raw_sym = str(raw_pos.get("symbol") or raw_pos.get("code") or raw_key).split(":")[0].strip()
+                raw_sym = (
+                    str(raw_pos.get("symbol") or raw_pos.get("code") or raw_key)
+                    .split(":")[0]
+                    .strip()
+                )
                 symbol = StockCodeUtil.normalize(raw_sym) or raw_sym
-                pos_side = str(raw_pos.get("side") or raw_pos.get("position_side") or "long").lower()
+                pos_side = str(
+                    raw_pos.get("side") or raw_pos.get("position_side") or "long"
+                ).lower()
                 is_short = pos_side == "short" or ":short" in raw_key.lower()
                 order_side = OrderSide.BUY if is_short else OrderSide.SELL
 
@@ -649,7 +711,7 @@ async def liquidate_simulation_positions(
                         remarks=f"manual_liquidate_all:{batch_id}",
                     )
                     order = await order_service.create_order(
-                        auth.tenant_id, uid, order_payload
+                        auth.tenant_id, uid, order_payload, task_id=task_id
                     )
 
                     if not request.force_immediate:
@@ -690,7 +752,13 @@ async def liquidate_simulation_positions(
                         else:
                             fallback_price = await _get_latest_price(symbol)
                             if fallback_price <= 0:
-                                for pk in ("price", "last_price", "current_price", "cost_price", "avg_cost"):
+                                for pk in (
+                                    "price",
+                                    "last_price",
+                                    "current_price",
+                                    "cost_price",
+                                    "avg_cost",
+                                ):
                                     pv = float(raw_pos.get(pk) or 0)
                                     if pv > 0:
                                         fallback_price = pv
@@ -759,14 +827,18 @@ async def liquidate_simulation_positions(
                 if redis.client:
                     redis.delete_pattern(f"sim_trade:list:{auth.tenant_id}:{uid}:*")
                     redis.delete_pattern(f"sim_trade:stats:{auth.tenant_id}:{uid}:*")
-                    redis.delete_pattern(f"sim_trade:list:{auth.tenant_id}:{auth.user_id}:*")
-                    redis.delete_pattern(f"sim_trade:stats:{auth.tenant_id}:{auth.user_id}:*")
+                    redis.delete_pattern(
+                        f"sim_trade:list:{auth.tenant_id}:{auth.user_id}:*"
+                    )
+                    redis.delete_pattern(
+                        f"sim_trade:stats:{auth.tenant_id}:{auth.user_id}:*"
+                    )
                     redis.delete_pattern(f"order:list:user:{uid}:*")
             except Exception:
                 pass
 
             updated_account = await manager.get_account(
-                uid, tenant_id=auth.tenant_id, market=market
+                uid, tenant_id=auth.tenant_id, market=market, task_id=task_id
             )
             await _capture_simulation_snapshot(redis)
 
@@ -794,9 +866,109 @@ async def liquidate_simulation_positions(
         raise
 
 
+async def _resolve_task_initial_equity(
+    *,
+    manager: SimulationAccountManager,
+    account: dict,
+    uid: int,
+    tenant_id: str,
+    task_id: str | None,
+) -> float:
+    """解析任务级初始权益，禁止新任务误用其他任务/全局 settings 造成虚假盈亏。"""
+    from backend.shared.simulation_task_ids import (
+        LEGACY_TASK_ID,
+        is_legacy_task,
+        normalize_task_id,
+    )
+
+    for key in ("initial_equity", "initial_cash", "initial_capital"):
+        try:
+            value = float(account.get(key) or 0.0)
+        except (TypeError, ValueError):
+            value = 0.0
+        if value > 0:
+            return value
+
+    tid = normalize_task_id(task_id)
+    try:
+        from sqlalchemy import text as sa_text
+
+        from backend.shared.database_manager_v2 import get_session as _get_session
+
+        async with _get_session(read_only=True) as session:
+            row = (
+                await session.execute(
+                    sa_text(
+                        """
+                        SELECT initial_equity FROM simulation_accounts
+                        WHERE tenant_id = :tenant_id
+                          AND CAST(user_id AS text) = :user_id
+                          AND task_id = :task_id
+                        LIMIT 1
+                        """
+                    ),
+                    {
+                        "tenant_id": tenant_id,
+                        "user_id": str(uid),
+                        "task_id": tid,
+                    },
+                )
+            ).fetchone()
+            if row and float(row[0] or 0) > 0:
+                return float(row[0])
+
+            if not is_legacy_task(tid):
+                task_row = (
+                    await session.execute(
+                        sa_text(
+                            """
+                            SELECT initial_capital FROM simulation_live_tasks
+                            WHERE tenant_id = :tenant_id
+                              AND CAST(user_id AS text) = :user_id
+                              AND task_id = :task_id
+                            LIMIT 1
+                            """
+                        ),
+                        {
+                            "tenant_id": tenant_id,
+                            "user_id": str(uid),
+                            "task_id": tid,
+                        },
+                    )
+                ).fetchone()
+                if task_row and float(task_row[0] or 0) > 0:
+                    return float(task_row[0])
+    except Exception as exc:
+        logger.debug(
+            "task initial equity lookup failed tenant=%s user=%s task=%s: %s",
+            tenant_id,
+            uid,
+            tid,
+            exc,
+        )
+
+    # legacy / 无任务记录时才回退全局 settings
+    if is_legacy_task(tid) or tid == LEGACY_TASK_ID:
+        settings = await manager.get_settings(
+            user_id=uid,
+            tenant_id=tenant_id,
+            default_initial_cash=DEFAULT_INITIAL_CASH,
+            cooldown_days=COOLDOWN_DAYS,
+        )
+        try:
+            settings_cash = float(settings.get("initial_cash", DEFAULT_INITIAL_CASH))
+        except (TypeError, ValueError):
+            settings_cash = DEFAULT_INITIAL_CASH
+        if settings_cash > 0:
+            return settings_cash
+
+    return float(DEFAULT_INITIAL_CASH)
+
+
 @router.get("/account")
 async def get_simulation_account(
     market: str = Query("CN", description="模拟账户市场（CN/HK/US/FUTURES/CRYPTO）"),
+    task_id: str | None = Query(None, description="模拟任务 ID，缺省为 legacy"),
     auth: AuthContext = Depends(get_auth_context),
     redis: RedisClient = Depends(get_redis),
 ):
@@ -808,7 +980,9 @@ async def get_simulation_account(
     manager = SimulationAccountManager(redis)
     uid = _require_user_id(auth.user_id, auth.tenant_id)
     market = market.upper()
-    account = await manager.get_account(uid, tenant_id=auth.tenant_id, market=market)
+    account = await manager.get_account(
+        uid, tenant_id=auth.tenant_id, market=market, task_id=task_id
+    )
     if not account:
         # 不自动初始化，返回空账户标记，由前端引导用户去个人中心重置
         return {
@@ -827,23 +1001,25 @@ async def get_simulation_account(
     # 只补缺失键、不覆盖已有值；失败不影响主流程（前端回退 WS）。
     await _enrich_positions_with_prev_close(account.get("positions"))
 
-    # 从 settings 中读取 initial_cash 作为 initial_equity
-    settings = await manager.get_settings(
-        user_id=uid,
+    # 初始权益必须按任务隔离：新建任务无成交时若误用全局 settings 或其他任务
+    # 日快照，会算出虚假累计/今日盈亏。
+    initial_equity = await _resolve_task_initial_equity(
+        manager=manager,
+        account=account,
+        uid=uid,
         tenant_id=auth.tenant_id,
-        default_initial_cash=DEFAULT_INITIAL_CASH,
-        cooldown_days=COOLDOWN_DAYS,
+        task_id=task_id,
     )
-    initial_equity = float(settings.get("initial_cash", DEFAULT_INITIAL_CASH))
 
     # 补算盈亏字段（手续费已从现金扣减，天然计入盈亏）：
-    # 总盈亏 = 总资产 - 初始资金；今日/本月盈亏基于日快照基线推导。
+    # 总盈亏 = 总资产 - 初始资金；今日/本月盈亏基于「本任务」日快照基线推导。
     total_asset = float(account.get("total_asset") or 0.0)
     total_pnl = total_asset - initial_equity
     baselines = await SimulationFundSnapshotService.get_baselines(
         tenant_id=auth.tenant_id,
         user_id=str(uid),
         initial_capital=Decimal(str(initial_equity)),
+        task_id=task_id,
     )
     day_open_equity = float(baselines["day_open_equity"])
     month_open_equity = float(baselines["month_open_equity"])
@@ -868,9 +1044,13 @@ async def get_simulation_account(
             account["position_count"] = len(_positions)
     except Exception:
         pass
-    account["total_return_ratio"] = (total_pnl / initial_equity) if initial_equity > 0 else 0.0
+    account["total_return_ratio"] = (
+        (total_pnl / initial_equity) if initial_equity > 0 else 0.0
+    )
     # 日收益率（今日实时锚点，智能图表每日收益率用）
-    account["daily_return_ratio"] = (today_pnl / day_open_equity) if day_open_equity > 0 else 0.0
+    account["daily_return_ratio"] = (
+        (today_pnl / day_open_equity) if day_open_equity > 0 else 0.0
+    )
     account["baseline"] = {
         "initial_equity": initial_equity,
         "day_open_equity": day_open_equity,
@@ -905,9 +1085,10 @@ async def list_simulation_fund_snapshots(
         default=None,
         description="按市场取分市场日快照（CN/HK/US/FUTURES/CRYPTO/CUSTOM）；缺省为用户级合并口径",
     ),
+    task_id: str | None = Query(default=None, description="模拟任务 ID，缺省不过滤"),
     auth: AuthContext = Depends(get_auth_context),
 ):
-    """查询当前用户的模拟盘日级资金快照历史（可按市场取）。"""
+    """查询当前用户的模拟盘日级资金快照历史（可按市场/任务取）。"""
     if market:
         snapshots = await SimulationFundSnapshotService.list_market_daily(
             tenant_id=auth.tenant_id,
@@ -920,6 +1101,7 @@ async def list_simulation_fund_snapshots(
             tenant_id=auth.tenant_id,
             user_id=str(auth.user_id),
             days=days,
+            task_id=task_id,
         )
     return [
         SimulationFundSnapshotResponse(

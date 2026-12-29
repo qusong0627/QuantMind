@@ -16,6 +16,8 @@ interface PositionMonitorProps {
     isActive: boolean;
     accountInfo: AccountInfo | null;
     tradingMode?: string;
+    /** 模拟多任务：清仓只动当前选中任务 */
+    taskId?: string;
 }
 
 /** stream 服务推送的实时行情消息（topic stock.{code}） */
@@ -79,6 +81,7 @@ const PositionMonitor: React.FC<PositionMonitorProps> = ({
     isActive,
     accountInfo,
     tradingMode = 'SIMULATION',
+    taskId,
 }) => {
     const currentMarket = useAppSelector(selectCurrentMarket);
     const [stockNames, setStockNames] = useState<Record<string, string>>({});
@@ -201,6 +204,7 @@ const PositionMonitor: React.FC<PositionMonitorProps> = ({
                 cancel_open_orders: true,
                 force_immediate: forceImmediateOnLiquidate,
                 idempotency_key: liquidateIdemKey,
+                task_id: taskId,
             });
             setLiquidateResult(res);
             window.dispatchEvent(new Event('refresh-account-data'));

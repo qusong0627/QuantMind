@@ -32,7 +32,8 @@ from backend.services.trade_shared.simulation_manager import (
     canonical_sim_uid,
     resolve_sim_subs,
 )
-from backend.shared.simulation_account_keys import parse_account_key
+from backend.shared.simulation_account_keys import parse_account_identity
+from backend.shared.simulation_task_ids import is_legacy_task
 
 logger = logging.getLogger(__name__)
 
@@ -108,10 +109,10 @@ class StrategyMonitorPusher:
         for key in keys:
             try:
                 key_str = key.decode() if isinstance(key, bytes) else str(key)
-                parsed = parse_account_key(key_str)
+                parsed = parse_account_identity(key_str)
                 if not parsed:
                     continue
-                tenant, user, market = parsed
+                tenant, user, market, task_id = parsed
                 sim_uid = canonical_sim_uid(user)
 
                 raw = self.redis.client.get(key_str)
@@ -122,32 +123,46 @@ class StrategyMonitorPusher:
                     continue
                 total_asset = float(account.get("total_asset") or 0.0)
 
-                settings = await manager.get_settings(
-                    user_id=sim_uid,
-                    tenant_id=tenant,
-                    default_initial_cash=DEFAULT_INITIAL_CASH,
-                    cooldown_days=COOLDOWN_DAYS,
+                # 按 task 取初始权益：并行任务各有 1M 沙箱，禁止共用全局 settings
+                # 再叠加其它任务资产（否则首页会出现假 +500%）。
+                initial_capital = (
+                    await SimulationFundSnapshotService._read_ledger_initial_equity(
+                        tenant, str(user), task_id=task_id
+                    )
                 )
-                initial_capital = Decimal(
-                    str(settings.get("initial_cash", DEFAULT_INITIAL_CASH))
-                )
+                if initial_capital <= 0 and is_legacy_task(task_id):
+                    settings = await manager.get_settings(
+                        user_id=sim_uid,
+                        tenant_id=tenant,
+                        default_initial_cash=DEFAULT_INITIAL_CASH,
+                        cooldown_days=COOLDOWN_DAYS,
+                    )
+                    initial_capital = Decimal(
+                        str(settings.get("initial_cash", DEFAULT_INITIAL_CASH))
+                    )
+                if initial_capital <= 0:
+                    initial_capital = Decimal(str(DEFAULT_INITIAL_CASH))
                 baselines = await SimulationFundSnapshotService.get_baselines(
                     tenant_id=tenant,
                     user_id=str(user),
                     initial_capital=initial_capital,
+                    task_id=task_id,
                 )
                 day_open = float(baselines.get("day_open_equity") or initial_capital)
                 base = float(initial_capital)
 
                 today_pnl = round(total_asset - day_open, 2)
                 total_pnl = round(total_asset - base, 2)
-                today_return = round(today_pnl / day_open * 100.0, 4) if day_open else 0.0
+                today_return = (
+                    round(today_pnl / day_open * 100.0, 4) if day_open else 0.0
+                )
                 total_return = round(total_pnl / base * 100.0, 4) if base else 0.0
 
                 payload = {
                     "tenant_id": tenant,
                     "sim_user_id": str(user),
                     "market": market,
+                    "task_id": task_id,
                     "total_asset": round(total_asset, 2),
                     "today_pnl": today_pnl,
                     "today_return": today_return,
@@ -183,9 +198,7 @@ class StrategyMonitorPusher:
             try:
                 pushed = await self.push_once()
                 if pushed:
-                    logger.debug(
-                        "Strategy monitor push updated %d account(s)", pushed
-                    )
+                    logger.debug("Strategy monitor push updated %d account(s)", pushed)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:

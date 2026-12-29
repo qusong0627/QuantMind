@@ -31,8 +31,14 @@ class SimulationProjectionService:
         self.db = db
 
     @staticmethod
-    def build_account_id(tenant_id: str, user_id: str | int) -> str:
-        return f"sim:{str(tenant_id or 'default').strip() or 'default'}:{str(user_id).strip()}"
+    def build_account_id(
+        tenant_id: str, user_id: str | int, task_id: str | None = None
+    ) -> str:
+        from backend.services.simulation.services.ledger_service import (
+            SimulationLedgerService,
+        )
+
+        return SimulationLedgerService.build_account_id(tenant_id, user_id, task_id)
 
     @staticmethod
     def merge_preserved(
@@ -82,9 +88,7 @@ class SimulationProjectionService:
         if snapshot_dt.tzinfo is not None:
             snapshot_dt = snapshot_dt.astimezone().replace(tzinfo=None)
         long_market_value = float(getattr(account, "long_market_value", 0.0) or 0.0)
-        short_market_value = float(
-            getattr(account, "short_market_value", 0.0) or 0.0
-        )
+        short_market_value = float(getattr(account, "short_market_value", 0.0) or 0.0)
         if positions:
             # 防御性补齐成本/现价别名：外部拼装的 positions 可能只有 cost_price
             # 或只有 cost，补齐后 Lua/撮合与台账侧读写各自口径都不丢。
@@ -128,7 +132,9 @@ class SimulationProjectionService:
             "total_asset": total_asset,
             "equity": total_asset,
             "liabilities": float(getattr(account, "liabilities", 0.0) or 0.0),
-            "maintenance_margin_ratio": float(getattr(account, "maintenance_margin_ratio", 0.0) or 0.0),
+            "maintenance_margin_ratio": float(
+                getattr(account, "maintenance_margin_ratio", 0.0) or 0.0
+            ),
             "initial_equity": initial_equity,
             "day_open_equity": initial_equity,
             "month_open_equity": initial_equity,
@@ -171,8 +177,9 @@ class SimulationProjectionService:
         tenant_id: str,
         user_id: str | int,
         latest_price_loader,
+        task_id: str | None = None,
     ) -> ProjectionSnapshot:
-        account_id = self.build_account_id(tenant_id, user_id)
+        account_id = self.build_account_id(tenant_id, user_id, task_id)
         account = await self.db.get(SimulationAccount, account_id)
         positions = await self._load_positions_from_lots(
             account_id=account_id,
@@ -207,11 +214,7 @@ class SimulationProjectionService:
             return {}
 
         symbols = sorted(
-            {
-                str(lot.symbol).strip().upper()
-                for lot in lots
-                if str(lot.symbol).strip()
-            }
+            {str(lot.symbol).strip().upper() for lot in lots if str(lot.symbol).strip()}
         )
         price_pairs = await asyncio.gather(
             *[latest_price_loader(symbol) for symbol in symbols],
@@ -287,19 +290,17 @@ class SimulationProjectionService:
         symbol: str,
         position_side: str = "long",
         as_of_date: date | None = None,
+        task_id: str | None = None,
     ) -> float:
-        account_id = self.build_account_id(tenant_id, user_id)
+        account_id = self.build_account_id(tenant_id, user_id, task_id)
         normalized_symbol = str(symbol or "").strip().upper()
         normalized_side = str(position_side or "long").strip().lower()
-        stmt = (
-            select(SimulationPositionLot)
-            .where(
-                SimulationPositionLot.account_id == account_id,
-                SimulationPositionLot.symbol == normalized_symbol,
-                SimulationPositionLot.position_side == normalized_side,
-                SimulationPositionLot.status == "open",
-                SimulationPositionLot.quantity_remaining > 0,
-            )
+        stmt = select(SimulationPositionLot).where(
+            SimulationPositionLot.account_id == account_id,
+            SimulationPositionLot.symbol == normalized_symbol,
+            SimulationPositionLot.position_side == normalized_side,
+            SimulationPositionLot.status == "open",
+            SimulationPositionLot.quantity_remaining > 0,
         )
         lots = list((await self.db.execute(stmt)).scalars().all())
         if not lots:
@@ -319,9 +320,10 @@ class SimulationProjectionService:
         tenant_id: str,
         user_id: str | int,
         as_of_date: date | None = None,
+        task_id: str | None = None,
     ) -> dict[tuple[str, str], float]:
         """Return ledger-derived sellable quantities grouped by symbol and side."""
-        account_id = self.build_account_id(tenant_id, user_id)
+        account_id = self.build_account_id(tenant_id, user_id, task_id)
         stmt = select(SimulationPositionLot).where(
             SimulationPositionLot.account_id == account_id,
             SimulationPositionLot.status == "open",

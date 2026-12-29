@@ -41,8 +41,7 @@ class TradingMode(_CaseInsensitiveEnum):
 class SimOrder(Base, TimestampMixin):
     __tablename__ = "sim_orders"
 
-    id: Mapped[int] = mapped_column(
-        Integer, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     order_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), unique=True, nullable=False, default=uuid.uuid4, index=True
     )
@@ -54,9 +53,17 @@ class SimOrder(Base, TimestampMixin):
     portfolio_id: Mapped[int] = mapped_column(
         Integer, nullable=False, index=True, default=0
     )
-    strategy_id: Mapped[int | None] = mapped_column(
-        Integer, nullable=True, index=True
+    strategy_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    strategy_key: Mapped[str | None] = mapped_column(
+        String(96), nullable=True, index=True
     )
+    task_id: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="legacy", index=True
+    )
+    account_id: Mapped[str | None] = mapped_column(
+        String(128), nullable=True, index=True
+    )
+    model_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
 
     symbol: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
     side: Mapped[OrderSide] = mapped_column(
@@ -81,38 +88,28 @@ class SimOrder(Base, TimestampMixin):
     )
 
     quantity: Mapped[float] = mapped_column(Float, nullable=False)
-    filled_quantity: Mapped[float] = mapped_column(
-        Float, nullable=False, default=0.0)
+    filled_quantity: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     price: Mapped[float | None] = mapped_column(Float, nullable=True)
-    average_price: Mapped[float | None
-                          ] = mapped_column(Float, nullable=True)
+    average_price: Mapped[float | None] = mapped_column(Float, nullable=True)
 
-    order_value: Mapped[float] = mapped_column(
-        Float, nullable=False, default=0.0)
-    filled_value: Mapped[float] = mapped_column(
-        Float, nullable=False, default=0.0)
-    commission: Mapped[float] = mapped_column(
-        Float, nullable=False, default=0.0)
+    order_value: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    filled_value: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    commission: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
 
-    submitted_at: Mapped[datetime | None] = mapped_column(
-        UtcDateTime, nullable=True)
-    filled_at: Mapped[datetime | None] = mapped_column(
-        UtcDateTime, nullable=True)
-    cancelled_at: Mapped[datetime | None] = mapped_column(
-        UtcDateTime, nullable=True)
+    submitted_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
+    filled_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
+    cancelled_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
 
     execution_model: Mapped[str] = mapped_column(
         String(32), nullable=False, default="synthetic_price"
     )
-    price_source: Mapped[str | None] = mapped_column(
-        String(64), nullable=True)
+    price_source: Mapped[str | None] = mapped_column(String(64), nullable=True)
     remarks: Mapped[str | None] = mapped_column(String(500), nullable=True)
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     total_fee: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
 
     __table_args__ = (
-        Index("idx_sim_order_tenant_user_status",
-              "tenant_id", "user_id", "status"),
+        Index("idx_sim_order_tenant_user_status", "tenant_id", "user_id", "status"),
         Index(
             "idx_sim_order_tenant_user_created", "tenant_id", "user_id", "created_at"
         ),
