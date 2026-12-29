@@ -910,9 +910,11 @@ class SmartDecisionService:
             }
         )
 
-        # 同一交易日：同一环境 + 同一信号批次 + 同一策略已自动执行过 → 跳过，
-        # 避免成交后账户/价格漂移导致每 30s 重复小额补单；
-        # 若出现新推理批次、新策略或环境档位变化（新预案周期），允许再次自动执行。
+        # 同一交易日、同一预案（买卖标的集合相同）已自动执行成功 → 跳过，
+        # 避免成交后账户漂移导致每 30s 重复提交同一批委托；
+        # 若出现新预案（含模拟盘重置后空仓重建、新信号/新策略/新环境），允许再次自动执行。
+        # 注意：必须同时比对 preview_hash；只比环境+信号日+策略会把重置后的新账户
+        # 误判为"今日已执行"，导致评估通过也永远不下单。
         if not force_window:
             day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
             executed_today = await smart_decision_persistence.list_auto_executed_between(
@@ -928,6 +930,7 @@ class SmartDecisionService:
                     if row["regime"] == regime_key
                     and row["prediction_date"] == prediction_date
                     and row["strategy_name"] == strategy_name
+                    and row["preview_hash"] == preview_hash
                 ),
                 None,
             )

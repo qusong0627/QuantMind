@@ -461,14 +461,32 @@ def _resolve_board_lot_size(symbol: str) -> int:
     return max(1, int(lot_size_for_symbol(symbol)))
 
 
+def _order_intent_key(order: dict[str, Any]) -> dict[str, Any]:
+    """委托意图的稳定指纹：只取标的与方向，不含价格/数量/手数。"""
+    return {
+        "symbol": str(order.get("symbol") or "").strip().upper(),
+        "side": str(order.get("side") or "").strip().upper(),
+        "trade_action": str(order.get("trade_action") or "").strip().upper(),
+        "position_side": str(order.get("position_side") or "long").strip().lower(),
+        "order_type": str(order.get("order_type") or "").strip().upper(),
+    }
+
+
 def _build_preview_hash(payload: dict[str, Any]) -> str:
-    # 只对"执行意图"部分做哈希：策略上下文 + 卖出/买入预案。
+    # 只对"执行意图"部分做哈希：策略上下文 + 卖出/买入标的集合。
     # 故意排除 account_snapshot，避免账户快照时间戳在 preview→submit 的短暂间隔内
     # 因行情更新而变化，导致 submit 侧重算哈希不匹配从而误报 409。
+    # 同时排除价格/数量/金额：实时行情跳动会让手数与金额微调，若纳入哈希，
+    # 盘中刚评估完的预案在提交时几乎必然被判"已失效"；只有标的或方向变化
+    # （真正的新预案）才应使哈希失效。
     stable = {
         "strategy_context": payload.get("strategy_context"),
-        "sell_orders": payload.get("sell_orders"),
-        "buy_orders": payload.get("buy_orders"),
+        "sell_orders": [
+            _order_intent_key(o) for o in (payload.get("sell_orders") or []) if isinstance(o, dict)
+        ],
+        "buy_orders": [
+            _order_intent_key(o) for o in (payload.get("buy_orders") or []) if isinstance(o, dict)
+        ],
     }
     return hashlib.sha256(_stable_json(stable).encode("utf-8")).hexdigest()
 
