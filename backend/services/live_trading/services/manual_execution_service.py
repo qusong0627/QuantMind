@@ -2678,11 +2678,6 @@ class ManualExecutionService:
         allow_review: bool = True,
         realtime: bool = True,
     ) -> dict[str, Any]:
-        from backend.services.live_trading.services.smart_decision_service import (
-            SmartDecisionError,
-            smart_decision_service,
-        )
-
         idem_key = str(idempotency_key or "").strip() or None
         if idem_key:
             existing = await manual_execution_persistence.get_task_by_idempotency_key(
@@ -2701,25 +2696,24 @@ class ManualExecutionService:
                     }
                 idem_key = f"{idem_key}:{uuid4().hex[:6]}"
 
-        # 服务端闸门复核：用服务端行情/环境/配置重算预案（比对 preview_hash）
-        # 并评估闸门；HOLD 一律拒绝，REVIEW 仅允许人工提交（allow_review）。
-        try:
-            gate = await smart_decision_service.verify_submission(
-                tenant_id=tenant_id,
-                user_id=user_id,
-                model_id=model_id,
-                run_id=run_id,
-                strategy_id=strategy_id,
-                trading_mode=trading_mode,
-                target_exposure=target_exposure,
-                preview_hash=preview_hash,
-                allow_review=allow_review,
-                realtime=realtime,
+        # 服务端按当前账户/信号重算预案并核对摘要，防篡改与过期（与 /preview 同口径）
+        preview = await self.build_execution_preview(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            model_id=model_id,
+            run_id=run_id,
+            strategy_id=strategy_id,
+            trading_mode=trading_mode,
+            target_exposure=target_exposure,
+            note=note,
+        )
+        expected_hash = str(preview_hash or "").strip()
+        actual_hash = str(preview.get("preview_hash") or "").strip()
+        if not expected_hash or actual_hash != expected_hash:
+            raise HTTPException(
+                status_code=409,
+                detail="调仓预案已过期（账户或信号已变化），请重新预览后再提交",
             )
-        except SmartDecisionError as exc:
-            status_code = 409 if exc.code in {"gate_blocked", "preview_stale"} else 400
-            raise HTTPException(status_code=status_code, detail=exc.message) from exc
-        preview = gate["preview"]
 
         prepared = await self.prepare_manual_execution(
             tenant_id=tenant_id,
@@ -2789,129 +2783,6 @@ class ManualExecutionService:
             "status": "queued",
             "task": task,
             "preview_summary": preview_summary,
-        }
-
-    async def submit_robot_plan(
-        self,
-        *,
-        tenant_id: str,
-        user_id: str,
-        model_id: str,
-        run_id: str,
-        strategy_id: str,
-        trading_mode: Any,
-        sell_orders: list[dict[str, Any]],
-        buy_orders: list[dict[str, Any]],
-        skipped_items: list[dict[str, Any]] | None = None,
-        plan_meta: dict[str, Any] | None = None,
-        note: str | None = None,
-        task_source: str = "smart_decision_robot",
-        trigger_mode: str = "auto",
-        idempotency_key: str | None = None,
-    ) -> dict[str, Any]:
-        """提交机器人生成的执行计划（服务端已按目标组合与风控约束算好持仓差量）。
-
-        与 ``submit_execution_plan`` 的差别：不再按推理 top-K 重算预案，
-        直接落库给定的 sell_orders/buy_orders，保留幂等键去重与任务执行链路。
-        """
-        idem_key = str(idempotency_key or "").strip() or None
-        if idem_key:
-            existing = await manual_execution_persistence.get_task_by_idempotency_key(
-                tenant_id=tenant_id, user_id=user_id, idempotency_key=idem_key
-            )
-            if existing:
-                existing_status = str(existing.get("status") or "")
-                if existing_status not in {"failed", "cancelled"}:
-                    existing_plan = (existing.get("request_json") or {}).get("execution_plan") or {}
-                    return {
-                        "task_id": existing.get("task_id"),
-                        "status": existing_status or "queued",
-                        "task": existing,
-                        "preview_summary": existing_plan.get("summary") or {},
-                        "deduped": True,
-                    }
-                idem_key = f"{idem_key}:{uuid4().hex[:6]}"
-
-        prepared = await self.prepare_manual_execution(
-            tenant_id=tenant_id,
-            user_id=user_id,
-            run_id=run_id,
-            strategy_id=strategy_id,
-            model_id=model_id,
-            trading_mode=trading_mode,
-            note=note,
-        )
-        meta = dict(plan_meta or {})
-        meta.setdefault("preview_hash", hashlib.sha256(_stable_json(meta).encode("utf-8")).hexdigest())
-        meta["robot"] = True
-        summary = dict(meta.get("summary") or {})
-        summary.setdefault("sell_order_count", len(sell_orders))
-        summary.setdefault("buy_order_count", len(buy_orders))
-        summary.setdefault("skipped_count", len(skipped_items or []))
-        summary.setdefault(
-            "estimated_buy_amount",
-            round(sum(_to_float(o.get("estimated_notional"), 0.0) for o in buy_orders), 2),
-        )
-        summary.setdefault(
-            "estimated_sell_amount",
-            round(sum(_to_float(o.get("estimated_notional"), 0.0) for o in sell_orders), 2),
-        )
-        task_id = f"manual_{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}_{uuid4().hex[:8]}"
-        created_at = datetime.now(timezone.utc)
-        request_payload = {
-            **prepared.request_payload,
-            "preview_hash": meta["preview_hash"],
-            "robot_meta": meta,
-            "execution_plan": {
-                "sell_orders": sell_orders or [],
-                "buy_orders": buy_orders or [],
-                "skipped_items": skipped_items or [],
-                "summary": summary,
-            },
-        }
-        await self._cancel_previous_manual_tasks(
-            user_id=prepared.user_id,
-            tenant_id=prepared.tenant_id,
-            run_id=prepared.run_id,
-            strategy_id=prepared.strategy_id,
-        )
-        task = await self._persist_task(
-            prepared=prepared,
-            task_id=task_id,
-            request_payload=request_payload,
-            created_at=created_at,
-            task_type="manual",
-            task_source=task_source,
-            trigger_mode=trigger_mode,
-            trigger_context={"robot": meta},
-            strategy_snapshot=self._build_strategy_snapshot(strategy=prepared.strategy),
-            idempotency_key=idem_key,
-            initial_summary={
-                "run_id": prepared.run_id,
-                "model_id": prepared.model_id,
-                "strategy_id": prepared.strategy_id,
-                "strategy_name": prepared.strategy_name,
-                "prediction_trade_date": prepared.prediction_trade_date.isoformat(),
-                "trading_mode": prepared.trading_mode,
-                "robot_meta": meta,
-                "preview_summary": summary,
-                "signal_count": int(prepared.run.get("signals_count") or 0),
-                "buy_order_count": _to_int(summary.get("buy_order_count"), 0),
-                "sell_order_count": _to_int(summary.get("sell_order_count"), 0),
-                "estimated_buy_amount": _to_float(summary.get("estimated_buy_amount"), 0.0),
-                "estimated_sell_amount": _to_float(summary.get("estimated_sell_amount"), 0.0),
-            },
-            initial_line=(
-                f"机器人任务已创建: run_id={prepared.run_id} strategy={prepared.strategy_name} "
-                f"buy={len(buy_orders)} sell={len(sell_orders)} "
-                f"purpose={meta.get('purpose')}"
-            ),
-        )
-        return {
-            "task_id": task_id,
-            "status": "queued",
-            "task": task,
-            "preview_summary": summary,
         }
 
     async def list_tasks(

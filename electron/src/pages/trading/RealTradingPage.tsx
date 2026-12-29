@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { LayoutDashboard, PieChart, FileText, Settings, User, ClipboardList, Clock, ShieldCheck, BrainCircuit } from 'lucide-react';
+import { LayoutDashboard, PieChart, FileText, Settings, User, ClipboardList, Clock, ShieldCheck } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Button, Collapse, Modal, Spin, Tag, message } from 'antd';
 import TopBar from './components/TopBar';
@@ -12,7 +12,6 @@ import TradingHistory from './tabs/TradingHistory';
 import SettingsCenter from './tabs/SettingsCenter';
 import RiskControlTab from './tabs/RiskControl';
 import ReplayPage from './tabs/ReplayPage';
-import SmartDecisionPage from '../../features/smart-decision/SmartDecisionPage';
 import { realTradingService } from '../../services/realTradingService';
 import type { RealTradingStatus, AccountInfo, PreflightCheckResponse, PreflightCheckItem } from '../../services/realTradingService';
 import { authService } from '../../features/auth/services/authService';
@@ -25,7 +24,7 @@ import LiveTradeConfigWizard from './components/LiveTradeConfigWizard';
 import type { DeployMode, ExecutionConfig, LiveTradeConfig } from '../../types/liveTrading';
 
 type TradingMode = 'real' | 'simulation'; // 仅保留模拟交易：实盘入口已隐藏，store 被强制为 simulation（恢复见 git 历史）
-type ActiveTab = 'manage' | 'manual-task' | 'smart-decision' | 'personal' | 'position' | 'history' | 'settings' | 'replay' | 'risk';
+type ActiveTab = 'manage' | 'manual-task' | 'personal' | 'position' | 'history' | 'settings' | 'replay' | 'risk';
 type PreflightStage = 'trading-readiness' | 'preflight';
 type PendingDeploy = {
     strategyId: string;
@@ -497,7 +496,6 @@ const RealTradingPage: React.FC = () => {
         // 时光回放功能尚存多处问题，暂时隐藏入口，完善后取消注释即可恢复（ReplayPage 渲染分支保留）
         // { id: 'replay', label: '时光回放', icon: Clock },
         { id: 'manual-task', label: '手动任务', icon: ClipboardList },
-        { id: 'smart-decision', label: '决策中心', icon: BrainCircuit },
         { id: 'position', label: '持仓监控', icon: PieChart },
         { id: 'history', label: '交易记录', icon: FileText },
         { id: 'risk', label: '风险控制', icon: ShieldCheck },
@@ -507,7 +505,7 @@ const RealTradingPage: React.FC = () => {
 
     // 侧边栏分组（顺序与上方 tabs 对应；增删 tab 时同步维护）
     const tabSections: Array<{ label: string; ids: ActiveTab[] }> = [
-        { label: '交易', ids: ['manage', 'manual-task', 'smart-decision'] },
+        { label: '交易', ids: ['manage', 'manual-task'] },
         { label: '组合与风控', ids: ['position', 'history', 'risk'] },
         { label: '账户', ids: ['personal', 'settings'] },
     ];
@@ -607,13 +605,6 @@ const RealTradingPage: React.FC = () => {
                         )}
                         {activeTab === 'manual-task' && (
                             <ManualTaskPage tenantId={tenantId} userId={userId} tradingMode={tradingMode} onBack={() => setActiveTab('manage')} />
-                        )}
-                        {activeTab === 'smart-decision' && (
-                            <SmartDecisionPage
-                                currentMarket={currentMarket}
-                                userId={userId}
-                                isActive={activeTab === 'smart-decision'}
-                            />
                         )}
                         {activeTab === 'personal' && (
                             <PersonalCenter

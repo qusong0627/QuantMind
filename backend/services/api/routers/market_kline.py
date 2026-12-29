@@ -957,7 +957,6 @@ async def get_composite_index(
         import asyncio
 
         from backend.services.live_trading.services import market_composite, realtime_market
-        from backend.services.live_trading.services import smart_decision_engine as engine
 
         series = await asyncio.to_thread(market_composite.load_composite_series, days)
         if not series or not series.get("closes"):
@@ -974,7 +973,7 @@ async def get_composite_index(
                 logger.debug("composite realtime breadth unavailable: %s", exc)
             median_pct = (breadth or {}).get("median_change_pct")
             if breadth and median_pct is not None:
-                bscore = engine.breadth_score_from_dict(breadth)
+                bscore = market_composite.breadth_score_from_dict(breadth)
                 appended = market_composite.append_realtime_point(
                     series,
                     as_of=str(breadth.get("trade_date") or ""),

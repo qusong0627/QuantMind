@@ -73,17 +73,83 @@ def _daily_partitions(base: Path, min_dt: str) -> list[str]:
     return out
 
 
+_BREADTH_SCORE_RULES = {
+    "adv_scale": 0.25,
+    "median_scale_pct": 1.2,
+    "amount_up_center": 50.0,
+    "amount_up_scale": 20.0,
+    "w_adv": 0.40,
+    "w_median": 0.30,
+    "w_amount": 0.30,
+}
+
+
 def breadth_score_values(
     adv_ratio: float | None,
     median_pct: float | None,
     amount_up_pct: float | None = None,
 ) -> float | None:
-    """广度分（-1~1），与 smart_decision_engine.breadth_score_from_values 同公式。"""
-    from backend.services.live_trading.services.smart_decision_engine import (
-        breadth_score_from_values,
-    )
+    """广度分（-1~1）：上涨占比 40% + 涨跌中位数 30% + 涨额占比 30%，缺失项按权重归一。"""
+    parts: list[tuple[float, float]] = []
+    if adv_ratio is not None:
+        parts.append(
+            (
+                _BREADTH_SCORE_RULES["w_adv"],
+                max(-1.0, min(1.0, (adv_ratio - 0.5) / _BREADTH_SCORE_RULES["adv_scale"])),
+            )
+        )
+    if median_pct is not None:
+        parts.append(
+            (
+                _BREADTH_SCORE_RULES["w_median"],
+                max(-1.0, min(1.0, median_pct / _BREADTH_SCORE_RULES["median_scale_pct"])),
+            )
+        )
+    if amount_up_pct is not None:
+        parts.append(
+            (
+                _BREADTH_SCORE_RULES["w_amount"],
+                max(
+                    -1.0,
+                    min(
+                        1.0,
+                        (amount_up_pct - _BREADTH_SCORE_RULES["amount_up_center"])
+                        / _BREADTH_SCORE_RULES["amount_up_scale"],
+                    ),
+                ),
+            )
+        )
+    total_w = sum(w for w, _ in parts)
+    if total_w <= 0:
+        return None
+    return sum(w * sc for w, sc in parts) / total_w
 
-    return breadth_score_from_values(adv_ratio, median_pct, amount_up_pct)
+
+def breadth_score_from_dict(breadth: dict | None) -> float | None:
+    """由宽度字典（实时快照或日线快照）计算广度分。"""
+    if not breadth:
+        return None
+
+    def _f(v: object, default: float = 0.0) -> float:
+        try:
+            if v is None:
+                return default
+            return float(v)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            return default
+
+    raw_adv = breadth.get("advance")
+    advance = _f(raw_adv if raw_adv is not None else breadth.get("advance_count"))
+    raw_dec = breadth.get("decline")
+    decline = _f(raw_dec if raw_dec is not None else breadth.get("decline_count"))
+    adv_ratio = advance / (advance + decline) if (advance + decline) > 0 else None
+    median = breadth.get("median_change_pct")
+    amount_up = breadth.get("amount_up_ratio")
+    return breadth_score_values(
+        adv_ratio,
+        _f(median) if median is not None else None,
+        _f(amount_up) if amount_up is not None else None,
+    )
 
 
 def _query_daily_rows(files: list[str]) -> list[tuple]:

@@ -49,7 +49,6 @@ async def lifespan(app: FastAPI):
     snapshot_task = None
     ledger_settlement_task = None
     manual_execution_task = None
-    smart_decision_auto_task = None
     sandbox_signal_task = None
     tdx_account_sync_task = None
     qmt_account_sync_task = None
@@ -79,9 +78,6 @@ async def lifespan(app: FastAPI):
         from backend.services.live_trading.services.manual_execution_persistence import manual_execution_persistence
 
         await manual_execution_persistence.ensure_tables()
-        from backend.services.live_trading.services.smart_decision_persistence import smart_decision_persistence
-
-        await smart_decision_persistence.ensure_tables()
         app.state.db_connected = True
     except Exception as e:
         app.state.startup_healthy = False
@@ -137,17 +133,6 @@ async def lifespan(app: FastAPI):
         snapshot_task = asyncio.create_task(run_portfolio_snapshot_task())
         ledger_settlement_task = asyncio.create_task(run_real_account_ledger_settlement_task())
         manual_execution_task = asyncio.create_task(run_manual_execution_worker(), name="manual-execution-worker")
-        # 决策中心自动执行（后台常驻，不依赖前端页面开启）
-        if os.getenv("SMART_DECISION_AUTO_ENABLED", "true").lower() in {"1", "true", "yes", "on"}:
-            from backend.services.live_trading.services.smart_decision_auto_worker import (
-                run_smart_decision_auto_worker,
-            )
-
-            smart_decision_auto_task = asyncio.create_task(
-                run_smart_decision_auto_worker(), name="smart-decision-auto-worker"
-            )
-            app.state.smart_decision_auto_task = smart_decision_auto_task
-            logger.info("smart decision auto worker started")
         tdx_account_sync_task = asyncio.create_task(
             run_tdx_account_sync_task(interval_seconds=30),
             name="tdx-account-sync",
@@ -381,7 +366,7 @@ async def lifespan(app: FastAPI):
         except Exception as e:
             logger.warning("trade risk trigger scanner stop failed: %s", e)
 
-    for task in (scanner_task, margin_task, snapshot_task, ledger_settlement_task, manual_execution_task, smart_decision_auto_task, sandbox_signal_task, tdx_account_sync_task, qmt_account_sync_task, qmt_exec_poller_task, mirror_queue_drainer_task, t1_unlock_task, simulation_pending_order_task, corp_action_task, simulation_eod_task):
+    for task in (scanner_task, margin_task, snapshot_task, ledger_settlement_task, manual_execution_task, sandbox_signal_task, tdx_account_sync_task, qmt_account_sync_task, qmt_exec_poller_task, mirror_queue_drainer_task, t1_unlock_task, simulation_pending_order_task, corp_action_task, simulation_eod_task):
         if task is None:
             continue
         task.cancel()
