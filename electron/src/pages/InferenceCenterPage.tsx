@@ -186,25 +186,33 @@ export const InferenceCenterPage: React.FC = () => {
       const combined = [...activeUser, ...activeSys];
       setRegisteredModels(combined);
 
-      if (combined.length > 0) {
-        if (!selectedModelId || !combined.some((m) => m.model_id === selectedModelId)) {
-          const defaultM = combined.find((m) => m.is_default) || combined[0];
-          setSelectedModelId(defaultM.model_id);
+      setSelectedModelId((prev) => {
+        if (combined.length > 0) {
+          if (!prev || !combined.some((m) => m.model_id === prev)) {
+            const defaultM = combined.find((m) => m.is_default) || combined[0];
+            return defaultM.model_id;
+          }
+          return prev;
         }
-      } else if (selectedModelId) {
         // 当前市场没有可用模型：清空选择，避免残留其他市场的模型
-        setSelectedModelId('');
-      }
+        return '';
+      });
     } catch (err) {
       console.error('加载注册模型失败:', err);
     } finally {
       setModelsLoading(false);
     }
-  }, [selectedModelId, currentMarket]);
+  }, [currentMarket]);
 
+  const prevMarketRef = useRef(currentMarket);
   useEffect(() => {
+    if (prevMarketRef.current !== currentMarket) {
+      prevMarketRef.current = currentMarket;
+      setRegisteredModels([]);
+      setSelectedModelId('');
+    }
     void loadRegisteredModels();
-  }, [loadRegisteredModels]);
+  }, [currentMarket, loadRegisteredModels]);
 
   const selectedModel = useMemo(() => {
     return registeredModels.find((m) => m.model_id === selectedModelId) || registeredModels[0] || null;
@@ -273,16 +281,14 @@ export const InferenceCenterPage: React.FC = () => {
         pageSize: options?.pageSize ?? 20,
       });
       setInferenceHistory(resp.items);
-      if (lastInferenceRun === null) {
-        const firstCompleted = resp.items.find((r) => r.status === 'completed') ?? null;
-        setLastInferenceRun(firstCompleted);
-      }
+      const firstCompleted = resp.items.find((r) => r.status === 'completed') ?? null;
+      setLastInferenceRun((prev) => (prev === null ? firstCompleted : prev));
     } catch {
       setInferenceHistory([]);
     } finally {
       setInferenceHistoryLoading(false);
     }
-  }, [lastInferenceRun]);
+  }, []);
 
   const loadLatestInferenceRun = useCallback(async (modelId: string) => {
     setLatestInferenceRunLoading(true);
@@ -330,6 +336,7 @@ export const InferenceCenterPage: React.FC = () => {
 
   useEffect(() => {
     setLastInferenceRun(null);
+    setLatestInferenceRun(null);
   }, [selectedModel?.model_id]);
 
   const handleRunCrossSectionInference = async () => {
@@ -437,6 +444,7 @@ export const InferenceCenterPage: React.FC = () => {
       const runInfo = await modelTrainingService.runModelInference(selectedModel.model_id, inferenceDateStr, inferPoolRef ?? undefined);
       setLastInferenceRun(runInfo);
       message.success(`截面推理已完成: 产物已入库（样本数: ${runInfo.signals_count}${inferPoolName ? `，股票池: ${inferPoolName}` : ''}）`);
+      setCoverageRefreshSeq((s) => s + 1);
       void refreshCrossSectionPanel(selectedModel.model_id);
       void loadInferenceHistory(selectedModel.model_id);
     } catch (err: any) {
@@ -756,7 +764,7 @@ export const InferenceCenterPage: React.FC = () => {
           >
             {/* ================= 模式 1：市场截面推理 ================= */}
             {topTab === 'cross-section' && (
-              modelsLoading ? (
+              modelsLoading && registeredModels.length === 0 ? (
                 <div className="flex h-full min-h-[320px] flex-col items-center justify-center gap-2 rounded-[22px] border border-slate-200/80 bg-white">
                   <Spin />
                   <span className="text-xs text-slate-400">正在加载推理模型…</span>

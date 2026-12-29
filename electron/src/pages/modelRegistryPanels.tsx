@@ -1342,7 +1342,7 @@ export const InferenceCenterPanel: React.FC<{
         <MarketRegimePanel
           modelId={model.model_id}
           compact
-          refreshKey={`${lastRun?.run_id ?? latestInferenceRun?.run_id ?? ''}:${regimeRefreshSeq}:${coverageRefreshSeq}`}
+          refreshKey={`${regimeRefreshSeq}:${coverageRefreshSeq}`}
         />
 
         {/* 核心大卡：5 列等宽居中截面信号排行榜 */}
