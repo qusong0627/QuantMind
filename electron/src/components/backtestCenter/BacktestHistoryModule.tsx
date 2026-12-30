@@ -3,11 +3,15 @@
  */
 
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import ReactECharts from 'echarts-for-react';
 import {
   Activity,
+  BarChart3,
+  Calendar,
   DollarSign,
+  Search,
   Shield,
   Target,
   TrendingDown,
@@ -92,6 +96,14 @@ export const BacktestDetailModal: React.FC<BacktestDetailModalProps> = ({
     });
     return () => { cancelled = true; };
   }, [summary.backtest_id, attempt]);
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
   const backtest = detail ? { ...summary, ...detail } : summary;
   const trades = (detail?.trades || []).filter((trade) =>
     (side === 'all' || trade.action === side) &&
@@ -123,75 +135,123 @@ export const BacktestDetailModal: React.FC<BacktestDetailModalProps> = ({
     })}`;
   };
 
+  const totalReturn = backtest.total_return || 0;
+  const annualReturn = backtest.annual_return || 0;
+  const equityValues = backtest.equity_curve?.map((d) => d.value) || [];
+  const latestEquity = equityValues.length > 0 ? equityValues[equityValues.length - 1] : undefined;
+  const drawdownValues =
+    backtest.drawdown_curve?.map(
+      (d: { value?: number; drawdown?: number }) => d.value ?? d.drawdown ?? 0
+    ) || [];
+  const maxDrawdownPoint = drawdownValues.length > 0 ? Math.max(...drawdownValues) : 0;
+
   const metrics = [
     {
       label: '总收益率',
-      value: `${((backtest.total_return || 0) * 100).toFixed(2)}%`,
+      value: `${(totalReturn * 100).toFixed(2)}%`,
       icon: TrendingUp,
-      color: (backtest.total_return || 0) > 0 ? 'text-red-600' : 'text-emerald-600',
+      valueColor: totalReturn > 0 ? 'text-red-600' : totalReturn < 0 ? 'text-emerald-600' : 'text-slate-700',
+      badgeClass: totalReturn > 0 ? 'bg-red-50 border-red-200/70 text-red-600' : totalReturn < 0 ? 'bg-emerald-50 border-emerald-200/70 text-emerald-600' : 'bg-slate-100 border-slate-200/70 text-slate-600',
     },
     {
       label: '年化收益',
-      value: `${((backtest.annual_return || 0) * 100).toFixed(2)}%`,
+      value: `${(annualReturn * 100).toFixed(2)}%`,
       icon: Activity,
-      color: (backtest.annual_return || 0) >= 0 ? 'text-red-600' : 'text-emerald-600',
+      valueColor: annualReturn > 0 ? 'text-red-600' : annualReturn < 0 ? 'text-emerald-600' : 'text-slate-700',
+      badgeClass: annualReturn > 0 ? 'bg-red-50 border-red-200/70 text-red-600' : annualReturn < 0 ? 'bg-emerald-50 border-emerald-200/70 text-emerald-600' : 'bg-slate-100 border-slate-200/70 text-slate-600',
     },
     {
       label: '夏普比率',
       value: (backtest.sharpe_ratio || 0).toFixed(2),
       icon: Shield,
-      color: 'text-orange-600',
+      valueColor: 'text-amber-600',
+      badgeClass: 'bg-amber-50 border-amber-200/70 text-amber-600',
     },
     {
       label: '最大回撤',
       value: `${((backtest.max_drawdown || 0) * 100).toFixed(2)}%`,
       icon: TrendingDown,
-      color: 'text-emerald-600',
+      valueColor: 'text-emerald-600',
+      badgeClass: 'bg-emerald-50 border-emerald-200/70 text-emerald-600',
     },
     {
       label: '胜率',
       value: `${((backtest.win_rate || 0) * 100).toFixed(2)}%`,
       icon: Target,
-      color: 'text-red-600',
+      valueColor: 'text-red-600',
+      badgeClass: 'bg-red-50 border-red-200/70 text-red-600',
     },
     {
       label: '盈亏比',
       value: (backtest.profit_factor || 0).toFixed(2),
       icon: DollarSign,
-      color: 'text-slate-600',
+      valueColor: 'text-slate-800',
+      badgeClass: 'bg-slate-100 border-slate-200/70 text-slate-600',
     },
   ];
+
+  const sharedChartGrid = {
+    left: 78,
+    right: 24,
+    top: 18,
+    bottom: 28,
+    containLabel: false,
+  };
+
+  const sharedTooltipBase = {
+    trigger: 'axis' as const,
+    backgroundColor: '#ffffff',
+    borderColor: '#e2e8f0',
+    borderWidth: 1,
+    padding: [8, 12],
+    textStyle: { color: '#1e293b', fontSize: 12 },
+    axisPointer: {
+      type: 'line' as const,
+      lineStyle: { color: '#94a3b8', type: 'dashed' as const, width: 1 },
+    },
+    extraCssText: 'border-radius: 10px; box-shadow: 0 8px 24px -8px rgba(15, 23, 42, 0.18);',
+  };
 
   const equityCurveOption = {
     backgroundColor: 'transparent',
     tooltip: {
-      trigger: 'axis',
+      ...sharedTooltipBase,
       valueFormatter: (value: number) => formatMoneyTooltip(Number(value)),
     },
-    grid: { left: '3%', right: '4%', bottom: '3%', top: '6%', containLabel: true },
+    grid: sharedChartGrid,
     xAxis: {
       type: 'category',
+      boundaryGap: false,
       data: backtest.equity_curve?.map((d) => d.date) || [],
-      axisLabel: { color: '#6b7280' },
-      axisLine: { lineStyle: { color: '#d1d5db' } },
+      axisLabel: { color: '#64748b', fontSize: 11, margin: 12, hideOverlap: true },
+      axisLine: { lineStyle: { color: '#e2e8f0' } },
+      axisTick: { show: false },
     },
     yAxis: {
       type: 'value',
+      scale: true,
       axisLabel: {
-        color: '#6b7280',
+        color: '#64748b',
+        fontSize: 11,
+        margin: 12,
         formatter: (value: number) => formatMoneyAxisLabel(value),
       },
-      axisLine: { lineStyle: { color: '#d1d5db' } },
-      splitLine: { lineStyle: { color: '#e5e7eb' } },
+      axisLine: { show: false },
+      axisTick: { show: false },
+      splitLine: { lineStyle: { color: '#e2e8f0', type: 'dashed' } },
     },
     series: [
       {
         name: '权益',
         type: 'line',
-        data: backtest.equity_curve?.map((d) => d.value) || [],
+        data: equityValues,
         smooth: true,
+        showSymbol: false,
+        symbol: 'circle',
+        symbolSize: 6,
+        itemStyle: { color: '#ef4444', borderColor: '#ffffff', borderWidth: 2 },
         lineStyle: { width: 2, color: '#ef4444' },
-        areaStyle: { color: 'rgba(239, 68, 68, 0.15)' },
+        areaStyle: { color: 'rgba(239, 68, 68, 0.08)' },
       },
     ],
   };
@@ -199,130 +259,320 @@ export const BacktestDetailModal: React.FC<BacktestDetailModalProps> = ({
   const drawdownOption = {
     backgroundColor: 'transparent',
     tooltip: {
-      trigger: 'axis',
+      ...sharedTooltipBase,
       valueFormatter: (value: number) => `${(Number(value) * 100).toFixed(2)}%`,
     },
-    grid: { left: '3%', right: '4%', bottom: '3%', top: '6%', containLabel: true },
+    grid: sharedChartGrid,
     xAxis: {
       type: 'category',
+      boundaryGap: false,
       data: backtest.drawdown_curve?.map((d) => d.date) || [],
-      axisLabel: { color: '#6b7280' },
-      axisLine: { lineStyle: { color: '#d1d5db' } },
+      axisLabel: { color: '#64748b', fontSize: 11, margin: 12, hideOverlap: true },
+      axisLine: { lineStyle: { color: '#e2e8f0' } },
+      axisTick: { show: false },
     },
     yAxis: {
       type: 'value',
+      max: maxDrawdownPoint <= 0 ? 0 : undefined,
       axisLabel: {
-        color: '#6b7280',
+        color: '#64748b',
+        fontSize: 11,
+        margin: 12,
         formatter: (value: number) => `${(value * 100).toFixed(2)}%`,
       },
-      axisLine: { lineStyle: { color: '#d1d5db' } },
-      splitLine: { lineStyle: { color: '#e5e7eb' } },
+      axisLine: { show: false },
+      axisTick: { show: false },
+      splitLine: { lineStyle: { color: '#e2e8f0', type: 'dashed' } },
     },
     series: [
       {
         name: '回撤',
         type: 'line',
-        data: backtest.drawdown_curve?.map((d: { value?: number; drawdown?: number }) => d.value ?? d.drawdown ?? 0) || [],
+        data: drawdownValues,
         smooth: true,
-        lineStyle: { width: 2, color: '#22c55e' },
-        areaStyle: { color: 'rgba(34, 197, 94, 0.15)' },
+        showSymbol: false,
+        symbol: 'circle',
+        symbolSize: 6,
+        itemStyle: { color: '#10b981', borderColor: '#ffffff', borderWidth: 2 },
+        lineStyle: { width: 2, color: '#10b981' },
+        areaStyle: { color: 'rgba(16, 185, 129, 0.10)' },
       },
     ],
   };
 
-  return (
+  const tradeColumns = ['交易日期', '股票代码', '方向', '成交价', '数量', '成交金额', '交易费用'];
+
+  const modalContent = (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+      transition={{ duration: 0.18 }}
+      className="fixed inset-0 z-[1200] flex items-center justify-center bg-slate-900/45 backdrop-blur-[3px] px-6 py-12"
       onClick={onClose}
     >
       <motion.div
-        initial={{ scale: 0.95, y: 10 }}
-        animate={{ scale: 1, y: 0 }}
-        exit={{ scale: 0.95, y: 10 }}
+        role="dialog"
+        aria-modal="true"
+        aria-label="回测详情"
+        initial={{ opacity: 0, scale: 0.96, y: 10 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.96, y: 10 }}
+        transition={{ duration: 0.2, ease: 'easeOut' }}
         onClick={(e) => e.stopPropagation()}
-        className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-5xl w-full max-h-[90vh] overflow-auto"
+        className="flex flex-col w-full max-w-5xl max-h-[min(86vh,calc(100vh-96px))] bg-[#f6f8fa] rounded-[24px] border border-white/90 shadow-[0_24px_64px_-24px_rgba(15,23,42,0.35)] overflow-hidden"
       >
-        <div className="sticky top-0 z-10 bg-white border-b border-slate-200 p-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Backtest Detail</p>
-              <h2 className="text-lg font-bold text-slate-800 tracking-tight mb-1">回测详情</h2>
-              <p className="text-sm text-slate-600">
-                {strategyName} | {detailStartDate} ~ {detailEndDate}
-              </p>
+        {/* 固定头部，避免 sticky 破坏弹窗圆角 */}
+        <header className="shrink-0 bg-white border-b border-slate-200/70 px-6 py-4 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
+              <BarChart3 className="w-5 h-5 text-indigo-600" />
             </div>
-            <button
-              aria-label="关闭回测详情"
-              onClick={onClose}
-              className="p-2 hover:bg-slate-100 rounded-2xl transition-colors"
-            >
-              <X className="w-6 h-6 text-slate-600" />
-            </button>
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-[0.18em] leading-none mb-1.5">
+                Backtest Detail
+              </p>
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <h2 className="text-lg font-bold text-slate-800 tracking-tight leading-none">
+                  回测详情
+                </h2>
+                <span className="h-3.5 w-px bg-slate-200 hidden sm:inline-block" aria-hidden="true" />
+                <p className="text-sm text-slate-500 truncate">
+                  {strategyName} | {detailStartDate} ~ {detailEndDate}
+                </p>
+              </div>
+            </div>
           </div>
-        </div>
+          <button
+            type="button"
+            aria-label="关闭回测详情"
+            onClick={onClose}
+            className="w-9 h-9 shrink-0 flex items-center justify-center rounded-xl border border-slate-200/70 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-700 hover:border-slate-300 transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </header>
 
-        <div className="p-4 space-y-6">
-          {loading && <p role="status" className="text-indigo-600">正在加载收益曲线和成交记录…</p>}
-          {error && <div role="alert" className="text-red-600">{error} <button onClick={() => setAttempt((n) => n + 1)} className="underline">重新加载</button></div>}
-          <div className="grid grid-cols-3 gap-4">
+        {/* 可滚动内容区：所有区块严格等宽居中对齐 */}
+        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar bg-[#f4f6f8] p-6 space-y-5">
+          {loading && (
+            <div
+              role="status"
+              className="w-full rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm text-indigo-600 flex items-center justify-center gap-2"
+            >
+              <span className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" aria-hidden="true" />
+              正在加载收益曲线和成交记录…
+            </div>
+          )}
+          {error && (
+            <div
+              role="alert"
+              className="w-full rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 flex items-center justify-center gap-3"
+            >
+              <span>{error}</span>
+              <button
+                type="button"
+                onClick={() => setAttempt((n) => n + 1)}
+                className="rounded-lg border border-red-200 bg-white px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-50 transition-colors"
+              >
+                重新加载
+              </button>
+            </div>
+          )}
+
+          {/* 6 项核心指标卡片（3×2 等宽居中） */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 w-full">
             {metrics.map((metric) => (
               <div
                 key={metric.label}
-                className="bg-slate-50 rounded-2xl p-4 border border-slate-200"
+                className="w-full bg-white rounded-2xl border border-slate-200/80 shadow-sm px-5 py-4 flex flex-col justify-between transition-colors hover:border-slate-300/80"
               >
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm text-slate-600">{metric.label}</span>
-                  <metric.icon className={`w-4 h-4 ${metric.color}`} />
+                <div className="w-full flex items-center justify-between gap-2 mb-3">
+                  <span
+                    className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${metric.badgeClass}`}
+                  >
+                    <metric.icon className="w-3.5 h-3.5" />
+                  </span>
+                  <span className="text-xs font-medium text-slate-500 text-right">{metric.label}</span>
                 </div>
-                <div className={`text-2xl font-bold ${metric.color}`}>{metric.value}</div>
+                <div className={`w-full text-center text-[26px] font-bold tracking-tight leading-tight tabular-nums ${metric.valueColor}`}>
+                  {metric.value}
+                </div>
               </div>
             ))}
           </div>
 
           {detail?.equity_curve && detail.equity_curve.length > 0 && (
-            <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200">
-              <h3 className="text-lg font-bold text-slate-800 tracking-tight mb-4">收益曲线（账户权益）</h3>
-              <ReactECharts option={equityCurveOption} style={{ height: '280px' }} />
-            </div>
+            <section className="w-full bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-1 h-4 rounded-full bg-red-500" aria-hidden="true" />
+                  <h3 className="text-base font-bold text-slate-800 tracking-tight">收益曲线（账户权益）</h3>
+                </div>
+                <div className="flex items-center gap-2 text-xs">
+                  {typeof latestEquity === 'number' && (
+                    <span className="rounded-md bg-slate-100 border border-slate-200/70 px-2.5 py-1 text-slate-600 tabular-nums">
+                      期末权益 {formatMoneyTooltip(latestEquity)}
+                    </span>
+                  )}
+                  <span className="rounded-md bg-slate-50 border border-slate-200/70 px-2.5 py-1 text-slate-500 tabular-nums">
+                    {detail.equity_curve.length} 个交易日
+                  </span>
+                </div>
+              </div>
+              <ReactECharts option={equityCurveOption} style={{ height: '270px', width: '100%' }} notMerge />
+            </section>
           )}
 
           {detail?.drawdown_curve && detail.drawdown_curve.length > 0 && (
-            <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200">
-              <h3 className="text-lg font-bold text-slate-800 tracking-tight mb-4">回撤曲线</h3>
-              <ReactECharts option={drawdownOption} style={{ height: '280px' }} />
-            </div>
+            <section className="w-full bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-1 h-4 rounded-full bg-emerald-500" aria-hidden="true" />
+                  <h3 className="text-base font-bold text-slate-800 tracking-tight">回撤曲线</h3>
+                </div>
+                <span className="rounded-md bg-emerald-50 border border-emerald-200/70 px-2.5 py-1 text-xs font-medium text-emerald-700 tabular-nums">
+                  最大回撤 {((backtest.max_drawdown || 0) * 100).toFixed(2)}%
+                </span>
+              </div>
+              <ReactECharts option={drawdownOption} style={{ height: '250px', width: '100%' }} notMerge />
+            </section>
           )}
+
           {detail && (
-            <section className="bg-slate-50 rounded-2xl p-4 border border-slate-200">
-              {!detail.equity_curve?.length && <p className="text-slate-500 mb-4">此记录未保存权益曲线。</p>}
-              <h3 className="text-lg font-bold text-slate-800 mb-3">成交记录 · {detail.trades?.length || 0} 笔</h3>
-              <div className="flex gap-3 mb-3">
-                <input aria-label="搜索成交记录" placeholder="股票代码或交易日期" value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} className="border rounded-lg px-3 py-2 flex-1 min-w-0" />
-                <select aria-label="成交方向" value={side} onChange={(e) => { setSide(e.target.value); setPage(1); }} className="border rounded-lg px-3">
-                  <option value="all">全部买卖</option><option value="buy">买入</option><option value="sell">卖出</option>
-                </select>
+            <section className="w-full bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
+              {!detail.equity_curve?.length && (
+                <p className="text-center text-sm text-slate-500 mb-4 rounded-xl bg-slate-50 border border-slate-200/70 py-3">
+                  此记录未保存权益曲线。
+                </p>
+              )}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-1 h-4 rounded-full bg-indigo-500" aria-hidden="true" />
+                  <h3 className="text-base font-bold text-slate-800 tracking-tight">
+                    成交记录 · {detail.trades?.length || 0} 笔
+                  </h3>
+                </div>
+                <div className="flex items-center gap-2.5 w-full sm:w-auto">
+                  <div className="relative flex-1 sm:w-60">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      aria-label="搜索成交记录"
+                      placeholder="股票代码或交易日期"
+                      value={query}
+                      onChange={(e) => {
+                        setQuery(e.target.value);
+                        setPage(1);
+                      }}
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-slate-50/70 pl-9 pr-3 text-sm text-slate-700 placeholder:text-slate-400 focus:bg-white focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100 transition-colors"
+                    />
+                  </div>
+                  <select
+                    aria-label="成交方向"
+                    value={side}
+                    onChange={(e) => {
+                      setSide(e.target.value);
+                      setPage(1);
+                    }}
+                    className="h-9 rounded-lg border border-slate-200 bg-slate-50/70 px-3 text-sm text-slate-700 focus:bg-white focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100 transition-colors"
+                  >
+                    <option value="all">全部买卖</option>
+                    <option value="buy">买入</option>
+                    <option value="sell">卖出</option>
+                  </select>
+                </div>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm whitespace-nowrap">
-                  <thead><tr>{['交易日期', '股票代码', '方向', '成交价', '数量', '成交金额', '交易费用'].map((label) => <th key={label} className="p-2 text-left border-b">{label}</th>)}</tr></thead>
-                  <tbody>{trades.slice((currentPage - 1) * 20, currentPage * 20).map((trade, index) => (
-                    <tr key={`${currentPage}-${index}`} className="border-b border-slate-200">
-                      <td className="p-2">{trade.date}</td><td className="p-2">{normalizeSymbol(trade.symbol)}</td>
-                      <td className={`p-2 ${trade.action === 'buy' ? 'text-red-600' : 'text-emerald-600'}`}>{trade.action === 'buy' ? '买入' : trade.action === 'sell' ? '卖出' : trade.action}</td>
-                      <td className="p-2">{number(trade.price, 4)}</td><td className="p-2">{number(trade.quantity)}</td>
-                      <td className="p-2">{number(trade.amount ?? trade.totalAmount)}</td><td className="p-2">{number(trade.commission)}</td>
+
+              <div className="w-full rounded-xl border border-slate-200/80 overflow-x-auto bg-white">
+                <table className="w-full table-fixed min-w-[680px] text-sm border-collapse">
+                  <colgroup>
+                    {tradeColumns.map((label) => (
+                      <col key={label} style={{ width: `${100 / tradeColumns.length}%` }} />
+                    ))}
+                  </colgroup>
+                  <thead>
+                    <tr className="bg-slate-50/90 border-b border-slate-200/80">
+                      {tradeColumns.map((label) => (
+                        <th
+                          key={label}
+                          className="py-3 px-2 text-center text-xs font-semibold text-slate-500 whitespace-nowrap"
+                        >
+                          {label}
+                        </th>
+                      ))}
                     </tr>
-                  ))}</tbody>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {trades.slice((currentPage - 1) * 20, currentPage * 20).map((trade, index) => (
+                      <tr
+                        key={`${currentPage}-${index}`}
+                        className="hover:bg-slate-50/80 transition-colors"
+                      >
+                        <td className="py-2.5 px-2 text-center text-slate-600 tabular-nums whitespace-nowrap">
+                          {trade.date}
+                        </td>
+                        <td className="py-2.5 px-2 text-center font-medium text-slate-800 tabular-nums whitespace-nowrap">
+                          {normalizeSymbol(trade.symbol)}
+                        </td>
+                        <td className="py-2.5 px-2 text-center whitespace-nowrap">
+                          <span
+                            className={`inline-flex items-center justify-center rounded-md border px-2 py-0.5 text-xs font-medium ${
+                              trade.action === 'buy'
+                                ? 'bg-red-50 text-red-700 border-red-200/70'
+                                : trade.action === 'sell'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70'
+                                  : 'bg-slate-100 text-slate-600 border-slate-200/70'
+                            }`}
+                          >
+                            {trade.action === 'buy' ? '买入' : trade.action === 'sell' ? '卖出' : trade.action}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-2 text-center text-slate-700 tabular-nums whitespace-nowrap">
+                          {number(trade.price, 4)}
+                        </td>
+                        <td className="py-2.5 px-2 text-center text-slate-700 tabular-nums whitespace-nowrap">
+                          {number(trade.quantity)}
+                        </td>
+                        <td className="py-2.5 px-2 text-center text-slate-700 tabular-nums whitespace-nowrap">
+                          {number(trade.amount ?? trade.totalAmount)}
+                        </td>
+                        <td className="py-2.5 px-2 text-center text-slate-500 tabular-nums whitespace-nowrap">
+                          {number(trade.commission)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
                 </table>
-                {!trades.length && <p className="py-6 text-slate-500">{detail.trades?.length ? '没有符合筛选条件的成交。' : '此记录没有已保存的成交明细。'}</p>}
+                {!trades.length && (
+                  <div className="py-10 text-center text-sm text-slate-400">
+                    {detail.trades?.length ? '没有符合筛选条件的成交。' : '此记录没有已保存的成交明细。'}
+                  </div>
+                )}
               </div>
-              <div className="flex justify-end items-center gap-4 mt-4">
-                <span>共 {trades.length} 笔 · 第 {currentPage} / {pageCount} 页</span>
-                <button disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)} className="border rounded-lg px-3 py-1 disabled:opacity-40">上一页</button>
-                <button disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)} className="border rounded-lg px-3 py-1 disabled:opacity-40">下一页</button>
+
+              <div className="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-1.5 text-xs text-slate-500 tabular-nums">
+                  <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                  共 {trades.length} 笔 · 第 {currentPage} / {pageCount} 页
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={currentPage <= 1}
+                    onClick={() => setPage(currentPage - 1)}
+                    className="rounded-lg border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:border-slate-300 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  >
+                    上一页
+                  </button>
+                  <button
+                    type="button"
+                    disabled={currentPage >= pageCount}
+                    onClick={() => setPage(currentPage + 1)}
+                    className="rounded-lg border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:border-slate-300 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  >
+                    下一页
+                  </button>
+                </div>
               </div>
             </section>
           )}
@@ -330,4 +580,8 @@ export const BacktestDetailModal: React.FC<BacktestDetailModalProps> = ({
       </motion.div>
     </motion.div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(modalContent, document.body)
+    : modalContent;
 };

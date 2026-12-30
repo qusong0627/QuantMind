@@ -14,6 +14,9 @@ from typing import Any
 from sqlalchemy import text
 
 from backend.services.engine.qlib_app.schemas.backtest import QlibBacktestResult
+from backend.services.engine.qlib_app.utils.benchmark_symbol import (
+    canonical_benchmark_symbol,
+)
 from backend.shared.database_manager_v2 import get_session
 from backend.shared.owner_path import owner_segment, user_scoped_dir
 from backend.shared.storage_quota_ledger import (
@@ -226,6 +229,8 @@ class BacktestPersistence:
                 "Strategy verification requires a completed backtest with matching ownership"
             )
         summary_payload, local_payload = self._split_result_payload(result)
+        config = self._normalize_benchmark_in_mapping(config)
+        summary_payload = self._normalize_benchmark_in_mapping(summary_payload)
         engine = (
             getattr(result, "engine", None)
             or (config or {}).get("engine")
@@ -796,6 +801,26 @@ class BacktestPersistence:
             if value is not None:
                 local_payload[field] = value
         return summary_payload, local_payload or None
+
+    @staticmethod
+    def _normalize_benchmark_in_mapping(
+        mapping: dict[str, Any] | None,
+    ) -> dict[str, Any] | None:
+        if mapping is None:
+            return None
+        normalized = dict(mapping)
+        raw_benchmark = normalized.get("benchmark_symbol")
+        if isinstance(raw_benchmark, str) and raw_benchmark.strip():
+            normalized["benchmark_symbol"] = canonical_benchmark_symbol(raw_benchmark)
+        nested_config = normalized.get("config")
+        if isinstance(nested_config, dict):
+            nested_raw = nested_config.get("benchmark_symbol")
+            if isinstance(nested_raw, str) and nested_raw.strip():
+                normalized["config"] = {
+                    **nested_config,
+                    "benchmark_symbol": canonical_benchmark_symbol(nested_raw),
+                }
+        return normalized
 
     def _normalize(self, value: Any) -> Any:
         if isinstance(value, datetime):

@@ -63,6 +63,39 @@ type HistoryApiPayload = BacktestResult[] | {
   total?: number;
 };
 
+const HISTORY_COLUMN_WIDTHS = [
+  52,  // 选择框
+  172, // 时间
+  220, // 策略
+  240, // 模型
+  204, // 回测期间
+  120, // 初始资金
+  112, // 基准指数
+  112, // 收益率
+  104, // 夏普比率
+  104, // 基准收益
+  164, // 操作
+] as const;
+
+const HISTORY_TABLE_MIN_WIDTH = HISTORY_COLUMN_WIDTHS.reduce((sum, w) => sum + w, 0);
+
+const BacktestHistoryColGroup: React.FC = () => (
+  <colgroup>
+    {HISTORY_COLUMN_WIDTHS.map((width, index) => (
+      <col key={index} style={{ width: `${width}px`, minWidth: `${width}px` }} />
+    ))}
+  </colgroup>
+);
+
+const HISTORY_TH_CLASS =
+  'px-4 py-3 text-center text-xs font-medium text-slate-600 uppercase tracking-wider whitespace-nowrap overflow-hidden';
+
+const HISTORY_TH_SORTABLE_CLASS = `${HISTORY_TH_CLASS} cursor-pointer hover:text-slate-800`;
+
+const HISTORY_TD_CLASS = 'px-4 py-4 whitespace-nowrap text-center overflow-hidden';
+
+const HISTORY_TD_TRUNCATE_CLASS = 'px-4 py-4 text-center overflow-hidden max-w-0';
+
 export const BacktestHistory: React.FC<BacktestHistoryProps> = ({
   userId,
   onViewDetail,
@@ -312,10 +345,14 @@ export const BacktestHistory: React.FC<BacktestHistoryProps> = ({
         ) : useVirtualScroll ? (
           // P2: 虚拟滚动模式（数据量>100）
           <div>
-            <table className="w-full min-w-[1500px]">
+            <table
+              className="w-full table-fixed"
+              style={{ minWidth: HISTORY_TABLE_MIN_WIDTH, tableLayout: 'fixed' }}
+            >
+              <BacktestHistoryColGroup />
               <thead className="bg-slate-50 sticky top-0 z-10">
                 <tr>
-                  <th className="px-6 py-3 text-left">
+                  <th className="px-4 py-3 text-center whitespace-nowrap overflow-hidden">
                     <button
                       type="button"
                       onClick={toggleSelectAll}
@@ -330,48 +367,24 @@ export const BacktestHistory: React.FC<BacktestHistoryProps> = ({
                       )}
                     </button>
                   </th>
-                  <th
-                    className="px-6 py-3 text-center text-xs font-medium text-slate-600 uppercase tracking-wider cursor-pointer hover:text-slate-800"
-                    onClick={() => handleSort('created_at')}
-                  >
+                  <th className={HISTORY_TH_SORTABLE_CLASS} onClick={() => handleSort('created_at')}>
                     时间
                   </th>
-                  <th
-                    className="px-6 py-3 text-center text-xs font-medium text-slate-600 uppercase tracking-wider cursor-pointer hover:text-slate-800"
-                    onClick={() => handleSort('created_at')}
-                  >
+                  <th className={HISTORY_TH_SORTABLE_CLASS} onClick={() => handleSort('created_at')}>
                     策略
                   </th>
-                  <th className="px-6 py-3 text-center text-xs font-medium text-slate-600 uppercase tracking-wider">
-                    模型
-                  </th>
-                  <th className="px-6 py-3 text-center text-xs font-medium text-slate-600 uppercase tracking-wider">
-                    回测期间
-                  </th>
-                  <th className="px-6 py-3 text-center text-xs font-medium text-slate-600 uppercase tracking-wider">
-                    初始资金
-                  </th>
-                  <th className="px-6 py-3 text-center text-xs font-medium text-slate-600 uppercase tracking-wider">
-                    基准指数
-                  </th>
-                  <th
-                    className="px-6 py-3 text-center text-xs font-medium text-slate-600 uppercase tracking-wider cursor-pointer hover:text-slate-800"
-                    onClick={() => handleSort('total_return')}
-                  >
+                  <th className={HISTORY_TH_CLASS}>模型</th>
+                  <th className={HISTORY_TH_CLASS}>回测期间</th>
+                  <th className={HISTORY_TH_CLASS}>初始资金</th>
+                  <th className={HISTORY_TH_CLASS}>基准指数</th>
+                  <th className={HISTORY_TH_SORTABLE_CLASS} onClick={() => handleSort('total_return')}>
                     收益率
                   </th>
-                  <th
-                    className="px-6 py-3 text-center text-xs font-medium text-slate-600 uppercase tracking-wider cursor-pointer hover:text-slate-800"
-                    onClick={() => handleSort('sharpe_ratio')}
-                  >
+                  <th className={HISTORY_TH_SORTABLE_CLASS} onClick={() => handleSort('sharpe_ratio')}>
                     夏普比率
                   </th>
-                  <th className="px-6 py-3 text-center text-xs font-medium text-slate-600 uppercase tracking-wider">
-                    基准收益
-                  </th>
-                  <th className="px-6 py-3 text-center text-xs font-medium text-slate-600 uppercase tracking-wider">
-                    操作
-                  </th>
+                  <th className={HISTORY_TH_CLASS}>基准收益</th>
+                  <th className={HISTORY_TH_CLASS}>操作</th>
                 </tr>
               </thead>
             </table>
@@ -386,7 +399,11 @@ export const BacktestHistory: React.FC<BacktestHistoryProps> = ({
                 const backtest = filteredHistory[index];
                 return (
                   <div style={style}>
-                    <table className="w-full min-w-[1500px]">
+                    <table
+                      className="w-full table-fixed"
+                      style={{ minWidth: HISTORY_TABLE_MIN_WIDTH, tableLayout: 'fixed' }}
+                    >
+                      <BacktestHistoryColGroup />
                       <tbody>
                         <BacktestHistoryRow
                           key={backtest.backtest_id}
@@ -407,10 +424,14 @@ export const BacktestHistory: React.FC<BacktestHistoryProps> = ({
           </div>
         ) : (
           // 普通模式（数据量<=100）
-          <table className="w-full min-w-[1500px]">
+          <table
+            className="w-full table-fixed"
+            style={{ minWidth: HISTORY_TABLE_MIN_WIDTH, tableLayout: 'fixed' }}
+          >
+            <BacktestHistoryColGroup />
             <thead className="bg-slate-50 sticky top-0 z-10">
               <tr>
-                <th className="px-6 py-3 text-left">
+                <th className="px-4 py-3 text-center whitespace-nowrap overflow-hidden">
                   <button
                     type="button"
                     onClick={toggleSelectAll}
@@ -425,48 +446,24 @@ export const BacktestHistory: React.FC<BacktestHistoryProps> = ({
                     )}
                   </button>
                 </th>
-                <th
-                  className="px-6 py-3 text-center text-xs font-medium text-slate-600 uppercase tracking-wider cursor-pointer hover:text-slate-800"
-                  onClick={() => handleSort('created_at')}
-                >
+                <th className={HISTORY_TH_SORTABLE_CLASS} onClick={() => handleSort('created_at')}>
                   时间
                 </th>
-                <th
-                  className="px-6 py-3 text-center text-xs font-medium text-slate-600 uppercase tracking-wider cursor-pointer hover:text-slate-800"
-                  onClick={() => handleSort('created_at')}
-                >
+                <th className={HISTORY_TH_SORTABLE_CLASS} onClick={() => handleSort('created_at')}>
                   策略
                 </th>
-                <th className="px-6 py-3 text-center text-xs font-medium text-slate-600 uppercase tracking-wider">
-                  模型
-                </th>
-                <th className="px-6 py-3 text-center text-xs font-medium text-slate-600 uppercase tracking-wider">
-                  回测期间
-                </th>
-                <th className="px-6 py-3 text-center text-xs font-medium text-slate-600 uppercase tracking-wider">
-                  初始资金
-                </th>
-                <th className="px-6 py-3 text-center text-xs font-medium text-slate-600 uppercase tracking-wider">
-                  基准指数
-                </th>
-                <th
-                  className="px-6 py-3 text-center text-xs font-medium text-slate-600 uppercase tracking-wider cursor-pointer hover:text-slate-800"
-                  onClick={() => handleSort('total_return')}
-                >
+                <th className={HISTORY_TH_CLASS}>模型</th>
+                <th className={HISTORY_TH_CLASS}>回测期间</th>
+                <th className={HISTORY_TH_CLASS}>初始资金</th>
+                <th className={HISTORY_TH_CLASS}>基准指数</th>
+                <th className={HISTORY_TH_SORTABLE_CLASS} onClick={() => handleSort('total_return')}>
                   收益率
                 </th>
-                <th
-                  className="px-6 py-3 text-center text-xs font-medium text-slate-600 uppercase tracking-wider cursor-pointer hover:text-slate-800"
-                  onClick={() => handleSort('sharpe_ratio')}
-                >
+                <th className={HISTORY_TH_SORTABLE_CLASS} onClick={() => handleSort('sharpe_ratio')}>
                   夏普比率
                 </th>
-                <th className="px-6 py-3 text-center text-xs font-medium text-slate-600 uppercase tracking-wider">
-                  基准收益
-                </th>
-                <th className="px-6 py-3 text-center text-xs font-medium text-slate-600 uppercase tracking-wider">
-                  操作
-                </th>
+                <th className={HISTORY_TH_CLASS}>基准收益</th>
+                <th className={HISTORY_TH_CLASS}>操作</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
@@ -657,7 +654,7 @@ const BacktestHistoryRow: React.FC<BacktestHistoryRowProps> = ({
   return (
     <tr className="hover:bg-slate-50 transition-colors">
       {/* 选择框 */}
-      <td className="px-6 py-4">
+      <td className="px-4 py-4 text-center">
         <button
           type="button"
           onClick={onToggleSelect}
@@ -674,83 +671,89 @@ const BacktestHistoryRow: React.FC<BacktestHistoryRowProps> = ({
       </td>
 
       {/* 时间 */}
-      <td className="px-6 py-4 whitespace-nowrap text-center">
+      <td className={HISTORY_TD_CLASS}>
         <div className="flex items-center justify-center gap-2">
-          <Calendar className="w-4 h-4 text-slate-500" />
-          <span className="text-sm text-slate-700">
+          <Calendar className="w-4 h-4 text-slate-500 shrink-0" />
+          <span className="text-sm text-slate-700 tabular-nums">
             {format(new Date(backtest.created_at || ''), 'yyyy-MM-dd HH:mm', { locale: zhCN })}
           </span>
         </div>
       </td>
 
       {/* 策略 */}
-      <td className="px-6 py-4 whitespace-nowrap max-w-[320px]">
-        <span className="block truncate text-sm font-medium text-slate-800" title={resolveStrategyName(backtest)}>
+      <td className={HISTORY_TD_TRUNCATE_CLASS}>
+        <span
+          className="block w-full min-w-0 truncate text-sm font-medium text-slate-800"
+          title={resolveStrategyName(backtest)}
+        >
           {resolveStrategyName(backtest)}
         </span>
       </td>
 
       {/* 模型 */}
-      <td className="px-6 py-4 whitespace-nowrap text-center">
-        <span className="text-sm text-slate-700" title={modelDisplayName === '-' ? '' : modelDisplayName}>
+      <td className={HISTORY_TD_TRUNCATE_CLASS}>
+        <span
+          className="block w-full min-w-0 truncate text-sm text-slate-700"
+          title={modelDisplayName === '-' ? '' : modelDisplayName}
+        >
           {modelDisplayName}
         </span>
       </td>
 
       {/* 期间 */}
-      <td className="px-6 py-4 whitespace-nowrap text-center">
-        <span className="text-sm text-slate-700">
+      <td className={HISTORY_TD_CLASS}>
+        <span className="text-sm text-slate-700 tabular-nums">
           {resolveBacktestPeriod(backtest)}
         </span>
       </td>
 
       {/* 初始资金 */}
-      <td className="px-6 py-4 whitespace-nowrap text-center">
-        <span className="text-sm text-slate-700">
+      <td className={HISTORY_TD_CLASS}>
+        <span className="text-sm text-slate-700 tabular-nums">
           {initialCapital != null ? `¥${initialCapital.toLocaleString()}` : '-'}
         </span>
       </td>
 
       {/* 基准指数 */}
-      <td className="px-6 py-4 whitespace-nowrap text-center">
-        <span className="text-sm text-slate-700">
+      <td className={HISTORY_TD_CLASS}>
+        <span className="text-sm text-slate-700 tabular-nums">
           {backtest.benchmark_symbol || '-'}
         </span>
       </td>
 
       {/* 收益率 */}
-      <td className="px-6 py-4 whitespace-nowrap text-center">
+      <td className={HISTORY_TD_CLASS}>
         <div className="flex items-center justify-center gap-1">
           {isProfit ? (
-            <TrendingUp className="w-4 h-4 text-red-500" />
+            <TrendingUp className="w-4 h-4 text-red-500 shrink-0" />
           ) : isLoss ? (
-            <TrendingDown className="w-4 h-4 text-emerald-500" />
+            <TrendingDown className="w-4 h-4 text-emerald-500 shrink-0" />
           ) : (
-            <TrendingUp className="w-4 h-4 text-slate-400" />
+            <TrendingUp className="w-4 h-4 text-slate-400 shrink-0" />
           )}
-          <span className={`text-sm font-medium ${isProfit ? 'text-red-500' : isLoss ? 'text-emerald-500' : 'text-slate-500'}`}>
+          <span className={`text-sm font-medium tabular-nums ${isProfit ? 'text-red-500' : isLoss ? 'text-emerald-500' : 'text-slate-500'}`}>
             {(totalReturn * 100).toFixed(2)}%
           </span>
         </div>
       </td>
 
       {/* 夏普比率 */}
-      <td className="px-6 py-4 whitespace-nowrap text-center">
-        <span className="text-sm font-medium text-red-500">
+      <td className={HISTORY_TD_CLASS}>
+        <span className="text-sm font-medium text-red-500 tabular-nums">
           {sharpeRatio.toFixed(2)}
         </span>
       </td>
 
       {/* 基准收益 */}
-      <td className="px-6 py-4 whitespace-nowrap text-center">
-        <span className="text-sm text-slate-700">
+      <td className={HISTORY_TD_CLASS}>
+        <span className="text-sm text-slate-700 tabular-nums">
           {backtest.benchmark_return != null ? `${(backtest.benchmark_return * 100).toFixed(2)}%` : '-'}
         </span>
       </td>
 
       {/* 操作 */}
-      <td className="px-6 py-4 whitespace-nowrap text-right">
-        <div className="flex items-center justify-end gap-2">
+      <td className={HISTORY_TD_CLASS}>
+        <div className="flex items-center justify-center gap-2">
           <button
             onClick={onView}
             className="p-1.5 hover:bg-indigo-500/20 rounded-2xl text-indigo-400"

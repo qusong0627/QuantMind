@@ -17,7 +17,10 @@ from backend.services.engine.qlib_app.services.trade_metrics_utils import (
     trade_actions,
     trade_quantities,
 )
-from backend.services.engine.qlib_app.utils.benchmark_symbol import benchmark_candidates
+from backend.services.engine.qlib_app.utils.benchmark_symbol import (
+    benchmark_candidates,
+    canonical_benchmark_symbol,
+)
 from backend.services.engine.qlib_app.utils.qlib_utils import D
 from backend.services.engine.qlib_app.utils.structured_logger import StructuredTaskLogger
 from backend.shared.redis_sentinel_client import get_redis_sentinel_client
@@ -1124,7 +1127,7 @@ class RiskAnalyzer:
             "history_source": request.history_source,
             "qlib_strategy_type": request.strategy_type,
             "qlib_strategy_params": request.strategy_params.model_dump(),
-            "benchmark_symbol": request.benchmark,
+            "benchmark_symbol": canonical_benchmark_symbol(request.benchmark),
             "deal_price": request.deal_price,
             "seed": request.seed,
             "dynamic_position": request.dynamic_position,
@@ -1436,7 +1439,7 @@ class RiskAnalyzer:
             ),
             beta=float(risk_metrics["beta"]) if risk_metrics["beta"] is not None else None,
             benchmark_return=(float(benchmark_return) if benchmark_return is not None else None),
-            benchmark_symbol=request.benchmark,
+            benchmark_symbol=canonical_benchmark_symbol(request.benchmark),
             portfolio_metrics=portfolio_metrics,
             equity_curve=equity_curve,
             drawdown_curve=drawdown_curve,

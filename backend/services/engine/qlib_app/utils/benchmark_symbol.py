@@ -40,6 +40,17 @@ def normalize_benchmark_symbol(symbol: str | None) -> str:
     return _ALIAS_TO_CANONICAL.get(raw, raw.lower())
 
 
+def canonical_benchmark_symbol(symbol: str | None) -> str:
+    """将基准指数代码归一为全系统通用后缀格式（如 000300.SH）。
+
+    进出 Qlib 边界落库/返回/推送时使用；Qlib 内部检索仍使用
+    normalize_benchmark_symbol() 返回的小写代码（如 sh000300）。
+    """
+    from backend.shared.stock_utils import StockCodeUtil
+
+    return StockCodeUtil.normalize(normalize_benchmark_symbol(symbol))
+
+
 def benchmark_candidates(symbol: str | None) -> list[str]:
     """Return ordered symbol candidates for lookup.
 

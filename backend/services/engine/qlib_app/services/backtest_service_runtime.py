@@ -37,6 +37,7 @@ from backend.services.engine.qlib_app.utils.margin_position import (
     ensure_margin_backtest_support,
 )
 from backend.services.engine.qlib_app.utils.benchmark_symbol import (
+    canonical_benchmark_symbol,
     normalize_benchmark_symbol,
 )
 from backend.services.engine.qlib_app.utils.qlib_utils import (
@@ -202,7 +203,7 @@ class QlibBacktestServiceRuntimeMixin(PandasBacktestService):
             status="running",
             progress=0.05,
             strategy_name=(request.strategy_name or request.strategy_type),
-            benchmark_symbol=request.benchmark,
+            benchmark_symbol=canonical_benchmark_symbol(request.benchmark),
             initial_capital=request.initial_capital,
         )
 
@@ -1017,7 +1018,7 @@ class QlibBacktestServiceRuntimeMixin(PandasBacktestService):
                 status="completed",
                 progress=1.0,
                 strategy_name=(request.strategy_name or request.strategy_type),
-                benchmark_symbol=request.benchmark,
+                benchmark_symbol=canonical_benchmark_symbol(request.benchmark),
                 initial_capital=request.initial_capital,
                 information_ratio=result.information_ratio,
                 beta=result.beta,
