@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, message, Modal, Steps } from 'antd';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, CircleAlert, LoaderCircle } from 'lucide-react';
 import type {
   DeployMode,
   ExecutionConfig,
@@ -11,6 +11,18 @@ import { validateLiveTradeConfig, syncSessionsToTimes } from '../utils/liveTrade
 import LiveTradeConfigForm from './LiveTradeConfigForm';
 import { DEFAULT_REBALANCE_DAYS } from '../../../shared/qlib/rebalance';
 
+export type StartupCheckCounts = {
+  warn: number;
+  error: number;
+};
+
+export type StartupCheckState =
+  | { status: 'idle' }
+  | { status: 'checking'; stage: 'readiness' | 'preflight' }
+  | { status: 'ready'; counts: StartupCheckCounts; observeOnly: boolean }
+  | { status: 'blocked'; counts: StartupCheckCounts; message: string }
+  | { status: 'error'; message: string };
+
 type Props = {
   open: boolean;
   mode: DeployMode;
@@ -19,8 +31,12 @@ type Props = {
   strategyDefaults?: StrategyLiveDefaults | null;
   initialExecutionConfig?: ExecutionConfig | null;
   initialLiveTradeConfig?: Partial<LiveTradeConfig> | null;
+  startupCheck: StartupCheckState;
+  starting: boolean;
   onCancel: () => void;
-  onConfirm: (payload: { execution_config: ExecutionConfig; live_trade_config: LiveTradeConfig }) => Promise<void>;
+  onClearCheck: () => void;
+  onCheck: (payload: { execution_config: ExecutionConfig; live_trade_config: LiveTradeConfig }) => Promise<void>;
+  onStart: () => Promise<void>;
 };
 
 const DEFAULT_EXECUTION_CONFIG: ExecutionConfig = {
@@ -76,11 +92,14 @@ const LiveTradeConfigWizard: React.FC<Props> = ({
   strategyDefaults,
   initialExecutionConfig,
   initialLiveTradeConfig,
+  startupCheck,
+  starting,
   onCancel,
-  onConfirm,
+  onClearCheck,
+  onCheck,
+  onStart,
 }) => {
   const [step, setStep] = useState(0);
-  const [submitting, setSubmitting] = useState(false);
   const [executionConfig, setExecutionConfig] = useState<ExecutionConfig>(DEFAULT_EXECUTION_CONFIG);
   const [liveTradeConfig, setLiveTradeConfig] = useState<LiveTradeConfig>(DEFAULT_LIVE_TRADE_CONFIG);
   const initializedKeyRef = useRef<string | null>(null);
@@ -133,7 +152,14 @@ const LiveTradeConfigWizard: React.FC<Props> = ({
     [strategyId, strategyName, modeLabel, liveTradeConfig],
   );
 
-  const handleNext = async () => {
+  const runStartupCheck = () => {
+    void onCheck({
+      execution_config: executionConfig,
+      live_trade_config: liveTradeConfig,
+    });
+  };
+
+  const handleNext = () => {
     if (step === 0) {
       if (issues.length > 0) {
         message.error(issues[0].message);
@@ -142,27 +168,30 @@ const LiveTradeConfigWizard: React.FC<Props> = ({
       setStep(1);
       return;
     }
-    if (step === 1) {
-      setStep(2);
-      return;
-    }
-
-    try {
-      setSubmitting(true);
-      await onConfirm({
-        execution_config: executionConfig,
-        live_trade_config: liveTradeConfig,
-      });
-    } finally {
-      setSubmitting(false);
-    }
+    setStep(2);
+    runStartupCheck();
   };
+
+  const checkPending = startupCheck.status === 'idle' || startupCheck.status === 'checking';
+  const checkReady = startupCheck.status === 'ready';
+  const canRetry = startupCheck.status === 'blocked' || startupCheck.status === 'error';
+  const counts = checkReady || startupCheck.status === 'blocked' ? startupCheck.counts : null;
+  let checkTitle = '正在检测交易准备度…';
+  if (starting) checkTitle = '正在提交启动…';
+  else if (checkReady) checkTitle = '检查通过，可以启动';
+  else if (canRetry) checkTitle = startupCheck.message;
+  else if (startupCheck.status === 'checking' && startupCheck.stage === 'preflight') {
+    checkTitle = '正在进行启动前自检…';
+  }
 
   return (
     <Modal
       title="模拟执行参数"
       open={open}
       onCancel={onCancel}
+      closable={!starting}
+      keyboard={!starting}
+      maskClosable={!starting}
       width={920}
       footer={null}
       destroyOnHidden
@@ -212,11 +241,21 @@ const LiveTradeConfigWizard: React.FC<Props> = ({
           {step === 1 && (
             <div className="flex h-full min-h-[240px] items-center justify-center py-2 animate-in fade-in-0 zoom-in-95 duration-300">
               <div className="w-full max-w-[720px] space-y-3">
-                <Alert type="warning" showIcon message="请确认本次启动将使用以下执行参数" />
+                <Alert
+                  type="warning"
+                  showIcon
+                  className="justify-center text-center [&_.ant-alert-content]:flex-none"
+                  message="请确认本次启动将使用以下执行参数"
+                />
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                    {summaryRows.map((item) => (
-                      <div key={item.label} className="rounded-xl border border-slate-100 bg-white px-4 py-3">
+                    {summaryRows.map((item, idx) => (
+                      <div
+                        key={item.label}
+                        className={`rounded-xl border border-slate-100 bg-white px-4 py-3 text-center ${
+                          summaryRows.length % 2 === 1 && idx === summaryRows.length - 1 ? 'md:col-span-2' : ''
+                        }`}
+                      >
                         <div className="mb-1 text-xs text-slate-500">{item.label}</div>
                         <div className="text-sm font-semibold text-slate-900">{item.value}</div>
                       </div>
@@ -228,30 +267,90 @@ const LiveTradeConfigWizard: React.FC<Props> = ({
           )}
 
           {step === 2 && (
-            <div className="flex h-full min-h-[120px] items-center justify-center py-2 animate-in fade-in-0 zoom-in-95 duration-300">
-              <div className="w-full max-w-[560px]">
-                <div className="rounded-2xl border border-emerald-300 bg-emerald-50 px-8 py-8 text-center">
-                  <div className="mb-4 flex justify-center">
-                    <div className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500 text-white shadow-sm">
-                      <CheckCircle2 size={28} />
-                    </div>
-                  </div>
-                  <div className="text-[17px] font-semibold text-emerald-900">参数确认完成</div>
-                  <div className="mx-auto mt-3 max-w-[420px] text-sm leading-7 text-emerald-900/85">
-                    点击“确认启动”后，将继续执行既有交易准备度检测和启动流程。
-                  </div>
-                </div>
+            <div
+              className="mx-auto flex min-h-[240px] max-w-[560px] flex-col items-center justify-center gap-3 px-4 py-6 text-center"
+              role="status"
+              aria-live="polite"
+            >
+              <div
+                className={`relative flex h-16 w-16 items-center justify-center rounded-full ${
+                  checkPending || starting
+                    ? 'bg-indigo-50 text-indigo-600'
+                    : checkReady
+                      ? 'bg-emerald-50 text-emerald-600'
+                      : 'bg-red-50 text-red-600'
+                }`}
+                aria-hidden="true"
+              >
+                {checkPending || starting ? (
+                  <>
+                    <span className="absolute inset-0 rounded-full border border-indigo-200 motion-safe:animate-ping" />
+                    <LoaderCircle size={28} className="motion-safe:animate-spin" />
+                  </>
+                ) : checkReady ? (
+                  <CheckCircle2
+                    size={30}
+                    className="motion-safe:animate-in motion-safe:zoom-in-75 duration-200"
+                  />
+                ) : (
+                  <CircleAlert size={28} />
+                )}
               </div>
+              <h3 className="text-base font-bold text-slate-900">{checkTitle}</h3>
+              {counts && (counts.warn > 0 || counts.error > 0) && (
+                <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs font-semibold">
+                  {counts.warn > 0 && (
+                    <span className="text-amber-700">{counts.warn} 项提示</span>
+                  )}
+                  {counts.error > 0 && (
+                    <span className="text-red-700">{counts.error} 项阻断</span>
+                  )}
+                </div>
+              )}
+              {startupCheck.status === 'ready' && startupCheck.observeOnly && (
+                <p className="text-sm text-slate-600">
+                  启动后进入 <span className="font-semibold text-indigo-600">观察态</span>，期间不会自动下单。
+                </p>
+              )}
             </div>
           )}
         </div>
 
-        <div className="flex justify-end gap-2 pt-3">
-          <Button onClick={onCancel}>取消</Button>
-          {step > 0 && <Button onClick={() => setStep(step - 1)}>上一步</Button>}
-          <Button type="primary" loading={submitting} onClick={handleNext}>
-            {step === 2 ? '确认启动' : '下一步'}
-          </Button>
+        <div className={`flex flex-wrap gap-2 pt-3 ${step > 0 ? 'justify-center' : 'justify-end'}`}>
+          <Button className="!rounded-full" disabled={starting} onClick={onCancel}>取消</Button>
+          {step > 0 && (
+            <Button
+              className="!rounded-full"
+              disabled={starting}
+              onClick={() => {
+                if (step === 2) onClearCheck();
+                setStep(step - 1);
+              }}
+            >
+              上一步
+            </Button>
+          )}
+          {step === 2 ? (
+            canRetry ? (
+              <Button type="primary" className="!rounded-full" onClick={runStartupCheck}>
+                重新检测
+              </Button>
+            ) : (
+              <Button
+                type="primary"
+                className="!rounded-full"
+                disabled={!checkReady}
+                loading={starting}
+                onClick={() => void onStart()}
+              >
+                启动模拟盘
+              </Button>
+            )
+          ) : (
+            <Button type="primary" className="!rounded-full" onClick={handleNext}>
+              下一步
+            </Button>
+          )}
         </div>
       </div>
     </Modal>

@@ -19,7 +19,7 @@ import { useAppSelector } from '../../store';
 import { selectCurrentMarket } from '../../store/slices/uiSlice';
 import { useTradeWebSocket } from '../../hooks/useTradeWebSocket';
 import { buildTradingTopBarAccountInfo, resolveTradingAccountMode } from './utils/accountAdapter';
-import LiveTradeConfigWizard from './components/LiveTradeConfigWizard';
+import LiveTradeConfigWizard, { type StartupCheckState } from './components/LiveTradeConfigWizard';
 import type { DeployMode, ExecutionConfig, LiveTradeConfig } from '../../types/liveTrading';
 
 type TradingMode = 'real' | 'simulation'; // 仅保留模拟交易：实盘入口已隐藏，store 被强制为 simulation（恢复见 git 历史）
@@ -114,6 +114,7 @@ const RealTradingPage: React.FC = () => {
     const [wizardOpen, setWizardOpen] = useState(false);
     const [wizardStrategy, setWizardStrategy] = useState<StrategyFile | null>(null);
     const [wizardMode, setWizardMode] = useState<DeployMode>('SIMULATION');
+    const [startupCheck, setStartupCheck] = useState<StartupCheckState>({ status: 'idle' });
     const [confirmStarting, setConfirmStarting] = useState(false);
     const [revealedItemCount, setRevealedItemCount] = useState(0);
     const [isRevealing, setIsRevealing] = useState(false);
@@ -300,8 +301,114 @@ const RealTradingPage: React.FC = () => {
         const mode: DeployMode = 'SIMULATION';
         setWizardStrategy(strategy || { id: strategyId, name: strategyId, source: 'personal', code: '' });
         setWizardMode(mode);
+        setStartupCheck({ status: 'idle' });
+        setPendingDeploy(null);
         setWizardOpen(true);
     };
+
+    const clearWizardCheck = useCallback(() => {
+        preflightRequestSeqRef.current += 1;
+        setStartupCheck({ status: 'idle' });
+        setPendingDeploy(null);
+    }, []);
+
+    const handleWizardCheck = useCallback(async (payload: {
+        execution_config: ExecutionConfig;
+        live_trade_config: LiveTradeConfig;
+    }) => {
+        if (!wizardStrategy) return;
+        const mode = wizardMode;
+        const requestSeq = ++preflightRequestSeqRef.current;
+        setPendingDeploy({
+            strategyId: wizardStrategy.id,
+            mode,
+            executionConfig: payload.execution_config,
+            liveTradeConfig: payload.live_trade_config,
+        });
+        setStartupCheck({ status: 'checking', stage: 'readiness' });
+
+        try {
+            const { realTradingService } = await import('../../services/realTradingService');
+            const tradingReadiness = await Promise.race([
+                realTradingService.getTradingPrecheck(mode),
+                new Promise<never>((_, reject) =>
+                    setTimeout(() => reject(new Error('交易准备度检测超时')), 10000)
+                ),
+            ]);
+            if (requestSeq !== preflightRequestSeqRef.current) return;
+
+            if (!tradingReadiness.passed) {
+                const blockers = tradingReadiness.items.filter((item) => !item.passed);
+                const blockerText = blockers.map((item) => item.label).join('、') || '交易准备度未通过';
+                setStartupCheck({
+                    status: 'blocked',
+                    counts: { warn: 0, error: blockers.length || 1 },
+                    message: `交易准备度未通过：${blockerText}`,
+                });
+                return;
+            }
+
+            if (mode === 'SIMULATION') {
+                setStartupCheck({
+                    status: 'ready',
+                    counts: { warn: 0, error: 0 },
+                    observeOnly: tradingReadiness.trading_permission === 'observe_only',
+                });
+                return;
+            }
+
+            setStartupCheck({ status: 'checking', stage: 'preflight' });
+            const preflight = await Promise.race([
+                realTradingService.preflight(mode, userId, tenantId),
+                new Promise<never>((_, reject) =>
+                    setTimeout(() => reject(new Error('启动前自检超时')), 10000)
+                ),
+            ]);
+            if (requestSeq !== preflightRequestSeqRef.current) return;
+
+            const blockers = preflight.checks.filter((item) => item.required && !item.ok);
+            const warnings = preflight.checks.filter((item) => !item.required && !item.ok);
+            if (!preflight.ready) {
+                const blockerText = blockers.map((item) => item.label).join('、') || '关键依赖未就绪';
+                setStartupCheck({
+                    status: 'blocked',
+                    counts: { warn: warnings.length, error: blockers.length || 1 },
+                    message: `启动前自检未通过：${blockerText}`,
+                });
+                return;
+            }
+
+            setStartupCheck({
+                status: 'ready',
+                counts: { warn: warnings.length, error: 0 },
+                observeOnly: tradingReadiness.trading_permission === 'observe_only',
+            });
+        } catch (err: unknown) {
+            if (requestSeq !== preflightRequestSeqRef.current) return;
+            const { realTradingService } = await import('../../services/realTradingService');
+            const friendly = realTradingService.getFriendlyError(err);
+            setStartupCheck({ status: 'error', message: friendly });
+        }
+    }, [tenantId, userId, wizardMode, wizardStrategy]);
+
+    const handleWizardStart = useCallback(async () => {
+        if (!pendingDeploy) return;
+        const current = pendingDeploy;
+        setConfirmStarting(true);
+        const ok = await executeDeploy(
+            current.strategyId,
+            current.mode,
+            current.executionConfig,
+            current.liveTradeConfig,
+        );
+        setConfirmStarting(false);
+        if (ok) {
+            preflightRequestSeqRef.current += 1;
+            setWizardOpen(false);
+            setPendingDeploy(null);
+            setStartupCheck({ status: 'idle' });
+        }
+    }, [executeDeploy, pendingDeploy]);
 
     const handleWizardConfirm = useCallback(async (payload: {
         execution_config: ExecutionConfig;
@@ -872,8 +979,15 @@ const RealTradingPage: React.FC = () => {
                 } : null}
                 initialExecutionConfig={effectiveExecutionConfig || undefined}
                 initialLiveTradeConfig={effectiveLiveTradeConfig || undefined}
-                onCancel={() => setWizardOpen(false)}
-                onConfirm={handleWizardConfirm}
+                startupCheck={startupCheck}
+                starting={confirmStarting}
+                onCancel={() => {
+                    clearWizardCheck();
+                    setWizardOpen(false);
+                }}
+                onClearCheck={clearWizardCheck}
+                onCheck={handleWizardCheck}
+                onStart={handleWizardStart}
             />
             </div>
         </TradingShell>
