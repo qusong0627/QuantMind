@@ -19,15 +19,12 @@ import type { KlineBar } from '../../stock-terminal/types';
 import { stockTerminalService } from '../../stock-terminal/services/stockTerminalService';
 import { modelTrainingService } from '../../../services/modelTrainingService';
 import { normalizeSymbol } from '../../../utils/portfolioUtils';
-import { useRealtimeSnapshots, REALTIME_POLL_INTERVAL_MS } from '../../../services/realtimeSnapshotService';
-
-/** 统一把 YYYYMMDD / YYYY-MM-DD 规范成 YYYY-MM-DD */
-function normalizeTradeDate(raw?: string | null): string {
-  const s = String(raw || '').trim();
-  if (/^\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
-  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
-  return '';
-}
+import {
+  useRealtimeSnapshots,
+  REALTIME_POLL_INTERVAL_MS,
+  normalizeTradeDate,
+  canAppendRealtimeBar,
+} from '../../../services/realtimeSnapshotService';
 
 /** 与个股终端一致：主图开 MA、副图只留成交量 */
 const KLINE_CONFIG: IndicatorConfig = { ma: true, subplots: ['vol'] };
@@ -106,10 +103,16 @@ export function StockMiniTerminalModal({ open, onClose, symbol, name, modelId, a
     };
   }, [open, symbol, suffixSymbol, scoreSymbol, modelId]);
 
-  const lastQuantDbDate = rawBars.length ? normalizeTradeDate(rawBars[rawBars.length - 1].date) : '';
+  const lastDailyBar = rawBars.length ? rawBars[rawBars.length - 1] : null;
   const liveSnapDateNorm = normalizeTradeDate(liveSnap?.trade_date);
-  const useLiveBar = Boolean(
-    liveSnap && liveSnapDateNorm && (!lastQuantDbDate || liveSnapDateNorm > lastQuantDbDate),
+  const useLiveBar = useMemo(
+    () =>
+      canAppendRealtimeBar({
+        lastBar: lastDailyBar,
+        snapshot: liveSnap,
+        adjust: 'qfq',
+      }),
+    [lastDailyBar, liveSnap],
   );
 
   const bars = useMemo(() => {

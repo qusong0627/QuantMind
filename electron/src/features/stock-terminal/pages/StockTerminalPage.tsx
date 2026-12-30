@@ -14,7 +14,12 @@ import { FinancialsTab, ValuationTab, ChipFlowTab, MarginTab, SentimentTab, Hold
 import { NewsTab } from '../components/tabs/NewsTab';
 import { L2FeatureCard } from '../components/L2FeatureCard';
 import { normalizeSymbol } from '../../../utils/portfolioUtils';
-import { useRealtimeSnapshots, REALTIME_POLL_INTERVAL_MS } from '../../../services/realtimeSnapshotService';
+import {
+  useRealtimeSnapshots,
+  REALTIME_POLL_INTERVAL_MS,
+  normalizeTradeDate,
+  canAppendRealtimeBar,
+} from '../../../services/realtimeSnapshotService';
 
 type DetailTab = 'overview' | 'financials' | 'valuation' | 'chipflow' | 'margin' | 'sentiment' | 'holders' | 'news' | 'l2';
 
@@ -63,14 +68,6 @@ function resampleBars(bars: KlineBar[], period: 'weekly' | 'monthly'): KlineBar[
   }));
 }
 
-/** 统一把 YYYYMMDD / YYYY-MM-DD 规范成 YYYY-MM-DD，避免字符串比较时 '-' < '0' 导致判断反转 */
-function normalizeTradeDate(raw?: string | null): string {
-  const s = String(raw || '').trim();
-  if (/^\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
-  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
-  return '';
-}
-
 function weekKey(date: string): string {
   const d = new Date(date + 'T00:00:00');
   const day = (d.getDay() + 6) % 7;
@@ -89,6 +86,7 @@ export default function StockTerminalPage() {
   const [detailTab, setDetailTab] = useState<DetailTab>('overview');
   const [watchlist, setWatchlist] = useState<Set<string>>(new Set());
   const [scorePoints, setScorePoints] = useState<ScorePoint[]>([]);
+  const [scoreLoading, setScoreLoading] = useState(false);
   // 多模型切换：当前选中模型（undefined=默认模型）+ 下拉模型列表
   const [modelId, setModelId] = useState<string | undefined>(undefined);
   const [scoreModels, setScoreModels] = useState<Array<{ model_id: string; display_name?: string }>>([]);
@@ -102,9 +100,13 @@ export default function StockTerminalPage() {
       setScorePoints([]);
       setScoreLast(null);
       setScoreModels([]);
+      setScoreLoading(false);
       return;
     }
     let cancelled = false;
+    setScoreLoading(true);
+    setScorePoints([]);
+    setScoreLast(null);
     const code = normalizeSymbol(selected.symbol);
     modelTrainingService
       .getStockInferenceHistory(code, 750, modelId || undefined)
@@ -133,6 +135,9 @@ export default function StockTerminalPage() {
           setScorePoints([]);
           setScoreLast(null);
         }
+      })
+      .finally(() => {
+        if (!cancelled) setScoreLoading(false);
       });
     return () => {
       cancelled = true;
@@ -279,8 +284,19 @@ export default function StockTerminalPage() {
     };
   }, [profile, useLiveQuote, liveSnap]);
 
+  const lastDailyBar = rawDailyBars.length ? rawDailyBars[rawDailyBars.length - 1] : null;
+  const canAppendLiveBar = useMemo(
+    () =>
+      canAppendRealtimeBar({
+        lastBar: lastDailyBar,
+        snapshot: liveSnap,
+        adjust,
+      }),
+    [lastDailyBar, liveSnap, adjust],
+  );
+
   const bars = useMemo(() => {
-    const merged = hasNewerLiveSnap && liveSnap
+    const merged = canAppendLiveBar && liveSnap
       ? [
           ...rawDailyBars,
           {
@@ -299,7 +315,7 @@ export default function StockTerminalPage() {
       return resampleBars(merged, period);
     }
     return merged;
-  }, [rawDailyBars, hasNewerLiveSnap, liveSnap, period]);
+  }, [rawDailyBars, canAppendLiveBar, liveSnap, liveSnapDateNorm, period]);
 
   const displayClose = useLiveQuote && liveSnap
     ? liveSnap.price
@@ -430,6 +446,14 @@ export default function StockTerminalPage() {
                         历史 {signalDate}
                       </span>
                     )}
+                    {useLiveQuote && !canAppendLiveBar && lastQuantDbDate && (
+                      <span
+                        className="shrink-0 text-[10px] px-1.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-700 font-bold"
+                        title={`本地日线仅覆盖至 ${lastQuantDbDate}，与实时快照（${liveSnapDateNorm}）不同步或口径不一致，K线图不再拼接`}
+                      >
+                        K线滞后至 {lastQuantDbDate}
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-full shrink-0">
@@ -466,6 +490,7 @@ export default function StockTerminalPage() {
                         period={period}
                         scorePoints={scoreSubplotPoints}
                         showScoreSubplot={true}
+                        scoreLoading={scoreLoading}
                         zoomStart={zoomStart}
                         zoomEnd={100}
                         selectedDate={signalDate}

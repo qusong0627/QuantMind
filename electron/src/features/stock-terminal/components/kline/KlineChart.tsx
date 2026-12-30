@@ -1,6 +1,6 @@
 /** 个股终端 K 线图：主图（蜡烛 + MA + 点选日竖线）+ 副图（VOL/MACD/KDJ/RSI）+ 推理分数副图 */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import ReactECharts from 'echarts-for-react';
 import { KlineBar } from '../../types';
 import { kdj, macd, rsi, sma, volMa, Series } from '../../engine/indicators';
@@ -50,6 +50,8 @@ interface Props {
   period?: 'daily' | 'weekly' | 'monthly'; // 当前K线周期，供分数副图对齐周/月
   scorePoints?: { date: string; value: number }[]; // 推理分数副图（主图下方独立副图）
   showScoreSubplot?: boolean;
+  /** 推理分数加载中：底部副图高度仍锁定，占位文案切换为加载态 */
+  scoreLoading?: boolean;
   /** 初始缩放窗口（%）：默认 0-100 全显；个股终端首屏聚焦最近 200 根 */
   zoomStart?: number;
   zoomEnd?: number;
@@ -60,18 +62,18 @@ interface Props {
 
 export function KlineChart({
   bars, config, height = 460, period = 'daily',
-  scorePoints, showScoreSubplot = false, zoomStart = 0, zoomEnd = 100, selectedDate, onBarClick,
+  scorePoints, showScoreSubplot = false, scoreLoading = false, zoomStart = 0, zoomEnd = 100, selectedDate, onBarClick,
 }: Props) {
   // 自适应容器高度：图表铺满父容器（个股终端 K 线卡内部空间），不再写死 320 留下大片空白；
-  // 未测量到时回退 height 属性（其它定高调用方）
+  // 用 useLayoutEffect 在首帧绘制前同步测量，避免首次渲染先用 height=460 再跳变
   const wrapRef = useRef<HTMLDivElement>(null);
   const [boxH, setBoxH] = useState(0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
+    setBoxH(el.clientHeight);
     const ro = new ResizeObserver(() => setBoxH(el.clientHeight));
     ro.observe(el);
-    setBoxH(el.clientHeight);
     return () => ro.disconnect();
   }, []);
   const chartH = boxH > 120 ? boxH : height;
@@ -97,8 +99,9 @@ export function KlineChart({
     const GAP = 28;                    // 主图与第一个副图间距
     const SUB_GAP = 24;                // 副图之间间距
     const TOP = 24;                    // 顶部留出图例行
-    const hasScoreSubplot = !!(showScoreSubplot && scorePoints?.length);
-    // 分数副图高度按整图高度动态取 ≈38%（K线主图区约占 60%）：默认就给底部分数图大框
+    const hasScoreSubplot = Boolean(showScoreSubplot);
+    const hasScoreData = Boolean(scorePoints?.length);
+    // 只要开启 showScoreSubplot 就锁定底部副图高度（≈38%），避免分数加载前 K 线主图撑满、返回后跳变
     const scoreSubH = hasScoreSubplot ? Math.max(120, Math.round((chartH - TOP - GAP - 26) * 0.38)) : 0;
     const subCount = config.subplots.length + (hasScoreSubplot ? 1 : 0);
     const subTotal = subCount > 0
@@ -186,46 +189,60 @@ export function KlineChart({
       subTop += SUB_HEIGHT + SUB_GAP;
     });
 
-    // ── 推理分数副图（主图下方独立副图，与主图同 x 轴对齐）──
-    if (hasScoreSubplot && scorePoints?.length) {
+    // ── 推理分数副图（主图下方独立副图，与主图同 x 轴对齐；无数据时仍锁定高度并显示占位）──
+    let scoreSubTop = 0;
+    if (hasScoreSubplot) {
       const gi = grids.length;
       const xi = xAxes.length;
       const yi = yAxes.length;
+      scoreSubTop = subTop;
       grids.push({ left: GRID_L, right: GRID_R, top: subTop, height: scoreSubH });
       xAxes.push({
         type: 'category', gridIndex: gi, data: dates, boundaryGap: true,
         axisLine: AXIS_LINE, axisTick: { show: false },
         axisLabel: { ...AXIS_LABEL, color: '#94a3b8' },
       });
-      const vals = scorePoints.map((p) => p.value);
-      const lo = Math.min(...vals);
-      const hi = Math.max(...vals);
-      const span = hi - lo;
-      const pad = span > 1e-9 ? span * 0.15 : Math.max(0.002, Math.abs(hi) * 0.3);
-      // 刻度小数位随量级收紧：跨度过小时 toFixed(2) 会全部显示 0.00
-      const digits = span < 0.01 ? 4 : span < 0.1 ? 3 : 2;
-      yAxes.push({ type: 'value', gridIndex: gi, scale: true, axisLabel: { ...AXIS_LABEL, formatter: (v: number) => Number(v).toFixed(digits) }, axisLine: { lineStyle: { color: '#6366f1' } }, splitLine: SPLIT_LINE });
-      const scoreMap = new Map(scorePoints.map((p) => [p.date, p.value]));
-      series.push({
-        name: '推理分数', type: 'line', xAxisIndex: xi, yAxisIndex: yi,
-        data: bars.map((b) => {
-          // 日线精确到日；周/月取该周期内最后一条分数（weekKey 模块级，周一为周起点）
-          if (period === 'daily') {
-            const v = scoreMap.get(b.date);
-            return v != null ? Number(v) : null;
-          }
-          let last: number | null = null;
-          for (const p of scorePoints) {
-            if (period === 'weekly') {
-              if (weekKey(p.date) === weekKey(b.date)) last = p.value;
-            } else if (p.date.slice(0, 7) === b.date.slice(0, 7)) {
-              last = p.value;
+      if (hasScoreData && scorePoints?.length) {
+        const vals = scorePoints.map((p) => p.value);
+        const lo = Math.min(...vals);
+        const hi = Math.max(...vals);
+        const span = hi - lo;
+        // 刻度小数位随量级收紧：跨度过小时 toFixed(2) 会全部显示 0.00
+        const digits = span < 0.01 ? 4 : span < 0.1 ? 3 : 2;
+        yAxes.push({ type: 'value', gridIndex: gi, scale: true, axisLabel: { ...AXIS_LABEL, formatter: (v: number) => Number(v).toFixed(digits) }, axisLine: { lineStyle: { color: '#6366f1' } }, splitLine: SPLIT_LINE });
+        const scoreMap = new Map(scorePoints.map((p) => [p.date, p.value]));
+        series.push({
+          name: '推理分数', type: 'line', xAxisIndex: xi, yAxisIndex: yi,
+          data: bars.map((b) => {
+            // 日线精确到日；周/月取该周期内最后一条分数（weekKey 模块级，周一为周起点）
+            if (period === 'daily') {
+              const v = scoreMap.get(b.date);
+              return v != null ? Number(v) : null;
             }
-          }
-          return last != null ? Number(last) : null;
-        }),
-        symbol: 'none', lineStyle: { width: 1.8, color: '#6366f1' }, itemStyle: { color: '#6366f1' }, areaStyle: { color: 'rgba(99,102,241,0.12)' }, z: 5, connectNulls: false,
-      });
+            let last: number | null = null;
+            for (const p of scorePoints) {
+              if (period === 'weekly') {
+                if (weekKey(p.date) === weekKey(b.date)) last = p.value;
+              } else if (p.date.slice(0, 7) === b.date.slice(0, 7)) {
+                last = p.value;
+              }
+            }
+            return last != null ? Number(last) : null;
+          }),
+          symbol: 'none', lineStyle: { width: 1.8, color: '#6366f1' }, itemStyle: { color: '#6366f1' }, areaStyle: { color: 'rgba(99,102,241,0.12)' }, z: 5, connectNulls: false,
+        });
+      } else {
+        yAxes.push({
+          type: 'value', gridIndex: gi, min: -0.1, max: 0.1,
+          axisLabel: { ...AXIS_LABEL, formatter: (v: number) => Number(v).toFixed(2) },
+          axisLine: { lineStyle: { color: '#6366f1' } }, splitLine: SPLIT_LINE,
+        });
+        series.push({
+          name: '推理分数', type: 'line', xAxisIndex: xi, yAxisIndex: yi,
+          data: bars.map(() => null),
+          symbol: 'none', lineStyle: { width: 1.8, color: '#6366f1' }, itemStyle: { color: '#6366f1' }, z: 5,
+        });
+      }
       // 0 轴参考线
       series[series.length - 1].markLine = {
         silent: true, symbol: 'none',
@@ -325,9 +342,23 @@ export function KlineChart({
         { type: 'inside', xAxisIndex: xAxes.map((_, i) => i), start: zoomStart, end: zoomEnd },
         { type: 'slider', xAxisIndex: xAxes.map((_, i) => i), start: zoomStart, end: zoomEnd, bottom: 22, height: 20, borderColor: '#e2e8f0', fillerColor: 'rgba(59,130,246,0.08)' },
       ],
+      graphic: hasScoreSubplot && !hasScoreData
+        ? [{
+            type: 'text',
+            left: 'center',
+            top: scoreSubTop + Math.round(scoreSubH / 2) - 8,
+            silent: true,
+            style: {
+              text: scoreLoading ? '推理分数加载中…' : '暂无推理分数',
+              fill: '#94a3b8',
+              fontSize: 12,
+              fontWeight: 500,
+            },
+          }]
+        : undefined,
       series,
     };
-  }, [bars, config, chartH, scorePoints, showScoreSubplot, period, zoomStart, zoomEnd, selectedDate]);
+  }, [bars, config, chartH, scorePoints, showScoreSubplot, scoreLoading, period, zoomStart, zoomEnd, selectedDate]);
 
   const onEvents = onBarClick ? {
     click: (params: any) => {
