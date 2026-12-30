@@ -19,6 +19,8 @@ from typing import Any
 
 from backend.shared.redis_sentinel_client import get_redis_sentinel_client
 
+from .file_sink import sandbox_sink
+
 logger = logging.getLogger(__name__)
 
 # Spec §5.4 — Redis keys
@@ -107,11 +109,11 @@ def script_key(run_id: str) -> str:
 # Publisher (writer side — used by worker subprocess and router)
 # ---------------------------------------------------------------------------
 class ProgressPublisher:
-    """Push events into Redis. Tolerant of Redis hiccups."""
+    """Write progress to the sandbox output or the host's Redis."""
 
     def __init__(self, run_id: str, redis_client: Any | None = None) -> None:
         self.run_id = run_id
-        self._redis = redis_client or get_redis_sentinel_client()
+        self._redis = redis_client or sandbox_sink() or get_redis_sentinel_client()
 
     def publish(
         self,

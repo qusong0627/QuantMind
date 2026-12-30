@@ -990,6 +990,8 @@ class QlibBacktestServiceRuntimeMixin(PandasBacktestService):
                     on_progress=analysis_progress_callback,
                 )
 
+            result.engine = "qlib"
+            result.price_basis = "qlib_factor"
             self._runs[backtest_id].update(
                 {
                     "status": result.status,

@@ -55,6 +55,42 @@ def _safe_name(text: str) -> str:
     return "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in str(text))
 
 
+def resolve_owned_local_pool_file(
+    path: str | Path, *, tenant_id: str | None, user_id: str | None
+) -> Path:
+    """Resolve an authenticated user's TXT/CSV under the stock-pool root."""
+    user = _safe_name(str(user_id or "").strip())
+    tenant = _safe_name(str(tenant_id or "").strip())
+    if not user:
+        raise ValueError("Local stock-pool path requires an authenticated user")
+
+    root = Path(os.path.abspath(pool_dir()))
+    candidate = Path(os.path.abspath(path))
+    if not candidate.is_relative_to(root) or candidate.suffix.lower() not in {
+        ".txt",
+        ".csv",
+    }:
+        raise ValueError("Expected a TXT or CSV file within the stock-pool root")
+
+    parts = candidate.relative_to(root).parts
+    directories = {f"u{user}"}
+    if tenant:
+        directories.add(f"u{user}_t{tenant}")
+    owned_directory = len(parts) >= 2 and parts[0] in directories
+    owned_legacy = len(parts) == 1 and parts[0].startswith(f"u{user}_")
+    if not (owned_directory or owned_legacy):
+        raise ValueError("Local stock-pool path belongs to another user or tenant")
+
+    current = root
+    for part in parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError("Local stock-pool path must not traverse symlinks")
+    if candidate.exists() and not candidate.is_file():
+        raise ValueError("Local stock-pool path must name a regular file")
+    return candidate
+
+
 def pool_subdir(
     scope: str, *, tenant_id: str | None = None, owner_user_id: str | None = None
 ) -> str:

@@ -871,6 +871,7 @@
   "shared/resource_lease_store.py",
   "shared/response.py",
   "shared/runtime_secrets.py",
+  "shared/sandbox_entrypoint.py",
   "shared/sandbox_model_input.py",
   "shared/sandbox_stock_pools.py",
   "shared/schema/__init__.py",

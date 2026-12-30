@@ -1,9 +1,11 @@
+from __future__ import annotations
+
 import asyncio
 import logging
 import random
 import statistics
 import time
-from typing import Any, Dict, List
+from typing import TYPE_CHECKING, Any, Dict, List
 
 from backend.services.engine.qlib_app.schemas.backtest import (
     GeneticHistoryRecord,
@@ -11,15 +13,15 @@ from backend.services.engine.qlib_app.schemas.backtest import (
     QlibGeneticOptimizationRequest,
     QlibGeneticOptimizationResult,
 )
-from backend.services.engine.qlib_app.services.backtest_service import (
-    QlibBacktestService,
-)
 from backend.services.engine.qlib_app.services.optimization_service import (
     OptimizationCancelledError,
 )
 from backend.services.engine.qlib_app.utils.structured_logger import (
     StructuredTaskLogger,
 )
+
+if TYPE_CHECKING:
+    from .backtest_service import QlibBacktestService
 
 logger = logging.getLogger(__name__)
 task_logger = StructuredTaskLogger(logger, "GeneticOptimizationService")

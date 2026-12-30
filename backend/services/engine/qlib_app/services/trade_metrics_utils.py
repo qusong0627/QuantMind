@@ -14,6 +14,31 @@ import numpy as np
 import pandas as pd
 
 
+def trade_actions(trades: pd.DataFrame) -> pd.Series:
+    """Read the action for each row, including raw Pandas fills."""
+    actions = pd.Series(pd.NA, index=trades.index, dtype="string")
+    for column in ("action", "direction"):
+        if column in trades:
+            values = trades[column].astype("string").str.lower().str.strip()
+            actions = actions.fillna(values.where(values.ne("")))
+    return actions
+
+
+def trade_quantities(
+    trades: pd.DataFrame, *, include_adjusted: bool = False
+) -> pd.Series:
+    """Prefer existing raw quantity fields before optional adjusted quantities."""
+    quantities = pd.Series(np.nan, index=trades.index, dtype=float)
+    columns = ("quantity", "qty")
+    if include_adjusted:
+        columns += ("adj_quantity",)
+    for column in columns:
+        if column in trades:
+            values = pd.to_numeric(trades[column], errors="coerce")
+            quantities = quantities.fillna(values.replace([np.inf, -np.inf], np.nan))
+    return quantities.abs()
+
+
 def build_closed_trade_frame(trades: list[dict[str, Any]] | pd.DataFrame | None) -> pd.DataFrame:
     """将成交流水重建为已平仓闭环单笔记录。"""
     return summarize_trade_matching(trades)["closed_trades"]
@@ -29,26 +54,22 @@ def summarize_trade_matching(trades: list[dict[str, Any]] | pd.DataFrame | None)
         return {"closed_trades": pd.DataFrame(), "open_buy_trades": 0}
 
     date_col = next((column for column in ["trade_date", "date", "datetime", "created_at"] if column in working.columns), None)
-    if date_col is None or "symbol" not in working.columns or "action" not in working.columns:
+    if date_col is None or "symbol" not in working.columns:
         return {"closed_trades": pd.DataFrame(), "open_buy_trades": 0}
 
     price_col = "price" if "price" in working.columns else ("adj_price" if "adj_price" in working.columns else None)
-    qty_col = "quantity" if "quantity" in working.columns else ("adj_quantity" if "adj_quantity" in working.columns else None)
-    if price_col is None or qty_col is None:
+    if price_col is None:
         return {"closed_trades": pd.DataFrame(), "open_buy_trades": 0}
 
     normalized = working.copy()
     normalized[date_col] = pd.to_datetime(normalized[date_col], errors="coerce")
-    normalized = normalized.dropna(subset=[date_col, "symbol", "action"])
-    if normalized.empty:
-        return {"closed_trades": pd.DataFrame(), "open_buy_trades": 0}
-
-    normalized["action_norm"] = normalized["action"].astype(str).str.lower().str.strip()
+    normalized = normalized.dropna(subset=[date_col, "symbol"])
+    normalized["action_norm"] = trade_actions(normalized)
     normalized = normalized[normalized["action_norm"].isin(["buy", "sell"])]
     if normalized.empty:
         return {"closed_trades": pd.DataFrame(), "open_buy_trades": 0}
 
-    normalized["qty"] = pd.to_numeric(normalized[qty_col], errors="coerce").abs()
+    normalized["qty"] = trade_quantities(normalized, include_adjusted=True)
     normalized["price_value"] = pd.to_numeric(normalized[price_col], errors="coerce")
     commission_source = normalized["commission"] if "commission" in normalized.columns else pd.Series(0.0, index=normalized.index)
     normalized["commission_value"] = pd.to_numeric(commission_source, errors="coerce").fillna(0.0).abs()

@@ -2,6 +2,19 @@
 
 更新日期 2026-12-28 · `beta` 固定池日频与 TopK 双跑
 
+## OSS 沙箱部署
+
+首次启用 Pandas 回测时，在部署主机的仓库根目录构建独立沙箱镜像。
+
+```bash
+docker build -f docker/Dockerfile.sandbox -t quantmind-sandbox:latest .
+docker compose up -d --no-build quantmind celery-worker celery-beat
+```
+
+`STRATEGY_RUNTIME_IMAGE` 可指定本机已有的沙箱镜像。Celery 将 Pandas 任务派发
+给 engine，由 engine 启动断网容器并以只读方式挂载 QuantDB。沙箱将进度和结果写入
+任务的输出目录，由 engine 收回。
+
 ## 各入口统一执行约定
 
 - 快速回测的标准 TopK 开盘请求默认走 `auto`，跟随服务端路由。收盘、VWAP 和 Pandas 专属模板使用 Pandas。自定义源码按协议识别。显式指定引擎时保持选择，协议冲突报错。MCP 可提交相同的 `quantdb_topk`、`template_params` 和费用字段。

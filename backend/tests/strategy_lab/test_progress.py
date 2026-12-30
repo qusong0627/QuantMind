@@ -6,6 +6,7 @@ import json
 
 import pytest
 
+from backend.services.engine.strategy_lab.runner import progress
 from backend.services.engine.strategy_lab.runner.progress import (
     Phase,
     ProgressEvent,
@@ -75,6 +76,23 @@ def test_publisher_and_reader_roundtrip():
     assert meta["status"] == "running"
     assert events_key("r1") in fake.expired
     assert meta_key("r1") in fake.expired
+
+
+def test_sandbox_publisher_writes_status_and_events_without_redis(monkeypatch, tmp_path):
+    monkeypatch.setenv("USER_CODE_OUTPUT_DIR", str(tmp_path))
+
+    def unexpected_redis():
+        pytest.fail("The sandbox must not connect to Redis")
+
+    monkeypatch.setattr(progress, "get_redis_sentinel_client", unexpected_redis)
+    publisher = ProgressPublisher(run_id="sandbox")
+    publisher.publish(Phase.backtest, 50, "matching")
+    publisher.set_status(RunStatus.success)
+
+    assert json.loads((tmp_path / "status.json").read_text())["status"] == "success"
+    event = ProgressEvent.from_json((tmp_path / "events.jsonl").read_text())
+    assert event.phase == Phase.backtest
+    assert event.pct == 50
 
 
 def test_publisher_swallows_redis_failure():

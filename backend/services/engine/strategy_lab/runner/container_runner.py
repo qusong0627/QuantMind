@@ -243,8 +243,7 @@ def _should_use_local_factor_fallback() -> bool:
         return False
     if flag in {"1", "true", "yes", "on"}:
         return True
-    entrypoint = Path(__file__).resolve().parents[3] / "shared" / "sandbox_entrypoint.py"
-    if not entrypoint.is_file():
+    if not Path(__file__).with_name("factor_worker.py").is_file():
         return True
     if os.name == "posix" and not Path("/var/run/docker.sock").exists():
         return True

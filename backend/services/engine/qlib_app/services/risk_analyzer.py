@@ -13,10 +13,15 @@ from backend.services.engine.qlib_app.schemas.backtest import (
     QlibBacktestResult,
     QlibPortfolioMetrics,
 )
+from backend.services.engine.qlib_app.services.trade_metrics_utils import (
+    trade_actions,
+    trade_quantities,
+)
 from backend.services.engine.qlib_app.utils.benchmark_symbol import benchmark_candidates
 from backend.services.engine.qlib_app.utils.qlib_utils import D
 from backend.services.engine.qlib_app.utils.structured_logger import StructuredTaskLogger
 from backend.shared.redis_sentinel_client import get_redis_sentinel_client
+from backend.shared.stock_utils import StockCodeUtil
 
 logger = logging.getLogger(__name__)
 task_logger = StructuredTaskLogger(logger, "RiskAnalyzer")
@@ -59,8 +64,7 @@ class RiskAnalyzer:
             return 0.0
 
         qty_int = int(round(float(quantity)))
-        symbol_upper = str(symbol or "").upper()
-        if symbol_upper.startswith(("SH", "SZ", "BJ")) and qty_int >= 100:
+        if StockCodeUtil.exchange(symbol) and qty_int >= 100:
             lot_rounded = int(round(qty_int / 100.0) * 100)
             if abs(qty_int - lot_rounded) <= 2:
                 return float(lot_rounded)
@@ -88,7 +92,7 @@ class RiskAnalyzer:
         if not symbol_date_pairs:
             return factor_map
         try:
-            symbols = sorted({s for s, _ in symbol_date_pairs if s})
+            symbols = sorted({StockCodeUtil.to_qlib(s) for s, _ in symbol_date_pairs if s})
             dates = sorted({d for _, d in symbol_date_pairs if d})
             if not symbols or not dates:
                 return factor_map
@@ -105,7 +109,7 @@ class RiskAnalyzer:
                 if factor is None or factor <= 0:
                     continue
                 date_key = dt.strftime("%Y-%m-%d") if hasattr(dt, "strftime") else str(dt)[:10]
-                factor_map[(str(instrument), date_key)] = factor
+                factor_map[(StockCodeUtil.to_suffix(str(instrument)), date_key)] = factor
         except Exception as e:
             task_logger.warning("load_factor_map_failed", "Failed to load factor map from qlib", error=str(e))
         return factor_map
@@ -116,7 +120,7 @@ class RiskAnalyzer:
         if not isinstance(trade, dict):
             return None
         date_key = str(trade.get("date", ""))[:10]
-        symbol_key = str(trade.get("symbol", "")).upper()
+        symbol_key = StockCodeUtil.to_suffix(str(trade.get("symbol", "")))
         action_key = str(trade.get("action", "")).strip().lower()
         if not date_key or not symbol_key or not action_key:
             return None
@@ -299,9 +303,13 @@ class RiskAnalyzer:
             symbol = str(row.get("symbol", ""))
             date_str = str(row.get("date", ""))[:10]
 
+            canonical = StockCodeUtil.to_suffix(symbol)
+            if StockCodeUtil.exchange(canonical):
+                row["symbol"] = canonical
+
             factor_val = cls._to_finite_float(row.get("factor"))
             if factor_val is None:
-                factor_val = factor_map.get((symbol, date_str))
+                factor_val = factor_map.get((canonical, date_str))
 
             price = cls._to_finite_float(row.get("price"))
             quantity = cls._to_finite_float(row.get("quantity"))
@@ -329,7 +337,9 @@ class RiskAnalyzer:
                 display_price = adj_price / factor_val
                 display_quantity = adj_quantity * factor_val
 
-            total_amount = cls._to_finite_float(row.get("totalAmount", row.get("total_amount")))
+            total_amount = cls._to_finite_float(
+                row.get("totalAmount", row.get("total_amount", row.get("amount")))
+            )
             if total_amount is None:
                 total_amount = display_price * display_quantity
 
@@ -686,7 +696,7 @@ class RiskAnalyzer:
                 holding_days = pd.to_numeric(raw_holding_days, errors="coerce").dropna()
 
                 # 如果没有直接的 holding_days 字段，尝试从买卖配对推导
-                if holding_days.empty and "symbol" in df_trades.columns and "action" in df_trades.columns:
+                if holding_days.empty:
                     holding_days = cls._derive_holding_days_from_trades_for_stats(df_trades, date_col)
 
             if holding_days.empty:
@@ -748,16 +758,13 @@ class RiskAnalyzer:
         cls, df_trades: pd.DataFrame, date_col: str | None
     ) -> pd.Series:
         """从买卖配对推导持仓天数（用于高级统计预计算）。"""
-        if date_col is None or "symbol" not in df_trades.columns or "action" not in df_trades.columns:
+        if date_col is None or "symbol" not in df_trades:
             return pd.Series(dtype=float)
 
         working = df_trades.copy()
         working[date_col] = pd.to_datetime(working[date_col], errors="coerce")
-        working = working.dropna(subset=[date_col, "symbol", "action"])
-        if working.empty:
-            return pd.Series(dtype=float)
-
-        working["action_norm"] = working["action"].astype(str).str.lower().str.strip()
+        working = working.dropna(subset=[date_col, "symbol"])
+        working["action_norm"] = trade_actions(working)
         working = working[working["action_norm"].isin(["buy", "sell"])]
         if working.empty:
             return pd.Series(dtype=float)
@@ -768,13 +775,8 @@ class RiskAnalyzer:
             sample_symbols = np.random.choice(symbols, size=min(len(symbols), 200), replace=False)
             working = working[working["symbol"].isin(sample_symbols)]
 
-        qty_col = "quantity" if "quantity" in working.columns else None
-        if qty_col is not None:
-            working["qty"] = pd.to_numeric(working[qty_col], errors="coerce").abs()
-            working["qty"] = working["qty"].replace([np.inf, -np.inf], np.nan).fillna(1.0)
-            working.loc[working["qty"] <= 0, "qty"] = 1.0
-        else:
-            working["qty"] = 1.0
+        quantities = trade_quantities(working)
+        working["qty"] = quantities.where(quantities.gt(0), 1.0)
 
         working = working.sort_values(by=[date_col], kind="mergesort")
 
@@ -1075,7 +1077,7 @@ class RiskAnalyzer:
                                     positions.append(
                                         {
                                             "date": date_str,
-                                            "symbol": symbol,
+                                            "symbol": StockCodeUtil.to_suffix(symbol),
                                             "weight": weight,
                                             "amount": float(amount),
                                             "side": "short" if amount < 0 else "long",
@@ -1086,7 +1088,7 @@ class RiskAnalyzer:
                                     positions.append(
                                         {
                                             "date": date_str,
-                                            "symbol": symbol,
+                                            "symbol": StockCodeUtil.to_suffix(symbol),
                                             "weight": float(weight),
                                             "side": "short" if float(weight) < 0 else "long",
                                         }
@@ -1100,7 +1102,7 @@ class RiskAnalyzer:
                     for symbol, weight in raw.items():
                         w = float(weight)
                         positions.append({
-                            "symbol": symbol,
+                            "symbol": StockCodeUtil.to_suffix(symbol),
                             "weight": w,
                             "side": "short" if w < 0 else "long",
                         })

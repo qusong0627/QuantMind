@@ -37,6 +37,7 @@ from .constants import SCOPE_GLOBAL
 from .materializer import (
     pool_txt_path,
     read_pool_txt,
+    resolve_owned_local_pool_file,
     resolve_pool_txt,
     write_pool_txt,
 )
@@ -54,6 +55,24 @@ logger = logging.getLogger(__name__)
 IndexProvider = Callable[[str, "str | None", str], list[str]]
 
 _index_provider: IndexProvider | None = None
+
+
+def is_local_pool_file_ref(ref: str | None) -> bool:
+    raw = str(ref or "").strip()
+    lowered = raw.lower()
+    nonlocal_prefixes = (
+        "cos://", "http://", "https://", "user_pool:", "list:", "pool:", "pool_id:"
+    )
+    if not raw or lowered.startswith(nonlocal_prefixes):
+        return False
+    if "user_strategies/" in lowered:
+        return False
+    return (
+        lowered.startswith("file:")
+        or "/" in raw
+        or "\\" in raw
+        or lowered.endswith((".txt", ".csv"))
+    )
 
 
 def register_index_provider(provider: IndexProvider | None) -> None:
@@ -103,6 +122,7 @@ class ResolveContext:
     tenant_id: str | None = None
     user_id: str | None = None
     market: str | None = None  # 显式市场覆盖（优先于池自身 market）
+    persist: bool = True
 
     def normalized_market(self, fallback: str = "CN") -> str:
         return normalize_market(self.market or fallback)
@@ -186,7 +206,7 @@ class PoolResolver:
             )
 
         # 裸路径（历史写法：universe 直接是本地 txt 路径）
-        if "/" in raw or raw.endswith(".txt") or raw.endswith(".csv"):
+        if is_local_pool_file_ref(raw):
             return self._from_file(raw, ctx)
 
         # 裸 code：先查库，再回内置
@@ -255,14 +275,15 @@ class PoolResolver:
                 f"内置池 {builtin.code} 暂无成分（QuantDB 未就绪或数据源未接入）"
             )
         api = [to_api_symbol(s, market) for s in symbols]
-        try:
-            write_pool_txt(
-                pool_txt_path("global", builtin.code),
-                api,
-                header=f"builtin {builtin.code} ({builtin.name})",
-            )
-        except OSError as exc:
-            logger.warning("内置池 TXT 自愈写入失败 %s: %s", builtin.code, exc)
+        if ctx.persist:
+            try:
+                write_pool_txt(
+                    pool_txt_path("global", builtin.code),
+                    api,
+                    header=f"builtin {builtin.code} ({builtin.name})",
+                )
+            except OSError as exc:
+                logger.warning("内置池 TXT 自愈写入失败 %s: %s", builtin.code, exc)
         return _build_snapshot(
             pool_id=f"sys_{builtin.code}",
             code=builtin.code,
@@ -288,9 +309,11 @@ class PoolResolver:
 
     def _from_file(self, path: str, ctx: ResolveContext) -> PoolSnapshot:
         market = ctx.normalized_market()
-        fp = Path(path)
-        if not fp.is_absolute():
-            fp = Path.cwd() / fp
+        fp = Path(path).absolute()
+        if ctx.user_id or ctx.tenant_id:
+            fp = resolve_owned_local_pool_file(
+                fp, tenant_id=ctx.tenant_id, user_id=ctx.user_id
+            )
         if not fp.exists():
             return PoolSnapshot(
                 pool_id=f"file:{path}",
@@ -400,12 +423,13 @@ class PoolResolver:
             fetched = _fetch_builtin_symbols(builtin) if builtin else []
             if fetched:
                 api = [to_api_symbol(s, market) for s in fetched]
-                try:
-                    write_pool_txt(file_path, api, header=f"builtin {code}")
-                    _update_pool_counts_sync(session, pool_id, api)
-                except OSError as exc:
-                    logger.warning("内置池 TXT 自愈写入失败 %s: %s", code, exc)
-                warnings.append(f"内置池 {code} 成员 TXT 缺失，已从 QuantDB 刷新")
+                if ctx.persist:
+                    try:
+                        write_pool_txt(file_path, api, header=f"builtin {code}")
+                        _update_pool_counts_sync(session, pool_id, api)
+                    except OSError as exc:
+                        logger.warning("内置池 TXT 自愈写入失败 %s: %s", code, exc)
+                warnings.append(f"内置池 {code} 成员 TXT 缺失，成员来自 QuantDB")
             else:
                 warnings.append(
                     f"内置池 {code} 暂无成分（QuantDB 未就绪或数据源未接入），"

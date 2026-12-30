@@ -3,11 +3,13 @@ Qlib 参数优化服务
 实现网格搜索与并行回测逻辑
 """
 
+from __future__ import annotations
+
 import asyncio
 import itertools
 import logging
 import time
-from typing import Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 from collections.abc import Callable
 from uuid import uuid4
 
@@ -17,12 +19,12 @@ from backend.services.engine.qlib_app.schemas.backtest import (
     QlibOptimizationResult,
     count_param_values,
 )
-from backend.services.engine.qlib_app.services.backtest_service import (
-    QlibBacktestService,
-)
 from backend.services.engine.qlib_app.utils.structured_logger import (
     StructuredTaskLogger,
 )
+
+if TYPE_CHECKING:
+    from .backtest_service import QlibBacktestService
 
 logger = logging.getLogger(__name__)
 

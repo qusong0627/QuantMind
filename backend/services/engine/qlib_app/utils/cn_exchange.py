@@ -36,6 +36,8 @@ class CnExchange(Exchange):
         transfer_fee: float = 0.00001,
         min_transfer_fee: float = 0.01,
         impact_cost_coefficient: float = 0.0005,  # 市场冲击成本系数（与 Schema 默认值保持一致）
+        execution_slippage_bps: float = 0.0,
+        transfer_fee_all_markets: bool = False,
         backtest_id: str | None = None,  # 新增 backtest_id 用于关联交易记录
         allow_short_selling: bool = False,
         max_participation_rate: float | None = None,  # 单笔成交占当日量上限（默认 5%，防 75% 一口吃）
@@ -54,6 +56,8 @@ class CnExchange(Exchange):
         self.transfer_fee = transfer_fee
         self.min_transfer_fee = min_transfer_fee
         self.impact_cost_coefficient = impact_cost_coefficient
+        self.execution_slippage_bps = max(0.0, float(execution_slippage_bps))
+        self.transfer_fee_all_markets = transfer_fee_all_markets
         self.backtest_id = backtest_id
         self.allow_short_selling = bool(allow_short_selling)
         if max_participation_rate is None:
@@ -161,7 +165,7 @@ class CnExchange(Exchange):
             return None
         return self._get_recent_valid_quote(stock_id, start_time, end_time, field="$factor", method="ts_data_last")
 
-    def get_deal_price(
+    def get_reference_price(
         self,
         stock_id: str,
         start_time: pd.Timestamp,
@@ -188,6 +192,52 @@ class CnExchange(Exchange):
             )
             deal_price = self.get_close(stock_id, start_time, end_time, method)
         return deal_price
+
+    def get_deal_price(
+        self,
+        stock_id: str,
+        start_time: pd.Timestamp,
+        end_time: pd.Timestamp,
+        direction: OrderDir,
+        method: str | None = "ts_data_last",
+    ) -> float | None:
+        reference = self.get_reference_price(
+            stock_id, start_time, end_time, direction, method
+        )
+        if (
+            reference is None
+            or not np.isfinite(reference)
+            or reference <= 0
+            or self.execution_slippage_bps == 0
+        ):
+            return reference
+
+        factor = self.get_factor(stock_id, start_time, end_time)
+        if factor is None or not np.isfinite(factor) or factor <= 0:
+            return reference
+
+        sign = 1.0 if direction == OrderDir.BUY else -1.0
+        raw_execution = round(
+            reference / factor * (1 + sign * self.execution_slippage_bps / 10000),
+            4,
+        )
+        symbol = StockCodeUtil.to_suffix(stock_id)
+        if not StockCodeUtil.is_etf(symbol):
+            previous = self.quote.get_data(
+                stock_id, start_time, end_time,
+                field="Ref($close, 1)", method="ts_data_last",
+            )
+            if not self._is_invalid_quote(previous):
+                from backend.services.simulation.services.local_market_data import (
+                    compute_limits,
+                )
+
+                upper, lower = compute_limits(
+                    symbol, previous / factor, is_st=False,
+                    trade_date=pd.Timestamp(start_time).date(),
+                )
+                raw_execution = min(max(raw_execution, lower), upper)
+        return raw_execution * factor
 
     def deal_order(
         self,
@@ -228,7 +278,7 @@ class CnExchange(Exchange):
                 action = "buy" if order.direction == OrderDir.BUY else "sell"
                 trade_record = {
                     "date": order.start_time.strftime("%Y-%m-%d"),
-                    "symbol": str(order.stock_id),
+                    "symbol": StockCodeUtil.to_suffix(str(order.stock_id)),
                     "action": action,
                     "price": float(trade_price),
                     "quantity": float(order.deal_amount),
@@ -260,13 +310,10 @@ class CnExchange(Exchange):
         # 1. Commission (Buy & Sell)
         comm = max(trade_val * self.commission, self.min_commission)
 
-        # 2. Transfer Fee (Buy & Sell, SH only)
+        # 2. Transfer Fee (Buy & Sell)
         tf = 0.0
-        from backend.shared.stock_utils import StockCodeUtil as _SCU
-
-        _code, _mkt = _SCU.split_suffix(stock_id)
-        is_etf = _SCU.is_etf(stock_id)
-        if not is_etf and (_mkt or _SCU.split_prefix(stock_id)[0]) == "SH":
+        is_etf = StockCodeUtil.is_etf(stock_id)
+        if self._charges_transfer_fee(stock_id):
             tf = max(trade_val * self.transfer_fee, self.min_transfer_fee)
 
         # 3. Stamp Duty (Sell only, 场内基金免征)
@@ -302,12 +349,8 @@ class CnExchange(Exchange):
         if cash <= 0:
             return 0.0
 
-        from backend.shared.stock_utils import StockCodeUtil as _SCU
-
-        _code, _mkt = _SCU.split_suffix(stock_id)
-        is_sh = (_mkt or _SCU.split_prefix(stock_id)[0]) == "SH"
         rate_sum = self.commission
-        if is_sh:
+        if self._charges_transfer_fee(stock_id):
             rate_sum += self.transfer_fee
 
         # Initial estimate
@@ -324,6 +367,11 @@ class CnExchange(Exchange):
                 amount = amount * ratio
 
         return amount
+
+    def _charges_transfer_fee(self, stock_id: str) -> bool:
+        return not StockCodeUtil.is_etf(stock_id) and (
+            self.transfer_fee_all_markets or StockCodeUtil.exchange(stock_id) == "SH"
+        )
 
     def check_stock_limit(
         self,

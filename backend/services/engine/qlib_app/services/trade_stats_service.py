@@ -19,6 +19,10 @@ from backend.services.engine.qlib_app.schemas.analysis import (
 from backend.services.engine.qlib_app.services.backtest_persistence import (
     BacktestPersistence,
 )
+from backend.services.engine.qlib_app.services.trade_metrics_utils import (
+    trade_actions,
+    trade_quantities,
+)
 from backend.services.engine.qlib_app.utils.structured_logger import StructuredTaskLogger
 
 logger = logging.getLogger(__name__)
@@ -251,8 +255,7 @@ class TradeStatsService:
         return holding
 
     def _derive_holding_days_from_trades(self, trades: pd.DataFrame) -> pd.Series:
-        required = {"symbol", "action"}
-        if not required.issubset(set(trades.columns)):
+        if "symbol" not in trades:
             return pd.Series(dtype=float)
 
         date_col = None
@@ -265,11 +268,8 @@ class TradeStatsService:
 
         working = trades.copy()
         working[date_col] = pd.to_datetime(working[date_col], errors="coerce")
-        working = working.dropna(subset=[date_col, "symbol", "action"])
-        if working.empty:
-            return pd.Series(dtype=float)
-
-        working["action_norm"] = working["action"].astype(str).str.lower().str.strip()
+        working = working.dropna(subset=[date_col, "symbol"])
+        working["action_norm"] = trade_actions(working)
         working = working[working["action_norm"].isin(["buy", "sell"])]
         if working.empty:
             return pd.Series(dtype=float)
@@ -288,13 +288,8 @@ class TradeStatsService:
                 "sampled_trades", "抽样后计算规模", count=len(working)
             )
 
-        qty_col = "quantity" if "quantity" in working.columns else None
-        if qty_col is not None:
-            working["qty"] = pd.to_numeric(working[qty_col], errors="coerce").abs()
-            working["qty"] = working["qty"].replace([np.inf, -np.inf], np.nan).fillna(1.0)
-            working.loc[working["qty"] <= 0, "qty"] = 1.0
-        else:
-            working["qty"] = 1.0
+        quantities = trade_quantities(working)
+        working["qty"] = quantities.where(quantities.gt(0), 1.0)
 
         working = working.sort_values(by=[date_col], kind="mergesort")
 

@@ -9,6 +9,7 @@ from qlib.data import D
 
 logger = logging.getLogger(__name__)
 from backend.services.engine.qlib_app.utils.structured_logger import StructuredTaskLogger
+from backend.shared.stock_utils import StockCodeUtil
 
 task_logger = StructuredTaskLogger(logger, "SimpleSignal")
 
@@ -404,3 +405,34 @@ class SimpleSignal(Signal):
         except Exception as exc:
             task_logger.warning("get_signal_failed", "Error getting signal", metric=self.metric, error=str(exc))
             return pd.Series(dtype=float)
+
+
+class ReplaySnapshotSignal(Signal):
+    """Expose the API-validated snapshot at Qlib's previous-session boundary."""
+
+    def __init__(self, signal_frame: pd.DataFrame):
+        if not isinstance(signal_frame, pd.DataFrame) or "score" not in signal_frame:
+            raise ValueError("replay snapshot signal must contain a score frame")
+        if not isinstance(signal_frame.index, pd.MultiIndex) or not {
+            "datetime",
+            "instrument",
+        }.issubset(signal_frame.index.names):
+            raise ValueError("replay snapshot signal index is invalid")
+
+        values = signal_frame["score"].copy()
+        names = values.index.names
+        levels = [values.index.get_level_values(name) for name in names]
+        instrument_pos = names.index("instrument")
+        levels[instrument_pos] = levels[instrument_pos].map(StockCodeUtil.to_qlib)
+        values.index = pd.MultiIndex.from_arrays(levels, names=names)
+        self._signal = values.sort_index()
+
+    def get_signal(self, start_time, end_time):
+        dates = self._signal.index.get_level_values("datetime")
+        start = pd.Timestamp(start_time).normalize()
+        end = pd.Timestamp(end_time).normalize()
+        window = self._signal.loc[(dates >= start) & (dates <= end)]
+        if window.empty:
+            return pd.Series(dtype=float)
+        latest = window.index.get_level_values("datetime").max()
+        return window.xs(latest, level="datetime")

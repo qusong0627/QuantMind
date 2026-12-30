@@ -1,0 +1,14 @@
+FROM python:3.10-slim-bookworm
+
+LABEL quantmind.user_code_sandbox="true"
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+ARG PIP_INDEX_URL=https://pypi.org/simple
+
+# The runner mounts reviewed source and task inputs at execution time.
+RUN python -m pip install --no-cache-dir \
+      numpy==1.26.4 pandas==2.3.3 pyarrow==25.0.1 duckdb==1.5.6 \
+      scipy==1.15.3 pydantic==2.6.0 redis==6.4.0 httpx==0.27.0 TA-Lib==0.6.8
+
+USER 65534:65534
+WORKDIR /tmp
+CMD ["python"]

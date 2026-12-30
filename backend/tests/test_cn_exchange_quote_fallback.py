@@ -31,6 +31,7 @@ def make_exchange(mapping):
     exchange.sell_price = "$close"
     exchange.quote_fallback_lookback_days = 3
     exchange.backtest_id = "test"
+    exchange.execution_slippage_bps = 0
     return exchange
 
 
