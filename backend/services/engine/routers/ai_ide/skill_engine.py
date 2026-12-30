@@ -99,7 +99,28 @@ class SkillEngine:
         "推理",
     ]
 
-    # 泛化回测词：无明确指标词时默认模型配置模式
+    # pandas SDK 意图：generate 信号表 / setup+on_bar/on_universe 事件流 / on_tick 墙钟槽
+    PANDAS_KEYWORDS = [
+        "pandas",
+        "generate",
+        "on_bar",
+        "on_universe",
+        "setup",
+        "on_tick",
+        "target_weight",
+        "目标权重",
+        "信号表",
+        "sandbox_sdk",
+        "pandas_signal",
+        "pandas_event",
+        "ctx.",
+        "ctx,",
+        "ctx)",
+        "SDK策略",
+        "sdk策略",
+    ]
+
+    # 泛化回测词：无明确指标/Qlib 配置词时优先走统一 Pandas 协议
     GENERIC_BACKTEST_KEYWORDS = [
         "回测",
         "backtest",
@@ -149,6 +170,12 @@ class SkillEngine:
             ),
             "has_pred_csv": "/data/pred" in code or "pred.csv" in code.lower(),
             "has_redis_strategy": bool(re.search(r"Redis\w*Strategy", code)),
+            "has_pandas": bool(
+                re.search(
+                    r"\bdef\s+(generate|on_bar|on_universe|on_tick)\s*\(",
+                    code,
+                )
+            ),
         }
 
     def detect_intent(self, user_input: str, context: dict) -> list[str]:
@@ -163,14 +190,19 @@ class SkillEngine:
         model_score = sum(
             1 for kw in self.MODEL_KEYWORDS if kw.lower() in user_lower
         )
+        pandas_score = sum(
+            1 for kw in self.PANDAS_KEYWORDS if kw.lower() in user_lower
+        )
         pool_score = sum(1 for kw in self.POOL_KEYWORDS if kw.lower() in user_lower)
         generic = any(
             kw.lower() in user_lower for kw in self.GENERIC_BACKTEST_KEYWORDS
         )
 
+        if hints["has_pandas"]:
+            pandas_score += 3
         if hints["has_config"] or hints["has_redis_strategy"]:
             model_score += 3
-        if hints["has_main"] and not hints["has_config"]:
+        if hints["has_main"] and not hints["has_config"] and not hints["has_pandas"]:
             traditional_score += 2
         if hints["has_pred_csv"]:
             model_score += 2
@@ -178,20 +210,22 @@ class SkillEngine:
         templates: list[str] = []
 
         if (
-            traditional_score > 0
+            pandas_score > 0
+            or traditional_score > 0
             or model_score > 0
             or generic
             or error_msg
             or hints["has_config"]
             or hints["has_main"]
+            or hints["has_pandas"]
         ):
             templates.append("entrypoint_contract")
 
-            prefer_model = model_score >= traditional_score
-            if traditional_score == 0 and model_score == 0 and generic:
-                prefer_model = True
-
-            if prefer_model:
+            if pandas_score >= max(model_score, traditional_score) and (
+                pandas_score > 0 or (traditional_score == 0 and model_score == 0 and generic)
+            ):
+                templates.append("pandas_sdk_strategy")
+            elif model_score >= traditional_score:
                 templates.append("qlib_model_strategy_config")
                 templates.append("fundamental_factor_reference")
             else:

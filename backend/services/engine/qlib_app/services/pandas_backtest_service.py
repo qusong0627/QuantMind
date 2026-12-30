@@ -114,6 +114,7 @@ class PandasBacktestService(QlibBacktestServiceQueryMixin):
         backtest_budget=None,
         execution_task_id: str | None = None,
         cancel_event=None,
+        require_lease: bool = True,
     ) -> QlibBacktestResult:
         if request.engine != "pandas":
             from backend.services.engine.qlib_app import get_qlib_service
@@ -132,7 +133,9 @@ class PandasBacktestService(QlibBacktestServiceQueryMixin):
             execution_budget=execution_budget,
             backtest_lease=backtest_lease,
             backtest_budget=backtest_budget,
+            execution_task_id=execution_task_id,
             cancel_event=cancel_event,
+            require_lease=require_lease,
         )
 
     async def _run_pandas_backtest(
@@ -143,7 +146,9 @@ class PandasBacktestService(QlibBacktestServiceQueryMixin):
         execution_budget=None,
         backtest_lease=None,
         backtest_budget=None,
+        execution_task_id: str | None = None,
         cancel_event=None,
+        require_lease: bool = True,
     ) -> QlibBacktestResult:
         from dataclasses import asdict
 
@@ -152,8 +157,15 @@ class PandasBacktestService(QlibBacktestServiceQueryMixin):
             compute_script_sha,
         )
 
-        if not self._offline and (not execution_lease or not execution_budget):
+        if (
+            not self._offline
+            and require_lease
+            and (not execution_lease or not execution_budget)
+        ):
             raise RuntimeError("PandasEngine requires an active backtest lease")
+        task_id = execution_task_id or (
+            execution_lease.task_id if execution_lease is not None else None
+        )
         topk = request.quantdb_topk
         source = request.strategy_content or ""
         if topk is not None:
@@ -348,7 +360,7 @@ class PandasBacktestService(QlibBacktestServiceQueryMixin):
                 created_at=created_at,
                 config=result_config,
                 result=None,
-                task_id=execution_lease.task_id,
+                task_id=task_id or backtest_id,
             )
 
         run_id = uuid4().hex
@@ -611,7 +623,7 @@ class PandasBacktestService(QlibBacktestServiceQueryMixin):
                 completed_at=result.completed_at,
                 config=result_config,
                 result=result,
-                task_id=execution_lease.task_id,
+                task_id=task_id or backtest_id,
                 strategy_verification=(
                     strategy_verification if result.status == "completed" else None
                 ),

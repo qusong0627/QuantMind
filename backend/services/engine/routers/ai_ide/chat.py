@@ -15,6 +15,10 @@ except ImportError:
     from backend.shared.database_manager_v2 import get_session
 
 from .skill_engine import SkillEngine
+from backend.services.engine.strategy_lab.runner.ast_checker import (
+    ALLOWED_MODULES,
+    BANNED_CALLS,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -147,14 +151,20 @@ def get_strategy_config():
 - 参数：stop_loss(-0.10), take_profit(0.20)
 - 持仓成本追踪，触发阈值强制卖出
 
-### 策略开发规范：
-1. **入口二选一，禁止混用**（最常见 ExitCode:1 原因）：
-   - **模式 A（默认，模型/选股）**：只写 `get_strategy_config()` / `STRATEGY_CONFIG`，**不要**写 `main()` 或 `if __name__ == '__main__'`。
-   - **模式 B（传统指标脚本）**：只写 `main()` + `__main__` 守卫，**不要**写 `get_strategy_config`。
-2. 模式 A 的 `signal` 用 `"<PRED>"`；**禁止** `/data/pred/pred.csv` 等手写预测路径（平台无此目录，预测为模型目录下 `pred.pkl`）。
-3. 自定义策略类参数必须在 `__init__` 中 `pop` 后再调用 `super().__init__(**kwargs)`
-4. `reset` 方法必须兼容可变参数：`def reset(self, *args, **kwargs)`
-5. 禁用：os.system / subprocess / requests / socket 等危险能力；脚本内可用 `os.environ` 读平台注入变量
+### 策略开发规范（新引擎默认 Pandas + 统一运行时）：
+1. **首选统一 Pandas 引擎协议**（AI-IDE 与回测中心已统一复用 `container_runner.py`，默认 `QUANTDB_READ_BACKEND=parquet`，非 TopK 自定义策略缺数据自动跳过）：
+   - `pandas_signal`：`def generate(ctx, data)` 返回含 `symbol`/`target_weight` 的 DataFrame；
+   - `pandas_event`：`def setup(ctx)` + `def on_bar(ctx, bar)` 或 `def on_universe(ctx, date, snapshot)`。
+   - **模型分 `<PRED>` 自动透传**：`on_universe(ctx, date, snapshot)` 会严格按 `signal_date == today`（T-1 出分、T 日执行）自动收到 `snapshot["score"]`（兼容 `pred.parquet`/`pred.pkl`，`pit_verified=False`）。
+   - **四端参数自动过滤**：`setup(ctx)` 里的回测专属（`start`/`end`/`cash`/`benchmark`/`commission`/`slippage`/`deal_price`/`engine`）与模拟盘专属（`rebalance_time`/`live_quote`）参数按 `ctx.mode` 自动过滤并记录到 `ctx.ignored_params`。
+   - **状态与性能**：跨日状态一律用纯 JSON 存入 `ctx.state`（<=512KiB）；模拟盘 `history(n)` 上限 `n<=160`；全市场 `all_a` 约 5,589 只（建议排除 `.BJ`，且 1 年约 130 万行、受 `QDB_MAX_ESTIMATED_ROWS=2,000,000` 约束）；`on_universe` 应先用 `snapshot["score"]` 计算门槛并裁剪候选集再拉 `history(160)`。
+2. 仅当用户明确要求旧版 Qlib 配置时，才使用 `get_strategy_config()` 或 `STRATEGY_CONFIG`（`class` + `module_path` 字符串，由平台加载）。
+3. 用户策略脚本必须通过 AST 安全检查，仅允许导入下列顶层模块；禁止相对导入、`from ... import *`、直接导入 `backend`/`qm.qdb`，以及访问任何 `_` 开头的私有属性（含 `self._x`）：
+""" + ", ".join(sorted(ALLOWED_MODULES)) + """
+4. 禁止调用下列函数：
+""" + ", ".join(sorted(BANNED_CALLS)) + """
+   尤其不要调用 `getattr()`；固定属性用 `obj.name`，字典取值用 `data.get("name", default)`，并保持原有缺省值语义。
+5. 禁止访问 AST 安全检查限制的双下划线属性；不要通过动态访问或别名绕过检查。
 """
         platform_data = """
 ### 平台数据资产口径（涉及数据查询/取数/排查数据问题时遵守）：
@@ -180,9 +190,8 @@ def get_strategy_config():
             "3. 当用户提出具体的策略开发、代码编写、回测分析等技术需求时，再给出专业建议和可执行代码。\n"
             "4. 先确认用户意图再行动，不要假设用户需要生成策略。\n"
             "5. 代码修改优先输出最小改动，明确标注文件路径。\n"
-            "6. 涉及策略时，优先推荐平台内置模型驱动策略（模式 A：RedisTopkStrategy / RedisRecordingStrategy）；传统指标脚本（模式 B）仅在用户明确要求 MACD/KDJ/RSI 等时使用。\n"
-            "7. **修复报错时**：若堆栈含 `main`/`pred.csv`/`FileNotFoundError`，优先检查是否入口混用或手写了非法 pred 路径。\n"
-            "8. 使用简体中文回答，结论优先，步骤清晰。\n\n"
+            "6. 涉及策略时，优先推荐使用统一 Pandas 引擎协议（pandas_event 的 setup + on_universe 可直接接收 <PRED> 模型分 snapshot['score']，四端通用）或平台内置 TopK 策略，传统指标策略仅在用户明确要求时使用。\n"
+            "7. 使用简体中文回答，结论优先，步骤清晰。\n\n"
             "## 重要提醒\n"
             "- 用户说'你好'、'在吗'、'你是谁'等问候语时，只需简单问候回应\n"
             "- 只有当用户明确说'帮我写一个...策略'、'修改代码'、'回测'等技术指令时，才使用下面的技术规范\n"

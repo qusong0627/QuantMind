@@ -1208,6 +1208,11 @@ async def start_execution(request: Request, item: StartRequest):
             "status": "running",
             "queue": asyncio.Queue(),
             "user_id": user_id,
+            "tenant_id": str(
+                (getattr(request.state, "user", None) or {}).get("tenant_id")
+                or os.getenv("TENANT_ID", "default")
+            ).strip()
+            or "default",
             "file": file_path,
             "runner": runner_path,
             "image": runner_image,
@@ -1321,6 +1326,12 @@ async def stop_execution(request: Request, job_id: str):
     if job_info["user_id"] != user_id:
         raise HTTPException(status_code=403, detail="Forbidden")
 
+    cancel_event = job_info.get("cancel_event")
+    if cancel_event is not None:
+        cancel_event.set()
+        await job_info["queue"].put("[ERROR] Process terminated by user")
+        return {"status": "stopped"}
+
     container = job_info.get("container")
     if container:
         try:
@@ -1377,9 +1388,132 @@ async def run_process(job_id: str, file_path: str):
     job_info = jobs[job_id]
     queue = job_info["queue"]
     user_id = job_info["user_id"]
+    tenant_id = job_info.get("tenant_id") or os.getenv("TENANT_ID", "default")
     runner_path = job_info.get("runner")
     image_ref = _normalize_image_ref(job_info.get("image"))
-    request_meta = job_info.get("request_meta")
+    request_meta = job_info.get("request_meta") or {}
+
+    # 参考企业版实现：Pandas 策略统一复用回测中心 PandasBacktestService -> container_runner，
+    # 共享单一沙箱生命周期、PG/本地结果落盘与模型预测分透传（OSS 版免配额/免租约）。
+    try:
+        from pathlib import Path
+        import threading
+
+        from backend.shared.strategy_runtime.dispatch import (
+            StrategyDispatchError,
+            resolve_strategy_dispatch,
+        )
+
+        strategy_code = Path(file_path).read_text(encoding="utf-8")
+        requested_engine = (
+            os.getenv("AI_IDE_BACKTEST_ENGINE", "auto").strip().lower() or "auto"
+        )
+        try:
+            dispatch = resolve_strategy_dispatch(
+                strategy_code, requested_engine=requested_engine
+            )
+        except StrategyDispatchError as exc:
+            logger.info("AI-IDE strategy dispatch skipped: %s", exc)
+            dispatch = None
+
+        if dispatch is not None and dispatch.engine == "pandas":
+            from backend.services.engine.qlib_app.schemas.backtest import (
+                QlibBacktestRequest,
+            )
+            from backend.services.engine.qlib_app.services.pandas_backtest_service import (
+                PandasBacktestService,
+            )
+
+            cancel_event = threading.Event()
+            job_info["cancel_event"] = cancel_event
+            await queue.put(
+                f"[SYSTEM] 检测到 Pandas 协议 ({dispatch.protocol})，"
+                "复用回测中心统一沙箱执行（免配额模式，结果将同步写入回测历史）"
+            )
+            req_kwargs: dict[str, Any] = {
+                "strategy_type": "CustomStrategy",
+                "strategy_content": strategy_code,
+                "engine": "pandas",
+                "user_id": user_id,
+                "tenant_id": tenant_id,
+                "model_id": request_meta.get("model_id") or None,
+                "strategy_id": request_meta.get("strategy_id") or None,
+            }
+            if request_meta.get("benchmark"):
+                req_kwargs["benchmark"] = request_meta["benchmark"]
+            vec_env = os.getenv("AI_IDE_BACKTEST_VECTORIZED", "").strip().lower()
+            if vec_env in {"1", "true", "yes", "on"}:
+                req_kwargs["use_vectorized"] = True
+            elif vec_env in {"0", "false", "no", "off"}:
+                req_kwargs["use_vectorized"] = False
+            bt_req = QlibBacktestRequest(**req_kwargs)
+            bt_result = await PandasBacktestService(offline=False).run_backtest(
+                bt_req,
+                require_lease=False,
+                execution_task_id=job_id,
+                cancel_event=cancel_event,
+            )
+            if cancel_event.is_set():
+                job_info["status"] = "stopped"
+                await queue.put("[ERROR] Process terminated by user")
+            elif bt_result.status == "completed":
+                job_info["status"] = "completed"
+                sig_meta = (bt_result.config or {}).get("signal_meta")
+                if isinstance(sig_meta, dict):
+                    await queue.put(
+                        "[SYSTEM] 信号来源: "
+                        f"{sig_meta.get('source')} | "
+                        f"date_count={sig_meta.get('date_count')} | "
+                        f"rows={sig_meta.get('rows_in_range')} | "
+                        f"pit_verified={sig_meta.get('pit_verified')}"
+                    )
+                await queue.put(
+                    f"[SYSTEM] 回测已归档: backtest_id={bt_result.backtest_id}"
+                )
+                await queue.put(
+                    f"[RESULT] 回测完成 (耗时: {float(bt_result.execution_time or 0.0):.2f}s)"
+                )
+                await queue.put(
+                    f"[RESULT] annual_return: {float(bt_result.annual_return or 0.0):.4f}"
+                )
+                await queue.put(
+                    f"[RESULT] sharpe_ratio: {float(bt_result.sharpe_ratio or 0.0):.4f}"
+                )
+                await queue.put(
+                    f"[RESULT] max_drawdown: {float(bt_result.max_drawdown or 0.0):.4f}"
+                )
+                if bt_result.total_return is not None:
+                    await queue.put(
+                        f"[RESULT] total_return: {float(bt_result.total_return or 0.0):.4f}"
+                    )
+                if bt_result.win_rate is not None:
+                    await queue.put(
+                        f"[RESULT] win_rate: {float(bt_result.win_rate or 0.0):.4f}"
+                    )
+                if bt_result.total_trades is not None:
+                    await queue.put(
+                        f"[RESULT] total_trades: {int(bt_result.total_trades or 0)}"
+                    )
+                await queue.put("[RESULT] 回测成功")
+            else:
+                job_info["status"] = "failed"
+                await queue.put(f"[ERROR] 回测未完成: status={bt_result.status}")
+                if bt_result.error_message:
+                    await queue.put(f"[ERROR] {bt_result.error_message}")
+                await queue.put("[ERROR] 进程异常退出 (ExitCode: 2)")
+            await queue.put("[EOF]")
+            await _cleanup_job_artifacts(job_info)
+            job_info.pop("runner", None)
+            job_info.pop("cancel_event", None)
+            return
+    except Exception as exc:
+        logger.error("Pandas unified sandbox execution failed: %s", exc, exc_info=True)
+        await queue.put(f"[ERROR] Pandas 统一沙箱执行失败: {exc}")
+        await queue.put("[EOF]")
+        await _cleanup_job_artifacts(job_info)
+        job_info.pop("runner", None)
+        job_info.pop("cancel_event", None)
+        return
 
     try:
         client = docker.from_env()
