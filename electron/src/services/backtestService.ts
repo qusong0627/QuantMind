@@ -46,6 +46,7 @@ export interface BacktestConfig {
   expected_data_digest?: string;
   template_params?: Record<string, any>;
   min_commission?: number;
+  stamp_duty?: number;
   transfer_fee?: number;
   min_transfer_fee?: number;
   transfer_fee_all_markets?: boolean;
@@ -801,7 +802,7 @@ class BacktestService {
       end_date: config.end_date,
       initial_capital: config.initial_capital,
       benchmark: config.benchmark_symbol || '000300.SH',
-      universe: this.buildUniverse(config.symbol),
+      universe: config.quantdb_topk ? 'all' : this.buildUniverse(config.symbol),
       // 基础费率，后端会据此计算详细费用
       commission: config.commission ?? 0.00025,
       user_id: this.normalizeUserId(config.user_id),
@@ -832,6 +833,7 @@ class BacktestService {
     }
     for (const key of [
       'min_commission',
+      'stamp_duty',
       'transfer_fee',
       'min_transfer_fee',
       'transfer_fee_all_markets',

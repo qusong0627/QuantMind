@@ -42,9 +42,10 @@ export async function listStockPoolOptions(params?: {
   return items;
 }
 
-export async function getStockPoolMembers(poolId: string): Promise<string[]> {
+export async function getStockPoolMembers(poolId: string, limit?: number): Promise<string[]> {
   const token = authService.getAccessToken();
   const resp = await axios.get(`${baseURL()}/stock-pools/${encodeURIComponent(poolId)}/members`, {
+    params: limit === undefined ? undefined : { limit },
     headers: token ? { Authorization: `Bearer ${token}` } : {},
     timeout: 30000,
   });

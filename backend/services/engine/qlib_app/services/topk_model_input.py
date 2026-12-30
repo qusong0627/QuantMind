@@ -247,6 +247,21 @@ async def admit_topk_prediction(
         user_id=request.user_id,
         model_id=spec.model_id,
     )
+    if model is None and spec.prediction_source == "offline":
+        resolved = await model_registry_service.resolve_effective_model(
+            tenant_id=request.tenant_id,
+            user_id=request.user_id,
+            model_id=spec.model_id,
+        )
+        if (
+            resolved.model_source == "explicit_system_model"
+            and resolved.effective_model_id == spec.model_id
+        ):
+            model = {
+                "storage_path": resolved.storage_path,
+                "status": resolved.status,
+                "metadata_json": {"system_default": True},
+            }
     if not model or model.get("status") not in {"ready", "active"}:
         raise ValueError("模型不可用或不属于当前用户")
     days = await asyncio.to_thread(

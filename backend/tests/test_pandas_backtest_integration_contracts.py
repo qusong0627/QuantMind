@@ -99,3 +99,81 @@ async def test_qlib_preflight_resolves_owned_pool_file(monkeypatch, tmp_path):
     with pytest.raises(HTTPException) as caught:
         await _preflight_qlib_pool(request)
     assert "another user or tenant" in caught.value.detail["message"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model_source", ["explicit_system_model", "user_default"])
+async def test_only_exact_system_model_can_supply_public_offline_scores(
+    monkeypatch, tmp_path, model_source
+):
+    from datetime import date
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from backend.services.engine.qlib_app.api.backtest import _preflight_backtest_engine
+    from backend.services.engine.qlib_app.schemas.backtest import QlibBacktestRequest
+    from backend.services.engine.qlib_app.services import topk_model_input
+
+    root = tmp_path / "production"
+    model_dir = root / "test"
+    model_dir.mkdir(parents=True)
+    monkeypatch.setenv("MODELS_PRODUCTION", str(root))
+    days = [date(2026, 8, day) for day in (3, 4, 5)]
+    symbols = ["000001.SZ", "000002.SZ", "000333.SZ", "600036.SH", "600519.SH"]
+    pd.DataFrame(
+        [
+            {"trade_date": pd.Timestamp(day), "symbol": symbol, "pred": float(rank)}
+            for day in days[:-1]
+            for rank, symbol in enumerate(symbols)
+        ]
+    ).to_parquet(model_dir / "pred.parquet", index=False)
+    registry = topk_model_input.model_registry_service
+    monkeypatch.setattr(registry, "get_model", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        registry,
+        "resolve_effective_model",
+        AsyncMock(
+            return_value=SimpleNamespace(
+                effective_model_id="sys-test",
+                model_source=model_source,
+                storage_path=str(model_dir),
+                status="active",
+            )
+        ),
+    )
+    monkeypatch.setattr(topk_model_input.QDB, "trading_days", lambda *_: days)
+    monkeypatch.setenv("PANDAS_BACKTEST_ENABLED", "true")
+    monkeypatch.setenv("PANDAS_BACKTEST_AUTO_ROUTE", "true")
+    request = QlibBacktestRequest(
+        engine="auto",
+        strategy_type="TopkDropout",
+        strategy_params={"topk": 5, "n_drop": 1},
+        start_date="2026-08-03",
+        end_date="2026-08-05",
+        deal_price="open",
+        initial_capital=1_000_000,
+        commission=0.00025,
+        min_commission=5,
+        stamp_duty=0.0005,
+        transfer_fee=0.00001,
+        min_transfer_fee=0,
+        transfer_fee_all_markets=True,
+        impact_cost_coefficient=0,
+        execution_slippage_bps=0,
+        quantdb_topk={
+            "symbols": symbols,
+            "model_id": "sys-test",
+            "prediction_source": "offline",
+        },
+    )
+    _preflight_backtest_engine(request)
+    assert request.engine == "pandas"
+    if model_source == "user_default":
+        with pytest.raises(ValueError, match="模型不可用"):
+            await topk_model_input.admit_topk_prediction(request)
+        return
+
+    await topk_model_input.admit_topk_prediction(request)
+    scores = topk_model_input.read_topk_prediction(request)
+    assert scores.digest == request.quantdb_topk.expected_signal_digest
+    assert set(scores.scores[days[0]]) == set(symbols)

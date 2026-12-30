@@ -35,7 +35,7 @@ const modules: Module[] = [
     name: '快速回测',
     icon: Zap,
     color: 'text-indigo-400',
-    description: '快速运行单次 Qlib 回测'
+    description: '快速运行单次回测'
   },
   {
     id: 'expert-mode',
