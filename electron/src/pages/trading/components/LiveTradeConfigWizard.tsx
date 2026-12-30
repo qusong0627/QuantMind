@@ -104,7 +104,6 @@ const LiveTradeConfigWizard: React.FC<Props> = ({
   const issues = useMemo(() => validateLiveTradeConfig(liveTradeConfig), [liveTradeConfig]);
   const tips = strategyDefaults?.live_config_tips || [];
   const modeLabel = mode === 'SIMULATION' ? '模拟盘' : (mode === 'SHADOW' ? '影子模式' : '实盘');
-  const orderTypeLabel = liveTradeConfig.order_type === 'LIMIT' ? '限价' : '市价';
 
   const summaryRows = useMemo(
     () => [
@@ -124,17 +123,6 @@ const LiveTradeConfigWizard: React.FC<Props> = ({
           : `${liveTradeConfig.buy_time}`,
       },
       {
-        label: '执行方式',
-        value:
-          liveTradeConfig.order_type === 'LIMIT'
-            ? `${orderTypeLabel}，偏离 ${((liveTradeConfig.max_price_deviation || 0) * 100).toFixed(1)}%`
-            : orderTypeLabel,
-      },
-      {
-        label: '风控',
-        value: `大跌拦截 ${((executionConfig.max_buy_drop || 0) * 100).toFixed(1)}%，止损 ${((executionConfig.stop_loss || 0) * 100).toFixed(1)}%`,
-      },
-      {
         label: '股票池',
         value: liveTradeConfig.pool_name?.trim()
           || (liveTradeConfig.pool_id?.trim()
@@ -142,7 +130,7 @@ const LiveTradeConfigWizard: React.FC<Props> = ({
             : '全市场（不限定）'),
       },
     ],
-    [strategyId, strategyName, modeLabel, orderTypeLabel, liveTradeConfig, executionConfig],
+    [strategyId, strategyName, modeLabel, liveTradeConfig],
   );
 
   const handleNext = async () => {

@@ -97,8 +97,11 @@ class RiskTriggerScanner:
                     iter_active_strategy_payloads,
                 )
 
+                # Still scan REAL active strategies for implicit stop_loss;
+                # SIMULATION is managed solely by the dedicated risk control module.
                 implicit_any = any(
-                    (row.get("payload") or {}).get("execution_config", {}).get("stop_loss")
+                    str(row.get("mode") or "").upper() == "REAL"
+                    and (row.get("payload") or {}).get("execution_config", {}).get("stop_loss")
                     for row in iter_active_strategy_payloads(self.redis)
                 )
                 if not implicit_any:
@@ -127,9 +130,9 @@ class RiskTriggerScanner:
                 positions = account.get("positions") or {}
                 if not isinstance(positions, dict) or not positions:
                     continue
-                implicit = load_implicit_stop_loss(self.redis, tenant_id, raw_user)
+                # 模拟盘风控统一由独立风控模块 rules 接管，不再读取 execution_config.stop_loss
                 quotes = fetch_quotes_from_redis(
-                    self.redis, collect_needed_symbols(positions, rules + ([implicit] if implicit else []))
+                    self.redis, collect_needed_symbols(positions, rules)
                 )
                 candidates = evaluate_user_account(
                     positions=positions,
@@ -138,7 +141,7 @@ class RiskTriggerScanner:
                     user_id=user_id,
                     market=market,
                     account_mode="SIMULATION",
-                    implicit_rule=implicit,
+                    implicit_rule=None,
                 )
                 if not candidates:
                     continue

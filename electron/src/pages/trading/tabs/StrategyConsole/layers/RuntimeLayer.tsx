@@ -70,15 +70,11 @@ const RuntimeLayer: React.FC<RuntimeLayerProps> = ({
 }) => {
     const meta = RUN_STATE_META[runState];
     const live = status?.live_trade_config;
-    const exec = status?.execution_config;
 
     const scheduleText = live?.schedule_type === 'weekly'
         ? (live.trade_weekdays && live.trade_weekdays.length > 0 ? `每周 ${live.trade_weekdays.join(' / ')}` : '每周执行')
         : (live?.rebalance_days ? `每 ${live.rebalance_days} 个交易日` : '-');
     const timeText = live?.sell_time && live?.buy_time ? `${live.sell_time} / ${live.buy_time}` : '-';
-    const orderText = live?.order_type
-        ? `${live.order_type === 'MARKET' ? '市价' : '限价'}${typeof live.max_price_deviation === 'number' ? ` / 偏离 ${(live.max_price_deviation * 100).toFixed(1)}%` : ''}`
-        : '-';
     const strategyName = status?.strategy?.name || status?.strategy?.id
         || (status?.latest_hosted_task as unknown as Record<string, unknown> | null)?.strategy_name as string
         || '-';
@@ -195,19 +191,7 @@ const RuntimeLayer: React.FC<RuntimeLayerProps> = ({
                                 <div className="grid grid-cols-2 gap-2">
                                     <ParamCell label="调仓周期" value={scheduleText} title={scheduleText} />
                                     <ParamCell label="买卖时点" value={timeText} />
-                                    <ParamCell label="委托方式" value={orderText} title={orderText} />
-                                    <ParamCell
-                                        label="单轮最大委托"
-                                        value={typeof live?.max_orders_per_cycle === 'number' ? `${live.max_orders_per_cycle} 单/轮` : '-'}
-                                    />
                                 </div>
-                                {exec && (
-                                    <div className="mt-2 rounded-xl border border-indigo-100 bg-indigo-50/30 px-2.5 py-2 text-[11px] font-bold text-indigo-700">
-                                        大跌拦截 {typeof exec.max_buy_drop === 'number' ? `${(exec.max_buy_drop * 100).toFixed(1)}%` : 'N/A'}
-                                        <span className="mx-2 text-indigo-200">|</span>
-                                        止损 {typeof exec.stop_loss === 'number' ? `${(exec.stop_loss * 100).toFixed(1)}%` : 'N/A'}
-                                    </div>
-                                )}
                             </div>
                         )}
                         <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white p-4 flex flex-col">

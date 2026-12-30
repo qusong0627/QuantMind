@@ -203,14 +203,6 @@ class SimulationScheduler:
         """从运行时 active_strategy 配置取全局股票池引用。"""
         return str(self._live_trade_config(account).get("pool_id") or "").strip() or None
 
-    def _resolve_max_orders(self, account: ActiveSimulationAccount) -> int | None:
-        """从运行时 active_strategy 配置取单轮订单上限。"""
-        try:
-            value = int(self._live_trade_config(account).get("max_orders_per_cycle") or 0)
-        except (TypeError, ValueError):
-            return None
-        return value if value > 0 else None
-
     async def _run_single_account(self, account: ActiveSimulationAccount) -> bool:
         """执行单个账户的调仓"""
         try:
@@ -219,7 +211,6 @@ class SimulationScheduler:
                 user_id=account.user_id,
                 strategy_id=account.strategy_id,
                 pool_id=self._resolve_pool_ref(account),
-                max_orders=self._resolve_max_orders(account),
             )
             return report.error is None
         except Exception as e:

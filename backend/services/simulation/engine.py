@@ -484,21 +484,6 @@ class SimulationEngine:
                 orders = self._apply_risk_buy_locks(
                     orders, tenant=tenant, user_id=uid, trade_date=datetime.now().date()
                 )
-                orders = self._apply_max_buy_drop_gate(
-                    orders, live_ticks=live_ticks, tenant=tenant, user_id=uid
-                )
-                strategy_topk = int(getattr(strategy_config, "topk", 0) or 0)
-                effective_max_orders = self._resolve_max_orders(
-                    max_orders,
-                    topk=strategy_topk,
-                    is_build=not position_symbols,
-                    # 持仓少于 topk：本轮是补仓轮（止损/风控清掉的仓位），
-                    # 单轮上限必须跟着缺口放开，否则每次只能补 20 只。
-                    is_refill=0 < len(position_symbols) < strategy_topk,
-                    held_count=len(position_symbols),
-                )
-                if effective_max_orders > 0:
-                    orders = self._truncate_orders(orders, effective_max_orders)
                 report.order_count = len(orders)
 
                 # 闸门风控（管理后台 risk_rules）：规则只加载一次，逐单评估。

@@ -368,7 +368,6 @@ async def run_simulation_cycle_for_active(
             params_override=params_override or None,
             pool_id=cfg.get("pool_id"),
             signal_run_id=signal_run_id,
-            max_orders=int(cfg.get("max_orders_per_cycle") or 0) or None,
         )
     except Exception as exc:  # noqa: BLE001
         await _sync_hosted_sim_task(

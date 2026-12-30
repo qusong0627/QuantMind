@@ -115,28 +115,5 @@ export function validateLiveTradeConfig(config: LiveTradeConfig): ValidationIssu
     }
   }
 
-  if (
-    config.order_type === 'LIMIT' &&
-    (config.max_price_deviation == null ||
-      config.max_price_deviation < 0 ||
-      config.max_price_deviation > 0.05)
-  ) {
-    issues.push({
-      field: 'max_price_deviation',
-      message: '限价单的价格偏离容忍必须在 0% 到 5% 之间',
-    });
-  }
-
-  if (
-    !config.max_orders_per_cycle ||
-    config.max_orders_per_cycle < 1 ||
-    config.max_orders_per_cycle > 100
-  ) {
-    issues.push({
-      field: 'max_orders_per_cycle',
-      message: '单轮最大委托数必须在 1 到 100 之间',
-    });
-  }
-
   return issues;
 }
