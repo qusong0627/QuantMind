@@ -117,6 +117,8 @@ def _build_runner_environment(
         "QLIB_BACKTEST_RESULT_DIR": (
             os.getenv("QLIB_BACKTEST_RESULT_DIR") or "/data/backtest_results"
         ),
+        "QUANTDB_READ_BACKEND": os.getenv("QUANTDB_READ_BACKEND", "parquet"),
+        "AI_IDE_BACKTEST_LEASED": "true",
         "AI_IDE_ALLOW_FEATURE_SIGNAL_FALLBACK": os.getenv(
             "AI_IDE_ALLOW_FEATURE_SIGNAL_FALLBACK", "false"
         ),
@@ -177,6 +179,8 @@ def _build_runner_environment(
         "PANDAS_BACKTEST_AUTO_ROUTE",
         "PANDAS_BACKTEST_VECTORIZED_ENABLED",
         "PANDAS_MODEL_TOPK_PILOT_ENABLED",
+        "AI_IDE_BACKTEST_ENGINE",
+        "AI_IDE_BACKTEST_MODEL_PRED_FILE",
         "AI_IDE_BACKTEST_DEAL_PRICE",
         "AI_IDE_BACKTEST_SIGNAL_LAG_DAYS",
         "AI_IDE_BACKTEST_START_DATE",
@@ -300,7 +304,25 @@ def _analyze_execution_entrypoint(code: str) -> dict[str, Any]:
 
         info["has_top_level_exec"] = True
 
-    # 更新 runnable 判断：模块型策略也视为可运行
+    # Pandas SDK 协议识别（与回测中心 / 模拟盘同源）
+    protocol_kind = None
+    has_pandas_entry = False
+    try:
+        from backend.shared.strategy_runtime.protocol import classify_strategy_protocol
+
+        inspection = classify_strategy_protocol(code)
+        protocol_kind = inspection.kind
+        has_pandas_entry = inspection.kind in {
+            "pandas_signal",
+            "pandas_event",
+            "sandbox_sdk",
+        }
+    except Exception:  # noqa: BLE001
+        pass
+    info["protocol"] = protocol_kind
+    info["has_pandas_entry"] = has_pandas_entry
+
+    # 更新 runnable 判断：Pandas SDK 与模块型策略均视为可运行
     info["runnable"] = bool(
         info["has_main_guard"]
         or info["has_top_level_exec"]
@@ -309,6 +331,7 @@ def _analyze_execution_entrypoint(code: str) -> dict[str, Any]:
         or info["has_strategy_config"]
         or info["has_get_strategy_config"]
         or info["has_get_strategy_instance"]
+        or has_pandas_entry
     )
     return info
 
@@ -905,9 +928,153 @@ def _run_module_backtest(module):
     return 0
 
 
+def _resolve_model_pred_file(tenant_id, user_id, model_id):
+    explicit = os.getenv("AI_IDE_BACKTEST_MODEL_PRED_FILE", "").strip()
+    if explicit and os.path.isfile(explicit):
+        return explicit
+    if not model_id:
+        return None
+    candidates = [
+        os.path.join("/app/models/users", tenant_id, user_id, model_id),
+        os.path.join("/data/models/users", tenant_id, user_id, model_id),
+    ]
+    for base in candidates:
+        for fname in ("pred.parquet", "pred.pkl"):
+            path = os.path.join(base, fname)
+            if os.path.isfile(path):
+                return path
+    return None
+
+
+def _run_pandas_backtest(source, dispatch):
+    """优先使用统一 Pandas 引擎执行（与回测中心 / 模拟盘共享 MatchConfig 口径）。"""
+    import asyncio
+
+    from backend.services.engine.qlib_app.schemas.backtest import QlibBacktestRequest
+    from backend.services.engine.qlib_app.services.pandas_backtest_service import (
+        PandasBacktestService,
+    )
+
+    user_id = _require_ai_ide_user_id()
+    tenant_id = os.getenv("TENANT_ID", "default").strip() or "default"
+    model_id = os.getenv("AI_IDE_BACKTEST_MODEL_ID", "").strip() or None
+    strategy_id = os.getenv("AI_IDE_BACKTEST_STRATEGY_ID", "").strip() or None
+
+    req_kwargs = {
+        "strategy_type": "CustomStrategy",
+        "strategy_content": source,
+        "engine": "pandas",
+        "user_id": user_id,
+        "tenant_id": tenant_id,
+        "model_id": model_id,
+        "strategy_id": strategy_id,
+    }
+    # 仅透传显式设置的环境变量，未设置字段交由 apply_pandas_request_defaults
+    # 自动补齐 MatchConfig 默认口径（close / 0.0003 / 5bps / 100万）及源码日期。
+    env_str_map = {
+        "start_date": "AI_IDE_BACKTEST_START_DATE",
+        "end_date": "AI_IDE_BACKTEST_END_DATE",
+        "universe": "AI_IDE_BACKTEST_UNIVERSE",
+        "benchmark": "AI_IDE_BACKTEST_BENCHMARK",
+        "deal_price": "AI_IDE_BACKTEST_DEAL_PRICE",
+    }
+    for field_name, env_name in env_str_map.items():
+        val = os.getenv(env_name, "").strip()
+        if val:
+            req_kwargs[field_name] = val
+    env_float_map = {
+        "initial_capital": "AI_IDE_BACKTEST_INITIAL_CAPITAL",
+        "commission": "AI_IDE_BACKTEST_COMMISSION",
+        "min_commission": "AI_IDE_BACKTEST_MIN_COMMISSION",
+        "stamp_duty": "AI_IDE_BACKTEST_STAMP_DUTY",
+        "transfer_fee": "AI_IDE_BACKTEST_TRANSFER_FEE",
+        "min_transfer_fee": "AI_IDE_BACKTEST_MIN_TRANSFER_FEE",
+        "impact_cost_coefficient": "AI_IDE_BACKTEST_IMPACT_COST_COEFFICIENT",
+        "risk_free_rate": "AI_IDE_BACKTEST_RISK_FREE_RATE",
+    }
+    for field_name, env_name in env_float_map.items():
+        val = os.getenv(env_name, "").strip()
+        if val:
+            req_kwargs[field_name] = float(val)
+    lag_raw = os.getenv("AI_IDE_BACKTEST_SIGNAL_LAG_DAYS", "").strip()
+    if lag_raw:
+        req_kwargs["signal_lag_days"] = int(lag_raw)
+    vec_raw = os.getenv("AI_IDE_BACKTEST_VECTORIZED", "").strip().lower()
+    if vec_raw in {"1", "true", "yes", "on"}:
+        req_kwargs["use_vectorized"] = True
+    elif vec_raw in {"0", "false", "no", "off"}:
+        req_kwargs["use_vectorized"] = False
+
+    request = QlibBacktestRequest(**req_kwargs)
+    if request.uses_event_predictions():
+        pred_file = _resolve_model_pred_file(tenant_id, user_id, model_id)
+        if not pred_file:
+            print(
+                f"[ERROR] Pandas 事件策略关联模型 {model_id}，但未找到 mounted pred.parquet/pred.pkl"
+            )
+            return 2
+        request._trusted_model_prediction_file = pred_file
+        print(f"[SYSTEM] 已挂载模型预测文件: {pred_file}")
+
+    print(
+        f"[SYSTEM] 优先使用 Pandas 统一引擎执行: protocol={dispatch.protocol}, "
+        f"model_id={model_id or '<none>'}"
+    )
+    try:
+        result = asyncio.run(PandasBacktestService(offline=True).run_backtest(request))
+    except Exception as e:
+        print(f"\n[ERROR] Pandas 回测执行失败: {e}")
+        traceback.print_exc()
+        return 2
+
+    if getattr(result, "status", "") != "completed":
+        print(f"\n[ERROR] 回测未完成: status={getattr(result, 'status', '<unknown>')}")
+        if getattr(result, "error_message", None):
+            print(f"[ERROR] {result.error_message}")
+        return 2
+
+    print(
+        f"[SYSTEM] Pandas 回测口径: engine=pandas, price_basis=unadjusted, "
+        f"deal_price={getattr(result, 'deal_price', None)}, "
+        f"signal_lag_days={getattr(result, 'signal_lag_days', None)}"
+    )
+    print(f"\n{'='*60}")
+    print(f"[RESULT] 回测完成 (耗时: {float(getattr(result, 'execution_time', 0.0) or 0.0):.2f}s)")
+    print(f"{'='*60}")
+    print(f"[RESULT] annual_return: {float(getattr(result, 'annual_return', 0.0) or 0.0):.4f}")
+    print(f"[RESULT] sharpe_ratio: {float(getattr(result, 'sharpe_ratio', 0.0) or 0.0):.4f}")
+    print(f"[RESULT] max_drawdown: {float(getattr(result, 'max_drawdown', 0.0) or 0.0):.4f}")
+    if getattr(result, "total_return", None) is not None:
+        print(f"[RESULT] total_return: {float(result.total_return or 0.0):.4f}")
+    if getattr(result, "win_rate", None) is not None:
+        print(f"[RESULT] win_rate: {float(result.win_rate or 0.0):.4f}")
+    if getattr(result, "total_trades", None) is not None:
+        print(f"[RESULT] total_trades: {int(result.total_trades or 0)}")
+    print("\n[RESULT] 回测成功")
+    return 0
+
+
 def main():
     source = pathlib.Path(STRATEGY_PATH).read_text(encoding="utf-8")
     info = _analyze(source)
+
+    # 优先走 Pandas 统一引擎（pandas_signal / pandas_event / sandbox_sdk）
+    requested_engine = os.getenv("AI_IDE_BACKTEST_ENGINE", "auto").strip().lower() or "auto"
+    try:
+        from backend.shared.strategy_runtime.dispatch import (
+            StrategyDispatchError,
+            resolve_strategy_dispatch,
+        )
+
+        dispatch = resolve_strategy_dispatch(source, requested_engine=requested_engine)
+    except StrategyDispatchError as exc:
+        print(f"[WARNING] 策略引擎分流跳过: {exc}")
+        dispatch = None
+    except Exception:  # noqa: BLE001
+        dispatch = None
+
+    if dispatch is not None and dispatch.engine == "pandas":
+        return _run_pandas_backtest(source, dispatch)
 
     has_module = bool(
         info.get("has_strategy_config")
@@ -948,9 +1115,9 @@ def main():
     # 无法执行
     print("[ERROR] 当前策略文件没有可识别的执行入口。")
     print("[ERROR] 支持以下模式:")
-    print("  1. if __name__ == '__main__': 或顶层可执行代码")
-    print("  2. main() 或 run() 函数")
-    print("  3. get_strategy_config() 或 STRATEGY_CONFIG (模块型策略)")
+    print("  1. Pandas SDK 策略: generate(ctx, data) 或 setup(ctx) + on_bar/on_universe")
+    print("  2. get_strategy_config() 或 STRATEGY_CONFIG (Qlib 模块型策略)")
+    print("  3. if __name__ == '__main__': 或 main() / run() 脚本入口")
     return 2
 
 

@@ -170,6 +170,7 @@ def prepare_session(
         raise ValueError(f"策略代码未通过安全检查: {exc}") from exc
 
     ctx = Context()
+    ctx._set_runtime_mode("replay")
     user_globals = _build_user_globals()
     try:
         compiled = compile(strategy_code, f"<replay:{sid}>", "exec")
@@ -184,6 +185,12 @@ def prepare_session(
         setup_fn(ctx)
     except Exception as exc:
         raise ValueError(f"setup(ctx) 执行失败: {exc}") from exc
+    if ctx.ignored_params:
+        logger.info(
+            "replay code mode auto-ignored backtest-only params for session %s: %s",
+            sid,
+            sorted(ctx.ignored_params.keys()),
+        )
 
     # 回放窗口/资金以会话为准（与 loop 跑全程不同，这里逐日驱动）。
     object.__setattr__(ctx, "start", start.isoformat())
