@@ -416,6 +416,7 @@ services:
       redis:
         condition: service_healthy
     environment:
+      - SERVICE_MODE=celery-worker
       # 应用配置
       - APP_EDITION=oss
       - APP_ENV=production
