@@ -438,17 +438,18 @@ class QuantDBDataHub:
         existing = [d for d in dates if (base / f"dt={d}").is_dir()]
         if not existing:
             return pd.DataFrame()
-        paths = ", ".join(
-            f"'{str(base / f'dt={d}' / '*.parquet').replace(chr(92), '/')}'"
+        paths = [
+            (base / f"dt={d}" / "*.parquet").as_posix()
             for d in existing
-        )
-        sql = f"SELECT {cols}, dt FROM read_parquet([{paths}], hive_partitioning=true, union_by_name=true)"
+        ]
+        sql = f"SELECT {cols}, dt FROM read_parquet(?, hive_partitioning=true, union_by_name=true)"
         if where_sql:
             sql += f" WHERE {where_sql}"
         if order_by:
             sql += f" ORDER BY {order_by}"
         try:
-            return self._exact_conn().execute(sql, bind or []).fetchdf()
+            params = [paths, *(bind or [])]
+            return self._exact_conn().execute(sql, params).fetchdf()
         except Exception as exc:
             logger.warning("精确分区查询失败 %s: %s", rel_path, exc)
             return pd.DataFrame()
@@ -485,10 +486,10 @@ class QuantDBDataHub:
         existing = [d for d in dates if (base / f"dt={d}").is_dir()]
         if not existing:
             return pd.DataFrame()
-        paths = ", ".join(
-            f"'{str(base / f'dt={d}' / '*.parquet').replace(chr(92), '/')}'"
+        paths = [
+            (base / f"dt={d}" / "*.parquet").as_posix()
             for d in existing
-        )
+        ]
         placeholders = ", ".join("?" for _ in symbols)
         if columns:
             # 内层必须带 dt 供 ROW_NUMBER 排序与外层输出；不做列裁剪时 SELECT * 已含 dt
@@ -500,7 +501,7 @@ class QuantDBDataHub:
             sql = f"""
                 SELECT {outer_sel} FROM (
                     SELECT {inner_sel}
-                    FROM read_parquet([{paths}], hive_partitioning=true)
+                    FROM read_parquet(?, hive_partitioning=true)
                     WHERE symbol IN ({placeholders})
                 ) WHERE rn = 1
             """
@@ -508,12 +509,12 @@ class QuantDBDataHub:
             sql = f"""
                 SELECT * EXCLUDE (rn) FROM (
                     SELECT *, ROW_NUMBER() OVER (PARTITION BY symbol ORDER BY dt DESC) AS rn
-                    FROM read_parquet([{paths}], hive_partitioning=true)
+                    FROM read_parquet(?, hive_partitioning=true)
                     WHERE symbol IN ({placeholders})
                 ) WHERE rn = 1
             """
         try:
-            return self._exact_conn().execute(sql, list(symbols)).fetchdf()
+            return self._exact_conn().execute(sql, [paths, *symbols]).fetchdf()
         except Exception as exc:
             logger.warning("最新行查询失败 %s: %s", view, exc)
             return pd.DataFrame()
