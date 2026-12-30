@@ -2632,6 +2632,9 @@ async def predict_single_stock(
         from backend.services.engine.inference.script_runner import (
             InferenceScriptRunner,
         )
+        from backend.services.engine.inference.zero_volume_scores import (
+            zero_volume_symbols,
+        )
 
         # 本次同时推理的模型集合：优先用户勾选，主模型必选，最多 6 个。
         exec_model_ids: list[str] = []
@@ -2661,7 +2664,15 @@ async def predict_single_stock(
                     storage_path, requested_date.isoformat(), normalized_symbol
                 )
                 hit_date = requested_date.isoformat()
+                row_source = "pred_parquet"
                 live_signal: dict[str, Any] | None = None
+                if hit is None:
+                    zero_symbols = await asyncio.to_thread(
+                        zero_volume_symbols, Path(storage_path), [hit_date]
+                    )
+                    if normalized_symbol in zero_symbols.get(hit_date, set()):
+                        hit = 0.0
+                        row_source = "zero_volume"
                 if hit is None:
                     # ② 无命中则实时推理（persist=False：解析信号但不写库不发布）
                     execution = await _execute_single_day_inference(
@@ -2700,7 +2711,6 @@ async def predict_single_stock(
                 else:
                     fusion = float(hit)
                     side = "BUY" if fusion > 0.2 else ("SELL" if fusion < -0.2 else "HOLD")
-                    row_source = "pred_parquet"
                 independent_models.append(
                     {
                         "fusion_score": fusion,

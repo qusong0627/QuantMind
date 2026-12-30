@@ -7,9 +7,11 @@
 coverage 缺口判定与个股分数曲线均读 B 套；每日自动推理与一键补全成功后
 须把真实分数合并回 B 套，否则 B 套停在训练日，缺口与曲线永不更新。
 """
+
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from pathlib import Path
 
 
@@ -18,6 +20,7 @@ def merge_signals_into_pred(
     signals_by_date: list[tuple[str, list[dict]]],
     *,
     create_if_missing: bool = False,
+    zero_volume_dates: Iterable[str] = (),
 ) -> int:
     """把 runner 真实推理分数合并进 pred.parquet。
 
@@ -26,6 +29,8 @@ def merge_signals_into_pred(
     - 临时文件 + 原子替换，避免并发读到半写文件
     - 默认不凭单日数据创建残缺历史（create_if_missing=False 时文件
       不存在直接返回 0）
+    - 补齐已有截面内的零成交上市股票，保留已存在的分数。
+      zero_volume_dates 可指定仅补零成交分数的历史日期。
     - 合并的同时刷新「按日物化分片」（pred_daily/dt=YYYYMMDD/data.parquet），
       供投研平台按日直读单日截面，避免重复全文件扫描
 
@@ -36,9 +41,12 @@ def merge_signals_into_pred(
 
     import duckdb
     import pandas as pd
+    from filelock import FileLock
 
-    from backend.shared.stock_utils import StockCodeUtil
     from backend.shared.prediction_normalization import normalize_prediction_frame
+    from backend.shared.stock_utils import StockCodeUtil
+
+    from .zero_volume_scores import zero_volume_symbols
 
     if not parquet_file.is_file() and not create_if_missing:
         return 0
@@ -63,37 +71,77 @@ def merge_signals_into_pred(
                     "split": "test",
                 }
             )
-    if not rows:
+    repair_days = set(zero_volume_dates)
+    if not rows and not repair_days:
         return 0
-    new_df = normalize_prediction_frame(pd.DataFrame(rows))
-    con = duckdb.connect()
-    try:
+    new_df = normalize_prediction_frame(pd.DataFrame(rows)) if rows else None
+    model_dir = parquet_file.parent
+    if model_dir.name == "pred" and not (model_dir / "metadata.json").is_file():
+        model_dir = model_dir.parent
+    score_days = {str(row["trade_date"].date()) for row in rows}
+    zero_symbols = zero_volume_symbols(model_dir, score_days | repair_days)
+
+    with FileLock(f"{parquet_file}.lock"), duckdb.connect() as con:
+        frames = []
         if parquet_file.is_file():
             existing = con.execute(
-                f"SELECT * FROM read_parquet('{str(parquet_file)}')"
+                "SELECT * FROM read_parquet(?)", [str(parquet_file)]
             ).df()
-            existing = normalize_prediction_frame(existing)
-            combined = pd.concat([existing, new_df], ignore_index=True)
-        else:
-            combined = new_df
-        combined = combined.drop_duplicates(subset=["symbol", "trade_date"], keep="last")
+            frames.append(normalize_prediction_frame(existing))
+        if new_df is not None:
+            frames.append(new_df)
+        if not frames:
+            return 0
+
+        combined = (
+            pd.concat(frames, ignore_index=True) if len(frames) > 1 else frames[0]
+        )
+        zero_rows = []
+        if "pred" not in combined:
+            return 0
+        for day, symbols in zero_symbols.items():
+            timestamp = pd.Timestamp(day)
+            existing_scores = combined.loc[
+                combined["trade_date"].eq(timestamp) & combined["pred"].notna(),
+                "symbol",
+            ]
+            if existing_scores.empty:
+                continue
+            zero_rows.extend(
+                {
+                    "symbol": symbol,
+                    "trade_date": timestamp,
+                    "label": float("nan"),
+                    "pred": 0.0,
+                    "split": "test",
+                }
+                for symbol in sorted(symbols.difference(existing_scores))
+            )
+        if zero_rows:
+            combined = pd.concat([combined, pd.DataFrame(zero_rows)], ignore_index=True)
+        if not rows and not zero_rows:
+            return 0
+
+        combined = combined.drop_duplicates(
+            subset=["symbol", "trade_date"], keep="last"
+        )
         combined = combined.sort_values(["trade_date", "symbol"]).reset_index(drop=True)
         tmp_fd, tmp_path = tempfile.mkstemp(
             dir=str(parquet_file.parent), suffix=".parquet.tmp"
         )
         os.close(tmp_fd)
-        combined.to_parquet(tmp_path, index=False)
-        os.replace(tmp_path, str(parquet_file))
-    finally:
         try:
-            con.close()
-        except Exception:
-            pass
+            combined.to_parquet(tmp_path, index=False)
+            os.replace(tmp_path, str(parquet_file))
+        finally:
+            Path(tmp_path).unlink(missing_ok=True)
 
-    # 刷新按日物化分片：合并后的当日截面直接落盘，投研平台无需再从全量重提。
-    dates = new_df["trade_date"].unique()
-    _refresh_pred_daily(parquet_file, combined.loc[combined["trade_date"].isin(dates)])
-    return len(new_df)
+        # 同步刷新改到的日截面。
+        dates = {row["trade_date"].normalize() for row in [*rows, *zero_rows]}
+        _refresh_pred_daily(
+            parquet_file, combined.loc[combined["trade_date"].isin(dates)]
+        )
+        return (len(new_df) if new_df is not None else 0) + len(zero_rows)
 
 
 def _refresh_pred_daily(parquet_file: Path, new_df) -> None:
