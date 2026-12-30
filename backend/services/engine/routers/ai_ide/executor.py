@@ -757,10 +757,30 @@ def _run_module_backtest(module):
     min_transfer_fee = float(os.getenv("AI_IDE_BACKTEST_MIN_TRANSFER_FEE", "0.01"))
     impact_cost_coefficient = float(os.getenv("AI_IDE_BACKTEST_IMPACT_COST_COEFFICIENT", "0.0005"))
     signal_lag_days = int(os.getenv("AI_IDE_BACKTEST_SIGNAL_LAG_DAYS", "1"))
-    deal_price = os.getenv("AI_IDE_BACKTEST_DEAL_PRICE", "close")
+    # deal_price 解析优先级：策略代码显式声明 > 环境变量 > 默认 open（对齐回测中心与 T-1/T 口径）
+    _valid_deal_prices = {"open", "close"}
+    _code_deal_price = str(
+        config.get("deal_price")
+        or (kwargs.get("deal_price") if isinstance(kwargs, dict) else "")
+        or ""
+    ).strip().lower()
+    _env_deal_price = os.getenv("AI_IDE_BACKTEST_DEAL_PRICE", "").strip().lower()
+    if _code_deal_price in _valid_deal_prices:
+        deal_price = _code_deal_price
+        deal_price_source = "strategy_code"
+    elif _env_deal_price in _valid_deal_prices:
+        deal_price = _env_deal_price
+        deal_price_source = "env"
+    else:
+        deal_price = "open"
+        deal_price_source = "default"
     risk_free_rate = float(os.getenv("AI_IDE_BACKTEST_RISK_FREE_RATE", "0.02"))
 
-    print(f"[SYSTEM] 回测参数: {start_date} ~ {end_date}, capital={initial_capital}, universe={universe}")
+    print(
+        f"[SYSTEM] 回测参数: {start_date} ~ {end_date}, "
+        f"capital={initial_capital}, universe={universe}, "
+        f"deal_price={deal_price} (source={deal_price_source})"
+    )
     if model_id or strategy_id or run_id:
         print(
             "[SYSTEM] 回测上下文: "
