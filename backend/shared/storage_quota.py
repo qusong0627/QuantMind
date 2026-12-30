@@ -1,7 +1,6 @@
-"""存储配额与卷巡检（Phase 4）。
+"""存储用量统计与卷巡检。
 
-per-user 隔离已有目录划分（stock_pool 的 u{uid}/t{tenant}/，见 materializer），
-但零配额。本模块提供：
+OSS 版不启用存储配额。其他版本可在写入前通过本模块检查容量。
 
 - user_usage_bytes：统计某用户在指定根目录下的占用（含新版子目录与旧版
   扁平 `u{uid}_*` 文件），防 symlink 逃逸、有文件数上限。
@@ -38,6 +37,12 @@ class StorageQuotaExceeded(Exception):
 
 class StorageUsageIncomplete(Exception):
     """配额用量无法完整读取时拒绝放行，避免不完整统计造成穿透。"""
+
+
+def storage_quota_enabled() -> bool:
+    """Storage quotas are unavailable in the OSS edition, including local runs."""
+    edition = os.getenv("APP_EDITION", "oss").strip().lower() or "oss"
+    return edition != "oss"
 
 
 def quota_gb_default() -> float:
@@ -151,6 +156,8 @@ def check_user_quota(
 
     user_id 为空且 tenant_id 为空（global/系统写入）不限制。quota_gb < 0 表示不限。
     """
+    if not storage_quota_enabled():
+        return 0.0
     limit = quota_gb if quota_gb is not None else quota_gb_default()
     if (not user_id and not tenant_id) or limit < 0:
         return 0.0

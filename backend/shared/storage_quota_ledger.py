@@ -18,6 +18,7 @@ from backend.shared.storage_quota import (
     DEFAULT_QUOTA_GB,
     StorageQuotaExceeded,
     StorageUsageIncomplete,
+    storage_quota_enabled,
 )
 
 
@@ -444,7 +445,7 @@ def write_quota_managed_local_file(
     content: bytes | str | Path,
     resource_namespace: str = "pipeline_artifacts",
 ) -> Path:
-    """Atomically write a user artifact after reserving its exact byte size.
+    """Atomically write a user artifact, with a reservation in metered editions.
 
     ``resource_namespace`` selects the durable ledger namespace while preserving
     the common ``root/{tenant}/{user}/{relative_path}`` layout.
@@ -805,6 +806,8 @@ def sync_local_training_workspace_usage(
     user = str(user_id or "").strip()
     if not tenant or not user:
         raise StorageQuotaUnavailable("训练工作区缺少租户或用户属主")
+    if not storage_quota_enabled():
+        return 0
     run = str(run_id or "").strip()
     from backend.shared.owner_path import owner_segment
 
@@ -1260,6 +1263,8 @@ def _walk_stock_pool_files(
 
 async def reconcile_local_storage(root: str | Path | None = None) -> None:
     """Rebuild durable upload, artifact, and stock-pool usage at startup."""
+    if not storage_quota_enabled():
+        return
     from backend.shared.database_manager_v2 import get_session
 
     base = Path(root or os.getenv("STORAGE_ROOT", "/data")).resolve()
@@ -1663,13 +1668,15 @@ async def reserve_upload(
     *,
     quota_gb: float | None = None,
     session=None,
-) -> str:
-    """Atomically reserve capacity in PostgreSQL before writing an upload."""
+) -> str | None:
+    """Reserve upload bytes in a metered edition."""
     tenant = str(tenant_id or "").strip()
     user = str(user_id or "").strip()
     amount = max(0, int(requested_bytes))
     if not tenant or not user or not resource_key:
         raise StorageQuotaUnavailable("租户、用户和资源标识不能为空")
+    if not storage_quota_enabled():
+        return None
     limit = _quota_bytes(quota_gb)
     reservation_id = uuid4().hex
     async with _quota_session(session) as session:
@@ -1765,6 +1772,8 @@ async def renew_hub_import_lock(reservation_id: str, resource_key: str) -> bool:
     """Refresh an active Hub import marker without changing quota accounting."""
     if not str(resource_key).startswith(HUB_IMPORT_LOCK_PREFIX):
         raise StorageQuotaUnavailable("Hub 导入锁资源键无效")
+    if not storage_quota_enabled():
+        return False
     async with _quota_session() as session:
         result = await session.execute(
             text(
@@ -1781,6 +1790,8 @@ async def release_stale_hub_import_lock(resource_key: str) -> bool:
     """Release an abandoned Hub import marker after its heartbeat has expired."""
     if not str(resource_key).startswith(HUB_IMPORT_LOCK_PREFIX):
         raise StorageQuotaUnavailable("Hub 导入锁资源键无效")
+    if not storage_quota_enabled():
+        return False
     async with _quota_session() as session:
         reservation = (
             (
@@ -1819,10 +1830,11 @@ async def release_stale_hub_import_lock(resource_key: str) -> bool:
 
 
 async def settle_upload(
-    reservation_id: str, resource_key: str, actual_bytes: int, *, session=None
+    reservation_id: str | None, resource_key: str, actual_bytes: int, *, session=None
 ) -> None:
     """Convert a durable reservation into charged object bytes exactly once."""
-
+    if not storage_quota_enabled():
+        return
     actual = max(0, int(actual_bytes))
     async with _quota_session(session) as session:
         reservation = (
@@ -1895,8 +1907,10 @@ async def settle_upload(
             raise StorageQuotaUnavailable("存储对象属主冲突")
 
 
-async def release_upload(reservation_id: str) -> None:
+async def release_upload(reservation_id: str | None) -> None:
     """Release a failed upload reservation idempotently."""
+    if not storage_quota_enabled():
+        return
     from backend.shared.database_manager_v2 import get_session
 
     async with get_session() as session:
@@ -1941,6 +1955,8 @@ async def delete_upload_usage(
     tenant_id: str, user_id: str, resource_key: str, *, session=None
 ) -> None:
     """Subtract an object only after the storage provider confirms deletion."""
+    if not storage_quota_enabled():
+        return
     async with _quota_session(session) as session:
         row = (
             await session.execute(
@@ -1974,7 +1990,7 @@ async def rename_upload_usage(
 
     if not old_resource_key or not new_resource_key:
         raise StorageQuotaUnavailable("存储资源标识不能为空")
-    if old_resource_key == new_resource_key:
+    if old_resource_key == new_resource_key or not storage_quota_enabled():
         return
     try:
         async with get_session() as session:
@@ -2008,12 +2024,14 @@ def reserve_local_file(
     *,
     quota_gb: float | None = None,
     session=None,
-) -> str:
+) -> str | None:
     """Synchronous counterpart for atomic writers such as stock-pool materialization."""
     tenant = str(tenant_id or "").strip()
     user = str(user_id or "").strip()
     if not tenant or not user or not resource_key:
         raise StorageQuotaUnavailable("租户、用户和资源标识不能为空")
+    if not storage_quota_enabled():
+        return None
     amount = max(0, int(requested_bytes))
     limit = _quota_bytes(quota_gb)
     reservation_id = uuid4().hex
@@ -2109,13 +2127,15 @@ def reserve_local_file(
 
 
 def settle_local_file(
-    reservation_id: str,
+    reservation_id: str | None,
     resource_key: str,
     actual_bytes: int,
     *,
     session=None,
 ) -> None:
     """Commit a local file replacement into the durable usage counter."""
+    if not storage_quota_enabled():
+        return
     actual = max(0, int(actual_bytes))
     try:
         with _local_quota_session(session) as session:
@@ -2188,8 +2208,10 @@ def settle_local_file(
         raise StorageQuotaUnavailable("无法结算本地存储用量") from exc
 
 
-def release_local_file(reservation_id: str, *, session=None) -> None:
+def release_local_file(reservation_id: str | None, *, session=None) -> None:
     """Release a local writer's reservation when its atomic replace fails."""
+    if not storage_quota_enabled():
+        return
     try:
         with _local_quota_session(session) as session:
             reservation = (
@@ -2233,6 +2255,8 @@ def release_local_file_reservations(
     tenant_id: str, user_id: str, resource_key: str, *, session=None
 ) -> None:
     """Release pending reservations after their matching durable file is removed."""
+    if not storage_quota_enabled():
+        return
     try:
         with _local_quota_session(session) as session:
             rows = (
@@ -2281,6 +2305,8 @@ def delete_local_file_usage(
     tenant_id: str, user_id: str, resource_key: str, *, session=None
 ) -> None:
     """Drop a charged DB-backed object in the same transaction as its row delete."""
+    if not storage_quota_enabled():
+        return
     try:
         with _local_quota_session(session) as session:
             row = session.execute(

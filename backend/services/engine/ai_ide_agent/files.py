@@ -59,13 +59,13 @@ class WorkspaceError(Exception):
 
 
 class LedgerQuota:
-    def reserve(self, tenant_id: str, user_id: str, key: str, size: int) -> str:
+    def reserve(self, tenant_id: str, user_id: str, key: str, size: int) -> str | None:
         return reserve_local_file(tenant_id, user_id, key, size)
 
-    def settle(self, reservation_id: str, key: str, size: int) -> None:
+    def settle(self, reservation_id: str | None, key: str, size: int) -> None:
         settle_local_file(reservation_id, key, size)
 
-    def release(self, reservation_id: str) -> None:
+    def release(self, reservation_id: str | None) -> None:
         release_local_file(reservation_id)
 
     def drop(self, tenant_id: str, user_id: str, key: str) -> None:
