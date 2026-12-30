@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from backend.services.api.user_app.middleware.auth import get_current_user
 from backend.shared.database_manager_v2 import get_session
@@ -799,4 +799,37 @@ async def trigger_market_analysis_stream(
             "X-Accel-Buffering": "no",
         },
     )
+
+
+# ---- 在线版实时数据大屏（quantmindai.cn Redis DB5 snapshot:full）----
+
+@router.get("/live/industries")
+async def get_live_market_industries(
+    current_user: dict = Depends(get_current_user),
+):
+    """在线版实时分类热力全景（同花顺二级 90 类，直读 DB5 snapshot:full）。"""
+    _ = current_user
+    import asyncio
+    from . import live_service
+
+    data = await asyncio.to_thread(live_service.get_live_industries)
+    if not data.get("ok"):
+        return JSONResponse(status_code=503, content=data)
+    return data
+
+
+@router.get("/live/industry/{code}")
+async def get_live_market_industry_detail(
+    code: str,
+    current_user: dict = Depends(get_current_user),
+):
+    """单行业实时成分股明细（按成交额降序）。"""
+    _ = current_user
+    import asyncio
+    from . import live_service
+
+    data = await asyncio.to_thread(live_service.get_live_industry_detail, code)
+    if data is None:
+        raise HTTPException(status_code=404, detail="行业不存在")
+    return data
 
