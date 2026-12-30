@@ -11,6 +11,7 @@ import {
 import dayjs, { Dayjs } from 'dayjs';
 import { clsx } from 'clsx';
 import { PAGE_LAYOUT } from '../config/pageLayout';
+import { PageHeader } from '../components/layout/PageHeader';
 import { modelTrainingService, type DataWindowResult } from '../services/modelTrainingService';
 import { getSessionScopedStorageKey } from '../store/sessionScopedStorage';
 import { useAppDispatch, useAppSelector } from '../store';
@@ -944,18 +945,11 @@ export const ModelTrainingPage: React.FC = () => {
   return (
     <div className={PAGE_LAYOUT.outerClass}>
       <div className={PAGE_LAYOUT.frameClass}>
-        <header className={PAGE_LAYOUT.headerClass} style={{ height: `${PAGE_LAYOUT.headerHeight}px` }}>
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-indigo-50 border border-indigo-100 rounded-2xl flex items-center justify-center">
-              <Brain className="w-5 h-5 text-indigo-600" />
-            </div>
-            <div className="flex items-center gap-2.5 ml-1">
-              <h1 className="text-xl font-bold text-slate-800 tracking-tight">QuantMind</h1>
-              <div className="h-4 w-[1px] bg-slate-200 self-center" />
-              <span className="text-sm font-medium text-slate-500">模型训练中心</span>
-            </div>
-          </div>
-        </header>
+        <PageHeader
+          eyebrow="MODEL TRAINING"
+          market={currentMarket.toUpperCase()}
+          title="模型训练中心"
+        />
 
         <div className="flex flex-1 overflow-hidden">
           <aside className="bg-white border-r border-slate-200 flex flex-col shadow-sm" style={{ width: `${PAGE_LAYOUT.sidebarWidth}px` }}>

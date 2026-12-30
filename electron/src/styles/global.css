@@ -694,8 +694,8 @@ html.platform-win32.os-win10 .module-grid-container {
   justify-content: center;
   gap: 2px;
   width: 52px;
-  height: 44px;
-  padding: 0;
+  height: 46px;
+  padding: 0 0 3px;
   background: transparent;
   border: 1px solid transparent;
   border-radius: 12px;
@@ -712,9 +712,9 @@ html.platform-win32.os-win10 .module-grid-container {
 }
 
 .dock-item.active {
-  background: rgba(255, 255, 255, 0.96);
-  border-color: rgba(59, 130, 246, 0.25);
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.12), inset 0 1px 1px rgba(255, 255, 255, 0.9);
+  background: #f1f5f9;
+  border-color: #e2e8f0;
+  box-shadow: none;
 }
 
 .dock-icon {
@@ -730,7 +730,7 @@ html.platform-win32.os-win10 .module-grid-container {
 }
 
 .dock-item.active .dock-icon {
-  color: #2563eb;
+  color: #0f172a;
   stroke-width: 2.25;
 }
 
@@ -749,19 +749,18 @@ html.platform-win32.os-win10 .module-grid-container {
 }
 
 .dock-item.active .dock-label {
-  color: #2563eb;
+  color: #0f172a;
   font-weight: 700;
 }
 
-/* macOS 风格活跃状态指示小圆点 */
+/* 极简底部品牌红细横条指示器 */
 .dock-active-dot {
   position: absolute;
-  bottom: 2px;
-  width: 3.5px;
-  height: 3.5px;
-  border-radius: 50%;
-  background: #2563eb;
-  box-shadow: 0 0 4px rgba(37, 99, 235, 0.6);
+  bottom: 3px;
+  width: 16px;
+  height: 2px;
+  border-radius: 9999px;
+  background: #d92638;
 }
 
 .dock-item:focus-visible {

@@ -38,6 +38,7 @@ import {
 } from 'antd';
 import type { ColumnsType, ColumnType } from 'antd/es/table';
 import { PAGE_LAYOUT } from '../config/pageLayout';
+import { PageHeader } from '../components/layout/PageHeader';
 import {
   StockPoolSelectField,
   type StockPoolSelection,
@@ -545,7 +546,7 @@ const ResearchMetricCard: React.FC<{
 }> = ({ icon: Icon, label, value, subLabel, accentColor }) => (
   <motion.div
     whileHover={{ y: -4, transition: { type: 'spring', stiffness: 400, damping: 15 } }}
-    className="group relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs transition-all duration-300 hover:shadow-md hover:border-slate-300"
+    className="group relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition-all duration-300 hover:border-slate-300"
   >
     {/* 背景微光晕 */}
     <div
@@ -1909,47 +1910,48 @@ export const ResearchPlatformPage: React.FC = () => {
       <div className={`${PAGE_LAYOUT.outerClass} research-platform-page`}>
         {/* 左右分栏各自独立滚动：桌面宽度下外层框架不再整体滚动，左侧筛选区保持固定 */}
         <div className={`${PAGE_LAYOUT.frameClass} custom-scrollbar overflow-y-auto xl:overflow-hidden`}>
-          <header className={`${PAGE_LAYOUT.headerClass}`} style={{ height: `${PAGE_LAYOUT.headerHeight}px` }}>
-            <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600">
-                <Microscope className="h-5 w-5" />
-              </div>
-              <div>
-                <div className="flex items-baseline gap-2">
-                  <h1 className="text-lg font-bold tracking-tight text-slate-900">投研平台 ({marketConfig.label})</h1>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-slate-500">Professional Quant Workspace</p>
-                </div>
-                <div className="mt-0.5 flex items-center gap-2">
-                  <p className="whitespace-nowrap text-[11px] font-semibold text-slate-800">
-                    注：本页收益均为未来收益，用于评测模型在过去某一时期的推理结果在随后区间的真实表现。
-                  </p>
-                  {hasLivePatchedRows && (
-                    <span className="shrink-0 rounded-md border border-indigo-100 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600">
-                      实时行情补齐 · 30s
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                icon={<RefreshCw className="h-4 w-4" />}
-                className={BUTTON_STYLES.headerRefresh}
-                loading={overviewLoading || syncing}
-                onClick={handleSyncCandidates}
-              >
-                刷新数据
-              </Button>
-              <Button
-                icon={<Download className="h-4 w-4" />}
-                className={BUTTON_STYLES.headerSave}
-                onClick={handleExportCSV}
-                disabled={filteredRows.length === 0}
-              >
-                导出结果
-              </Button>
-            </div>
-          </header>
+          <PageHeader
+            eyebrow="RESEARCH PLATFORM"
+            market={currentMarket.toUpperCase()}
+            title="投研平台"
+            badge={
+              <span className="rounded-full border border-indigo-100 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-600">
+                {marketConfig.label}
+              </span>
+            }
+            subtitle={
+              <>
+                <span className="whitespace-nowrap font-medium text-slate-500">
+                  本页收益均为未来收益，用于评测模型过去某时期推理结果的真实表现。
+                </span>
+                {hasLivePatchedRows && (
+                  <span className="shrink-0 rounded-full border border-indigo-100 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-600">
+                    实时行情补齐 · 30s
+                  </span>
+                )}
+              </>
+            }
+            right={
+              <>
+                <Button
+                  icon={<RefreshCw className="h-4 w-4" />}
+                  className={BUTTON_STYLES.headerRefresh}
+                  loading={overviewLoading || syncing}
+                  onClick={handleSyncCandidates}
+                >
+                  刷新数据
+                </Button>
+                <Button
+                  icon={<Download className="h-4 w-4" />}
+                  className={BUTTON_STYLES.headerSave}
+                  onClick={handleExportCSV}
+                  disabled={filteredRows.length === 0}
+                >
+                  导出结果
+                </Button>
+              </>
+            }
+          />
 
           <div className="flex min-h-0 flex-1 flex-col">
             {/* 底部按 Dock 高度预留，并上探 12px 让左右两栏尽量吃满可视高度 */}
@@ -2155,7 +2157,7 @@ export const ResearchPlatformPage: React.FC = () => {
                       />
                     </div>
 
-                    <div className="absolute bottom-0 left-0 right-0 z-40 rounded-b-3xl border-t border-slate-200/80 bg-white/95 px-4 py-3 shadow-[0_-10px_30px_-15px_rgba(0,0,0,0.1)] backdrop-blur-xl supports-[backdrop-filter]:bg-white/90">
+                    <div className="absolute bottom-0 left-0 right-0 z-40 rounded-b-3xl border-t border-slate-200/80 bg-white/95 px-4 py-3 shadow-sm backdrop-blur-xl supports-[backdrop-filter]:bg-white/90">
                       <div className="mb-2 text-center text-[10px] font-medium text-slate-500">
                         {universeFeaturesLoading ? (
                           <span className="text-indigo-600">⏳ 正在加载 QuantDB 因子（{candidatePool.length} 只）…</span>
@@ -2172,7 +2174,7 @@ export const ResearchPlatformPage: React.FC = () => {
                         <Button
                           size="small"
                           type="primary"
-                          className={`flex-1 rounded-xl text-[11px] font-black shadow-md transition-all ${
+                          className={`flex-1 rounded-xl text-[11px] font-black shadow-sm transition-all ${
                             hasPendingFilterChanges
                               ? 'bg-indigo-600 hover:-translate-y-0.5 hover:bg-indigo-500'
                               : 'border-none bg-slate-300 text-slate-50 shadow-none'
@@ -2238,7 +2240,7 @@ export const ResearchPlatformPage: React.FC = () => {
                     <motion.div
                       initial={{ opacity: 0, y: 15 }}
                       animate={{ opacity: 1, y: 0 }}
-                      className="glass-panel mb-4 flex-shrink-0 rounded-2xl border border-white/60 bg-white/40 p-4 shadow-xl shadow-slate-200/50"
+                      className="glass-panel mb-4 flex-shrink-0 rounded-2xl border border-white/60 bg-white/40 p-4 shadow-sm"
                     >
                       <div className="flex flex-col justify-between gap-3 border-b border-slate-100/60 pb-3 md:flex-row md:items-end">
                         <div className="space-y-1">
@@ -2251,7 +2253,7 @@ export const ResearchPlatformPage: React.FC = () => {
                               {availableModels.find((item) => item.modelId === selectedModelId)?.name || '未选择模型'}
                             </h2>
                             {selectedDate && (
-                              <div className="mb-0.5 flex items-center gap-1 rounded-lg bg-slate-900 px-2 py-0.5 text-[10px] font-black text-white shadow-lg shadow-slate-900/20">
+                              <div className="mb-0.5 flex items-center gap-1 rounded-lg bg-slate-900 px-2 py-0.5 text-[10px] font-black text-white shadow-sm">
                                 <Activity className="h-2.5 w-2.5" />
                                 {selectedDate}
                               </div>
@@ -2367,7 +2369,7 @@ export const ResearchPlatformPage: React.FC = () => {
                               onClick={() => setSortKey(item.key)}
                               className={`min-w-[48px] whitespace-nowrap rounded-xl px-2 py-1.5 text-[10.5px] font-black transition-all ${
                                 sortKey === item.key
-                                  ? 'scale-[1.02] bg-slate-800 text-white shadow-lg shadow-slate-400/20'
+                                  ? 'scale-[1.02] bg-slate-800 text-white shadow-sm'
                                   : 'text-slate-500 hover:bg-white hover:text-slate-700'
                               }`}
                             >

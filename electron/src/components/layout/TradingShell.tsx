@@ -83,9 +83,9 @@ export function TradingCard({
     default:
       'rounded-[22px] border border-white/80 bg-[#f6f8fa] shadow-sm',
     elevated:
-      'rounded-[22px] border-slate-200/80 bg-white shadow-[0_8px_28px_-20px_rgba(15,23,42,0.25)]',
+      'rounded-[22px] border border-slate-200/80 bg-white shadow-sm',
     dark:
-      'rounded-[22px] bg-[#131d31] text-white shadow-[0_16px_36px_-18px_rgba(15,23,42,0.65)]',
+      'rounded-[22px] bg-[#131d31] text-white shadow-sm',
   };
   return (
     <div className={`${base} ${variants[variant]} ${className || ''}`}>

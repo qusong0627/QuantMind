@@ -77,7 +77,7 @@ const TopBar: React.FC<TopBarProps> = ({
             ? '正在启动'
             : '策略待运行';
     const strategyStatusColor = strategyStatus === 'running'
-        ? 'bg-emerald-500 shadow-[0_0_0_4px_rgba(16,185,129,0.12)]'
+        ? 'bg-emerald-500'
         : strategyStatus === 'starting'
             ? 'bg-amber-400 animate-pulse'
             : 'bg-slate-300';
@@ -182,7 +182,7 @@ const TopBar: React.FC<TopBarProps> = ({
                 </section>
 
                 {/* 资金/持仓/盈亏：2×2 指标卡 */}
-                <section className="grid min-h-[164px] grid-cols-2 overflow-hidden rounded-[22px] border border-slate-200/80 bg-white shadow-[0_8px_28px_-20px_rgba(15,23,42,0.25)]">
+                <section className="grid min-h-[164px] grid-cols-2 overflow-hidden rounded-[22px] border border-slate-200/80 bg-white shadow-sm">
                     {metrics.map((metric, index) => (
                         <div
                             key={metric.label}

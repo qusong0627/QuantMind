@@ -16,6 +16,8 @@ import QuantDBSettings from '../components/QuantDBSettings';
 import McpSettings from '../components/McpSettings';
 import OtherSettings from '../components/OtherSettings';
 import defaultLogo from '../../../assets/logo.png';
+import { PAGE_LAYOUT } from '../../../config/pageLayout';
+import { PageHeader } from '../../../components/layout/PageHeader';
 
 const UserCenterPage: React.FC = () => {
   const navigate = useNavigate();
@@ -108,7 +110,7 @@ const UserCenterPage: React.FC = () => {
     if (syncTimeout) {
       return (
         <div className="min-h-screen bg-[#f8fafc] p-4 flex items-center justify-center">
-          <div className="bg-white rounded-2xl p-12 flex flex-col items-center gap-6 shadow-md border border-slate-100 max-w-sm text-center">
+          <div className="bg-white rounded-2xl p-12 flex flex-col items-center gap-6 shadow-sm border border-slate-100 max-w-sm text-center">
             <div className="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center">
               <LogOut className="w-8 h-8 text-red-500" />
             </div>
@@ -246,44 +248,33 @@ const UserCenterPage: React.FC = () => {
   ];
 
   return (
-    <div className="w-full h-full bg-[#f8fafc] p-6 overflow-hidden">
-      <div
-        className="bg-white border border-slate-200 shadow-sm flex flex-col w-full h-full rounded-[32px] overflow-hidden"
-      >
-        {/* 顶部标题栏 - 对齐回测中心 */}
-        <div className="flex-shrink-0 bg-white border-b border-slate-200 px-6 flex items-center justify-between z-10"
-          style={{ height: '60px' }}
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center shadow-md">
-              <User className="w-5 h-5 text-white" />
+    <div className={PAGE_LAYOUT.outerClass}>
+      <div className={PAGE_LAYOUT.frameClass}>
+        <PageHeader
+          eyebrow="USER CENTER"
+          title="个人中心"
+          right={
+            <div className="flex items-center gap-4">
+              <div className="text-xs text-slate-400 font-medium">
+                数据更新: {lastFetchedAtLabel || '刚刚'}
+              </div>
+              <div className="h-4 w-px bg-slate-200" />
+              <button
+                onClick={handleLogout}
+                className="p-2 hover:bg-red-50 text-slate-500 hover:text-red-600 rounded-xl transition-colors group"
+                title="退出登录"
+              >
+                <LogOut className="w-4 h-4 group-hover:scale-110 transition-transform" />
+              </button>
             </div>
-            <div>
-              <h1 className="text-lg font-bold text-slate-800 leading-tight">用户个人中心</h1>
-              <p className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">User Dashboard & Settings</p>
-            </div>
-          </div>
+          }
+        />
 
-          <div className="flex items-center gap-4">
-            <div className="text-xs text-slate-400 font-medium italic">
-              数据更新: {lastFetchedAtLabel || '刚刚'}
-            </div>
-            <div className="h-4 w-[1px] bg-slate-200 mx-1" />
-            <button
-              onClick={handleLogout}
-              className="p-2 hover:bg-red-50 text-slate-500 hover:text-red-600 rounded-xl transition-colors group"
-              title="退出登录"
-            >
-              <LogOut className="w-4 h-4 group-hover:scale-110 transition-transform" />
-            </button>
-          </div>
-        </div>
-
-        {/* 主内容区域 - 计算高度：100% - 顶部标题栏60px */}
+        {/* 主内容区域 */}
         <div
           ref={contentScrollRef}
-          className="overflow-y-auto custom-scrollbar bg-slate-50/50"
-          style={{ height: 'calc(100% - 60px)', scrollbarGutter: 'stable' }}
+          className="flex-1 min-h-0 overflow-y-auto custom-scrollbar bg-[#f4f6f8]"
+          style={{ scrollbarGutter: 'stable' }}
         >
           <div className="max-w-[1320px] mx-auto px-6 py-5" style={{ paddingBottom: '20px' }}>
             {/* 用户概览卡片 */}
@@ -296,7 +287,7 @@ const UserCenterPage: React.FC = () => {
               ) : (
                 <div className="flex items-center gap-10">
                   <div className="relative group">
-                    <div className="w-24 h-24 rounded-3xl bg-white border-4 border-white shadow-xl flex items-center justify-center overflow-hidden">
+                    <div className="w-24 h-24 rounded-3xl bg-white border-4 border-white shadow-sm flex items-center justify-center overflow-hidden">
                       <img
                         src={profile?.avatar && !profile.avatar.includes('default_avatar.png') && !avatarLoadError ? profile.avatar : defaultLogo}
                         alt="Avatar"

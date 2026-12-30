@@ -14,6 +14,8 @@ import {
 import { useNavigate, useLocation, Outlet } from 'react-router-dom';
 import { AdminSystemLoadWidget } from './components/AdminSystemLoadWidget';
 import { systemService, type SystemVersion } from '../../services/systemService';
+import { PageHeader } from '../../components/layout/PageHeader';
+import { PAGE_LAYOUT } from '../../config/pageLayout';
 
 const { Title, Text } = Typography;
 
@@ -144,9 +146,11 @@ const AdminPage: React.FC = () => {
     const currentKey = location.pathname.split('/').pop() || 'overview';
 
     return (
-        <div className="admin-page flex h-screen w-full bg-slate-50 overflow-hidden font-sans">
-            {/* Sidebar */}
-            <div className={`flex flex-col h-full bg-white border-r border-slate-200 transition-all duration-300 ${collapsed ? 'w-20' : 'w-64'}`}>
+        <div className={PAGE_LAYOUT.outerClass}>
+            <div className={`${PAGE_LAYOUT.frameClass} admin-page font-sans`}>
+                <div className="flex flex-1 min-h-0 w-full flex-row overflow-hidden">
+                {/* Sidebar */}
+                <div className={`flex flex-col h-full bg-[#fafbfc] border-r border-slate-200/70 transition-all duration-300 ${collapsed ? 'w-20' : 'w-64'}`}>
                 <div className="p-6 flex items-center gap-3">
                     <Tooltip
                         title={`前端版本 v${FRONTEND_VERSION}（electron/package.json）`}
@@ -189,25 +193,29 @@ const AdminPage: React.FC = () => {
             {/* Main Content Area */}
             <div className="flex-1 flex flex-col h-full overflow-hidden relative">
                 {/* HeaderBar */}
-                <header className="h-16 bg-white border-b border-slate-200 px-8 flex items-center justify-between shrink-0">
-                    <div className="flex items-center gap-6">
-                        <div className="flex items-center gap-2">
-                            <Tag color="success" className="m-0 border-none rounded-full px-3 text-[10px] font-black uppercase bg-emerald-50 text-emerald-600">基础设施正常</Tag>
-                        </div>
-                    </div>
-                    
-                    <div className="flex items-center gap-5">
-                        <AdminUpdateBadge />
-                        <Divider type="vertical" className="h-4 border-slate-200" />
-                        <div className="flex items-center gap-3 pl-2">
-                            <div className="text-right hidden sm:block">
-                                <div className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none mb-0.5">超级用户</div>
-                                <div className="text-xs font-bold text-slate-800">管理员</div>
+                <PageHeader
+                    eyebrow="ADMIN CONSOLE"
+                    title="后台管理"
+                    badge={
+                        <Tag className="m-0 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                            基础设施正常
+                        </Tag>
+                    }
+                    className="px-8"
+                    right={
+                        <div className="flex items-center gap-5">
+                            <AdminUpdateBadge />
+                            <Divider type="vertical" className="h-4 border-slate-200" />
+                            <div className="flex items-center gap-3 pl-2">
+                                <div className="text-right hidden sm:block">
+                                    <div className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none mb-0.5">超级用户</div>
+                                    <div className="text-xs font-bold text-slate-800">管理员</div>
+                                </div>
+                                <Avatar shape="circle" className="bg-slate-100 text-slate-400 border border-slate-200" icon={<UserOutlined />} />
                             </div>
-                            <Avatar shape="circle" className="bg-slate-100 text-slate-400 border border-slate-200" icon={<UserOutlined />} />
                         </div>
-                    </div>
-                </header>
+                    }
+                />
 
                 {/* Content Container */}
                 <main
@@ -234,6 +242,8 @@ const AdminPage: React.FC = () => {
                         <Outlet />
                     </div>
                 </main>
+            </div>
+                </div>
             </div>
         </div>
     );

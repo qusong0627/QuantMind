@@ -557,7 +557,7 @@ const RealTradingPage: React.FC = () => {
                                                         onClick={() => setActiveTab(tab.id)}
                                                         className={`group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] transition-all duration-200 ${
                                                             selected
-                                                                ? 'bg-white font-bold text-indigo-600 shadow-[0_5px_18px_-8px_rgba(79,70,229,0.35)] ring-1 ring-slate-200/70'
+                                                                ? 'bg-white font-bold text-indigo-600 shadow-sm ring-1 ring-slate-200/70'
                                                                 : 'font-medium text-slate-500 hover:bg-white/70 hover:text-slate-800'
                                                         }`}
                                                     >
@@ -565,7 +565,7 @@ const RealTradingPage: React.FC = () => {
                                                         <tab.icon size={17} strokeWidth={selected ? 2.2 : 1.8} className={selected ? 'text-indigo-500' : 'text-slate-400 group-hover:text-slate-600'} />
                                                         <span>{tab.label}</span>
                                                         {tab.id === 'manage' && isRuntimeActive && (
-                                                            <span className="ml-auto h-1.5 w-1.5 rounded-full bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.12)]" />
+                                                            <span className="ml-auto h-1.5 w-1.5 rounded-full bg-emerald-500" />
                                                         )}
                                                     </button>
                                                 );

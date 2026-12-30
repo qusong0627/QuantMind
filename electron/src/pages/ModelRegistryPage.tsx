@@ -465,19 +465,27 @@ export const ModelRegistryPage: React.FC = () => {
       <div className={PAGE_LAYOUT.frameClass}>
         <div className="flex flex-row h-full w-full overflow-hidden">
           {/* ═══ 左侧边栏 ═══ */}
-          <div className="w-[300px] flex-shrink-0 border-r border-slate-100 bg-white flex flex-col shadow-lg shadow-slate-100/50 z-10 h-full overflow-hidden">
+          <div className="w-[300px] flex-shrink-0 border-r border-slate-200/70 bg-[#fafbfc] flex flex-col z-10 h-full overflow-hidden">
             {/* 顶部标题 + 搜索 */}
-            <div className="px-5 pt-5 pb-4 border-b border-slate-50">
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center shadow shadow-sm text-white">
-                    <Layers size={17} />
+            <div className="px-6 pt-4 pb-4 border-b border-slate-200/70 bg-white">
+              <div className="flex items-start justify-between gap-2 mb-4">
+                <div className="min-w-0">
+                  <div className="mb-0.5 flex items-center gap-2 text-[12px] font-extrabold uppercase tracking-[0.24em] text-slate-400">
+                    <span>MODEL REGISTRY</span>
+                    <span className="h-px w-6 bg-slate-200" />
+                    <span>{currentMarket.toUpperCase()}</span>
                   </div>
-                  <span className="text-[15px] font-black text-slate-800 tracking-tight">模型资产库 ({marketConfig.label})</span>
+                  <div className="flex items-center gap-2">
+                    <h1 className="m-0 text-xl font-black tracking-tight text-slate-900 whitespace-nowrap">模型资产库</h1>
+                    <span className="rounded-full border border-indigo-100 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-600 whitespace-nowrap">
+                      {marketConfig.label}
+                    </span>
+                  </div>
                 </div>
                 <button
                   onClick={() => loadModels()}
-                  className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-all"
+                  className="mt-1 w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-all shrink-0"
+                  title="刷新模型列表"
                 >
                   <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
                 </button>

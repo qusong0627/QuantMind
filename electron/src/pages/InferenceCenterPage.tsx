@@ -41,6 +41,7 @@ import { StockForecastChart } from '../features/inference-center/components/Stoc
 import { ModelScoreCurveGrid } from '../features/inference-center/components/ModelScoreCurveGrid';
 import { InferenceHistoryPanel } from '../components/inference/InferenceHistoryPanel';
 import { TradingShell, TradingMain } from '../components/layout/TradingShell';
+import { PageHeader } from '../components/layout/PageHeader';
 import { useAppSelector } from '../store';
 import { selectCurrentMarket } from '../store/slices/uiSlice';
 import { getMarketConfig } from '../config/marketConfig';
@@ -657,98 +658,85 @@ export const InferenceCenterPage: React.FC = () => {
   return (
     <TradingShell>
       <div className="flex h-full w-full flex-col overflow-hidden select-none">
-        {/* 紧凑单行顶栏（三段式：对齐企业版布局 + 浅色 slate/indigo 规范） */}
-        <header className="flex h-[68px] shrink-0 items-center justify-between gap-4 border-b border-slate-200/80 bg-white px-6">
-          {/* 左：标题与市场标识 */}
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-indigo-100 bg-indigo-50 text-indigo-600">
-              <Cpu size={17} />
+        {/* 统一纯文字眉题顶栏（三段式居中分段切换） */}
+        <PageHeader
+          eyebrow="INFERENCE ENGINE"
+          market={currentMarket.toUpperCase()}
+          title="模型推理中心"
+          badge={
+            <span className="rounded-full border border-indigo-100 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-600">
+              {marketConfig.label}截面
+            </span>
+          }
+          center={
+            <div className="flex items-center rounded-xl border border-slate-200/80 bg-slate-100/80 p-1">
+              <button
+                type="button"
+                onClick={() => { setTopTab('cross-section'); setCrossSectionMode('single'); }}
+                className={clsx(
+                  'flex items-center gap-2 rounded-lg px-4 py-1.5 text-[12px] font-bold transition-all',
+                  topTab === 'cross-section' && crossSectionMode === 'single'
+                    ? 'bg-white text-indigo-600 shadow-sm ring-1 ring-slate-200/70'
+                    : 'text-slate-500 hover:text-slate-800'
+                )}
+              >
+                <Play size={13} fill={topTab === 'cross-section' && crossSectionMode === 'single' ? 'currentColor' : 'none'} />
+                单日推理
+                {inferenceRunning && <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setTopTab('cross-section'); setCrossSectionMode('history'); }}
+                className={clsx(
+                  'flex items-center gap-2 rounded-lg px-4 py-1.5 text-[12px] font-bold transition-all',
+                  topTab === 'cross-section' && crossSectionMode === 'history'
+                    ? 'bg-white text-indigo-600 shadow-sm ring-1 ring-slate-200/70'
+                    : 'text-slate-500 hover:text-slate-800'
+                )}
+              >
+                <History size={13} />
+                推理历史
+              </button>
+              <button
+                type="button"
+                onClick={() => setTopTab('individual')}
+                className={clsx(
+                  'flex items-center gap-2 rounded-lg px-4 py-1.5 text-[12px] font-bold transition-all',
+                  topTab === 'individual'
+                    ? 'bg-white text-indigo-600 shadow-sm ring-1 ring-slate-200/70'
+                    : 'text-slate-500 hover:text-slate-800'
+                )}
+              >
+                <TrendingUp size={13} />
+                个股推理
+              </button>
             </div>
-            <div>
-              <div className="flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.22em] text-slate-400">
-                <span>Inference engine</span>
-                <span className="h-px w-5 bg-slate-200" />
-                <span>{currentMarket.toUpperCase()}</span>
+          }
+          right={
+            <div className="flex items-center gap-2 text-[12px] font-semibold">
+              <div className="hidden items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-slate-600 md:flex">
+                <span className={`h-1.5 w-1.5 rounded-full ${statusDotClass}`} />
+                <span>{statusLabel}</span>
               </div>
-              <div className="flex items-center gap-2">
-                <h1 className="m-0 text-[17px] font-black leading-tight tracking-tight text-slate-800">
-                  模型推理中心
-                </h1>
-                <span className="rounded-md border border-indigo-100 bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-600">
-                  {marketConfig.label}截面
-                </span>
-              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/model-training')}
+                className="hidden items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-slate-600 transition-colors hover:border-indigo-300 hover:text-indigo-600 lg:inline-flex"
+              >
+                <Sparkles size={13} />
+                模型训练
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/model-registry')}
+                className="hidden items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-slate-600 transition-colors hover:border-indigo-300 hover:text-indigo-600 lg:inline-flex"
+              >
+                <Database size={13} />
+                模型仓库
+              </button>
             </div>
-          </div>
-
-          {/* 中：一体化分段模式切换 */}
-          <div className="flex items-center rounded-xl border border-slate-200/80 bg-slate-100/80 p-1">
-            <button
-              type="button"
-              onClick={() => { setTopTab('cross-section'); setCrossSectionMode('single'); }}
-              className={clsx(
-                'flex items-center gap-2 rounded-lg px-4 py-1.5 text-[12px] font-bold transition-all',
-                topTab === 'cross-section' && crossSectionMode === 'single'
-                  ? 'bg-white text-indigo-600 shadow-sm ring-1 ring-slate-200/70'
-                  : 'text-slate-500 hover:text-slate-800'
-              )}
-            >
-              <Play size={13} fill={topTab === 'cross-section' && crossSectionMode === 'single' ? 'currentColor' : 'none'} />
-              单日推理
-              {inferenceRunning && <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => { setTopTab('cross-section'); setCrossSectionMode('history'); }}
-              className={clsx(
-                'flex items-center gap-2 rounded-lg px-4 py-1.5 text-[12px] font-bold transition-all',
-                topTab === 'cross-section' && crossSectionMode === 'history'
-                  ? 'bg-white text-indigo-600 shadow-sm ring-1 ring-slate-200/70'
-                  : 'text-slate-500 hover:text-slate-800'
-              )}
-            >
-              <History size={13} />
-              推理历史
-            </button>
-            <button
-              type="button"
-              onClick={() => setTopTab('individual')}
-              className={clsx(
-                'flex items-center gap-2 rounded-lg px-4 py-1.5 text-[12px] font-bold transition-all',
-                topTab === 'individual'
-                  ? 'bg-white text-indigo-600 shadow-sm ring-1 ring-slate-200/70'
-                  : 'text-slate-500 hover:text-slate-800'
-              )}
-            >
-              <TrendingUp size={13} />
-              个股推理
-            </button>
-          </div>
-
-          {/* 右：状态胶囊 + 快捷跳转按钮 */}
-          <div className="flex items-center gap-2 text-[12px] font-semibold">
-            <div className="hidden items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-slate-600 md:flex">
-              <span className={`h-1.5 w-1.5 rounded-full ${statusDotClass}`} />
-              <span>{statusLabel}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => navigate('/model-training')}
-              className="hidden items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-slate-600 transition-colors hover:border-indigo-300 hover:text-indigo-600 lg:inline-flex"
-            >
-              <Sparkles size={13} />
-              模型训练
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/model-registry')}
-              className="hidden items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-slate-600 transition-colors hover:border-indigo-300 hover:text-indigo-600 lg:inline-flex"
-            >
-              <Database size={13} />
-              模型仓库
-            </button>
-          </div>
-        </header>
+          }
+        />
 
         {/* 全宽点阵主画布 */}
         <TradingMain>
@@ -900,7 +888,7 @@ export const InferenceCenterPage: React.FC = () => {
                   <p className="text-[10px] text-slate-600 m-0">目标代码 · 预测周期 · 模型选型</p>
                 </div>
               </div>
-              <span className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.8)]" />
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
             </div>
 
             <div className="flex flex-col gap-3.5 mb-4 flex-1 min-h-0">
@@ -943,7 +931,7 @@ export const InferenceCenterPage: React.FC = () => {
 
                   {/* 联想下拉：本地股票列表内存搜索 */}
                   {showCodeSuggestions && codeSuggestions.length > 0 && (
-                    <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-60 overflow-y-auto custom-scrollbar">
+                    <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-md max-h-60 overflow-y-auto custom-scrollbar">
                       {codeSuggestions.map((s) => (
                         <div
                           key={s.symbol}

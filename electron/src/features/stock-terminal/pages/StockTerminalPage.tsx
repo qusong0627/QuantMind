@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CandlestickChart, Search, Layers, Building2, Database, TrendingUp, TrendingDown, Info } from 'lucide-react';
 import { message, Select } from 'antd';
 import { PAGE_LAYOUT } from '../../../config/pageLayout';
+import { PageHeader } from '../../../components/layout/PageHeader';
 import { StockListItem, StockProfile, KlineBar } from '../types';
 import { stockTerminalService, type KlineAdjust } from '../services/stockTerminalService';
 import { modelTrainingService } from '../../../services/modelTrainingService';
@@ -335,49 +336,48 @@ export default function StockTerminalPage() {
     /* 统一标准全屏卡片布局（PAGE_LAYOUT 标准外框） */
     <div className={PAGE_LAYOUT.outerClass}>
       <div className={PAGE_LAYOUT.frameClass}>
-        {/* 顶栏：标题 + 居中搜索框（1fr auto 1fr 网格保证搜索框视口严格居中，不随右侧内容宽度偏移）+ 价格/模型 */}
-        <header className={PAGE_LAYOUT.headerClass} style={{ height: `${PAGE_LAYOUT.headerHeight}px`, display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center' }}>
-          <div className="flex items-center gap-3 min-w-0 justify-self-start">
-            <div className="w-10 h-10 bg-indigo-50 border border-indigo-100 rounded-2xl flex items-center justify-center shrink-0">
-              <CandlestickChart className="w-5 h-5 text-indigo-600" />
+        {/* 顶栏：纯文字眉题 + 标题 + 居中搜索框 + 右侧价格/模型 */}
+        <PageHeader
+          eyebrow="STOCK TERMINAL"
+          market="CN"
+          title="个股终端"
+          center={
+            <div className="w-[min(560px,42vw)] min-w-0">
+              <StockSearchBar onSelect={handleSelect} watchlistSymbols={watchlist} />
             </div>
-            <div className="flex items-center min-w-0">
-              <h1 className="text-lg font-bold text-slate-800 tracking-tight whitespace-nowrap">个股终端</h1>
-            </div>
-          </div>
-          <div className="justify-self-center min-w-0 w-full max-w-[560px]">
-            <StockSearchBar onSelect={handleSelect} watchlistSymbols={watchlist} />
-          </div>
-          {selected && (
-            <div className="hidden md:flex items-center gap-2 text-[11px] text-slate-500 justify-self-end">
-              <span className="font-mono font-bold text-slate-700">{selected.symbol}</span>
-              <span className="text-slate-300">·</span>
-              <span className={`font-mono font-bold ${up ? 'text-red-600' : 'text-emerald-600'}`}>
-                {displayClose != null ? displayClose.toFixed(3) : '--'}
-                {displayPctChange != null ? ` ${up ? '+' : ''}${displayPctChange.toFixed(2)}%` : ''}
-              </span>
-              {useLiveQuote && (
-                <span className="rounded-md border border-indigo-100 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600">
-                  实时
+          }
+          right={
+            selected ? (
+              <div className="hidden md:flex items-center gap-2 text-[11px] text-slate-500">
+                <span className="font-mono font-bold text-slate-700">{selected.symbol}</span>
+                <span className="text-slate-300">·</span>
+                <span className={`font-mono font-bold ${up ? 'text-red-600' : 'text-emerald-600'}`}>
+                  {displayClose != null ? displayClose.toFixed(3) : '--'}
+                  {displayPctChange != null ? ` ${up ? '+' : ''}${displayPctChange.toFixed(2)}%` : ''}
                 </span>
-              )}
-              <span className="text-slate-300">·</span>
-              <Select
-                size="small"
-                style={{ width: 130 }}
-                placeholder="默认模型"
-                value={modelId ?? undefined}
-                onChange={(v) => setModelId(v === 'default' ? undefined : (v as string | undefined))}
-                popupMatchSelectWidth={false}
-                allowClear
-                options={[
-                  { value: 'default', label: '默认模型' },
-                  ...scoreModels.map((m) => ({ value: m.model_id, label: m.display_name || m.model_id })),
-                ]}
-              />
-            </div>
-          )}
-        </header>
+                {useLiveQuote && (
+                  <span className="rounded-md border border-indigo-100 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600">
+                    实时
+                  </span>
+                )}
+                <span className="text-slate-300">·</span>
+                <Select
+                  size="small"
+                  style={{ width: 130 }}
+                  placeholder="默认模型"
+                  value={modelId ?? undefined}
+                  onChange={(v) => setModelId(v === 'default' ? undefined : (v as string | undefined))}
+                  popupMatchSelectWidth={false}
+                  allowClear
+                  options={[
+                    { value: 'default', label: '默认模型' },
+                    ...scoreModels.map((m) => ({ value: m.model_id, label: m.display_name || m.model_id })),
+                  ]}
+                />
+              </div>
+            ) : null
+          }
+        />
         {selected && (
           <div className="mx-0 px-4 py-2 bg-indigo-50/50 border-b border-slate-200/70 flex items-center gap-2.5">
             <div className="w-6 h-6 rounded-lg bg-indigo-100/80 flex items-center justify-center shrink-0">
