@@ -27,7 +27,12 @@ from backend.shared.stock_utils import StockCodeUtil
 from backend.shared.utc_datetime import utc_now
 
 
-def _equity_statistics(curve: list[dict[str, Any]]) -> dict[str, Any]:
+def _equity_statistics(
+    curve: list[dict[str, Any]],
+    *,
+    annual_return: float | None = None,
+    risk_free_rate: float = 0.02,
+) -> dict[str, Any]:
     """Calculate API metrics from the exact daily observations used by the run."""
     if not curve:
         return {}
@@ -43,9 +48,58 @@ def _equity_statistics(curve: list[dict[str, Any]]) -> dict[str, Any]:
     annualization = sqrt(252)
     equity_returns = equity.pct_change(fill_method=None).dropna()
     equity_returns = equity_returns[equity_returns.map(isfinite)]
-    excess = (equity_returns - benchmark.pct_change(fill_method=None)).dropna()
+    benchmark_returns = benchmark.pct_change(fill_method=None)
+    excess = (equity_returns - benchmark_returns).dropna()
     tracking_error = float(excess.std()) if len(excess) >= 5 else 0.0
     drawdowns = equity / equity.cummax() - 1
+
+    # CAPM Alpha / Beta 与 Qlib 路径口径一致：仅用组合与基准共同的
+    # 交易日收益做回归，年化收益取结果中的 headline annual_return。
+    beta: float | None = None
+    alpha: float | None = None
+    paired = pd.concat(
+        [equity_returns.rename("portfolio"), benchmark_returns.rename("benchmark")],
+        axis=1,
+        join="inner",
+    ).dropna()
+    paired = paired[paired.map(isfinite).all(axis=1)]
+    if len(paired) >= 5:
+        port_r = paired["portfolio"]
+        bm_r = paired["benchmark"]
+        bm_var = float(bm_r.var())
+        if isfinite(bm_var) and bm_var > 0:
+            cov = float(port_r.cov(bm_r))
+            if isfinite(cov):
+                beta_candidate = cov / bm_var
+                if abs(beta_candidate) <= 10.0:
+                    beta = beta_candidate
+                periods = len(paired)
+                port_annual = annual_return
+                if port_annual is None:
+                    compounded = float((1.0 + port_r).prod())
+                    port_annual = (
+                        float(compounded ** (252 / periods) - 1)
+                        if periods > 0 and compounded > 0
+                        else None
+                    )
+                bm_compounded = float((1.0 + bm_r).prod())
+                bm_annual = (
+                    float(bm_compounded ** (252 / periods) - 1)
+                    if periods > 0 and bm_compounded > 0
+                    else None
+                )
+                if (
+                    port_annual is not None
+                    and isfinite(port_annual)
+                    and bm_annual is not None
+                    and isfinite(bm_annual)
+                    and beta is not None
+                ):
+                    alpha_candidate = port_annual - (
+                        risk_free_rate + beta * (bm_annual - risk_free_rate)
+                    )
+                    if isfinite(alpha_candidate) and abs(alpha_candidate) <= 10.0:
+                        alpha = alpha_candidate
 
     return {
         "drawdown_curve": [
@@ -68,6 +122,8 @@ def _equity_statistics(curve: list[dict[str, Any]]) -> dict[str, Any]:
             if tracking_error > 1e-12
             else None
         ),
+        "beta": beta,
+        "alpha": alpha,
     }
 
 
@@ -572,7 +628,11 @@ class PandasBacktestService(QlibBacktestServiceQueryMixin):
                 deal_price=request.deal_price,
                 equity_curve=equity_curve,
                 long_short_is_theoretical=False,
-                **_equity_statistics(equity_curve),
+                **_equity_statistics(
+                    equity_curve,
+                    annual_return=metrics.annual_return,
+                    risk_free_rate=float(request.risk_free_rate),
+                ),
                 nav_unadjusted=[asdict(point) for point in run_result.nav_unadjusted],
                 nav_hfq=(
                     [asdict(point) for point in run_result.nav_hfq]

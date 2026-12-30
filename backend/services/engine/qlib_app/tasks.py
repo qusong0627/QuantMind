@@ -649,7 +649,7 @@ def log_frontend_error(error_data: dict[str, Any]):
         "Forwarded frontend error",
         backtest_id=backtest_id,
         user_id=user_id,
-        message=message,
+        frontend_message=message,
         stack=stack,
     )
     return {"status": "logged"}
