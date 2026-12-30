@@ -9,6 +9,9 @@ RUN python -m pip install --no-cache-dir \
       numpy==1.26.4 pandas==2.3.3 pyarrow==25.0.1 duckdb==1.5.6 \
       scipy==1.15.3 pydantic==2.6.0 redis==6.4.0 httpx==0.27.0 TA-Lib==0.6.8
 
+# Stock-pool package initialization imports the shared resolver and seed code.
+RUN python -m pip install --no-cache-dir sqlalchemy==2.0.25
+
 USER 65534:65534
 WORKDIR /tmp
 CMD ["python"]
