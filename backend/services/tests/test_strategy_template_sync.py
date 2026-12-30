@@ -129,9 +129,9 @@ async def test_perform_sync_removes_stale_system_copy(monkeypatch):
             return [
                 {
                     "id": "19",
-                    "name": "动态风控TOPK策略 v9",
-                    "parameters": {"strategy_type": "dynamic_risk_topk_v9"},
-                    "tags": ["advanced", "SystemSync", "template:dynamic_risk_topk_v9"],
+                    "name": "旧模板策略 v9",
+                    "parameters": {"strategy_type": "legacy_template_v9"},
+                    "tags": ["advanced", "SystemSync", "template:legacy_template_v9"],
                 }
             ]
 

@@ -539,8 +539,6 @@ export const STRATEGY_NAME_MAP: Record<string, string> = {
   aggressive_topk_strategy: '激进版截面TopK策略',
   long_short_topk: '多空 TopK 策略',
   dynamic_position_topk: '动态仓位TOPK策略',
-  dynamic_risk_topk: '动态风控TOPK策略',
-  dynamic_universe_topk: '动态股票池TOPK策略',
   value_growth: '价值成长策略',
 
   // 扩展分析/兼容旧版

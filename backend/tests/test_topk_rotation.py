@@ -26,7 +26,7 @@ from backend.services.engine.qlib_app.utils.topk_rotation import (
 )
 
 DAY = pd.Timestamp("2025-05-08")
-DYNAMIC = ["dynamic_position_topk", "dynamic_universe_topk", "dynamic_risk_topk"]
+DYNAMIC = ["dynamic_position_topk"]
 TEMPLATES = [
     "standard_topk",
     "StopLoss",
@@ -147,8 +147,6 @@ def build(monkeypatch):
         }
         if name in DYNAMIC and not n_drop:
             assert isinstance(strategy.order_generator, RotationOrderGenerator)
-        if name == "dynamic_risk_topk":
-            monkeypatch.setattr(strategy, "_update_regime", lambda step: None)
         return strategy
 
     return make

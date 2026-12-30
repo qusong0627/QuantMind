@@ -177,8 +177,6 @@ _TOPK_STYLE_STRATEGIES = {
     "stop_loss",
     "value_growth",
     "dynamic_position_topk",
-    "dynamic_universe_topk",
-    "dynamic_risk_topk",
     "aggressive_topk_strategy",
     "simple_topk",
     "volatilityweighted",
