@@ -42,6 +42,7 @@ class TradeStatsService:
             result = await self._persistence.get_result(
                 backtest_id,
                 tenant_id=tenant_id,
+                user_id=user_id,
                 include_fields=[
                     "trades", "equity_curve", "backtest_id",
                     "win_rate", "profit_factor", "total_trades",

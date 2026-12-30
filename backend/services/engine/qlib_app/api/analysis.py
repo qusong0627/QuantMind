@@ -311,6 +311,7 @@ async def analyze_factors(
         result = await persistence.get_result(
             request.backtest_id,
             tenant_id=request.tenant_id,
+            user_id=request.user_id,
             include_fields=["factor_metrics", "stratified_returns", "backtest_id"]
         )
 
@@ -388,6 +389,7 @@ async def analyze_style_attribution(
         result = await persistence.get_result(
             request.backtest_id,
             tenant_id=request.tenant_id,
+            user_id=request.user_id,
             include_fields=["style_attribution", "positions", "config", "backtest_id"]
         )
 

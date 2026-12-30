@@ -121,7 +121,10 @@ class BasicRiskService:
         """从数据库获取真实的回测收益数据"""
         # 优化：仅加载权益曲线和配置
         result = await self._persistence.get_result(
-            backtest_id, tenant_id=tenant_id, include_fields=["equity_curve", "config", "total_return"]
+            backtest_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            include_fields=["equity_curve", "config", "total_return"],
         )
         if not result or not result.equity_curve:
             StructuredTaskLogger(

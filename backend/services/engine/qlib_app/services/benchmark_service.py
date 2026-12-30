@@ -116,7 +116,12 @@ class BenchmarkService:
     async def _get_strategy_returns(self, backtest_id: str, user_id: str, tenant_id: str) -> pd.Series | None:
         """获取真实策略收益"""
         # 优化：按需加载
-        result = await self._persistence.get_result(backtest_id, tenant_id=tenant_id, include_fields=["equity_curve"])
+        result = await self._persistence.get_result(
+            backtest_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            include_fields=["equity_curve"],
+        )
         if not result or not result.equity_curve:
             return None
 

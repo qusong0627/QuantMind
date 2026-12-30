@@ -39,7 +39,9 @@ class PerformanceService:
     async def _get_backtest_returns(self, backtest_id: str, user_id: str, tenant_id: str = "default") -> pd.Series:
         """从数据库获取真实的回测收益数据"""
         # 1. 从持久化层获取回测结果
-        result = await self._persistence.get_result(backtest_id, tenant_id=tenant_id)
+        result = await self._persistence.get_result(
+            backtest_id, tenant_id=tenant_id, user_id=user_id
+        )
         if not result or not result.equity_curve:
             task_logger.warning("missing_equity_curve", "未找到回测结果或权益曲线为空", backtest_id=backtest_id, tenant_id=tenant_id)
             return pd.Series(dtype=float)
