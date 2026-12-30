@@ -29,6 +29,80 @@ export interface RealtimeSnapshot {
   updated_at: string;
 }
 
+/** 统一把 YYYYMMDD / YYYY-MM-DD 规范成 YYYY-MM-DD，非法返回空串 */
+export function normalizeTradeDate(raw?: string | null): string {
+  const s = String(raw || '').trim();
+  if (/^\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  return '';
+}
+
+function parseUtcDate(ymd: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const d = new Date(Date.UTC(year, month - 1, day));
+  if (
+    d.getUTCFullYear() !== year ||
+    d.getUTCMonth() !== month - 1 ||
+    d.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return d;
+}
+
+/** 严格开区间 (startDate, endDate) 内是否存在周一~周五工作日 */
+function hasWeekdayGap(startDate: string, endDate: string): boolean {
+  const start = parseUtcDate(startDate);
+  const end = parseUtcDate(endDate);
+  if (!start || !end || end <= start) return true;
+  const cur = new Date(start.getTime());
+  cur.setUTCDate(cur.getUTCDate() + 1);
+  while (cur < end) {
+    const day = cur.getUTCDay();
+    if (day !== 0 && day !== 6) return true;
+    cur.setUTCDate(cur.getUTCDate() + 1);
+  }
+  return false;
+}
+
+/**
+ * 判断远端当日快照能否无缝拼接到本地日 K 末尾。
+ *
+ * 仅在同时满足以下条件时允许拼接：
+ * 1. 本地 K 线非空，且 snapshot.trade_date > lastBar.date；
+ * 2. 非后复权（hfq）口径（后复权价格与未复权实时快照不同量纲）；
+ * 3. 两日之间无缺失工作日（允许周五 → 周一，拒绝如 12-25 → 12-30 的断层）；
+ * 4. 若两边价格有效，本地末日收盘价与快照昨收误差 ≤ max(0.02, pre_close * 0.5%)。
+ */
+export function canAppendRealtimeBar(params: {
+  lastBar?: { date?: string | null; close?: number | null } | null;
+  snapshot?: RealtimeSnapshot | null;
+  adjust?: 'qfq' | 'hfq' | 'none';
+}): boolean {
+  const { lastBar, snapshot, adjust = 'qfq' } = params;
+  if (!lastBar || !snapshot) return false;
+  if (adjust === 'hfq') return false;
+
+  const lastDate = normalizeTradeDate(lastBar.date);
+  const snapDate = normalizeTradeDate(snapshot.trade_date);
+  if (!lastDate || !snapDate || snapDate <= lastDate) return false;
+
+  if (hasWeekdayGap(lastDate, snapDate)) return false;
+
+  const lastClose = Number(lastBar.close);
+  const preClose = Number(snapshot.pre_close);
+  if (Number.isFinite(lastClose) && lastClose > 0 && Number.isFinite(preClose) && preClose > 0) {
+    const tol = Math.max(0.02, preClose * 0.005);
+    if (Math.abs(lastClose - preClose) > tol) return false;
+  }
+
+  return true;
+}
+
 function createApiClient() {
   const baseURL = resolveWebSafeServiceBase(
     (import.meta as any).env?.VITE_USER_API_URL,

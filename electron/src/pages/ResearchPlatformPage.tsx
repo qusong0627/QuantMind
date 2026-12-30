@@ -76,6 +76,8 @@ import { normalizeSymbol } from '../utils/portfolioUtils';
 import {
   useRealtimeSnapshots,
   REALTIME_POLL_INTERVAL_MS,
+  normalizeTradeDate,
+  canAppendRealtimeBar,
   type RealtimeSnapshot,
 } from '../services/realtimeSnapshotService';
 import {
@@ -1459,7 +1461,7 @@ export const ResearchPlatformPage: React.FC = () => {
     if (selectedDate && /^\d{4}-\d{2}/.test(selectedDate)) setCalendarMonth(selectedDate.slice(0, 7));
   }, [selectedDate]);
 
-  // 合并 QuantDB 日 K 与今日实时快照（仅当 QuantDB 尚未入库快照交易日时追加今日柱子）
+  // 合并 QuantDB 日 K 与今日实时快照（仅当本地 K 线与远程快照连续同步时追加今日柱子）
   const { klineSeries, liveKlineDate } = React.useMemo(() => {
     if (!klineData.length || !selectedStock) {
       return { klineSeries: klineData, liveKlineDate: null as string | null };
@@ -1468,16 +1470,11 @@ export const ResearchPlatformPage: React.FC = () => {
     if (!snap || !snap.trade_date) {
       return { klineSeries: klineData, liveKlineDate: null as string | null };
     }
-    const normDate = (raw: string) => {
-      const s = String(raw || '').trim();
-      if (/^\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
-      return s.slice(0, 10);
-    };
-    const lastDate = normDate(klineData[klineData.length - 1]?.date || '');
-    const snapDate = normDate(snap.trade_date);
-    if (!snapDate || (lastDate && snapDate <= lastDate)) {
+    const lastBar = klineData[klineData.length - 1];
+    if (!canAppendRealtimeBar({ lastBar, snapshot: snap, adjust: 'qfq' })) {
       return { klineSeries: klineData, liveKlineDate: null as string | null };
     }
+    const snapDate = normalizeTradeDate(snap.trade_date);
     return {
       klineSeries: [
         ...klineData,

@@ -28,6 +28,7 @@ import os
 import sys
 import warnings
 from datetime import date, datetime, timedelta
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -306,31 +307,27 @@ def compute_ic_series_vectorized(
     forward_col: str = "fwd_ret_3d",
 ) -> pd.DataFrame:
     """
-    向量化截面 rank-IC：按 trade_date groupby，一次性算所有因子的 spearman。
+    按交易日批量计算 Spearman RankIC，每个因子在有效配对上单独排名。
 
-    比逐因子 groupby 快 10x+。返回 DataFrame: index=trade_date, columns=factor_cols。
+    有效配对不足 10 个或任一列为常量时返回 NaN。
+    返回 DataFrame: index=trade_date, columns=factor_cols。
     """
-    # 截面 rank（按日期分组），消除异常值
-    # groupby().rank() 会把分组键 trade_date 保留为索引
-    ranked = df.groupby("trade_date")[factor_cols + [forward_col]].rank(pct=True)
-    ranked["trade_date"] = df["trade_date"].values
-    # 矩阵化：逐日一次性算所有因子与 target 的相关（避免逐因子循环）
-    def _daily_corr(g):
-        if len(g) < 10:
-            return pd.Series(np.nan, index=factor_cols)
-        target = g[forward_col]
-        if target.std() < 1e-8:
-            return pd.Series(np.nan, index=factor_cols)
-        # 中心化后点积 / (std*std*n)
-        fc = g[factor_cols].subtract(g[factor_cols].mean())
-        tc = target - target.mean()
-        denom = fc.std() * target.std() * len(g)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            corr = fc.mul(tc, axis=0).sum() / denom
-        return corr
+    def _daily_corr(day: pd.DataFrame) -> pd.Series:
+        target = day[forward_col]
+        factors = day[factor_cols].where(target.notna(), axis=0)
+        paired_target = pd.DataFrame(
+            np.where(
+                factors.notna(),
+                target.to_numpy(dtype=float, na_value=np.nan)[:, None],
+                np.nan,
+            ),
+            index=day.index,
+            columns=factor_cols,
+        )
+        return factors.rank().corrwith(paired_target.rank()).where(factors.count() >= 10)
 
-    ic_df = ranked.groupby("trade_date").apply(_daily_corr)
-    return ic_df
+    grouped = df.groupby("trade_date", observed=True)[factor_cols + [forward_col]]
+    return grouped.apply(_daily_corr).reindex(columns=factor_cols)
 
 
 def compute_net_ic(ic_series: pd.Series, turnover: float, cost_bps: float = 6.0) -> float:
@@ -348,19 +345,29 @@ def compute_net_ic(ic_series: pd.Series, turnover: float, cost_bps: float = 6.0)
 
 def estimate_turnover(df: pd.DataFrame, factor_col: str, n_quantiles: int = 5) -> float:
     """
-    估算因子多空组合日均换手率（轻量版）。
-    用截面 rank 差的绝对值均值近似多空持仓变化——避免逐日 qcut 的 O(天×股票) 循环。
-    top/bottom 20% 持仓换手 ≈ 2 × mean(|Δrank|) （经验近似）。
+    按截面分位排名选取头尾两组，计算两组新进持仓占当日持仓的平均比例。
+
+    跳过无法形成两端持仓的日期。没有可比较的持仓时返回 0。
     """
-    # 按 trade_date 算截面 rank（pct），再算相邻日 rank 差
-    ranks = df.groupby("trade_date")[factor_col].rank(pct=True)
-    tmp = pd.DataFrame({"td": df["trade_date"].values, "sym": df["symbol"].values,
-                        "r": ranks.values})
-    tmp = tmp.sort_values(["sym", "td"])
-    tmp["dr"] = tmp.groupby("sym")["r"].diff().abs()
-    # 多空两端（top20% + bottom20%）的换手 ≈ rank 变化的 2 倍均值
-    mean_dr = tmp["dr"].mean()
-    return float(min(mean_dr * 2, 1.0)) if not pd.isna(mean_dr) else 0.0
+    if n_quantiles < 2:
+        raise ValueError("n_quantiles must be at least 2")
+
+    panel = df[["trade_date", "symbol", factor_col]].dropna()
+    ranks = panel.groupby("trade_date", observed=True)[factor_col].rank(pct=True)
+    short_mask = ranks <= 1 / n_quantiles
+    long_mask = ranks > (n_quantiles - 1) / n_quantiles
+    shorts = panel.loc[short_mask].groupby("trade_date", observed=True)["symbol"]
+    longs = panel.loc[long_mask].groupby("trade_date", observed=True)["symbol"]
+    daily = pd.concat(
+        [shorts.agg(frozenset), longs.agg(frozenset)], axis=1, join="inner"
+    ).sort_index()
+
+    positions = daily.itertuples(index=False, name=None)
+    turnover = [
+        (len(short - prev_short) / len(short) + len(long - prev_long) / len(long)) / 2
+        for (prev_short, prev_long), (short, long) in pairwise(positions)
+    ]
+    return float(np.mean(turnover)) if turnover else 0.0
 
 
 # ═══════════════════════════════════════════════════════════════════════════
