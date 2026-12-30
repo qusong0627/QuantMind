@@ -56,7 +56,7 @@ export const TagLookupPanel: React.FC<{ date?: string }> = ({ date }) => {
   const [stockToTagsData, setStockToTagsData] = useState<Record<string, string[]>>({});
   const [activeSymbol, setActiveSymbol] = useState<string>('');
 
-  const sectorSubCategories = ['全部', '地区板块', '概念板块', '行业板块(一级)', '行业板块(二级)', '风格板块'];
+  const sectorSubCategories = ['全部', '地区板块', '概念板块', '行业板块(申万二级)', '行业板块(一级)', '行业板块(二级)', '风格板块'];
 
   const fetchStats = async () => {
     setStatsLoading(true);

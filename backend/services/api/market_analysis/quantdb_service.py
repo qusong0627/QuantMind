@@ -438,11 +438,16 @@ def _load_flow(dt: str | None = None) -> pd.DataFrame:
 
 
 def _sector_industry_members() -> pd.DataFrame:
-    """申万一级行业成分（板块成分表按 mtime 缓存后再过滤）。"""
+    """行业成分（优先申万一级，缺失时回退行业板块(申万二级)/行业板块(二级)）。"""
     members = _load_sector_members()
     if members.empty or "SectorType" not in members.columns:
         return pd.DataFrame()
-    return members[members["SectorType"].astype(str) == "行业板块(一级)"]
+    col = members["SectorType"].astype(str)
+    for stype in ("行业板块(一级)", "行业板块(申万二级)", "行业板块(二级)"):
+        hit = members[col == stype]
+        if not hit.empty:
+            return hit
+    return pd.DataFrame()
 
 
 def money_flow_period(period: str = "1d", dimension: str = "sector") -> list[dict[str, Any]]:

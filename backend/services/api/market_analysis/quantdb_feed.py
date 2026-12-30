@@ -38,10 +38,13 @@ INDEX_OVERVIEW = [
 # 周期 -> 累计交易日数
 PERIOD_DAYS = {"1d": 1, "3d": 3, "5d": 5, "10d": 10, "20d": 20}
 
-# 板块分类 -> sector_concept 中的 SectorType
-# 注意：shenwan 必须用「行业板块(二级)」=通达信二级行业(标准 80 个)，与离线快照/官网一致；
-# 不要用「行业板块(一级)」(申万一级 48 个)，否则实时刷新与快照的板块归口不一致。
-CATEGORY_TYPE = {"shenwan": "行业板块(二级)", "concept": "概念板块"}
+# 板块分类 -> sector_concept 中的 SectorType（按优先级回退）
+# QuantDB 新包已将「行业板块(二级)」更名为「行业板块(申万二级)」；优先命中新枚举，兼容旧数据包。
+# 不要混用「行业板块(一级)」与二级分类，避免实时刷新与快照板块归口不一致。
+CATEGORY_TYPE: dict[str, tuple[str, ...]] = {
+    "shenwan": ("行业板块(申万二级)", "行业板块(二级)"),
+    "concept": ("概念板块",),
+}
 
 # 缓存 TTL（秒）：日级别分析数据设为 30 分钟，点击「市场分析」按钮时会主动清空
 _QUERY_TTL = 1800  # 资金流与市场指标聚合结果缓存 30 分钟
@@ -264,9 +267,15 @@ def _sector_groups(category: str) -> dict[str, list[str]]:
     members = _sector_members()
     if members.empty or "symbol" not in members.columns:
         return {}
-    stype = CATEGORY_TYPE.get(category)
-    if stype:
-        members = members[members.get("sector_type") == stype]
+    candidates = CATEGORY_TYPE.get(category)
+    if candidates:
+        filtered = pd.DataFrame()
+        for stype in candidates:
+            hit = members[members.get("sector_type") == stype]
+            if not hit.empty:
+                filtered = hit
+                break
+        members = filtered
     groups: dict[str, list[str]] = {}
     for row in members.itertuples(index=False):
         name = str(getattr(row, "sector_name", "") or "").strip()
