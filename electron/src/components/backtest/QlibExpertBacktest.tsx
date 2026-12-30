@@ -612,64 +612,75 @@ export const QlibExpertBacktest: React.FC = () => {
 };
 
 const DEFAULT_EXPERT_CODE = `"""
-QUANTMIND QLIB 策略开发规范
-===================================
+QUANTMIND 策略开发规范（Pandas 优先 / 兼容 Qlib）
+================================================
 
- 口径说明：
- - 当前系统是云端 AI-IDE + 回测中心的组合，不再要求固定函数名或固定模板结构。
- - 专家模式支持 STRATEGY_CONFIG / get_strategy_config() / get_strategy_instance()。
- - 专家模式代码优先：代码中写的 topk/n_drop 等参数以代码为准，不会被前端覆盖；
-   代码缺失的参数后端会自动补全。回测日期也可在代码中指定（见下），不指定默认近一年。
+口径说明：
+- 系统采用 Pandas + Qlib 双引擎，专家模式 / AI-IDE / 模拟盘回放共用同一套
+  Pandas SDK（setup + on_universe/on_bar 或 generate），同一份代码三端通用。
+- 按 ctx.mode 自动过滤专属参数并记入 ctx.ignored_params：
+    回测/AI-IDE 自动忽略：rebalance_time / live_quote / order_timeout_seconds / auto_reconnect
+    模拟盘/回放 自动忽略：start / end / cash / benchmark / commission / slippage / tax_sell / transfer_fee / deal_price / engine
+- 股票代码统一使用后缀式正典：600036.SH / 000001.SZ / 000300.SH。
 
-1. 推荐策略结构
-----------------
-Qlib 引擎会优先解析 STRATEGY_CONFIG 或 get_strategy_config()。
+1. 双引擎默认口径
+-----------------
+- Pandas 引擎（默认推荐，与模拟盘共享 MatchConfig，不复权实际价）：
+    初始资金 100 万 / 基准 000300.SH / 成交价 close / signal_lag_days=1
+    佣金 0.0003（最低 5 元）/ 印花税 0.0005（仅卖）/ 过户费 0.00001 / 滑点 5 bps
+- Qlib 引擎（兼容模式，后复权因子空间，仅适合 STRATEGY_CONFIG / BaseStrategy）：
+    默认 deal_price=open（AI-IDE 亦为代码优先、默认 open）/ signal_lag_days=1
+    佣金 0.00025 / 基准 000300.SH；常见默认值 topk=10、n_drop=2、rebalance_days=1
+    注：n_drop=0 表示只替换出榜股（保留榜内持仓），而非全量调仓；
+    自定义 Qlib 类在模拟盘中不会原样执行（仅解析 STRATEGY_CONFIG.kwargs 白名单参数）。
+- 前视偏差防线：signal_lag_days=1 下 open / close 均无前视；禁止 lag=0 + close/vwap。
 
-核心参数：
-- class: 策略实现类名（如 RedisTopkStrategy、RedisLongShortTopkStrategy）。
-- module_path: Python 模块路径。
-- kwargs: 传给策略构造函数的参数：
-    - signal: 通常使用 "<PRED>"，表示平台默认生产模型预测分。
-    - topk: 每期选股数量。
-    - n_drop: 每期调仓数量，0 表示按全量调仓处理。
-    - rebalance_days: 调仓周期（交易日）。
-    - max_leverage: 最大杠杆倍数。
-
-2. 当前系统默认口径
---------------------
-- 初始资金：专家模式 UI 默认 100 万；若走后端接口，请显式传入 initial_capital。
-- 基准指数：默认 000300.SH。
-- 成交价格：后端默认 close；若要降低前视偏差，建议显式切换为 open。
-- 交易参数：topk=10、n_drop=0、rebalance_days=5 是常见默认值，代码中显式写出即以代码为准。
-- 回测日期：如需固定区间，在代码中二选一写出（写出即覆盖 UI 日期）：
-    BACKTEST_CONFIG = {"start_date": "2024-01-01", "end_date": "2024-12-31"}
-  或：
-    START_DATE = "2024-01-01"
-    END_DATE = "2024-12-31"
-  不写则默认近一年。
-
-3. 推荐模板
------------
+2. 推荐协议与安全门
+-------------------
+- 事件型（pandas_event，推荐）：def setup(ctx) + def on_universe(ctx, date, snapshot)
+  关联模型时，运行时自动按 T-1 出分写入 snapshot["score"]（无未来函数）。
+- 信号型（pandas_signal）：def generate(ctx, data) 返回含 symbol / target_weight 的 DataFrame。
+- 跨日状态写入纯 JSON 的 ctx.state（<=512KiB）；禁用 os/sys/subprocess/backend/getattr
+  及任何以 "_" 开头的私有属性（含 self._x）。
+- 如需兼容旧版 Qlib 配置，仍支持 STRATEGY_CONFIG / get_strategy_config()，
+  也可用 START_DATE / END_DATE 或 BACKTEST_CONFIG 固定区间。
 """
 
-from backend.services.engine.qlib_app.utils.extended_strategies import RedisTopkStrategy
+
+def setup(ctx):
+    ctx.universe = "csi300"            # 内置池：all_a / csi300 / csi500 / csi800 / csi1000 / sse50
+    ctx.start = "2025-12-30"           # 模拟盘/回放模式下自动忽略
+    ctx.end = "2026-12-25"             # 模拟盘/回放模式下自动忽略
+    ctx.cash = 1_000_000               # 模拟盘/回放模式下自动忽略
+    ctx.benchmark = "000300.SH"        # 模拟盘/回放模式下自动忽略
+    ctx.engine = "pandas"              # 模拟盘/回放模式下自动忽略
+    ctx.max_positions = 10
+    ctx.max_position_per_stock = 0.20
+    ctx.rebalance_time = "09:35"       # 回测模式下自动忽略（记入 ctx.ignored_params）
 
 
-def get_strategy_config():
-    """入口函数：返回策略配置字典"""
-    return {
-        "class": "RedisTopkStrategy",
-        "module_path": "backend.services.engine.qlib_app.utils.extended_strategies",
-        "kwargs": {
-            "signal": "<PRED>",
-            "topk": 10,
-            "n_drop": 0,
-            "rebalance_days": 5,
-            "max_leverage": 1.0,
-            "only_tradable": True,
-        }
-    }
+def on_universe(ctx, date, snapshot):
+    if "score" not in snapshot.columns:
+        return
 
+    syms = [str(s) for s in snapshot.index if not str(s).endswith(".BJ")]
+    if not syms:
+        return
 
-STRATEGY_CONFIG = get_strategy_config()
+    scores = snapshot["score"].reindex(syms).dropna().sort_values(ascending=False)
+    target = list(scores.head(ctx.max_positions).index)
+    target_set = set(target)
+
+    # 卖出跌出目标池的持仓
+    held_df = ctx.positions()
+    held = [str(s) for s in held_df["symbol"].tolist()] if not held_df.empty else []
+    for code in held:
+        if code not in target_set and ctx.is_tradable(code):
+            ctx.sell(code, all=True, reason="drop_from_topk")
+
+    # 等权买入新入选标的
+    weight = round(0.95 / max(1, ctx.max_positions), 4)
+    for code in target:
+        if ctx.position(code).qty == 0 and ctx.is_tradable(code):
+            ctx.buy(str(code), weight=weight, reason="topk_entry")
 `;

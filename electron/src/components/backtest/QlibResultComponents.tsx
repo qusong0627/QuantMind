@@ -7,7 +7,6 @@ import {
   TrendingUp, Shield, Target, TrendingDown, Download, X, Copy, Check, Wand2, RefreshCw, AlertCircle
 } from 'lucide-react';
 import ReactECharts from 'echarts-for-react';
-import { describeSignalSource, describeResultBasis } from '../../shared/qlib/resultBasis';
 import { QlibBacktestResult, QlibBacktestConfig } from '../../types/backtest/qlib';
 import type { BacktestResult, BacktestConfig } from '../../services/backtestService';
 import { backtestClient } from '../../services/aiStrategyClients';
@@ -116,15 +115,6 @@ export const QlibResultDisplay: React.FC<{ result: BacktestResult | QlibBacktest
   };
 
   const displayConfig = (result as any).config || fallbackConfig;
-  const displayConfigRecord = (displayConfig && typeof displayConfig === 'object'
-    ? displayConfig
-    : null) as Record<string, unknown> | null;
-  const signalSource = describeSignalSource(displayConfigRecord);
-  const basisInfo = describeResultBasis({
-    engine: (result as any)?.engine ?? displayConfigRecord?.engine,
-    price_basis: (result as any)?.price_basis ?? displayConfigRecord?.price_basis,
-  });
-  const resultBasis = [basisInfo.engine, basisInfo.priceBasis].filter(Boolean).join(' · ');
   const initialCapital = displayConfig?.initial_capital;
   const finalValue = resolveFinalValue(result);
   const backtestId = String((result as any)?.backtest_id || '').trim();
@@ -231,24 +221,6 @@ export const QlibResultDisplay: React.FC<{ result: BacktestResult | QlibBacktest
 
   return (
     <div className="space-y-6">
-      {/* 引擎与信号来源提示 */}
-      {(resultBasis || signalSource) && (
-        <div
-          role="status"
-          className={`flex flex-wrap items-center gap-2 rounded-xl border px-4 py-2.5 text-xs ${
-            signalSource?.startsWith('离线')
-              ? 'bg-amber-50 border-amber-200 text-amber-800'
-              : 'bg-indigo-50 border-indigo-100 text-slate-700'
-          }`}
-        >
-          {resultBasis && (
-            <span className="inline-flex items-center rounded-md bg-white px-2 py-0.5 font-semibold text-indigo-600 border border-indigo-100">
-              {resultBasis}
-            </span>
-          )}
-          {signalSource && <span>{signalSource}</span>}
-        </div>
-      )}
       {/* 信号延迟警告 */}
       {((result as any)?.signal_lag_days === 0) && (
         <div className="flex items-start gap-3 px-4 py-3 bg-red-50 border border-red-200 rounded-2xl">

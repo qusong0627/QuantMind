@@ -96,6 +96,7 @@ export interface RollingRetrainSubmitResponse extends ModelTrainingRunResponse {
 export interface ModelShapSummaryItem {
   rank: number;
   feature: string;
+  feature_name?: string;
   mean_abs_shap: number;
   mean_shap: number;
   positive_ratio: number;
@@ -702,7 +703,10 @@ class ModelTrainingService {
   }
 
   async getModelShapSummary(modelId: string): Promise<ModelShapSummaryResponse> {
-    const resp = await this.client.get<ModelShapSummaryResponse>(`/models/${encodeURIComponent(modelId)}/shap-summary`);
+    const resp = await this.client.get<ModelShapSummaryResponse>(
+      `/models/${encodeURIComponent(modelId)}/shap-summary`,
+      { params: { include_dictionary: true } },
+    );
     const data = resp.data as any;
     const rawItems = Array.isArray(data?.items) ? data.items : [];
     return {
@@ -718,6 +722,7 @@ class ModelTrainingService {
       items: rawItems.map((item: any, idx: number) => ({
         rank: Number(item?.rank ?? idx + 1),
         feature: String(item?.feature ?? ''),
+        feature_name: item?.feature_name ? String(item.feature_name) : undefined,
         mean_abs_shap: Number(item?.mean_abs_shap ?? 0),
         mean_shap: Number(item?.mean_shap ?? 0),
         positive_ratio: Number(item?.positive_ratio ?? 0),

@@ -618,6 +618,11 @@ export const AttributionAnalysisPanel: React.FC<{
   const shapMeta = meta.shap && typeof meta.shap === 'object' ? meta.shap as Record<string, any> : {};
   
   const rows = (shapSummary?.items || shapMeta.items || []) as ModelShapSummaryItem[];
+  const resolveFeatureLabel = (row: ModelShapSummaryItem): string => {
+    const dictName = String(row.feature_name || '').trim();
+    if (dictName && dictName !== row.feature) return dictName;
+    return featureLabelMap[row.feature] || row.feature;
+  };
   const status = String(shapSummary?.status || shapMeta.status || 'missing').toLowerCase();
   const split = String(shapSummary?.split || shapMeta.split || '—');
   const rowsUsed = Number(shapSummary?.rows_used ?? shapMeta.rows_used ?? 0);
@@ -630,7 +635,7 @@ export const AttributionAnalysisPanel: React.FC<{
     try {
       const headers = ['因子名称', '原始代码', '平均绝对贡献(SHAP)', '平均贡献(方向)', '正向比'];
       const csvRows = rows.map(r => [
-        `"${featureLabelMap[r.feature] || r.feature}"`,
+        `"${resolveFeatureLabel(r)}"`,
         `"${r.feature}"`,
         r.mean_abs_shap?.toFixed(8) || '0',
         r.mean_shap?.toFixed(8) || '0',
@@ -656,9 +661,9 @@ export const AttributionAnalysisPanel: React.FC<{
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 10;
 
-  const filteredRows = rows.filter(r => 
-    r.feature.toLowerCase().includes(searchText.toLowerCase()) || 
-    (featureLabelMap[r.feature] && featureLabelMap[r.feature].includes(searchText))
+  const filteredRows = rows.filter(r =>
+    r.feature.toLowerCase().includes(searchText.toLowerCase()) ||
+    resolveFeatureLabel(r).toLowerCase().includes(searchText.toLowerCase())
   );
 
   const maxAbsShap = Math.max(...rows.map(r => r.mean_abs_shap || 0), 0.0001);
@@ -720,7 +725,7 @@ export const AttributionAnalysisPanel: React.FC<{
                     ellipsis: true,
                     render: (_, r) => (
                       <div className="text-center px-1">
-                        <Text className="text-[11px] font-black text-slate-800 block truncate leading-tight mb-0.5">{featureLabelMap[r.feature] || r.feature}</Text>
+                        <Text className="text-[11px] font-black text-slate-800 block truncate leading-tight mb-0.5">{resolveFeatureLabel(r)}</Text>
                         <Text className="text-[8px] text-slate-400 font-mono font-bold block truncate leading-none opacity-80">{r.feature}</Text>
                       </div>
                     ),
