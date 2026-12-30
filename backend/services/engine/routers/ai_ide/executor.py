@@ -109,12 +109,19 @@ def _build_runner_environment(
     env = {
         "PYTHONPATH": "/app",
         "PYTHONUNBUFFERED": "1",
+        "TZ": os.getenv("TZ") or "Asia/Shanghai",
         "USER_ID": user_id,
         "TENANT_ID": os.getenv("TENANT_ID", "default"),
         "QLIB_DATA_PATH": provider_uri,
         "QLIB_PRED_PATH": os.getenv("AI_IDE_PRED_PATH", default_pred),
+        "QLIB_BACKTEST_RESULT_DIR": (
+            os.getenv("QLIB_BACKTEST_RESULT_DIR") or "/data/backtest_results"
+        ),
         "AI_IDE_ALLOW_FEATURE_SIGNAL_FALLBACK": os.getenv(
-            "AI_IDE_ALLOW_FEATURE_SIGNAL_FALLBACK", "true"
+            "AI_IDE_ALLOW_FEATURE_SIGNAL_FALLBACK", "false"
+        ),
+        "AI_IDE_BACKTEST_VECTORIZED": os.getenv(
+            "AI_IDE_BACKTEST_VECTORIZED", "false"
         ),
     }
     meta_env_map = {
@@ -134,6 +141,7 @@ def _build_runner_environment(
     if env.get("AI_IDE_BACKTEST_PROVIDER_URI"):
         env["AI_IDE_BACKTEST_PROVIDER_URI"] = provider_uri
     passthrough_keys = [
+        "APP_EDITION",
         "APP_ENV",
         "DB_DRIVER",
         "DB_HOST",
@@ -153,11 +161,35 @@ def _build_runner_environment(
         "DASHSCOPE_API_KEY",
         "QWEN_API_KEY",
         "AI_STRATEGY_TOTAL_MV_PER_YI",
+        "MARGIN_STOCK_POOL_PATH",
+        "STRATEGY_TEMPLATES_DIR",
+        "QM_QUANTDB_DATA_DIR",
+        "QUANTDB_STATE_DIR",
+        "QM_REPORTS_DIR",
+        "QM_REPORT_ARCHIVE_DIR",
+        "QLIB_BACKTEST_KERNELS",
         "QLIB_ALLOW_FEATURE_SIGNAL_FALLBACK",
         "QLIB_BACKTEST_REQUIRE_PRED",
         "QLIB_SIGNAL_MIN_DATES",
         "QLIB_SIGNAL_MIN_INSTRUMENTS",
         "QLIB_SIGNAL_MAX_NAN_RATIO",
+        "PANDAS_BACKTEST_ENABLED",
+        "PANDAS_BACKTEST_AUTO_ROUTE",
+        "PANDAS_BACKTEST_VECTORIZED_ENABLED",
+        "PANDAS_MODEL_TOPK_PILOT_ENABLED",
+        "AI_IDE_BACKTEST_DEAL_PRICE",
+        "AI_IDE_BACKTEST_SIGNAL_LAG_DAYS",
+        "AI_IDE_BACKTEST_START_DATE",
+        "AI_IDE_BACKTEST_END_DATE",
+        "AI_IDE_BACKTEST_INITIAL_CAPITAL",
+        "AI_IDE_BACKTEST_UNIVERSE",
+        "AI_IDE_BACKTEST_COMMISSION",
+        "AI_IDE_BACKTEST_MIN_COMMISSION",
+        "AI_IDE_BACKTEST_STAMP_DUTY",
+        "AI_IDE_BACKTEST_TRANSFER_FEE",
+        "AI_IDE_BACKTEST_MIN_TRANSFER_FEE",
+        "AI_IDE_BACKTEST_IMPACT_COST_COEFFICIENT",
+        "AI_IDE_BACKTEST_RISK_FREE_RATE",
     ]
     for key in passthrough_keys:
         value = os.getenv(key)
@@ -775,11 +807,20 @@ def _run_module_backtest(module):
         deal_price = "open"
         deal_price_source = "default"
     risk_free_rate = float(os.getenv("AI_IDE_BACKTEST_RISK_FREE_RATE", "0.02"))
+    allow_feature_signal_fallback = os.getenv(
+        "AI_IDE_ALLOW_FEATURE_SIGNAL_FALLBACK", "false"
+    ).strip().lower() in {"1", "true", "yes", "on"}
+    use_vectorized = os.getenv(
+        "AI_IDE_BACKTEST_VECTORIZED", "false"
+    ).strip().lower() in {"1", "true", "yes", "on"}
 
     print(
         f"[SYSTEM] 回测参数: {start_date} ~ {end_date}, "
         f"capital={initial_capital}, universe={universe}, "
-        f"deal_price={deal_price} (source={deal_price_source})"
+        f"deal_price={deal_price} (source={deal_price_source}), "
+        f"vectorized={use_vectorized}, "
+        f"feature_fallback={allow_feature_signal_fallback}, "
+        f"result_dir={os.getenv('QLIB_BACKTEST_RESULT_DIR') or '<default>'}"
     )
     if model_id or strategy_id or run_id:
         print(
@@ -821,17 +862,12 @@ def _run_module_backtest(module):
             signal_lag_days=signal_lag_days,
             deal_price=deal_price,
             risk_free_rate=risk_free_rate,
-            allow_feature_signal_fallback=os.getenv(
-                "AI_IDE_ALLOW_FEATURE_SIGNAL_FALLBACK", "true"
-            ).strip().lower() in {"1", "true", "yes", "on"},
+            allow_feature_signal_fallback=allow_feature_signal_fallback,
             qlib_provider_uri=QLIB_DATA_PATH,
             qlib_region=os.getenv("AI_IDE_BACKTEST_REGION"),
-            # AI-IDE 模块型策略默认走向量化极速引擎：step 逐日循环在
-            # universe=all 全市场 + 近 1 年区间下要 500s+，向量化引擎秒级完成。
-            # 策略是 standard_topk 型 TopK 打分选股，向量化引擎语义一致。
-            use_vectorized=os.getenv(
-                "AI_IDE_BACKTEST_VECTORIZED", "true"
-            ).strip().lower() in {"1", "true", "yes", "on"},
+            # 与回测中心 Qlib 口径对齐：默认走 step 逐日撮合模式，
+            # 仅在显式设置 AI_IDE_BACKTEST_VECTORIZED=true 时启用向量化引擎。
+            use_vectorized=use_vectorized,
         )
 
         print("[SYSTEM] 开始执行回测...")
@@ -1228,12 +1264,26 @@ async def run_process(job_id: str, file_path: str):
                 "bind": "/app/models",
                 "mode": "ro",
             },
-            # 挂载数据根目录，兼容用户模型或本地存储落在 /data 下的场景
+            # 挂载数据根目录，兼容用户模型或本地存储落在 /data 下的场景（只读）
             os.path.join(HOST_PROJECT_PATH, "data"): {
                 "bind": "/data",
                 "mode": "ro",
             },
+            # 单独挂载回测结果目录为可写，与回测中心共用同一持久化目录
+            os.path.join(HOST_PROJECT_PATH, "data/backtest_results"): {
+                "bind": "/data/backtest_results",
+                "mode": "rw",
+            },
         }
+        # 补齐与 celery-worker 一致的只读资源目录挂载（按当前容器实际存在目录挂载）
+        for rel_dir in ("user_pools_local", "strategy_templates", "config"):
+            container_dir = os.path.join("/app", rel_dir)
+            if os.path.isdir(container_dir):
+                volumes[os.path.join(HOST_PROJECT_PATH, rel_dir)] = {
+                    "bind": container_dir,
+                    "mode": "ro",
+                }
+        os.makedirs("/data/backtest_results", exist_ok=True)
 
         container_name = f"qm-ide-run-{job_id}"
 
