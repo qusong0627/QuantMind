@@ -584,8 +584,13 @@ class InferenceScriptRunner:
                 return {
                     "ready": True,
                     "detail": f"ok (compat hash {schema_hash[:8]}->{status.schema_hash[:8]})",
+                    "latest_available_date": status.max_date,
                 }
-            return {"ready": True, "detail": "ok"}
+            return {
+                "ready": True,
+                "detail": "ok",
+                "latest_available_date": status.max_date,
+            }
         except Exception as exc:
             return {"ready": False, "detail": f"QuantDB unavailable: {exc}"}
 
@@ -643,6 +648,7 @@ class InferenceScriptRunner:
             df["trade_date"] = pd.to_datetime(df["trade_date"]).dt.strftime("%Y-%m-%d")
             rows = int((df["trade_date"] == trade_date).sum())
             ready = rows > 0
+            latest = df["trade_date"].max()
             result = {
                 "ready": ready,
                 "detail": (
@@ -650,11 +656,10 @@ class InferenceScriptRunner:
                     + ("" if ready else " (该日期无数据)")
                 ),
             }
-            if not ready:
-                # 返回最新可用日期，供 precheck 自动回退
-                latest = df["trade_date"].max()
-                if latest:
-                    result["latest_available_date"] = latest
+            if latest:
+                # 始终回传最新可用日，供前端日期选择器以检测到的数据为准
+                result["latest_available_date"] = latest
+                if not ready:
                     result["detail"] += f", 最新可用={latest}"
             return result
         except Exception as exc:
@@ -676,19 +681,22 @@ class InferenceScriptRunner:
 
         try:
             content = calendar_path.read_text(encoding="utf-8")
+            last_date = (
+                content.strip().splitlines()[-1] if content.strip() else "empty"
+            )
             if trade_date in content:
-                return {
+                result = {
                     "ready": True,
                     "detail": f"qlib_data={provider_uri}, date={trade_date} (已在日历中找到)",
                 }
             else:
-                last_date = (
-                    content.strip().splitlines()[-1] if content.strip() else "empty"
-                )
-                return {
+                result = {
                     "ready": False,
                     "detail": f"qlib_data={provider_uri}, date={trade_date} (未在日历中找到，最后日期={last_date})",
                 }
+            if last_date != "empty":
+                result["latest_available_date"] = last_date[:10]
+            return result
         except Exception as exc:
             return {"ready": False, "detail": f"qlib 日历读取失败: {exc}"}
 
@@ -754,7 +762,8 @@ class InferenceScriptRunner:
                         """
                         SELECT
                             COUNT(*) FILTER (WHERE trade_date = :trade_date) AS total_rows,
-                            COUNT(*) FILTER (WHERE trade_date = :trade_date AND close > 0) AS ready_rows
+                            COUNT(*) FILTER (WHERE trade_date = :trade_date AND close > 0) AS ready_rows,
+                            MAX(trade_date) AS latest_available_date
                         FROM stock_daily_latest
                         """
                     ),
@@ -773,7 +782,11 @@ class InferenceScriptRunner:
                 f"total_rows={total_rows}, ready_rows={ready_rows}, "
                 f"required_ready={required_ready}"
             )
-            return {"ready": ready, "detail": detail}
+            latest = (row or {}).get("latest_available_date")
+            result = {"ready": ready, "detail": detail}
+            if latest:
+                result["latest_available_date"] = str(latest)[:10]
+            return result
         except Exception as exc:
             return {"ready": False, "detail": f"dimension_readiness_query_error={exc}"}
         finally:

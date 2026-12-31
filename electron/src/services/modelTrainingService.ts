@@ -211,6 +211,8 @@ export interface InferencePrecheckResult {
   requested_inference_date?: string;
   calendar_adjusted?: boolean;
   data_trade_date: string;
+  /** 检测到的最新可用数据日（以数据为准，供日期选择器限制上限） */
+  latest_available_data_date?: string;
   prediction_trade_date: string;
   items: InferencePrecheckItem[];
 }
@@ -948,6 +950,42 @@ class ModelTrainingService {
       ...resp.data,
       items: (resp.data.items ?? []).map((item: any) => this.normalizeInferenceRun(item)),
     };
+  }
+
+  async getDailyInferenceSignals(
+    date: string,
+    modelId: string,
+    pageSize = 500,
+  ): Promise<{
+    date?: string;
+    data_trade_date?: string;
+    prediction_trade_date?: string;
+    run_id?: string;
+    model_id?: string;
+    status?: string;
+    source?: string;
+    total?: number;
+    items?: Array<{
+      symbol?: string;
+      stock_name?: string | null;
+      fusion_score?: number | null;
+      score_rank?: number | null;
+      signal_side?: string | null;
+      industry?: string | null;
+      board?: string | null;
+      trend?: string | null;
+      prev_score?: number | null;
+      prev2_score?: number | null;
+      next_score?: number | null;
+      market_cap_yi?: number | null;
+      market_cap_tier?: string | null;
+      negative_tag?: string | null;
+    }>;
+  }> {
+    const resp = await this.client.get('/models/inference/signals', {
+      params: { date, model_id: modelId, page: 1, page_size: pageSize },
+    });
+    return resp.data;
   }
 
   async getInferenceResult(runId: string): Promise<InferenceRankingResult> {

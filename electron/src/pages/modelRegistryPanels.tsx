@@ -904,19 +904,88 @@ export const InferenceCenterPanel: React.FC<{
     setMiniStock(null);
     setRankingKeyword('');
     const runId = lastRun?.run_id;
+    const fallbackDate =
+      (lastRun?.status === 'completed'
+        ? lastRun?.data_trade_date || lastRun?.inference_date
+        : undefined) ||
+      precheck?.latest_available_data_date ||
+      precheck?.data_trade_date;
+    const loadFromPredParquet = async (): Promise<InferenceRankingResult | null> => {
+      if (!fallbackDate || !model.model_id) return null;
+      const resp = await modelTrainingService.getDailyInferenceSignals(
+        fallbackDate,
+        model.model_id,
+      );
+      const items = resp?.items ?? [];
+      if (!items.length) return null;
+      const rankings: InferenceRankingItem[] = items.map((item, index) => ({
+        rank: item.score_rank ?? index + 1,
+        code: item.symbol ?? '',
+        name: item.stock_name || item.symbol || '—',
+        score: Number(item.fusion_score ?? 0),
+        signal:
+          (item.signal_side || '').toUpperCase() === 'BUY'
+            ? 'buy'
+            : (item.signal_side || '').toUpperCase() === 'SELL'
+              ? 'sell'
+              : 'hold',
+        board: item.board || undefined,
+        industry: item.industry || undefined,
+        trend: item.trend || undefined,
+        prev_score: item.prev_score != null ? Number(item.prev_score) : null,
+        prev2_score: item.prev2_score != null ? Number(item.prev2_score) : null,
+        next_score: item.next_score != null ? Number(item.next_score) : null,
+        market_cap_yi: item.market_cap_yi != null ? Number(item.market_cap_yi) : null,
+        market_cap_tier: item.market_cap_tier || undefined,
+        negative_tag: item.negative_tag || undefined,
+      }));
+      return {
+        run_id: resp?.run_id || `pred_parquet_${model.model_id}`,
+        inference_date: resp?.data_trade_date || resp?.date || fallbackDate,
+        target_date: resp?.prediction_trade_date || fallbackDate,
+        model_id: resp?.model_id || model.model_id,
+        rankings,
+      };
+    };
     if (!runId || lastRun?.status !== 'completed') {
-      setRankingResult(null);
-      return;
+      // 没有可用的推理批次时，直接按模型目录 pred.parquet 读取最新有效数据日截面
+      let cancelled = false;
+      setRankingLoading(true);
+      loadFromPredParquet()
+        .then((r) => {
+          if (!cancelled) setRankingResult(r);
+        })
+        .catch(() => {
+          if (!cancelled) setRankingResult(null);
+        })
+        .finally(() => {
+          if (!cancelled) setRankingLoading(false);
+        });
+      return () => {
+        cancelled = true;
+      };
     }
     let cancelled = false;
     setRankingLoading(true);
     modelTrainingService
       .getInferenceResult(runId)
-      .then((r) => {
-        if (!cancelled) setRankingResult(r);
+      .then(async (r) => {
+        if (cancelled) return;
+        // 批次明细为空时同样回退 pred.parquet，避免截面排行榜空白
+        if (r?.rankings?.length) {
+          setRankingResult(r);
+          return;
+        }
+        const fallback = await loadFromPredParquet();
+        if (!cancelled) setRankingResult(fallback);
       })
-      .catch(() => {
-        if (!cancelled) setRankingResult(null);
+      .catch(async () => {
+        try {
+          const fallback = await loadFromPredParquet();
+          if (!cancelled) setRankingResult(fallback);
+        } catch {
+          if (!cancelled) setRankingResult(null);
+        }
       })
       .finally(() => {
         if (!cancelled) setRankingLoading(false);
@@ -924,7 +993,15 @@ export const InferenceCenterPanel: React.FC<{
     return () => {
       cancelled = true;
     };
-  }, [lastRun?.run_id, lastRun?.status]);
+  }, [
+    lastRun?.run_id,
+    lastRun?.status,
+    lastRun?.data_trade_date,
+    lastRun?.inference_date,
+    model.model_id,
+    precheck?.latest_available_data_date,
+    precheck?.data_trade_date,
+  ]);
 
   const topRankings = useMemo(() => {
     const base = rankingResult?.rankings?.slice(0, 200) ?? [];
@@ -938,6 +1015,11 @@ export const InferenceCenterPanel: React.FC<{
   }, [rankingResult, rankingKeyword]);
 
   const todayStr = dayjs().format('YYYY-MM-DD');
+  // 日期选择上限以后端检测到的数据为准（而非系统当前日期），
+  // 避免选中尚未同步数据的未来日期。
+  const latestAvailableDate = dayjs(
+    precheck?.latest_available_data_date || precheck?.data_trade_date || todayStr
+  );
   const isEffective = Boolean(
     latestInferenceRun?.run_id &&
     latestInferenceRun.prediction_trade_date &&
@@ -1040,7 +1122,7 @@ export const InferenceCenterPanel: React.FC<{
                   <DatePicker
                     value={inferenceDate}
                     onChange={onDateChange}
-                    disabledDate={(d) => d.isAfter(dayjs())}
+                    disabledDate={(d) => d.isAfter(latestAvailableDate, 'day')}
                     variant="borderless"
                     allowClear={false}
                     suffixIcon={null}

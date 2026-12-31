@@ -1,14 +1,18 @@
 """Read-only performance review for an authenticated inference run."""
 
 import asyncio
+import logging
 import math
 import re
+import threading
+import time
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from backend.shared.stock_utils import StockCodeUtil
 
 _TZ = ZoneInfo("Asia/Shanghai")
+logger = logging.getLogger(__name__)
 
 
 def _price(value):
@@ -41,6 +45,170 @@ def _previous_session(day):
 _MIN_COVERAGE = 0.8
 # 同一「最新日」内，落后于最新一笔超过该窗口的报价属于不同时点，剔除。
 _QUOTE_WINDOW = timedelta(minutes=15)
+
+# 在线 QuantDB 日线兜底缓存：本地 QuantDB 分区未同步到最新时，复盘仍能按
+# 在线日线（前复权）补出目标日及之后的每日收益。按天缓存整日截面避免重复流量。
+_ONLINE_DAY_TTL = 300.0
+_online_day_cache: dict[tuple[str, str], tuple[float, dict[str, dict[str, float | None]]]] = {}
+_online_cache_lock = threading.Lock()
+_online_client_cache: dict[str, object] = {"key": "", "client": None}
+_online_client_lock = threading.Lock()
+
+
+def _online_client():
+    """返回 QuantDB SDK 客户端；未安装/未配置 Key 时返回 None。"""
+    try:
+        from quantdb_sdk import QuantDBClient
+        from backend.shared.runtime_secrets import get_secret
+    except Exception:  # noqa: BLE001
+        return None
+    api_key = str(get_secret("QUANTDB_API_KEY") or "").strip()
+    if not api_key:
+        return None
+    with _online_client_lock:
+        if _online_client_cache.get("key") == api_key and _online_client_cache.get(
+            "client"
+        ) is not None:
+            return _online_client_cache["client"]
+        client = QuantDBClient(api_key=api_key, timeout=(5, 60), max_retries=1)
+        _online_client_cache["key"] = api_key
+        _online_client_cache["client"] = client
+        return client
+
+
+def _online_day_map(dataset: str, day: str) -> dict[str, dict[str, float | None]]:
+    """读取在线 QuantDB 某日全市场日线（或指数日线）并按后缀代码索引。"""
+    cache_key = (dataset, day)
+    now = time.time()
+    with _online_cache_lock:
+        hit = _online_day_cache.get(cache_key)
+        if hit and now - hit[0] < _ONLINE_DAY_TTL:
+            return hit[1]
+    client = _online_client()
+    if client is None:
+        return {}
+    try:
+        frame = client.load_as_df(
+            "1", dataset, trade_date=day, layout="auto"
+        )  # type: ignore[union-attr]
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("在线 QuantDB 读取日线失败 dataset=%s date=%s: %s", dataset, day, exc)
+        return {}
+    out: dict[str, dict[str, float | None]] = {}
+    if frame is not None and not frame.empty:
+        sym_col = next(
+            (c for c in ("symbol", "Symbol", "code", "ts_code") if c in frame.columns),
+            None,
+        )
+        if sym_col:
+            for row in frame[[sym_col, "open", "close"]].to_dict("records"):
+                try:
+                    code = StockCodeUtil.to_suffix(str(row.get(sym_col) or ""))
+                except Exception:  # noqa: BLE001
+                    continue
+                if not code:
+                    continue
+                out[code] = {
+                    "open": _price(row.get("open")),
+                    "close": _price(row.get("close")),
+                }
+    with _online_cache_lock:
+        _online_day_cache[cache_key] = (now, out)
+    return out
+
+
+def _trading_sessions(start_day: date, end_day: date) -> list[str]:
+    """[start_day, end_day] 内的 A 股交易日（含 2027 官方日历）。"""
+    if start_day > end_day:
+        return []
+    out: list[str] = []
+    day = start_day
+    try:
+        from backend.shared.trading_calendar import is_exchange_trading_day
+    except Exception:  # noqa: BLE001
+        is_exchange_trading_day = None
+    while day <= end_day:
+        try:
+            ok = (
+                bool(is_exchange_trading_day("XSHG", day))
+                if is_exchange_trading_day
+                else day.weekday() < 5
+            )
+        except Exception:  # noqa: BLE001
+            ok = day.weekday() < 5
+        if ok:
+            out.append(day.isoformat())
+        day += timedelta(days=1)
+    return out
+
+
+def _enrich_history_from_online(
+    stocks: list[dict],
+    history: dict[str, dict],
+    index: dict[str, dict],
+    benchmark: str,
+    frame_start: date,
+    today: date,
+    start_key: str,
+    buy_close: bool,
+) -> None:
+    """本地 QuantDB 日线落后/缺失时，用在线 QuantDB 补齐目标日到今日。"""
+    if not stocks or frame_start > today:
+        return
+    codes = [str(s.get("code") or "") for s in stocks if s.get("code")]
+    if not codes:
+        return
+    sessions = _trading_sessions(frame_start, today)
+    if not sessions:
+        return
+    min_ready = max(1, math.ceil(len(codes) * 0.8))
+    missing_sessions: list[str] = []
+    for day in sessions:
+        ready = sum(
+            1
+            for code in codes
+            if history.get(code, {}).get(day, {}).get("close") is not None
+        )
+        if day == start_key:
+            # 目标日开盘价（或尾盘买入用的推理日收盘价）缺失同样需要补。
+            field = "close" if buy_close else "open"
+            ready = sum(
+                1
+                for code in codes
+                if history.get(code, {}).get(day, {}).get(field) is not None
+            )
+        if ready < min_ready:
+            missing_sessions.append(day)
+    for day in missing_sessions:
+        day_map = _online_day_map("daily_forward", day)
+        if not day_map:
+            continue
+        for code in codes:
+            row = day_map.get(code)
+            if not row:
+                continue
+            current = history.setdefault(code, {}).setdefault(day, {})
+            if current.get("open") is None:
+                current["open"] = row.get("open")
+            if current.get("close") is None:
+                current["close"] = row.get("close")
+
+    bench = StockCodeUtil.to_suffix(str(benchmark))
+    missing_index = [
+        day
+        for day in sessions
+        if index.get(day, {}).get("close") is None
+        or (day == start_key and index.get(day, {}).get("open") is None)
+    ]
+    for day in missing_index:
+        day_map = _online_day_map("index_daily", day)
+        row = day_map.get(bench) if day_map else None
+        if row:
+            current = index.setdefault(day, {})
+            if current.get("open") is None:
+                current["open"] = row.get("open")
+            if current.get("close") is None:
+                current["close"] = row.get("close")
 
 
 def _portfolio(values):
@@ -180,6 +348,21 @@ def _historical(detail, top_k, exclude_st, benchmark, buy_close=False):
                 "open": _price(row.get("open")),
                 "close": _price(row.get("close")),
             }
+        # 本地 QuantDB 分区尚未同步到最新交易日时，按在线 QuantDB 日线补齐；
+        # 无 API Key / 在线不可用时静默保持本地口径。
+        try:
+            _enrich_history_from_online(
+                stocks,
+                history,
+                index,
+                benchmark,
+                frame_start,
+                today,
+                asof.isoformat() if buy_close else start.isoformat(),
+                buy_close,
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("复盘在线日线补充失败: %s", exc)
     return stocks, history, index, unknown
 
 
@@ -192,11 +375,28 @@ def _previous_closes(symbols, previous_date, adjust):
     frame = QuantDBDataHub.get_instance().fetch_daily_kline_batch(
         symbols, day, day, adjust=adjust
     )
-    return {
+    result = {
         StockCodeUtil.to_suffix(str(row.get("symbol") or "")): _price(row.get("close"))
         for row in frame.to_dict("records")
         if str(row.get("trade_date"))[:10] == previous_date
     }
+    missing = [
+        StockCodeUtil.to_suffix(str(sym))
+        for sym in symbols
+        if _price(result.get(StockCodeUtil.to_suffix(str(sym)))) is None
+    ]
+    if missing:
+        dataset = {
+            "qfq": "daily_forward",
+            "hfq": "daily_backward",
+            "none": "daily_unadjusted",
+        }.get(adjust, "daily_forward")
+        day_map = _online_day_map(dataset, previous_date)
+        for sym in missing:
+            row = day_map.get(sym)
+            if row and row.get("close") is not None:
+                result[sym] = row.get("close")
+    return result
 
 
 async def _series_quotes(source, symbols, now):

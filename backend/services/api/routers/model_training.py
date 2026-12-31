@@ -1321,16 +1321,15 @@ async def trigger_backfill(
                 "gap": 0,
             }
         if cov.get("factor_stale"):
-            cutoff = cov.get("data_cutoff_date") or "—"
+            cutoff = cov.get("effective_latest_date") or cov.get("data_cutoff_date") or "—"
             latest_td = cov.get("latest_trade_date") or "—"
-            stale_msg = (
-                f"QuantDB 因子仅更新至 {cutoff}，尚未覆盖最新交易日 {latest_td}，请先同步市场数据"
-            )
             return {
                 "task_id": None,
-                "status": "failed",
-                "message": stale_msg,
-                "error": stale_msg,
+                "status": "completed",
+                "message": (
+                    f"已是最新（以最后有效数据日 {cutoff} 为准；"
+                    f"交易日历最新 {latest_td} 的市场数据尚未同步）"
+                ),
                 "gap": 0,
             }
         return {"task_id": None, "status": "completed", "message": "已是最新", "gap": 0}
@@ -1984,6 +1983,15 @@ async def precheck_inference(
                 "detail": f"请求日期 {requested_inference_date.isoformat()} 无数据，已回退到最新可用 {data_trade_date}",
             },
         )
+    latest_available_data_date = next(
+        (
+            str(item.get("latest_available_date"))
+            for item in items
+            if item.get("key") == "market_data_ready"
+            and item.get("latest_available_date")
+        ),
+        data_trade_date,
+    )
     return {
         "passed": _precheck_passed(items),
         "checked_at": datetime.now(ZoneInfo("Asia/Shanghai")).isoformat(),
@@ -1995,6 +2003,7 @@ async def precheck_inference(
         "requested_inference_date": requested_inference_date.isoformat(),
         "calendar_adjusted": calendar_adjusted,
         "data_trade_date": data_trade_date,
+        "latest_available_data_date": latest_available_data_date,
         "prediction_trade_date": prediction_trade_date,
         "items": items,
     }

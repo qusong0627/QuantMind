@@ -220,6 +220,7 @@ def compute_coverage(
                 "count": len(quantdb_fallback_dates),
                 "gap_dates": gap,
                 "latest_trade_date": str(latest),
+                "effective_latest_date": gap_end_str,
                 "data_cutoff_date": gap_end_str,
                 "estimated": True,
                 "factor_stale": factor_stale,
@@ -260,9 +261,12 @@ def compute_coverage(
         "count": len(dates),
         "gap_dates": gap,
         "latest_trade_date": str(latest),
+        # 最后一个有效数据日：min(日历最新交易日, QuantDB 因子最新可用日)。
+        # 推理/补全以它为准，因子滞后于日历只作为提示，不影响“已最新”判定。
+        "effective_latest_date": str(gap_end),
         "data_cutoff_date": str(gap_end),
         "factor_stale": factor_stale,
-        "is_up_to_date": len(gap) == 0 and not factor_stale,
+        "is_up_to_date": len(gap) == 0,
     }
 
 

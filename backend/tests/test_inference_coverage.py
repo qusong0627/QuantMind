@@ -104,8 +104,8 @@ def test_compute_coverage_estimated_fallback_not_up_to_date_and_backfills_latest
     assert cov["factor_stale"] is False
 
 
-def test_compute_coverage_factor_stale_not_up_to_date(tmp_path, monkeypatch):
-    """因子源落后于最新交易日时，即使截断后无缺口，is_up_to_date 也必须为 False。"""
+def test_compute_coverage_factor_stale_uses_last_valid_date(tmp_path, monkeypatch):
+    """因子源落后于日历最新交易日时，以最后有效日为准：截断后无缺口即视为已最新。"""
     model_dir = tmp_path / "model_b"
     model_dir.mkdir()
     (model_dir / "pred.parquet").write_bytes(b"placeholder")
@@ -132,7 +132,8 @@ def test_compute_coverage_factor_stale_not_up_to_date(tmp_path, monkeypatch):
 
     assert cov["gap_dates"] == []
     assert cov["factor_stale"] is True
-    assert cov["is_up_to_date"] is False
+    assert cov["effective_latest_date"] == "2026-08-28"
+    assert cov["is_up_to_date"] is True
 
 
 def test_compute_coverage_empty_storage_or_empty_parquet_has_reason_and_not_up_to_date(

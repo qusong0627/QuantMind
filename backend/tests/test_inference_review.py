@@ -23,6 +23,44 @@ class NoQuotes:
         return []
 
 
+def test_online_quantdb_enrichment_fills_missing_recent_daily_bars(monkeypatch):
+    from datetime import date
+
+    stocks = [{'code': '600036.SH'}, {'code': '600519.SH'}]
+    history = {}
+    index = {}
+
+    def fake_day_map(dataset, day):
+        if dataset == 'daily_forward':
+            return {
+                '600036.SH': {'open': 40.0, 'close': 41.0},
+                '600519.SH': {'open': 1400.0, 'close': 1410.0},
+            }
+        if dataset == 'index_daily':
+            return {'000300.SH': {'open': 4500.0, 'close': 4520.0}}
+        return {}
+
+    monkeypatch.setattr(review, '_online_day_map', fake_day_map)
+    review._enrich_history_from_online(
+        stocks,
+        history,
+        index,
+        '000300.SH',
+        date(2026, 12, 28),
+        date(2026, 12, 31),
+        '2026-12-28',
+        False,
+    )
+    assert sorted(history['600036.SH']) == [
+        '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31',
+    ]
+    assert history['600519.SH']['2026-12-31']['close'] == 1410.0
+    assert sorted(index) == [
+        '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31',
+    ]
+    assert index['2026-12-28']['open'] == 4500.0
+
+
 def test_historical_equal_weights_and_missing_quotes(monkeypatch):
     stocks = [{'code': '600036.SH'}, {'code': '600519.SH'}]
     history = {

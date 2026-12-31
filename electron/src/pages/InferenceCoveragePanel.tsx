@@ -213,7 +213,6 @@ export const InferenceCoveragePanel: React.FC<{ modelId: string }> = ({ modelId 
   const isUpToDate = Boolean(
     (coverage?.is_up_to_date ?? (gapCount === 0 && coverage?.max_date))
       && !estimated
-      && !factorStale
       && !coverageReason
   );
 
@@ -293,8 +292,8 @@ export const InferenceCoveragePanel: React.FC<{ modelId: string }> = ({ modelId 
               <><AlertTriangle size={12} className="text-amber-500"/> <span className="text-amber-700 font-bold">覆盖读取异常</span></>
             ) : estimated ? (
               <><AlertTriangle size={12} className="text-amber-500"/> <span className="text-amber-700 font-bold">待首次补全（{gapCount} 日）</span></>
-            ) : factorStale && gapCount === 0 ? (
-              <><AlertTriangle size={12} className="text-amber-500"/> <span className="text-amber-700 font-bold">因子仅至 {coverage?.data_cutoff_date ?? '—'}</span></>
+            ) : factorStale ? (
+              <><AlertTriangle size={12} className="text-amber-500"/> <span className="text-amber-700 font-bold">已至最后有效日 {coverage?.effective_latest_date ?? coverage?.data_cutoff_date ?? '—'}</span></>
             ) : (
               <><AlertTriangle size={12} className="text-amber-500"/> <span className="text-amber-700 font-bold">缺口 {gapCount} 日</span></>
             )}
@@ -317,7 +316,7 @@ export const InferenceCoveragePanel: React.FC<{ modelId: string }> = ({ modelId 
           <span>
             {coverageReason
               ? `覆盖信息异常：${coverageReason}`
-              : `QuantDB 因子仅更新至 ${coverage?.data_cutoff_date ?? '—'}，尚未覆盖最新交易日 ${coverage?.latest_trade_date ?? '—'}，请先同步市场数据后再补全。`}
+              : `QuantDB 因子最新可用至 ${coverage?.effective_latest_date ?? coverage?.data_cutoff_date ?? '—'}（交易日历最新 ${coverage?.latest_trade_date ?? '—'} 尚未同步），补全与推理以最后有效日为准；同步市场数据后会自动继续补全。`}
           </span>
         </div>
       )}
