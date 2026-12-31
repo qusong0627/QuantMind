@@ -271,17 +271,37 @@ build_core() {
     prev=''
     [[ -f "$marker" ]] && prev="$(cat "$marker" 2>/dev/null || true)"
 
+    # 镜像依赖指纹优先于本地基线：离线包导入/人工更新镜像后，镜像 Label qm.req.sha
+    # 已是当前代码口径时直接复用，避免 marker 过期导致白 rebuild（与 full-deploy 同口径）。
+    local want_sha have_sha=''
+    want_sha="$(bash "$PROJECT_DIR/deploy/req-fingerprint.sh" "$PROJECT_DIR" 2>/dev/null || true)"
+    if docker image inspect quantmind-oss:latest >/dev/null 2>&1; then
+        have_sha="$(docker image inspect quantmind-oss:latest \
+            --format '{{ index .Config.Labels "qm.req.sha" }}' 2>/dev/null || true)"
+        case "$have_sha" in
+            "" | none | "<no value>" | unknown) have_sha='' ;;
+        esac
+    fi
+
     # 判定是否需要重建
-    local need_build=false need_seed=false
-    if ! docker images --format '{{.Repository}}:{{.Tag}}' | grep -qx 'quantmind-oss:latest'; then
+    local need_build=false need_reason=''
+    if ! docker image inspect quantmind-oss:latest >/dev/null 2>&1; then
         # 镜像根本不存在 → 必须 build（且本次 build 用于初始化镜像）
-        need_build=true; need_seed=false
+        need_build=true; need_reason='quantmind-oss 镜像不存在'
+    elif [[ -n "$want_sha" && -n "$have_sha" && "$have_sha" == "$want_sha" ]]; then
+        # 镜像已与当前代码依赖一致（刚导入新离线包或已重建过）：复用并刷新基线
+        log "2/5 依赖指纹一致（$want_sha）：复用现有 quantmind-oss 镜像，跳过重建"
+        mkdir -p "$marker_dir"
+        printf '%s' "$trigger" > "$marker"
+        return
+    elif [[ -n "$want_sha" && -n "$have_sha" ]]; then
+        # 新旧镜像指纹都有效但不一致 → 代码依赖已变，必须重建对齐
+        need_build=true; need_reason="依赖指纹不一致（镜像=$have_sha，代码=$want_sha）"
     elif [[ -n "$prev" && "$prev" != "$trigger" ]]; then
-        # 有基线且签名变了 → 依赖/构建配置变更 → 需 build
-        need_build=true
+        # 无有效镜像指纹（旧镜像）时退回本地基线：签名变了 → 需 build
+        need_build=true; need_reason='依赖/构建配置变更'
     elif [[ -z "$prev" ]]; then
         # 镜像已在用、又无签名基线（首次启用新版脚本）→ 仅建基线，不白 rebuild
-        need_build=false; need_seed=true
         log "2/5 首次启用构建基线：镜像已存在，仅记录签名，跳过镜像重建"
     else
         # 签名未变 → 跳过
@@ -290,10 +310,10 @@ build_core() {
     fi
 
     if $need_build; then
-        log "2/5 重建核心后端镜像（检测到依赖/构建配置变更）"
+        log "2/5 重建核心后端镜像（$need_reason）"
         # 把依赖指纹同步写入镜像 Label（qm.req.sha），与 full-deploy 的指纹闸门共用一套口径。
         local req_sha
-        req_sha="$(bash "$PROJECT_DIR/deploy/req-fingerprint.sh" "$PROJECT_DIR" 2>/dev/null || true)"
+        req_sha="${want_sha:-$(bash "$PROJECT_DIR/deploy/req-fingerprint.sh" "$PROJECT_DIR" 2>/dev/null || true)}"
         QM_REQ_SHA="${req_sha:-unknown}" docker compose -f "$PROJECT_DIR/docker-compose.yml" build quantmind || {
             die "镜像构建失败，请检查以上日志"
         }
