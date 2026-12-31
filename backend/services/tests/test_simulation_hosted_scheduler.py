@@ -1,5 +1,6 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
+from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -18,6 +19,7 @@ from backend.services.simulation.services.simulation_hosted_scheduler import (
     _should_trigger,
     hosted_cycle_ready,
 )
+from backend.shared import trading_calendar
 
 
 def test_same_sell_buy_time_triggers_all_phase():
@@ -209,6 +211,61 @@ def test_next_scheduled_trigger_skips_missed_window_and_returns_next_interval_da
     assert next_trigger.trade_date == "2026-06-08"
     assert next_trigger.target_at.isoformat() == "2026-06-08T09:30:00+08:00"
     assert next_trigger.window_end_at.isoformat() == "2026-06-08T09:31:30+08:00"
+
+
+@pytest.mark.asyncio
+async def test_new_year_closure_keeps_three_session_rebalance_on_january_4(monkeypatch):
+    class CalendarThrough2026:
+        def is_session(self, day):
+            if day.year > 2026:
+                raise ValueError("Date is outside calendar coverage")
+            return day.weekday() < 5
+
+    monkeypatch.setattr(
+        trading_calendar, "_get_xcal_calendar", lambda market: CalendarThrough2026()
+    )
+    monkeypatch.setattr(
+        trading_calendar,
+        "_exchange_sessions",
+        trading_calendar._exchange_sessions.__wrapped__,
+    )
+    service = trading_calendar.TradingCalendarService()
+    monkeypatch.setattr(service, "_find_db_override", AsyncMock(return_value=None))
+    scope = {"market": "SSE", "tenant_id": "default", "user_id": "*"}
+    holiday = date(2027, 1, 1)
+    last_session = date(2026, 12, 31)
+    next_session = date(2027, 1, 4)
+
+    assert not await service.is_trading_day(trade_date=holiday, **scope)
+    assert (
+        await service.next_trading_day(trade_date=last_session, **scope) == next_session
+    )
+    assert await service.prev_trading_day(trade_date=next_session, **scope) == last_session
+
+    config = _normalize_live_trade_config(
+        {"rebalance_days": 3, "sell_time": "14:50", "buy_time": "14:50"}
+    )
+    zone = ZoneInfo("Asia/Shanghai")
+    started_day = date(2026, 12, 29)
+    prediction = _next_scheduled_trigger(
+        now=datetime(2026, 12, 29, 15, tzinfo=zone),
+        live_trade_config=config,
+        started_day=started_day,
+    )
+    assert prediction is not None
+    assert prediction.trade_date == "2027-01-04"
+    assert prediction.target_at == datetime(2027, 1, 4, 14, 50, tzinfo=zone)
+
+    closed = _should_trigger(
+        now=datetime(2027, 1, 1, 14, 50, tzinfo=zone),
+        live_trade_config=config,
+        started_day=started_day,
+    )
+    assert not closed.should_trigger
+    assert closed.reason == "non_trading_day"
+    assert _should_trigger(
+        now=prediction.target_at, live_trade_config=config, started_day=started_day
+    ).should_trigger
 
 
 def test_hosted_cycle_ready_skips_sell_only_window():

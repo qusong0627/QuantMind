@@ -1,10 +1,12 @@
 from __future__ import annotations
 
-import logging
 import json
+import logging
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
-from typing import Any, Dict, List, Optional
+from functools import lru_cache
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
@@ -164,8 +166,76 @@ def _get_xcal_calendar(market_code: str):
 
 
 # ============================================================================
-# TradingCalendarService
+# 沪深北和中金所 2027 年公告的休市区间，首尾均包含。
+# https://www.sse.com.cn/disclosure/dealinstruc/closed/c/c_20261224_10842072.shtml
 # ============================================================================
+
+_XSHG_PUBLISHED_CLOSURES = {
+    2027: (
+        (date(2027, 1, 1), date(2027, 1, 3)),
+        (date(2027, 2, 5), date(2027, 2, 13)),
+        (date(2027, 4, 3), date(2027, 4, 5)),
+        (date(2027, 5, 1), date(2027, 5, 5)),
+        (date(2027, 6, 9), date(2027, 6, 9)),
+        (date(2027, 9, 15), date(2027, 9, 15)),
+        (date(2027, 10, 1), date(2027, 10, 7)),
+    ),
+}
+
+
+@lru_cache(maxsize=32)
+def _exchange_sessions(market: str, year: int) -> tuple[date, ...]:
+    start = date(year, 1, 1)
+    day_count = (date(year, 12, 31) - start).days + 1
+    days = (start + timedelta(days=offset) for offset in range(day_count))
+    closures = (
+        _XSHG_PUBLISHED_CLOSURES.get(year)
+        if _MARKET_TO_XCAL.get(market, market) == "XSHG"
+        else None
+    )
+    if closures is not None:
+        return tuple(
+            day
+            for day in days
+            if day.weekday() < 5
+            and not any(first <= day <= last for first, last in closures)
+        )
+
+    calendar = _get_xcal_calendar(market)
+    sessions = []
+    used_fallback = False
+    for day in days:
+        if calendar is not None:
+            try:
+                if calendar.is_session(day):
+                    sessions.append(day)
+                continue
+            except Exception:
+                pass
+        used_fallback = True
+        if day.weekday() < 5:
+            sessions.append(day)
+    if used_fallback:
+        logger.warning("Incomplete exchange calendar for %s in %s", market, year)
+    return tuple(sessions)
+
+
+def is_exchange_trading_day(market: str, day: date) -> bool:
+    """判断交易所日历，不包含租户或用户的数据库覆盖。"""
+    sessions = _exchange_sessions(market, day.year)
+    index = bisect_left(sessions, day)
+    return index < len(sessions) and sessions[index] == day
+
+
+def count_exchange_trading_days(market: str, start: date, end: date) -> int:
+    """统计 (start, end] 的交易所开市日。"""
+    if end <= start:
+        return 0
+    count = 0
+    for year in range(start.year, end.year + 1):
+        sessions = _exchange_sessions(market, year)
+        count += bisect_right(sessions, end) - bisect_right(sessions, start)
+    return count
 
 
 @dataclass
@@ -317,58 +387,6 @@ class TradingCalendarService:
             return "Asia/Shanghai"
 
     # =========================================================================
-    # 主逻辑：exchange_calendars 为主数据源
-    # =========================================================================
-
-    def _is_trading_day_xcal(self, market: str, d: date) -> bool | None:
-        """通过 exchange_calendars 判断交易日。返回 None 表示不可用"""
-        cal = _get_xcal_calendar(market)
-        if cal is None:
-            return None
-        try:
-            return bool(cal.is_session(d))
-        except Exception:
-            return None
-
-    def _next_trading_day_xcal(self, market: str, d: date) -> date | None:
-        """通过 exchange_calendars 获取下一交易日"""
-        cal = _get_xcal_calendar(market)
-        if cal is None:
-            return None
-        try:
-            next_session = cal.next_session(d)
-            if next_session is not None:
-                return next_session.date() if hasattr(next_session, 'date') else next_session
-            # fallback: 暴力搜索
-            cursor = d + timedelta(days=1)
-            for _ in range(370):
-                if cal.is_session(cursor):
-                    return cursor
-                cursor += timedelta(days=1)
-            return None
-        except Exception:
-            return None
-
-    def _prev_trading_day_xcal(self, market: str, d: date) -> date | None:
-        """通过 exchange_calendars 获取上一交易日"""
-        cal = _get_xcal_calendar(market)
-        if cal is None:
-            return None
-        try:
-            prev_session = cal.previous_session(d)
-            if prev_session is not None:
-                return prev_session.date() if hasattr(prev_session, 'date') else prev_session
-            # fallback: 暴力搜索
-            cursor = d - timedelta(days=1)
-            for _ in range(370):
-                if cal.is_session(cursor):
-                    return cursor
-                cursor -= timedelta(days=1)
-            return None
-        except Exception:
-            return None
-
-    # =========================================================================
     # DB Override 层：查询用户自定义覆盖
     # =========================================================================
 
@@ -441,16 +459,7 @@ class TradingCalendarService:
         if db_override is not None:
             return db_override
 
-        # 2. 主数据源：exchange_calendars
-        xcal_result = self._is_trading_day_xcal(mkt, d)
-        if xcal_result is not None:
-            return xcal_result
-
-        # 3. Fallback：周末判断
-        if d.weekday() >= 5:
-            return False
-        logger.warning("calendar unavailable for market=%s date=%s, fallback to weekday check", mkt, d)
-        return True
+        return is_exchange_trading_day(mkt, d)
 
     async def next_trading_day(
         self,
@@ -460,38 +469,13 @@ class TradingCalendarService:
         tenant_id: str,
         user_id: str,
     ) -> date:
-        mkt = self._normalize_market(market)
-        cursor = self._normalize_trade_date(trade_date) + timedelta(days=1)
-
-        # 1. exchange_calendars 为主
-        xcal_next = self._next_trading_day_xcal(mkt, self._normalize_trade_date(trade_date))
-        if xcal_next is not None:
-            # 检查是否有 DB override 需要跳过
-            db_override = await self._find_db_override(
-                market=mkt, trade_date=xcal_next, tenant_id=tenant_id, user_id=user_id
-            )
-            if db_override is True:
-                return xcal_next
-            # 如果被 DB override 标记为非交易日，继续找下一个
-            if db_override is False:
-                # 暴力搜索
-                for _ in range(370):
-                    is_td = await self.is_trading_day(
-                        market=mkt, trade_date=cursor, tenant_id=tenant_id, user_id=user_id
-                    )
-                    if is_td:
-                        return cursor
-                    cursor += timedelta(days=1)
-            return xcal_next
-
-        # 2. Fallback：暴力搜索
-        for _ in range(370):
-            if await self.is_trading_day(
-                market=mkt, trade_date=cursor, tenant_id=tenant_id, user_id=user_id
-            ):
-                return cursor
-            cursor += timedelta(days=1)
-        raise RuntimeError(f"next_trading_day not found in 370 days for market={mkt}")
+        return await self._adjacent_trading_day(
+            market=market,
+            trade_date=trade_date,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            step=1,
+        )
 
     async def prev_trading_day(
         self,
@@ -501,35 +485,36 @@ class TradingCalendarService:
         tenant_id: str,
         user_id: str,
     ) -> date:
-        mkt = self._normalize_market(market)
-        cursor = self._normalize_trade_date(trade_date) - timedelta(days=1)
+        return await self._adjacent_trading_day(
+            market=market,
+            trade_date=trade_date,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            step=-1,
+        )
 
-        # 1. exchange_calendars 为主
-        xcal_prev = self._prev_trading_day_xcal(mkt, self._normalize_trade_date(trade_date))
-        if xcal_prev is not None:
-            db_override = await self._find_db_override(
-                market=mkt, trade_date=xcal_prev, tenant_id=tenant_id, user_id=user_id
-            )
-            if db_override is True:
-                return xcal_prev
-            if db_override is False:
-                for _ in range(370):
-                    is_td = await self.is_trading_day(
-                        market=mkt, trade_date=cursor, tenant_id=tenant_id, user_id=user_id
-                    )
-                    if is_td:
-                        return cursor
-                    cursor -= timedelta(days=1)
-            return xcal_prev
-
-        # 2. Fallback
+    async def _adjacent_trading_day(
+        self,
+        *,
+        market: str,
+        trade_date: date | datetime | str,
+        tenant_id: str,
+        user_id: str,
+        step: int,
+    ) -> date:
+        market = self._normalize_market(market)
+        cursor = self._normalize_trade_date(trade_date)
+        delta = timedelta(days=step)
         for _ in range(370):
+            cursor += delta
             if await self.is_trading_day(
-                market=mkt, trade_date=cursor, tenant_id=tenant_id, user_id=user_id
+                market=market, trade_date=cursor, tenant_id=tenant_id, user_id=user_id
             ):
                 return cursor
-            cursor -= timedelta(days=1)
-        raise RuntimeError(f"prev_trading_day not found in 370 days for market={mkt}")
+        direction = "next" if step > 0 else "prev"
+        raise RuntimeError(
+            f"{direction}_trading_day not found in 370 days for market={market}"
+        )
 
     async def get_sessions(
         self,

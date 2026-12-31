@@ -11,13 +11,6 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
-import pandas as pd
-
-try:
-    from exchange_calendars import get_calendar
-except ImportError:  # pragma: no cover - optional in local/unit test env
-    get_calendar = None
-
 from backend.services.trade_shared.redis_client import RedisClient
 from backend.services.live_trading.services.active_permission_service import (
     refresh_active_permission,
@@ -26,6 +19,10 @@ from backend.services.simulation.services.rebalance_job_service import (
     SimulationRebalanceJobService,
 )
 from backend.services.simulation.services.rebalance_calculator import StrategyConfig
+from backend.shared.trading_calendar import (
+    count_exchange_trading_days,
+    is_exchange_trading_day,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -392,17 +389,6 @@ def _parse_started_at(value: Any) -> date | None:
         return None
 
 
-def _session_index(day: date) -> int | None:
-    if get_calendar is None:
-        return None
-    try:
-        calendar = get_calendar("XSHG")
-        session = calendar.date_to_session(pd.Timestamp(day), direction="previous")
-        return int(calendar.sessions.get_loc(session))
-    except Exception:
-        return None
-
-
 def _is_interval_rebalance_day(
     current_day: date,
     *,
@@ -414,22 +400,8 @@ def _is_interval_rebalance_day(
     if started_day is None:
         return True
 
-    current_idx = _session_index(current_day)
-    started_idx = _session_index(started_day)
-    if current_idx is not None and started_idx is not None:
-        return max(0, current_idx - started_idx) % rebalance_days == 0
-
-    return max(0, (current_day - started_day).days) % rebalance_days == 0
-
-
-def _is_trading_day(day: date) -> bool:
-    if get_calendar is None:
-        return day.weekday() < 5
-    try:
-        calendar = get_calendar("XSHG")
-        return calendar.is_session(pd.Timestamp(day))
-    except Exception:
-        return day.weekday() < 5
+    elapsed_sessions = count_exchange_trading_days("SSE", started_day, current_day)
+    return elapsed_sessions % rebalance_days == 0
 
 
 def _is_enabled_session(now_hhmm: str, live_trade_config: dict[str, Any]) -> bool:
@@ -506,7 +478,7 @@ def _should_trigger(
     now_hhmm = local_now.strftime("%H:%M")
     trade_date = local_now.date().isoformat()
 
-    if not _is_trading_day(local_now.date()):
+    if not is_exchange_trading_day("SSE", local_now.date()):
         return SimulationScheduleDecision(False, "IDLE", trade_date, "non_trading_day")
 
     if not _is_enabled_session(now_hhmm, live_trade_config):
@@ -597,9 +569,6 @@ def _next_scheduled_trigger(
 
     for offset in range(max(1, int(horizon_days or 30)) + 1):
         candidate_day = local_now.date() + timedelta(days=offset)
-        if not _is_trading_day(candidate_day):
-            continue
-
         for target_at, phase in _build_candidate_trigger_datetimes(
             current_day=candidate_day,
             live_trade_config=normalized_config,
