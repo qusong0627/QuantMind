@@ -11,13 +11,17 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, ValidationError, model_validator
 from sqlalchemy import select
 
 from backend.services.api.user_app.middleware.auth import get_current_user
-from backend.services.live_trading.services.risk_rule_types import RiskRuleValidationError
+from backend.services.live_trading.services.risk_rule_types import (
+    RiskRuleValidationError,
+    validate_rule_parameters,
+)
 from backend.services.live_trading.services.risk_service import RiskService
 from backend.services.live_trading.services.risk_trigger_eval import parse_user_id
 from backend.services.live_trading.services.risk_trigger_service import (
@@ -48,6 +52,43 @@ class RiskDryRunUserRequest(BaseModel):
 
     tenant_id: str = "default"
     market: str = "CN"
+
+
+class UserRiskRuleCreateRequest(BaseModel):
+    """用户级创建请求：作用域由后端接管，容忍老客户端传入 applies_to_all/user_ids。"""
+
+    rule_name: str = Field(..., min_length=1, max_length=100)
+    rule_type: str = Field(..., min_length=1, max_length=50)
+    description: str | None = Field(None, max_length=500)
+    is_active: bool = True
+    parameters: dict[str, Any] = Field(default_factory=dict)
+    applies_to_all: bool | None = None
+    user_ids: list[int] | None = None
+    priority: int = Field(0, ge=0, le=100)
+
+    @model_validator(mode="after")
+    def _validate_parameters(self) -> UserRiskRuleCreateRequest:
+        self.parameters = validate_rule_parameters(self.rule_type, self.parameters)
+        return self
+
+
+class UserRiskRuleUpdateRequest(BaseModel):
+    """用户级更新请求：作用域由后端接管，容忍老客户端传入 applies_to_all/user_ids。"""
+
+    rule_name: str | None = Field(None, min_length=1, max_length=100)
+    rule_type: str | None = Field(None, min_length=1, max_length=50)
+    description: str | None = Field(None, max_length=500)
+    is_active: bool | None = None
+    parameters: dict[str, Any] | None = None
+    applies_to_all: bool | None = None
+    user_ids: list[int] | None = None
+    priority: int | None = Field(None, ge=0, le=100)
+
+    @model_validator(mode="after")
+    def _validate_parameters(self) -> UserRiskRuleUpdateRequest:
+        if self.rule_type is not None and self.parameters is not None:
+            self.parameters = validate_rule_parameters(self.rule_type, self.parameters)
+        return self
 
 
 def _ensure_redis():
@@ -116,7 +157,7 @@ async def list_my_risk_rules(
 
 @router.post("/risk-rules")
 async def create_my_risk_rule(
-    payload: RiskRuleCreate,
+    payload: UserRiskRuleCreateRequest,
     current_user: dict = Depends(get_current_user),
 ):
     uid = _uid_of(current_user)
@@ -128,15 +169,22 @@ async def create_my_risk_rule(
         existing = await service.get_rule_by_name(payload.rule_name)
         if existing is not None:
             raise HTTPException(status_code=400, detail="规则名称已存在请换一个")
-        payload.applies_to_all = False
-        payload.user_ids = [uid]
         params = dict(payload.parameters or {})
         params["trading_mode"] = "SIMULATION"
         params.setdefault("markets", ["CN"])
-        payload.parameters = params
         try:
-            rule = await service.create_rule(payload)
-        except RiskRuleValidationError as exc:
+            create_payload = RiskRuleCreate(
+                rule_name=payload.rule_name,
+                rule_type=payload.rule_type,
+                description=payload.description,
+                is_active=payload.is_active,
+                parameters=params,
+                applies_to_all=False,
+                user_ids=[uid],
+                priority=payload.priority,
+            )
+            rule = await service.create_rule(create_payload)
+        except (RiskRuleValidationError, ValidationError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return _ok(RiskRuleResponse.model_validate(rule).model_dump(), "created")
 
@@ -144,7 +192,7 @@ async def create_my_risk_rule(
 @router.patch("/risk-rules/{rule_id}")
 async def update_my_risk_rule(
     rule_id: int,
-    payload: RiskRuleUpdate,
+    payload: UserRiskRuleUpdateRequest,
     current_user: dict = Depends(get_current_user),
 ):
     uid = _uid_of(current_user)
@@ -156,8 +204,15 @@ async def update_my_risk_rule(
             if existing is not None and existing.id != rule.id:
                 raise HTTPException(status_code=400, detail="规则名称已存在请换一个")
         # 作用域字段普通用户不可改；交易模式锁定模拟盘。
-        payload.applies_to_all = None
-        payload.user_ids = None
+        update_kwargs: dict[str, Any] = {
+            "rule_name": payload.rule_name,
+            "rule_type": payload.rule_type,
+            "description": payload.description,
+            "is_active": payload.is_active,
+            "priority": payload.priority,
+            "applies_to_all": None,
+            "user_ids": None,
+        }
         if payload.parameters is not None or payload.rule_type is not None:
             params = dict(
                 payload.parameters
@@ -166,12 +221,12 @@ async def update_my_risk_rule(
             )
             params["trading_mode"] = "SIMULATION"
             params.setdefault("markets", ["CN"])
-            payload.parameters = params
-            if payload.rule_type is None:
-                payload.rule_type = rule.rule_type
+            update_kwargs["parameters"] = params
+            update_kwargs["rule_type"] = payload.rule_type or rule.rule_type
         try:
-            updated = await service.update_rule(rule_id, payload)
-        except RiskRuleValidationError as exc:
+            update_payload = RiskRuleUpdate(**update_kwargs)
+            updated = await service.update_rule(rule_id, update_payload)
+        except (RiskRuleValidationError, ValidationError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         if updated is None:
             raise HTTPException(status_code=404, detail="规则不存在")
