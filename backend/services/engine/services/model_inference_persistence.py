@@ -128,9 +128,9 @@ class ModelInferencePersistence:
         hour, minute = cls._parse_schedule_time(schedule_time)
 
         try:
-            cal = xcals.get_calendar("XSHG")
-            next_session = cal.next_session(now.date())
-            next_date = next_session.date() if hasattr(next_session, "date") else next_session
+            from backend.shared.trading_calendar import next_exchange_trading_day
+
+            next_date = next_exchange_trading_day("XSHG", now.date())
             return datetime.combine(next_date, time(hour, minute), tzinfo=_SHANGHAI_TZ)
         except Exception:
             scheduled_next = (now + timedelta(days=1)).replace(hour=hour, minute=minute, second=0, microsecond=0)

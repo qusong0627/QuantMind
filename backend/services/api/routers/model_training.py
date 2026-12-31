@@ -3708,17 +3708,12 @@ async def get_model_inference_run_detail(
 
 
 def _next_trade_date_str(day_str: str) -> str:
-    """返回数据日 T 对应的下一交易日 T+1（YYYY-MM-DD）；日历不可用时跳过周末。"""
+    """返回数据日 T 对应的下一交易日 T+1（YYYY-MM-DD）；复用项目统一日历（含 2027 休市）。"""
     d = date.fromisoformat(str(day_str)[:10])
     try:
-        import exchange_calendars as xcals
+        from backend.shared.trading_calendar import next_exchange_trading_day
 
-        cal = xcals.get_calendar("XSHG")
-        try:
-            nxt = cal.next_session(d)
-        except Exception:
-            nxt = cal.date_to_session(d, direction="next")
-        return str(nxt.date())
+        return next_exchange_trading_day("XSHG", d).isoformat()
     except Exception:
         from datetime import timedelta as _td
 
@@ -4327,12 +4322,9 @@ async def get_daily_inference_signals(
                 resolved_model_id = str(selected_model.get("model_id") or model_id or "")
                 prediction_date = ""
                 try:
-                    import exchange_calendars as xcals
+                    from backend.shared.trading_calendar import next_exchange_trading_day
 
-                    nxt = xcals.get_calendar("XSHG").next_session(data_date)
-                    prediction_date = (
-                        nxt.date().isoformat() if hasattr(nxt, "date") else str(nxt)[:10]
-                    )
+                    prediction_date = next_exchange_trading_day("XSHG", data_date).isoformat()
                 except Exception:  # noqa: BLE001
                     prediction_date = ""
                 data_date_str = data_date.isoformat()

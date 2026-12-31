@@ -227,6 +227,18 @@ def is_exchange_trading_day(market: str, day: date) -> bool:
     return index < len(sessions) and sessions[index] == day
 
 
+def next_exchange_trading_day(market: str, day: date) -> date:
+    """返回 day 之后的下一个交易所开市日（支持 2027 公告休市，不含数据库覆盖）。"""
+    cursor = day + timedelta(days=1)
+    for _ in range(40):
+        if is_exchange_trading_day(market, cursor):
+            return cursor
+        cursor += timedelta(days=1)
+    raise RuntimeError(
+        f"无法确定 {market} 市场 {day.isoformat()} 的下一交易日，请检查交易日历"
+    )
+
+
 def count_exchange_trading_days(market: str, start: date, end: date) -> int:
     """统计 (start, end] 的交易所开市日。"""
     if end <= start:

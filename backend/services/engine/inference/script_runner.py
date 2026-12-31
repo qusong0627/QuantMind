@@ -720,18 +720,14 @@ class InferenceScriptRunner:
             return (d + timedelta(days=1)).isoformat()
 
         try:
-            import exchange_calendars as xcals
+            from backend.shared.trading_calendar import next_exchange_trading_day
 
             _MARKET_XCAL = {"A": "XSHG", "CN": "XSHG", "HK": "XHKG", "US": "XNYS"}
             xcal_name = _MARKET_XCAL[market_upper]
-            cal = xcals.get_calendar(xcal_name)
-            # 将输入日期转换为下一个交易日
-            nxt = cal.next_session(data_trade_date)
-            return (
-                nxt.date().isoformat()
-                if hasattr(nxt, "date")
-                else str(nxt).split(" ")[0]
-            )
+            base_date = _date.fromisoformat(str(data_trade_date)[:10])
+            # 优先走项目统一交易所日历（已包含 2027 年官方公告休市），
+            # 避免 exchange_calendars 截止 2026-12-31 时跨年越界抛错。
+            return next_exchange_trading_day(xcal_name, base_date).isoformat()
         except Exception as e:
             raise RuntimeError(
                 f"无法确定 {market_upper} 市场 {data_trade_date} 的下一交易日，停止推理；请检查交易日历"
