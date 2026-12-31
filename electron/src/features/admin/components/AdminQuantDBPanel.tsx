@@ -725,6 +725,13 @@ export const ModelScopeInitModal: React.FC<ModelScopeInitModalProps> = ({
     };
 
     const isRunning = job?.status === 'running';
+    // 防旧版后端静默忽略 profile/ml_recent_days 导致误下 78GB 全量
+    const minimalUnsupported = Boolean(
+        !isRunning
+        && preflight
+        && mlRecentDays > 0
+        && preflight.profile !== 'minimal',
+    );
     const percent = job && job.bytes_total > 0
         ? Math.min(100, Math.round((job.bytes_done / job.bytes_total) * 100))
         : job && job.total > 0 ? Math.round((job.done / job.total) * 100) : 0;
@@ -821,7 +828,7 @@ export const ModelScopeInitModal: React.FC<ModelScopeInitModalProps> = ({
                         type="primary"
                         icon={<CloudDownloadOutlined />}
                         loading={starting}
-                        disabled={isRunning || selected.length === 0 || preflightLoading}
+                        disabled={isRunning || selected.length === 0 || preflightLoading || minimalUnsupported}
                         onClick={doStart}
                     >
                         开始拉取
@@ -876,6 +883,15 @@ export const ModelScopeInitModal: React.FC<ModelScopeInitModalProps> = ({
                             : '当前为「全量初始化」模式（适用于模型训练）：数据总量约 78GB，首次全量同步约需 1-3 小时；若无需训练模型，建议切换回「最小数据」。下载在后台执行，启动后可关闭本窗口；已完整下载的文件会自动跳过，中断后重跑可断点续传。'
                     }
                 />
+
+                {minimalUnsupported && (
+                    <Alert
+                        type="error"
+                        showIcon
+                        message="当前后端版本不支持「最小数据」裁剪，已阻止误拉全量"
+                        description="服务端预检未返回 profile='minimal'（通常是因为后端未同步到最新 master，如仍停留在旧的 Gitea master）。请先更新并重启后端服务后重试，或显式切换为「全量初始化」。"
+                    />
+                )}
 
                 {preflight?.warnings.map((w, i) => (
                     <Alert key={i} type="warning" showIcon message={w} />
