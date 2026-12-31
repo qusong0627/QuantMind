@@ -77,7 +77,7 @@ Data Foundation -> Factor Mining -> Model Training -> Batch Inference -> Dual-En
 
 ## Quick Deployment
 
-**Ubuntu 22.04 / 24.04** + Docker is recommended. See the full guide in **[docs/部署指南.md](docs/部署指南.md)** *(Chinese)*.
+**Ubuntu 22.04 / 24.04** + Docker is recommended (**on Windows, please use WSL2**). See the full guide in **[docs/部署指南.md](docs/部署指南.md)** *(Chinese)*.
 
 ### 1. One-Click Online Deployment
 
@@ -85,7 +85,7 @@ Data Foundation -> Factor Mining -> Model Training -> Batch Inference -> Dual-En
 curl -fsSL https://git.quantmindai.cn/qusong0627/QuantMind/raw/branch/master/deploy/full-deploy.sh | sudo bash
 ```
 
-After deployment: Web Console `http://<server-ip>:3000` · API Gateway `:8000` · Swagger Docs `:8000/docs`.
+> **Important**: **Web browser access mode is no longer supported.** After deployment, please download and use the desktop client to connect to your server: <https://oss.quantmindai.cn/desktop-download.html>. API Gateway `:8000` · Swagger Docs `:8000/docs`.
 
 ### 2. Smooth Upgrade
 

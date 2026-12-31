@@ -71,7 +71,7 @@
 
 ## 快速部署
 
-推荐使用 **Ubuntu 22.04 / 24.04** + Docker。完整说明见 **[docs/部署指南.md](docs/部署指南.md)**。
+推荐使用 **Ubuntu 22.04 / 24.04** + Docker（**Windows 平台请使用 WSL2**）。完整说明见 **[docs/部署指南.md](docs/部署指南.md)**。
 
 ### 1. 一键在线部署
 
@@ -79,7 +79,7 @@
 curl -fsSL https://git.quantmindai.cn/qusong0627/QuantMind/raw/branch/master/deploy/full-deploy.sh | sudo bash
 ```
 
-部署完成后访问：Web 控制台 `http://<服务器 IP>:3000` · API 网关 `:8000` · Swagger 文档 `:8000/docs`。
+> **重要提示**：已**不再支持 Web 浏览器访问模式**，部署完成后请下载并使用桌面客户端连接服务器（下载地址：<https://oss.quantmindai.cn/desktop-download.html>）。API 网关 `:8000` · Swagger 文档 `:8000/docs`。
 
 ### 2. 平滑更新
 
