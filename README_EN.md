@@ -82,7 +82,7 @@ Data Foundation -> Factor Mining -> Model Training -> Batch Inference -> Dual-En
 ### 1. One-Click Online Deployment
 
 ```bash
-curl -fsSL https://git.quantmindai.cn/qusong0627/QuantMInd/raw/branch/master/deploy/full-deploy.sh | sudo bash
+curl -fsSL https://git.quantmindai.cn/qusong0627/QuantMind/raw/branch/master/deploy/full-deploy.sh | sudo bash
 ```
 
 After deployment: Web Console `http://<server-ip>:3000` · API Gateway `:8000` · Swagger Docs `:8000/docs`.

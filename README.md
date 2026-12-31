@@ -76,7 +76,7 @@
 ### 1. 一键在线部署
 
 ```bash
-curl -fsSL https://git.quantmindai.cn/qusong0627/QuantMInd/raw/branch/master/deploy/full-deploy.sh | sudo bash
+curl -fsSL https://git.quantmindai.cn/qusong0627/QuantMind/raw/branch/master/deploy/full-deploy.sh | sudo bash
 ```
 
 部署完成后访问：Web 控制台 `http://<服务器 IP>:3000` · API 网关 `:8000` · Swagger 文档 `:8000/docs`。

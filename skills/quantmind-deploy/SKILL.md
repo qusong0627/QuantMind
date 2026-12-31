@@ -159,7 +159,7 @@ sudo cp -r /opt/quantmind/data /opt/quantmind/data.bak.$(date +%Y%m%d)
 ```bash
 # 完整一键部署：从 CDN 下载完整业务数据/模型/Qlib 数据 + 镜像包，恢复后开箱即用
 # 上游主源为 Gitea（Gitee / GitHub 为镜像，也可替换为镜像 raw 地址）
-curl -fsSL https://git.quantmindai.cn/qusong0627/QuantMInd/raw/branch/master/deploy/full-deploy.sh | sudo bash
+curl -fsSL https://git.quantmindai.cn/qusong0627/QuantMind/raw/branch/master/deploy/full-deploy.sh | sudo bash
 
 # 自定义 CDN / 分支 / 镜像加速
 sudo QUANTMIND_OFFLINE_BASE_URL='https://cdn.example.com/quantmind-offline' \
@@ -186,7 +186,7 @@ sudo QUANTMIND_OFFLINE_BASE_URL='https://cdn.example.com/quantmind-offline' \
 ## 4. 手动部署（源码）
 
 ```bash
-sudo git clone https://git.quantmindai.cn/qusong0627/QuantMInd.git /opt/quantmind
+sudo git clone https://git.quantmindai.cn/qusong0627/QuantMind.git /opt/quantmind
 cd /opt/quantmind
 # 编写 .env：DB_PASSWORD / SECRET_KEY / JWT_SECRET_KEY / STORAGE_MODE=local（见 docs/部署指南.md）
 sudo docker compose build quantmind
