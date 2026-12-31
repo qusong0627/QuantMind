@@ -63,7 +63,6 @@ export const AdminQuantDBPanel: React.FC = () => {
         refreshCounter.current += 1;
         setCatalogRefreshSignal(refreshCounter.current);
     }, []);
-    const [scanOpen, setScanOpen] = useState(false);
     const [initOpen, setInitOpen] = useState(false);
     const [initProfile, setInitProfile] = useState<'minimal' | 'full'>('minimal');
 
@@ -109,45 +108,37 @@ export const AdminQuantDBPanel: React.FC = () => {
             <SectionCard
                 index="01"
                 title="数据初始化"
-                desc="最小数据（模型训练数据集默认最近 1 个月）或全量 78GB · 后台执行可断点续传"
+                desc="如需训练模型请下载完整数据；其他功能下载最小数据即可（模型训练数据集默认最近 1 个月）"
                 icon={<CloudDownloadOutlined />}
                 tone="indigo"
             >
-                <div className="flex flex-wrap items-center gap-3 bg-white rounded-2xl border border-slate-200/70 p-3 shadow-sm">
+                <div className="flex flex-wrap items-center gap-2.5 bg-white rounded-2xl border border-slate-200/70 p-2.5 shadow-sm">
                     <Button
                         type="primary"
-                        size="large"
+                        size="middle"
                         icon={<CloudDownloadOutlined />}
                         onClick={() => openInitModal('minimal')}
-                        className="!rounded-full font-bold shadow-sm !bg-indigo-600 hover:!bg-indigo-700 !border-indigo-600 !text-white"
-                        style={{ height: 44, padding: '0 24px', fontSize: 14, borderRadius: 9999 }}
+                        className="!rounded-full font-semibold shadow-sm !bg-indigo-600 hover:!bg-indigo-700 !border-indigo-600 !text-white"
+                        style={{ height: 34, padding: '0 16px', fontSize: 13, borderRadius: 9999 }}
                     >
                         最小数据
                     </Button>
                     <Button
-                        size="large"
+                        type="primary"
+                        size="middle"
                         icon={<CloudDownloadOutlined />}
                         onClick={() => openInitModal('full')}
-                        className="!rounded-full font-bold shadow-sm !bg-indigo-50 hover:!bg-indigo-100 !border-indigo-200 hover:!border-indigo-300 !text-indigo-700 hover:!text-indigo-800"
-                        style={{ height: 44, padding: '0 24px', fontSize: 14, borderRadius: 9999 }}
+                        className="!rounded-full font-semibold shadow-sm !bg-indigo-600 hover:!bg-indigo-700 !border-indigo-600 !text-white"
+                        style={{ height: 34, padding: '0 16px', fontSize: 13, borderRadius: 9999 }}
                     >
                         全量初始化
                     </Button>
-                    <Button
-                        size="large"
-                        icon={<FileSearchOutlined />}
-                        onClick={() => setScanOpen(true)}
-                        className="!rounded-full font-bold shadow-sm !bg-indigo-50 hover:!bg-indigo-100 !border-indigo-200 hover:!border-indigo-300 !text-indigo-700 hover:!text-indigo-800"
-                        style={{ height: 44, padding: '0 24px', fontSize: 14, borderRadius: 9999 }}
-                    >
-                        本地扫描
-                    </Button>
                     <span className="text-xs text-slate-500 leading-relaxed">
-                        WSL / 普通电脑推荐 <b className="text-indigo-600">最小数据</b>（模型训练数据集默认仅下最近 1 个月），避免拉取 78GB 全量
+                        <b className="text-indigo-600">最小数据</b> 满足行情、投研、回测、推理、模拟交易等日常功能；<b className="text-slate-700">如需训练模型请下载完整数据</b>（约 78GB）
                     </span>
                 </div>
                 <div className="text-[11px] text-slate-400 mt-2 px-1">
-                    已有网盘/归档包建议先 <b className="text-slate-600">本地扫描</b> 再走增量；新部署推荐 <b className="text-slate-600">最小数据</b>（如需完整历史可点 <b className="text-slate-600">全量初始化</b>）。完成后到「数据更新」检查差异并同步增量。
+                    新部署 / WSL2 优先推荐 <b className="text-slate-600">最小数据</b>（模型训练数据集默认仅下最近 1 个月，后续更新不会误拉历史）；如需训练模型请点击 <b className="text-slate-600">全量初始化</b>。完成后到「数据更新」检查差异并同步增量。
                 </div>
             </SectionCard>
 
@@ -281,13 +272,6 @@ export const AdminQuantDBPanel: React.FC = () => {
                 dataset={previewDataset}
                 onClose={() => setPreviewDataset(null)}
                 onSynced={bumpCatalogRefresh}
-            />
-
-            {/* 本地扫描：离线数据 → SQLite 同步状态库 */}
-            <LocalScanModal
-                open={scanOpen}
-                onClose={() => setScanOpen(false)}
-                onCompleted={bumpCatalogRefresh}
             />
 
             {/* 初始化数据：魔搭 ModelScope → 覆盖本地数据目录 */}
@@ -888,8 +872,8 @@ export const ModelScopeInitModal: React.FC<ModelScopeInitModalProps> = ({
                     message="数据每周末更新，如需更新请重新点击初始化"
                     description={
                         mlRecentDays > 0
-                            ? `当前为「最小数据」模式：模型训练数据集（6_ml_datasets）仅按远端最新分区往前拉取最近 ${mlRecentDays} 天${preflight?.saved_bytes ? `，本次预计节省约 ${formatBytes(preflight.saved_bytes)}` : ''}；其他基础/日线数据正常同步。后续需要更早历史时可切换回「全部历史」续传。`
-                            : '当前为「全量初始化」模式：数据总量约 78GB，首次全量同步约需 1-3 小时（WSL/普通机器建议优先使用「最小数据」）。下载在后台执行，启动后可关闭本窗口；已完整下载的文件会自动跳过，中断后重跑可断点续传。'
+                            ? `当前为「最小数据」模式：模型训练数据集（6_ml_datasets）仅按远端最新分区往前拉取最近 ${mlRecentDays} 天${preflight?.saved_bytes ? `，本次预计节省约 ${formatBytes(preflight.saved_bytes)}` : ''}，已满足行情、投研、回测、推理、模拟交易等非训练功能。如需训练模型，请切换至「全量初始化」下载完整数据；后续增量更新默认受最小数据策略保护，不会误拉历史。`
+                            : '当前为「全量初始化」模式（适用于模型训练）：数据总量约 78GB，首次全量同步约需 1-3 小时；若无需训练模型，建议切换回「最小数据」。下载在后台执行，启动后可关闭本窗口；已完整下载的文件会自动跳过，中断后重跑可断点续传。'
                     }
                 />
 

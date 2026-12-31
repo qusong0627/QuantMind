@@ -39,6 +39,8 @@ _DEFAULT_LIVE_TRADE_CONFIG: dict[str, Any] = {
     "max_price_deviation": 0.02,
     "max_orders_per_cycle": 20,
     "trigger_window_seconds": 90,
+    # 预计交易时间后台未运行，重启后自动以当日开盘价补跑（默认开启）
+    "catchup_on_restart": True,
     # 全局股票池（P3）：非空时信号与调仓只在该池内进行（严格语义）
     "pool_id": None,
 }
@@ -121,7 +123,10 @@ def report_to_hosted_result(report: Any) -> dict[str, Any]:
     rejected = int(getattr(report, "rejected_count", 0) or 0)
 
     status = "failed" if error else "succeeded"
-    if not error and ordered > 0 and filled == 0:
+    if error == "catchup_open_bar_unavailable":
+        # 开盘价补跑数据尚未就绪：标记 skipped 以便释放锁后在下一轮重试，不误报失败。
+        status = "skipped"
+    elif not error and ordered > 0 and filled == 0:
         # 下了单却一笔都没成交，不能报 succeeded：
         # 一是会推送「模拟策略已启动」的成功通知掩盖空转；
         # 二是下游（real_trading_lifecycle）只在 failed 时释放 bootstrap 锁，
@@ -296,6 +301,8 @@ async def run_simulation_cycle_for_active(
     run_id: str | None = None,
     strategy_name: str | None = None,
     trigger_context: dict[str, Any] | None = None,
+    price_mode: str = "close",
+    catchup_trade_date: date | None = None,
 ) -> dict[str, Any]:
     """托管模拟盘唯一执行入口：RebalanceCalculator + ashare_matcher。"""
     from backend.services.simulation.engine import simulation_engine
@@ -357,6 +364,12 @@ async def run_simulation_cycle_for_active(
     }
     await _sync_hosted_sim_task(**task_common)
     try:
+        extra_kwargs: dict[str, Any] = {}
+        if str(price_mode or "close").lower() == "open":
+            extra_kwargs["allow_stale_quotes"] = True
+            extra_kwargs["price_mode"] = "open"
+            if catchup_trade_date is not None:
+                extra_kwargs["quote_trade_date"] = catchup_trade_date
         report = await simulation_engine.run_cycle(
             tenant_id=tenant_id,
             user_id=user_id,
@@ -365,6 +378,7 @@ async def run_simulation_cycle_for_active(
             params_override=params_override or None,
             pool_id=cfg.get("pool_id"),
             signal_run_id=signal_run_id,
+            **extra_kwargs,
         )
     except Exception as exc:  # noqa: BLE001
         await _sync_hosted_sim_task(
@@ -376,7 +390,7 @@ async def run_simulation_cycle_for_active(
     return result
 
 
-def _parse_started_at(value: Any) -> date | None:
+def _parse_started_datetime(value: Any) -> datetime | None:
     text = str(value or "").strip()
     if not text:
         return None
@@ -384,9 +398,14 @@ def _parse_started_at(value: Any) -> date | None:
         parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=_SH_TZ)
-        return parsed.astimezone(_SH_TZ).date()
+        return parsed.astimezone(_SH_TZ)
     except Exception:
         return None
+
+
+def _parse_started_at(value: Any) -> date | None:
+    parsed = _parse_started_datetime(value)
+    return parsed.date() if parsed is not None else None
 
 
 def _is_interval_rebalance_day(
@@ -504,6 +523,68 @@ def _should_trigger(
     if phase == "IDLE":
         return SimulationScheduleDecision(False, phase, trade_date, "before_window")
     return SimulationScheduleDecision(True, phase, trade_date, "matched")
+
+
+def _catchup_enabled(live_trade_config: dict[str, Any]) -> bool:
+    raw = live_trade_config.get("catchup_on_restart", True)
+    if isinstance(raw, str):
+        return raw.strip().lower() not in {"0", "false", "no", "off"}
+    return bool(raw)
+
+
+def _should_catchup(
+    *,
+    now: datetime,
+    live_trade_config: dict[str, Any],
+    started_at: datetime | None,
+) -> SimulationScheduleDecision | None:
+    """判定今日是否错过预计交易窗口，需重启后以开盘价补跑。
+
+    护栏：
+    - 仅在真实交易日且符合调度周期（interval/weekly）时补跑；
+    - 仅补跑完整调仓相位（BUY/ALL）；
+    - 策略必须在预计目标时刻之前已启动（started_at <= target_at），
+      避免把收盘后新建的策略误判为错过当日交易；
+    - 仅当当前时间已超过触发窗口结束时刻时触发（正常窗口仍走实时撮合）。
+    """
+    if not _catchup_enabled(live_trade_config):
+        return None
+    local_now = now.astimezone(_SH_TZ)
+    trade_date = local_now.date().isoformat()
+    if not is_exchange_trading_day("SSE", local_now.date()):
+        return None
+    if started_at is None:
+        return None
+    local_started = started_at.astimezone(_SH_TZ)
+
+    schedule_type = str(live_trade_config.get("schedule_type") or "interval").lower()
+    if schedule_type == "weekly":
+        weekday = local_now.strftime("%a").upper()[:3]
+        allowed = set(live_trade_config.get("trade_weekdays") or [])
+        if weekday not in allowed:
+            return None
+    elif not _is_interval_rebalance_day(
+        local_now.date(),
+        started_day=local_started.date(),
+        rebalance_days=max(1, _to_int(live_trade_config.get("rebalance_days"), 3)),
+    ):
+        return None
+
+    window_seconds = max(30, _to_int(live_trade_config.get("trigger_window_seconds"), 90))
+    for target_at, phase in _build_candidate_trigger_datetimes(
+        current_day=local_now.date(),
+        live_trade_config=live_trade_config,
+    ):
+        if not hosted_cycle_ready(phase):
+            continue
+        if local_started > target_at:
+            continue
+        window_end = target_at + timedelta(seconds=window_seconds)
+        if local_now > window_end:
+            return SimulationScheduleDecision(
+                True, phase, trade_date, "catchup_missed_window"
+            )
+    return None
 
 
 def _is_time_in_enabled_session(target_hhmm: str, live_trade_config: dict[str, Any]) -> bool:
@@ -757,14 +838,24 @@ class SimulationHostedScheduler:
         live_trade_config = _normalize_live_trade_config(
             active_data.get("live_trade_config")
         )
-        started_day = _parse_started_at(active_data.get("started_at"))
+        started_at = _parse_started_datetime(active_data.get("started_at"))
+        started_day = started_at.date() if started_at is not None else None
         decision = _should_trigger(
             now=now,
             live_trade_config=live_trade_config,
             started_day=started_day,
         )
+        is_catchup = False
         if not decision.should_trigger:
-            return False
+            catchup = _should_catchup(
+                now=now,
+                live_trade_config=live_trade_config,
+                started_at=started_at,
+            )
+            if catchup is None:
+                return False
+            decision = catchup
+            is_catchup = True
         if not hosted_cycle_ready(decision.phase):
             logger.info(
                 "simulation hosted skip SELL-only window tenant=%s user=%s strategy=%s "
@@ -824,8 +915,13 @@ class SimulationHostedScheduler:
                     "run_id": task_id,
                     "phase": decision.phase,
                     "trade_date": decision.trade_date,
-                    "trigger": "hosted_scheduler",
+                    "trigger": "hosted_catchup_open" if is_catchup else "hosted_scheduler",
+                    "price_mode": "open" if is_catchup else "live",
                 },
+                price_mode="open" if is_catchup else "close",
+                catchup_trade_date=(
+                    date.fromisoformat(decision.trade_date) if is_catchup else None
+                ),
             )
             if result.get("status") == "skipped":
                 # 没有可用信号批次：本轮不建仓，作业标记为 skipped 而非失败。

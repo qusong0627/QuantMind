@@ -27,7 +27,6 @@ import shutil
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
-from datetime import date, timedelta
 from pathlib import Path, PurePosixPath
 from typing import Any, Optional
 from collections.abc import Callable
@@ -51,8 +50,14 @@ DEFAULT_WORKERS = 6
 DOWNLOAD_RETRIES = 3
 FILE_PROGRESS_STEP = 25
 BATCH_FACTOR = 8  # 每批提交 workers * BATCH_FACTOR 个任务，便于响应取消
-ML_GROUP_ID = "ml"
-MINIMAL_ML_DAYS = 30
+
+from backend.shared.quantdb_sync_policy import (  # noqa: E402
+    MINIMAL_ML_DAYS,
+    ML_GROUP_ID,
+    compute_ml_recent_cutoff,
+    ml_dataset_names as _ml_dataset_names,
+    write_sync_policy,
+)
 
 _USER_AGENT = "QuantMind-ModelScopeSync/1.0"
 
@@ -682,13 +687,6 @@ def _group_remote(
     return grouped
 
 
-def _ml_dataset_names() -> set[str]:
-    """模型训练数据集（group='ml'，即 6_ml_datasets/*）。"""
-    from backend.shared.quantdb_datasets import DATASETS
-
-    return {spec.dataset for spec in DATASETS if spec.group == ML_GROUP_ID}
-
-
 def _apply_ml_recent_filter(
     grouped: dict[str, list[RemoteFile]],
     ml_recent_days: int | None,
@@ -712,17 +710,19 @@ def _apply_ml_recent_filter(
             filtered[dataset] = files
             continue
 
-        dated: list[tuple[RemoteFile, date | None]] = [
-            (f, partition_date_of(f.path)) for f in files
-        ]
-        all_dates = [d for _, d in dated if d is not None]
-        if not all_dates:
+        window = compute_ml_recent_cutoff(
+            (f.path for f in files), ml_recent_days, partition_date_of
+        )
+        if window is None:
             filtered[dataset] = files
             continue
 
-        latest_date = max(all_dates)
-        cutoff_date = latest_date - timedelta(days=ml_recent_days)
-        kept = [f for f, d in dated if d is None or d >= cutoff_date]
+        latest_date, cutoff_date = window
+        kept = [
+            f
+            for f in files
+            if (d := partition_date_of(f.path)) is None or d >= cutoff_date
+        ]
         filtered[dataset] = kept
         meta[dataset] = {
             "latest_date": latest_date.isoformat(),
@@ -922,6 +922,7 @@ def init_from_modelscope(
 
     # 用远端元数据重建同步状态库（本地已是魔搭内容，直接登记 sha256）
     state_info: dict[str, Any] = {"mode": "meta", "status": "skipped"}
+    policy_info: dict[str, Any] | None = None
     if not cancelled:
         _progress(progress_cb, "phase", phase="state", message="写入同步状态库")
         try:
@@ -944,12 +945,31 @@ def init_from_modelscope(
             state_info = {"mode": "meta", "status": "failed", "reason": str(exc)}
             log.error("[MODELSCOPE] 状态库写入失败: %s", exc, exc_info=True)
 
+        # 仅在全仓初始化或包含任一 ML 数据集时更新同步策略，防止单选 K线时冲掉 minimal 保护。
+        touches_ml = datasets is None or bool(set(datasets) & _ml_dataset_names())
+        if touches_ml:
+            try:
+                p_path = write_sync_policy(
+                    root,
+                    profile="minimal" if ml_recent_days else "full",
+                    ml_recent_days=ml_recent_days,
+                    source="modelscope_init",
+                )
+                policy_info = {
+                    "profile": "minimal" if ml_recent_days else "full",
+                    "ml_recent_days": ml_recent_days,
+                    "path": str(p_path),
+                }
+            except Exception as exc:  # noqa: BLE001
+                log.warning("[MODELSCOPE] 写入 sync_policy.json 失败（忽略）: %s", exc)
+
     return {
         "root": str(root),
         "repo_id": repo,
         "profile": "minimal" if ml_recent_days else "full",
         "ml_recent_days": ml_recent_days,
         "ml_filter": ml_filter_meta,
+        "sync_policy": policy_info,
         "cancelled": cancelled,
         "datasets": per_dataset_result,
         "total_files": total_files,

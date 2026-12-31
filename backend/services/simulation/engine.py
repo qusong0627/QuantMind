@@ -248,6 +248,8 @@ class SimulationEngine:
         signal_run_id: str | None = None,
         allow_stale_quotes: bool | None = None,
         max_orders: int | None = None,
+        price_mode: str = "close",
+        quote_trade_date: date | None = None,
     ) -> ExecutionReport:
         """
         执行一次模拟盘调仓周期。
@@ -273,11 +275,17 @@ class SimulationEngine:
         uid = str(user_id or "").strip()
         now = datetime.now()
         exec_run_id = run_id or f"sim_{now.strftime('%Y%m%d%H%M%S')}"
+        resolved_price_mode = str(price_mode or "close").strip().lower()
+        if resolved_price_mode not in {"close", "open"}:
+            raise ValueError(f"unsupported simulation price_mode: {price_mode!r}")
         stale_ok = (
             bool(allow_stale_quotes)
             if allow_stale_quotes is not None
             else str(exec_run_id).startswith("bootstrap_")
         )
+        if resolved_price_mode == "open":
+            # 补跑模式强制使用指定交易日真实开盘价，避免误用盘中/收盘价或昨日 K 线。
+            stale_ok = True
 
         report = ExecutionReport(
             tenant_id=tenant,
@@ -408,33 +416,55 @@ class SimulationEngine:
                     if int(float((pos or {}).get("volume") or 0)) > 0
                 ]
                 symbols = list(dict.fromkeys([s.symbol for s in signals] + position_symbols))
-                quotes, live_ticks = await self._load_live_quotes(symbols)
-                if stale_ok and len(live_ticks) < len(symbols):
-                    # Bootstrap / 盘后：实时行情停更后往往只剩零星几只新鲜
-                    # （实测 2/2827）。原实现只在「实时全空」时才用本地日线兜底，
-                    # 部分覆盖时行情字典里就只有那几只，而选股阶段 _is_tradable
-                    # 只认 quotes 里存在的标的——于是「盘后允许用陈旧价格建仓」
-                    # 这个意图在选股阶段就被卡死，可交易标的被压到个位数。
-                    # 改为按缺失标的补齐本地日线，实时行情优先不被覆盖。
-                    missing = [s for s in symbols if s not in quotes]
-                    if missing:
-                        bars = await self._load_bars(missing, market=market)
-                        bar_quotes = self._quotes_from_bars(bars)
-                        bar_ticks = self._ticks_from_bars(bars)
-                        if bar_quotes:
-                            quotes = {**bar_quotes, **quotes}
-                            for key, value in bar_ticks.items():
-                                live_ticks.setdefault(key, value)
-                            logger.warning(
-                                "SimulationEngine: realtime partial, stale local "
-                                "bars 补齐 tenant=%s user=%s symbols=%d "
-                                "realtime=%d bars=%d (bootstrap/stale allowed)",
-                                tenant,
-                                uid,
-                                len(symbols),
-                                len(live_ticks),
-                                len(bar_quotes),
-                            )
+                if resolved_price_mode == "open":
+                    exact_day = quote_trade_date or datetime.now().date()
+                    bars = await self._load_bars(
+                        symbols,
+                        as_of=exact_day,
+                        market=market,
+                        exact_date=True,
+                    )
+                    quotes = self._quotes_from_bars(bars, price_mode="open")
+                    live_ticks = self._ticks_from_bars(bars, price_mode="open")
+                    if not quotes or not live_ticks:
+                        report.error = "catchup_open_bar_unavailable"
+                        logger.warning(
+                            "SimulationEngine: catch-up open bar unavailable "
+                            "tenant=%s user=%s trade_date=%s symbols=%d",
+                            tenant,
+                            uid,
+                            exact_day.isoformat(),
+                            len(symbols),
+                        )
+                        return report
+                else:
+                    quotes, live_ticks = await self._load_live_quotes(symbols)
+                    if stale_ok and len(live_ticks) < len(symbols):
+                        # Bootstrap / 盘后：实时行情停更后往往只剩零星几只新鲜
+                        # （实测 2/2827）。原实现只在「实时全空」时才用本地日线兜底，
+                        # 部分覆盖时行情字典里就只有那几只，而选股阶段 _is_tradable
+                        # 只认 quotes 里存在的标的——于是「盘后允许用陈旧价格建仓」
+                        # 这个意图在选股阶段就被卡死，可交易标的被压到个位数。
+                        # 改为按缺失标的补齐本地日线，实时行情优先不被覆盖。
+                        missing = [s for s in symbols if s not in quotes]
+                        if missing:
+                            bars = await self._load_bars(missing, market=market)
+                            bar_quotes = self._quotes_from_bars(bars)
+                            bar_ticks = self._ticks_from_bars(bars)
+                            if bar_quotes:
+                                quotes = {**bar_quotes, **quotes}
+                                for key, value in bar_ticks.items():
+                                    live_ticks.setdefault(key, value)
+                                logger.warning(
+                                    "SimulationEngine: realtime partial, stale local "
+                                    "bars 补齐 tenant=%s user=%s symbols=%d "
+                                    "realtime=%d bars=%d (bootstrap/stale allowed)",
+                                    tenant,
+                                    uid,
+                                    len(symbols),
+                                    len(live_ticks),
+                                    len(bar_quotes),
+                                )
                 if not quotes:
                     report.error = "realtime_quote_unavailable"
                     logger.error(
@@ -883,14 +913,17 @@ class SimulationEngine:
         symbols: list[str],
         as_of: date | None = None,
         market: Any = None,
+        *,
+        exact_date: bool = False,
     ) -> dict[str, Any]:
         if not symbols:
             return {}
         market_data = get_local_market_data(market)
         trade_date = as_of or datetime.now().date()
-        latest = await asyncio.to_thread(market_data.latest_trade_date, trade_date)
-        if latest is not None:
-            trade_date = latest
+        if not exact_date:
+            latest = await asyncio.to_thread(market_data.latest_trade_date, trade_date)
+            if latest is not None:
+                trade_date = latest
         return await asyncio.to_thread(market_data.load_date, trade_date, symbols)
 
     async def _load_live_quotes(
@@ -942,14 +975,24 @@ class SimulationEngine:
         return quotes, indexed_ticks
 
     @staticmethod
-    def _quotes_from_bars(bars: dict[str, Any]) -> dict[str, Quote]:
+    def _quotes_from_bars(
+        bars: dict[str, Any], *, price_mode: str = "close"
+    ) -> dict[str, Quote]:
+        use_open = str(price_mode or "close").lower() == "open"
         quotes: dict[str, Quote] = {}
         for sym, bar in bars.items():
+            ref_price = float(
+                getattr(bar, "open", 0) if use_open else getattr(bar, "close", 0)
+            ) or 0.0
+            if use_open and (ref_price <= 0 or bool(getattr(bar, "suspended", False))):
+                continue
+            limit_up = float(getattr(bar, "limit_up", math.inf))
+            limit_down = float(getattr(bar, "limit_down", 0.0))
             quote = Quote(
                 symbol=sym,
-                current_price=bar.close,
-                is_limit_up=(bar.close >= bar.limit_up) if math.isfinite(bar.limit_up) else False,
-                is_limit_down=(bar.close <= bar.limit_down) if bar.limit_down > 0 else False,
+                current_price=ref_price,
+                is_limit_up=(ref_price >= limit_up) if math.isfinite(limit_up) else False,
+                is_limit_down=(ref_price <= limit_down) if limit_down > 0 else False,
                 is_suspended=bar.suspended,
                 pre_close=bar.pre_close if bar.pre_close > 0 else None,
             )
@@ -960,20 +1003,28 @@ class SimulationEngine:
             suffix = StockCodeUtil.normalize(sym)
             if suffix and suffix != sym:
                 quotes[suffix] = quote
-        logger.info("SimulationEngine: 本地行情 %d bars", len(bars))
+        logger.info("SimulationEngine: 本地行情 %d bars (price_mode=%s)", len(quotes), price_mode)
         return quotes
 
     @staticmethod
-    def _ticks_from_bars(bars: dict[str, Any]) -> dict[str, dict[str, Any]]:
-        """将本地日线 bar 转成 execute_order 可用的 tick 字典（bootstrap 兜底）。"""
+    def _ticks_from_bars(
+        bars: dict[str, Any], *, price_mode: str = "close"
+    ) -> dict[str, dict[str, Any]]:
+        """将本地日线 bar 转成 execute_order 可用的 tick 字典（bootstrap / 开盘价补跑）。"""
+        use_open = str(price_mode or "close").lower() == "open"
+        source = "local_daily_open" if use_open else "local_daily_close"
         ticks: dict[str, dict[str, Any]] = {}
         for sym, bar in bars.items():
-            price = float(getattr(bar, "close", 0) or 0)
+            if use_open and bool(getattr(bar, "suspended", False)):
+                continue
+            price = float(
+                getattr(bar, "open", 0) if use_open else getattr(bar, "close", 0)
+            ) or 0.0
             if price <= 0:
                 continue
             tick = {
                 "price": price,
-                "price_source": "local_daily_close",
+                "price_source": source,
                 "timestamp": None,
                 "age_s": None,
             }

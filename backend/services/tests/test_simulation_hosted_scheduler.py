@@ -480,3 +480,172 @@ async def test_run_cycle_passes_signal_run_id_to_engine(monkeypatch):
     assert [c["task_id"] for c in synced] == ["task_1", "task_1"]
     assert synced[0].get("result") is None
     assert synced[1]["result"]["status"] == "succeeded"
+
+
+def test_should_catchup_after_missed_window():
+    cfg = _normalize_live_trade_config(
+        {
+            "schedule_type": "interval",
+            "rebalance_days": 1,
+            "enabled_sessions": ["PM"],
+            "sell_time": "14:45",
+            "buy_time": "14:50",
+            "trigger_window_seconds": 90,
+        }
+    )
+    tz = ZoneInfo("Asia/Shanghai")
+    # 策略前一日已启动，今日 14:50 窗口已过，18:00 重启 → 应以开盘价补跑 BUY 相位
+    decision = scheduler._should_catchup(
+        now=datetime(2026, 6, 2, 18, 0, tzinfo=tz),
+        live_trade_config=cfg,
+        started_at=datetime(2026, 6, 1, 10, 0, tzinfo=tz),
+    )
+    assert decision is not None
+    assert decision.should_trigger is True
+    assert decision.phase == "BUY"
+    assert decision.trade_date == "2026-06-02"
+    assert decision.reason == "catchup_missed_window"
+
+
+def test_should_catchup_guards():
+    cfg = _normalize_live_trade_config(
+        {
+            "schedule_type": "interval",
+            "rebalance_days": 1,
+            "enabled_sessions": ["PM"],
+            "sell_time": "14:45",
+            "buy_time": "14:50",
+            "trigger_window_seconds": 90,
+        }
+    )
+    tz = ZoneInfo("Asia/Shanghai")
+    started_before = datetime(2026, 6, 1, 10, 0, tzinfo=tz)
+
+    # 窗口尚未结束（14:50:30）→ 不补跑（正常实时窗口负责）
+    assert (
+        scheduler._should_catchup(
+            now=datetime(2026, 6, 2, 14, 50, 30, tzinfo=tz),
+            live_trade_config=cfg,
+            started_at=started_before,
+        )
+        is None
+    )
+    # 策略在目标时刻之后才新建 → 不补跑
+    assert (
+        scheduler._should_catchup(
+            now=datetime(2026, 6, 2, 18, 0, tzinfo=tz),
+            live_trade_config=cfg,
+            started_at=datetime(2026, 6, 2, 15, 30, tzinfo=tz),
+        )
+        is None
+    )
+    # 非交易日（周六）→ 不补跑
+    assert (
+        scheduler._should_catchup(
+            now=datetime(2026, 6, 6, 18, 0, tzinfo=tz),
+            live_trade_config=cfg,
+            started_at=started_before,
+        )
+        is None
+    )
+    # 显式关闭 catchup_on_restart → 不补跑
+    assert (
+        scheduler._should_catchup(
+            now=datetime(2026, 6, 2, 18, 0, tzinfo=tz),
+            live_trade_config={**cfg, "catchup_on_restart": False},
+            started_at=started_before,
+        )
+        is None
+    )
+
+
+def test_quotes_and_ticks_from_bars_open_mode():
+    from types import SimpleNamespace
+
+    bars = {
+        "600036.SH": SimpleNamespace(
+            open=35.0,
+            close=36.5,
+            limit_up=35.0,  # 一字涨停开盘
+            limit_down=28.0,
+            pre_close=31.82,
+            suspended=False,
+        ),
+        "000001.SZ": SimpleNamespace(
+            open=0.0,
+            close=12.0,
+            limit_up=13.2,
+            limit_down=10.8,
+            pre_close=12.0,
+            suspended=True,
+        ),
+    }
+    quotes = engine_module.SimulationEngine._quotes_from_bars(bars, price_mode="open")
+    ticks = engine_module.SimulationEngine._ticks_from_bars(bars, price_mode="open")
+
+    assert quotes["600036.SH"].current_price == 35.0
+    assert quotes["600036.SH"].is_limit_up is True
+    assert "000001.SZ" not in quotes
+    assert ticks["600036.SH"]["price"] == 35.0
+    assert ticks["600036.SH"]["price_source"] == "local_daily_open"
+    assert "000001.SZ" not in ticks
+
+
+def test_catchup_open_bar_unavailable_maps_to_skipped():
+    from types import SimpleNamespace
+
+    res = scheduler.report_to_hosted_result(
+        SimpleNamespace(
+            run_id="t1",
+            error="catchup_open_bar_unavailable",
+            signal_count=0,
+            order_count=0,
+            filled_count=0,
+            rejected_count=0,
+        )
+    )
+    assert res["status"] == "skipped"
+    assert res["error"] == "catchup_open_bar_unavailable"
+
+
+@pytest.mark.asyncio
+async def test_run_cycle_for_active_passes_open_price_mode(monkeypatch):
+    async def _ready(*, tenant_id, user_id):
+        return {"available": True, "latest_run_id": "run_open_1"}
+
+    monkeypatch.setattr(
+        mes_module.manual_execution_service,
+        "get_default_model_hosted_status",
+        _ready,
+    )
+    calls: dict[str, Any] = {}
+
+    class _FakeReport:
+        run_id = "task_open"
+        error = None
+        signal_count = 2
+        order_count = 1
+        filled_count = 1
+        rejected_count = 0
+
+    class _FakeEngine:
+        async def run_cycle(self, **kwargs):
+            calls["kwargs"] = kwargs
+            return _FakeReport()
+
+    monkeypatch.setattr(engine_module, "simulation_engine", _FakeEngine())
+    monkeypatch.setattr(scheduler, "_sync_hosted_sim_task", AsyncMock())
+
+    result = await scheduler.run_simulation_cycle_for_active(
+        tenant_id="default",
+        user_id="10000001",
+        strategy_id="12",
+        run_id="task_open",
+        price_mode="open",
+        catchup_trade_date=date(2026, 6, 2),
+    )
+
+    assert result["status"] == "succeeded"
+    assert calls["kwargs"]["allow_stale_quotes"] is True
+    assert calls["kwargs"]["price_mode"] == "open"
+    assert calls["kwargs"]["quote_trade_date"] == date(2026, 6, 2)

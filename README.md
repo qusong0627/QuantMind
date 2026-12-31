@@ -93,7 +93,7 @@ cd /opt/quantmind && sudo bash deploy/update.sh --force
   ```bash
   docker exec quantmind python backend/scripts/quantdb_daily_sync.py
   ```
-- **ModelScope 离线包**：部署后在 **【管理后台】→【数据管理】** 点击【初始化数据】拉取（数据集：[LightGBM_Alpha300](https://www.modelscope.cn/datasets/qusong0627/LightGBM_Alpha300)，落盘 `/data/quantdb`）。
+- **ModelScope 离线包**：部署后在 **【管理后台】→【数据管理】→【01 数据初始化】** 拉取（数据集：[LightGBM_Alpha300](https://www.modelscope.cn/datasets/qusong0627/LightGBM_Alpha300)，落盘 `/data/quantdb`）。**如需训练模型请下载完整数据（约 78GB）；其他功能（行情/投研/回测/推理/模拟交易）下载【最小数据】即可**（模型训练数据集默认仅拉取最近 1 个月，Windows 优先使用 WSL2）；安装与卸载命令见 [部署指南](docs/部署指南.md)。
 
 ### 4. QuantBot 技能与 IM 渠道
 

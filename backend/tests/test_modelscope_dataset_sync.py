@@ -780,3 +780,158 @@ def test_init_minimal_downloads_recent_ml_and_preserves_existing_state(
         conn.close()
     assert old_key in keys
     assert "6_ml_datasets/factor_dictionary/dt=20261220/data.parquet" in keys
+
+    from backend.shared.quantdb_sync_policy import read_sync_policy
+
+    policy = read_sync_policy(root)
+    assert policy["profile"] == "minimal"
+    assert policy["ml_recent_days"] == 30
+
+
+def test_partial_non_ml_init_preserves_minimal_sync_policy(tmp_path, monkeypatch):
+    import hashlib
+
+    from backend.shared.quantdb_sync_policy import read_sync_policy, write_sync_policy
+
+    root = tmp_path / "quantdb"
+    monkeypatch.setenv("QM_QUANTDB_DATA_DIR", str(root))
+    monkeypatch.setenv("QUANTDB_STATE_DIR", str(tmp_path / "state"))
+
+    write_sync_policy(root, profile="minimal", ml_recent_days=30, source="test")
+
+    payload = b"kline"
+    remote = [
+        ms.RemoteFile(
+            path="1_kline_data/daily_forward/dt=20261220/data.parquet",
+            size=len(payload),
+            sha256=hashlib.sha256(payload).hexdigest(),
+            dataset="daily_forward",
+            layout="v2_daily_partition",
+        )
+    ]
+    monkeypatch.setattr(ms, "list_remote_files", lambda **kw: remote)
+    monkeypatch.setattr(
+        ms,
+        "_download_one",
+        lambda _c, _u, _rf, target: (
+            target.parent.mkdir(parents=True, exist_ok=True)
+            or target.write_bytes(payload)
+            or "downloaded"
+        ),
+    )
+
+    ms.init_from_modelscope(datasets=["daily_forward"])
+    policy = read_sync_policy(root)
+    assert policy["profile"] == "minimal"
+    assert policy["ml_recent_days"] == 30
+
+
+def test_quantdb_daily_sync_respects_minimal_sync_policy(tmp_path, monkeypatch):
+    import sqlite3
+
+    from backend.scripts import quantdb_daily_sync as qsync
+    from backend.shared.quantdb_sync_policy import write_sync_policy
+
+    root = tmp_path / "quantdb"
+    root.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(qsync, "QUANTDB_DATA_DIR", root)
+    monkeypatch.setenv("QUANTDB_STATE_DIR", str(tmp_path / "state"))
+    write_sync_policy(root, profile="minimal", ml_recent_days=30, source="test")
+
+    class _FakeClient:
+        def _get(self, _path, _params):
+            return {
+                "releases": [
+                    {
+                        "release_id": "20261220.1",
+                        "objects": [
+                            {
+                                "key": f"6_ml_datasets/l1_l2_factors/dt={day}/data.parquet",
+                                "relative_path": f"6_ml_datasets/l1_l2_factors/dt={day}/data.parquet",
+                                "sha256": f"sha-{day}",
+                                "size": 100,
+                            }
+                            for day in ("20250101", "20261119", "20261120", "20261220")
+                        ],
+                    }
+                ]
+            }
+
+        def query_manifest(self, **_kw):
+            return []
+
+        @staticmethod
+        def _normalise_release_key(key):
+            return key
+
+    downloaded: list[str] = []
+
+    def _fake_download(_client, _ds, _cat, key, target, _layout, **_kw):
+        downloaded.append(key)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"x" * 100)
+        return ("sha-ok", "md5-ok", 100)
+
+    monkeypatch.setattr(qsync, "_download_object", _fake_download)
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute(
+        "CREATE TABLE objects (key TEXT PRIMARY KEY, etag TEXT, sha256 TEXT, size INTEGER, path TEXT, layout TEXT, dataset TEXT)"
+    )
+    conn.execute(
+        "CREATE TABLE releases (dataset TEXT PRIMARY KEY, release_id TEXT NOT NULL)"
+    )
+    try:
+        # 1) 默认受 minimal 策略保护：只拉取最近 30 天（2026-11-20 与 2026-12-20）
+        qsync._sync_v2_dataset(_FakeClient(), conn, "6", "l1_l2_factors", since=None)
+        assert sorted(downloaded) == [
+            "6_ml_datasets/l1_l2_factors/dt=20261120/data.parquet",
+            "6_ml_datasets/l1_l2_factors/dt=20261220/data.parquet",
+        ]
+
+        # 2) 非 ML 数据集不受 ml_recent_days 限制
+        downloaded.clear()
+
+        class _FakeKlineClient:
+            def _get(self, _path, _params):
+                return {
+                    "releases": [
+                        {
+                            "release_id": "20261220.1",
+                            "objects": [
+                                {
+                                    "key": f"1_kline_data/daily_forward/dt={day}/data.parquet",
+                                    "relative_path": f"1_kline_data/daily_forward/dt={day}/data.parquet",
+                                    "sha256": f"sha-k-{day}",
+                                    "size": 100,
+                                }
+                                for day in ("20250101", "20261220")
+                            ],
+                        }
+                    ]
+                }
+
+            def query_manifest(self, **_kw):
+                return []
+
+            @staticmethod
+            def _normalise_release_key(key):
+                return key
+
+        qsync._sync_v2_dataset(_FakeKlineClient(), conn, "1", "daily_forward", since=None)
+        assert len(downloaded) == 2
+
+        # 3) ignore_sync_policy=True 可显式拉取全部历史
+        downloaded.clear()
+        qsync._sync_v2_dataset(
+            _FakeClient(),
+            conn,
+            "6",
+            "l1_l2_factors",
+            since=None,
+            ignore_sync_policy=True,
+        )
+        assert "6_ml_datasets/l1_l2_factors/dt=20250101/data.parquet" in downloaded
+        assert "6_ml_datasets/l1_l2_factors/dt=20261119/data.parquet" in downloaded
+    finally:
+        conn.close()

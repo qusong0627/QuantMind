@@ -99,7 +99,7 @@ cd /opt/quantmind && sudo bash deploy/update.sh --force
   ```bash
   docker exec quantmind python backend/scripts/quantdb_daily_sync.py
   ```
-- **ModelScope Offline Package**: After deployment, open **Admin Console → Data Management** and click **Initialize Data** to download the dataset ([LightGBM_Alpha300](https://www.modelscope.cn/datasets/qusong0627/LightGBM_Alpha300), stored in `/data/quantdb`).
+- **ModelScope Offline Package**: After deployment, open **Admin Console → Data Management → 01 Data Initialization** to download the dataset ([LightGBM_Alpha300](https://www.modelscope.cn/datasets/qusong0627/LightGBM_Alpha300), stored in `/data/quantdb`). **Full data (~78 GB) is only required for model training; all other features can use Minimal Data** (defaults `6_ml_datasets` to the most recent 1 month; WSL2 is recommended on Windows). See [Deployment Guide](docs/部署指南.md) for WSL2 setup and uninstall commands.
 
 ### 4. QuantBot Skills & IM Channels
 

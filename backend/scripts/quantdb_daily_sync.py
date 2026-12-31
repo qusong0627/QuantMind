@@ -381,7 +381,17 @@ def _download_object(
         resp.close()
 
 
-def _sync_v2_dataset(client, state, cat_id: str, dataset: str, progress_cb: Callable | None = None, should_cancel: Callable[[], bool] | None = None, since: date | None = None) -> tuple[int, int]:
+def _sync_v2_dataset(
+    client,
+    state,
+    cat_id: str,
+    dataset: str,
+    progress_cb: Callable | None = None,
+    should_cancel: Callable[[], bool] | None = None,
+    since: date | None = None,
+    *,
+    ignore_sync_policy: bool = False,
+) -> tuple[int, int]:
     """同步 V2 分区数据集。跳过 patches，按服务端指纹对账。
 
     先走 releases 增量，再用 manifest 补漏——服务端可能已将新数据写入 manifest
@@ -436,12 +446,45 @@ def _sync_v2_dataset(client, state, cat_id: str, dataset: str, progress_cb: Call
     pending = []
     verify = []
     is_full_rewrite = dataset in FULL_REWRITE_V2_DATASETS
-    if since:
+    effective_since = since
+    policy_note = ""
+    if effective_since is None and not ignore_sync_policy:
+        from backend.shared.quantdb_sync_policy import (
+            compute_ml_recent_cutoff,
+            ml_dataset_names,
+            read_sync_policy,
+        )
+
+        policy = read_sync_policy(QUANTDB_DATA_DIR)
+        ml_days = policy.get("ml_recent_days")
+        if ml_days and dataset in ml_dataset_names():
+            window = compute_ml_recent_cutoff(latest.keys(), int(ml_days), partition_date_of)
+            if window is not None:
+                latest_day, effective_since = window
+                policy_note = (
+                    f"同步策略 minimal (ml_recent_days={ml_days}, 最新分区 {latest_day})"
+                )
+    if effective_since:
         raw_count = len(latest)
-        latest = {k: v for k, v in latest.items() if not _since_skip(str(k), since)}
+        latest = {k: v for k, v in latest.items() if not _since_skip(str(k), effective_since)}
         if len(latest) != raw_count:
-            log.info("[V2] %s: --since=%s 过滤，保留 %d/%d 个分区对象",
-                     dataset, since, len(latest), raw_count)
+            if policy_note:
+                log.info(
+                    "[V2] %s: %s，仅保留 >= %s 的 %d/%d 个分区对象（防误拉历史）",
+                    dataset,
+                    policy_note,
+                    effective_since,
+                    len(latest),
+                    raw_count,
+                )
+            else:
+                log.info(
+                    "[V2] %s: --since=%s 过滤，保留 %d/%d 个分区对象",
+                    dataset,
+                    effective_since,
+                    len(latest),
+                    raw_count,
+                )
     refreshed = 0
     size_refreshed = 0
     for key, obj in latest.items():
@@ -844,7 +887,15 @@ def reseed_state(datasets: list[dict] | None = None) -> dict:
     return summary
 
 
-def sync_parquet(datasets: list[dict] | None = None, *, dry_run: bool = False, progress_cb: Callable | None = None, should_cancel: Callable[[], bool] | None = None, since: date | None = None) -> dict:
+def sync_parquet(
+    datasets: list[dict] | None = None,
+    *,
+    dry_run: bool = False,
+    progress_cb: Callable | None = None,
+    should_cancel: Callable[[], bool] | None = None,
+    since: date | None = None,
+    ignore_sync_policy: bool = False,
+) -> dict:
     """增量同步 QuantDB parquet 数据。
 
     不走 SDK 的 sync_dataset()：服务端 manifest 的 size 声明与实际文件不符
@@ -876,7 +927,16 @@ def sync_parquet(datasets: list[dict] | None = None, *, dry_run: bool = False, p
             progress_cb("dataset_start", dataset=sub, index=idx, total=len(datasets))
         try:
             if is_v2:
-                done, errs = _sync_v2_dataset(client, state, cat_id, sub, progress_cb=progress_cb, should_cancel=should_cancel, since=since)
+                done, errs = _sync_v2_dataset(
+                    client,
+                    state,
+                    cat_id,
+                    sub,
+                    progress_cb=progress_cb,
+                    should_cancel=should_cancel,
+                    since=since,
+                    ignore_sync_policy=ignore_sync_policy,
+                )
             else:
                 done, errs = _sync_v1_dataset(client, state, cat_id, sub, progress_cb=progress_cb, should_cancel=should_cancel, since=since)
             if progress_cb:
@@ -1328,6 +1388,7 @@ def run_daily_sync(
     full: bool = False,
     dry_run: bool = False,
     since: date | None = None,
+    ignore_sync_policy: bool = False,
     progress_cb: Callable | None = None,
     should_cancel: Callable[[], bool] | None = None,
 ) -> dict:
@@ -1348,7 +1409,14 @@ def run_daily_sync(
         if datasets:
             all_ds = V2_DATASETS + V1_DATASETS
             ds_list = [ds for ds in all_ds if ds["sub_category"] in datasets]
-        result["parquet"] = sync_parquet(ds_list, dry_run=dry_run, progress_cb=progress_cb, should_cancel=should_cancel, since=since)
+        result["parquet"] = sync_parquet(
+            ds_list,
+            dry_run=dry_run,
+            progress_cb=progress_cb,
+            should_cancel=should_cancel,
+            since=since,
+            ignore_sync_policy=ignore_sync_policy,
+        )
 
         # 上游历史 L1 分区只有因子，不含 OHLCV。每次同步后修复最近窗口，
         # 防止增量文件重新覆盖后让训练标签再次为空；历史全量由专用脚本执行。
@@ -1548,7 +1616,12 @@ def main():
         "--since",
         type=str,
         default=None,
-        help="仅同步分区日期 >= 此日期的对象（YYYY-MM-DD，近 N 年裁剪）；缺省同步全部分区",
+        help="仅同步分区日期 >= 此日期的对象（YYYY-MM-DD，近 N 年裁剪）；缺省同步全部分区（受 _meta/sync_policy.json 保护）",
+    )
+    parser.add_argument(
+        "--all-history",
+        action="store_true",
+        help="忽略 _meta/sync_policy.json 最小数据策略，拉取模型训练数据集全部历史分区",
     )
     args = parser.parse_args()
 
@@ -1595,6 +1668,7 @@ def main():
         full=args.full,
         dry_run=args.dry_run,
         since=since,
+        ignore_sync_policy=args.all_history,
     )
 
     log.info("Result: %s", json.dumps(result, indent=2, ensure_ascii=False, default=str))
