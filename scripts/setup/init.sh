@@ -39,7 +39,9 @@ if [ "$INSTALL_RD_AGENT" = true ]; then
         echo "  [安装中] 正在 pip install -e /app/rd-agent ..."
         # 修复 git safe directory 问题
         git config --global --add safe.directory /app/rd-agent
-        pip install -e /app/rd-agent --quiet
+        PIP_INDEX="${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple/}"
+        PIP_HOST="${PIP_TRUSTED_HOST:-pypi.tuna.tsinghua.edu.cn}"
+        pip install -e /app/rd-agent --quiet -i "$PIP_INDEX" --trusted-host "$PIP_HOST"
         echo "  [完成] RD-Agent 安装成功"
     fi
 fi

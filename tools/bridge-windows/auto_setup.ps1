@@ -91,9 +91,11 @@ Write-Host "      Python: $PY"
 & $PY --version
 
 # ============ [2] 安装桥依赖 ============
-Write-Host "[2/9] 安装桥依赖 (aiohttp/pyyaml)..." -ForegroundColor Yellow
-& $PY -m pip install --quiet --upgrade pip
-& $PY -m pip install --quiet -r requirements.txt
+$PipIndex = "https://pypi.tuna.tsinghua.edu.cn/simple/"
+$PipHost = "pypi.tuna.tsinghua.edu.cn"
+Write-Host "[2/9] 安装桥依赖 (aiohttp/pyyaml, 清华 PyPI 源)..." -ForegroundColor Yellow
+& $PY -m pip install --quiet --upgrade pip -i $PipIndex --trusted-host $PipHost
+& $PY -m pip install --quiet -r requirements.txt -i $PipIndex --trusted-host $PipHost
 if ($LASTEXITCODE -ne 0) {
     Write-Host "[错误] 依赖安装失败" -ForegroundColor Red
     Read-Host "按回车退出"; exit 1
@@ -118,13 +120,13 @@ if ($tdxRoot) {
 $tdxPythons = $tdxPythons | Select-Object -Unique
 if ($tdxPythons.Count -eq 0) {
     Write-Host "      未找到捆绑 Python, 用系统 Python 装 numpy/pandas" -ForegroundColor Yellow
-    & $PY -m pip install --quiet numpy pandas
+    & $PY -m pip install --quiet numpy pandas -i $PipIndex --trusted-host $PipHost
 } else {
     foreach ($tp in $tdxPythons) {
         Write-Host "      给 $tp 装 numpy/pandas" -ForegroundColor DarkCyan
-        & $tp -m pip install --quiet numpy pandas 2>$null
+        & $tp -m pip install --quiet numpy pandas -i $PipIndex --trusted-host $PipHost 2>$null
         if ($LASTEXITCODE -eq 0) { Write-Host "        OK" -ForegroundColor Green }
-        else { Write-Host "        FAIL, 手动: `"$tp`" -m pip install numpy pandas" -ForegroundColor Yellow }
+        else { Write-Host "        FAIL, 手动: `"$tp`" -m pip install numpy pandas -i $PipIndex --trusted-host $PipHost" -ForegroundColor Yellow }
     }
 }
 

@@ -2,10 +2,10 @@
 FROM docker.1ms.run/library/python:3.10-slim-bookworm
 
 RUN set -x && \
-    sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debian.sources && \
-    sed -i 's/security.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debian.sources || \
-    (sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list && \
-     sed -i 's/security.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list)
+    sed -i 's/deb.debian.org/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list.d/debian.sources && \
+    sed -i 's/security.debian.org/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list.d/debian.sources || \
+    (sed -i 's/deb.debian.org/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list && \
+     sed -i 's/security.debian.org/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list)
 
 # 设置环境变量
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -21,7 +21,7 @@ COPY requirements/production.txt .
 COPY requirements/ai.txt .
 
 # 2. 【合层优化】安装编译工具 -> 安装 Python 依赖 -> 清理编译工具 (在同一个层内完成)
-RUN pip config set global.index-url https://mirrors.aliyun.com/pypi/simple/ && \
+RUN pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple/ && \
     apt-get update && apt-get install -y --no-install-recommends \
     curl gcc g++ cmake swig libgomp1 git && \
     pip install --upgrade pip setuptools wheel cython && \

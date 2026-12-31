@@ -31,8 +31,8 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_TRUSTED_HOST=${PIP_TRUSTED_HOST}
 
 # 系统依赖（libgomp 供 lightgbm/xgboost；openssh 供主节点 ssh）
-RUN sed -i "s/deb.debian.org/mirrors.aliyun.com/g; s/security.debian.org/mirrors.aliyun.com/g" /etc/apt/sources.list.d/debian.sources || \
-    sed -i "s/deb.debian.org/mirrors.aliyun.com/g; s/security.debian.org/mirrors.aliyun.com/g" /etc/apt/sources.list && \
+RUN sed -i "s/deb.debian.org/mirrors.tuna.tsinghua.edu.cn/g; s/security.debian.org/mirrors.tuna.tsinghua.edu.cn/g" /etc/apt/sources.list.d/debian.sources || \
+    sed -i "s/deb.debian.org/mirrors.tuna.tsinghua.edu.cn/g; s/security.debian.org/mirrors.tuna.tsinghua.edu.cn/g" /etc/apt/sources.list && \
     apt-get update && apt-get install -y --no-install-recommends \
         libgomp1 \
         git \

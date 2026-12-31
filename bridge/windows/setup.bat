@@ -24,9 +24,11 @@ if not defined PY (
 echo       Python: %PY%
 %PY% --version
 
-echo [2/6] Installing deps...
-%PY% -m pip install --quiet --upgrade pip
-%PY% -m pip install --quiet -r requirements.txt
+set "PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple/"
+set "PIP_TRUSTED_HOST=pypi.tuna.tsinghua.edu.cn"
+echo [2/6] Installing deps (Tsinghua PyPI mirror)...
+%PY% -m pip install --quiet --upgrade pip -i %PIP_INDEX_URL% --trusted-host %PIP_TRUSTED_HOST%
+%PY% -m pip install --quiet -r requirements.txt -i %PIP_INDEX_URL% --trusted-host %PIP_TRUSTED_HOST%
 if errorlevel 1 (
     echo [ERROR] Deps install failed
     pause

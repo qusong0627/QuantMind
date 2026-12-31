@@ -94,8 +94,22 @@ download_offline_package() {
         || die '离线包 SHA-256 校验失败'
 }
 
+configure_apt_mirror() {
+    local apt_mirror="${QUANTMIND_APT_MIRROR:-mirrors.tuna.tsinghua.edu.cn}"
+    log "配置 APT 清华镜像源: $apt_mirror"
+    if [[ -f /etc/apt/sources.list.d/ubuntu.sources ]]; then
+        sed -i -E "s|https?://(archive|security|ports)\.ubuntu\.com/ubuntu|https://${apt_mirror}/ubuntu|g; s|https?://mirrors\.aliyun\.com/ubuntu|https://${apt_mirror}/ubuntu|g" \
+            /etc/apt/sources.list.d/ubuntu.sources || true
+    fi
+    if [[ -f /etc/apt/sources.list ]]; then
+        sed -i -E "s|https?://(archive|security|ports)\.ubuntu\.com/ubuntu|https://${apt_mirror}/ubuntu|g; s|https?://mirrors\.aliyun\.com/ubuntu|https://${apt_mirror}/ubuntu|g" \
+            /etc/apt/sources.list || true
+    fi
+}
+
 install_runtime() {
     log '步骤 1/8：更新系统并安装依赖'
+    configure_apt_mirror
     apt-get update -y
     DEBIAN_FRONTEND=noninteractive apt-get install -y \
         ca-certificates curl git gnupg lsb-release zstd \
@@ -443,9 +457,14 @@ configure_qwenpaw_runtime() {
         # 首选：宿主机 docker CLI 为静态二进制，直接复制进容器（离线可用，秒级完成）
         log '已从宿主机复制 docker CLI 到 QwenPaw 容器'
     else
-        # 兜底：容器内 apt 安装（需外网且容器有软件源）
+        # 兜底：容器内 apt 安装（需外网且容器有软件源，优先切清华源）
         docker exec qwenpaw sh -c \
-            'command -v apt-get >/dev/null 2>&1 && apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -q docker.io' \
+            'if command -v apt-get >/dev/null 2>&1; then \
+                for f in /etc/apt/sources.list /etc/apt/sources.list.d/debian.sources /etc/apt/sources.list.d/ubuntu.sources; do \
+                    [ -f "$f" ] && sed -i -E "s/(deb|security)\.debian\.org/mirrors.tuna.tsinghua.edu.cn/g; s/(archive|security)\.ubuntu\.com/mirrors.tuna.tsinghua.edu.cn/g; s/mirrors\.aliyun\.com/mirrors.tuna.tsinghua.edu.cn/g" "$f"; \
+                done; \
+                apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -q docker.io; \
+             else exit 1; fi' \
             || log '警告：QwenPaw 容器内 docker CLI 安装失败，重依赖取数脚本无法经 docker exec 在 quantmind 内执行（技能将走内置 pdf 技能兜底）'
     fi
 }

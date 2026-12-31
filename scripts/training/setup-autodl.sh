@@ -26,9 +26,9 @@ if [ -z "$python_bin" ]; then
 fi
 echo "✅ Python 路径: $($python_bin --version) ($python_bin)"
 
-# 2. 配置国内 PyPI 镜像源加速
-export PIP_INDEX_URL="${PIP_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple/}"
-export PIP_TRUSTED_HOST="${PIP_TRUSTED_HOST:-mirrors.aliyun.com}"
+# 2. 配置国内 PyPI 镜像源加速（清华源）
+export PIP_INDEX_URL="${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple/}"
+export PIP_TRUSTED_HOST="${PIP_TRUSTED_HOST:-pypi.tuna.tsinghua.edu.cn}"
 
 echo "📥 安装 / 校验核心训练依赖..."
 $python_bin -m pip install --upgrade pip --quiet

@@ -3,8 +3,11 @@ FROM docker.1ms.run/pytorch/pytorch:latest
 # FROM docker.1ms.run/pytorch/pytorch:2.4.1-cuda12.1-cudnn9-runtime
 # torch.__version__ == '2.4.1+cu121' in "gcr.io/kaggle-gpu-images/python"
   
+ENV PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple/ \
+    PIP_TRUSTED_HOST=pypi.tuna.tsinghua.edu.cn
+
 # Install additional tools  
-RUN sed -i 's/archive.ubuntu.com/mirrors.aliyun.com/g; s/security.ubuntu.com/mirrors.aliyun.com/g' /etc/apt/sources.list \
+RUN sed -i 's/archive.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g; s/security.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list \
     && apt-get update && apt-get install -y \  
     curl \  
     vim \  

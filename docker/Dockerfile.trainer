@@ -5,7 +5,7 @@ FROM python:3.10-slim-bookworm
 
 ARG PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple/
 ARG PIP_TRUSTED_HOST=pypi.tuna.tsinghua.edu.cn
-ARG APT_MIRROR=mirrors.aliyun.com
+ARG APT_MIRROR=mirrors.tuna.tsinghua.edu.cn
 ARG TORCH_DEVICE=gpu
 ARG TORCH_CPU_INDEX_URL=https://mirrors.aliyun.com/pytorch-wheels/cpu
 ARG TORCH_CUDA_INDEX_URL=https://download.pytorch.org/whl/cu128

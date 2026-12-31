@@ -45,9 +45,11 @@ Write-Host "      Python: $PY"
 & $PY --version
 
 # ---- [2] 安装依赖 ----
-Write-Host "[2/7] 安装依赖包..." -ForegroundColor Yellow
-& $PY -m pip install --quiet --upgrade pip
-& $PY -m pip install --quiet -r requirements.txt
+$PipIndex = "https://pypi.tuna.tsinghua.edu.cn/simple/"
+$PipHost = "pypi.tuna.tsinghua.edu.cn"
+Write-Host "[2/7] 安装依赖包 (清华 PyPI 源)..." -ForegroundColor Yellow
+& $PY -m pip install --quiet --upgrade pip -i $PipIndex --trusted-host $PipHost
+& $PY -m pip install --quiet -r requirements.txt -i $PipIndex --trusted-host $PipHost
 if ($LASTEXITCODE -ne 0) {
     Write-Host "[错误] 依赖安装失败, 请检查网络后重试" -ForegroundColor Red
     Read-Host "按回车退出"
@@ -99,15 +101,15 @@ $uniquePythons = $tdxPythons | Select-Object -Unique
 if ($uniquePythons.Count -eq 0) {
     # 没找到捆绑 python, 用系统 python 装 (通达信 TQ 可能就用系统 python)
     Write-Host "      未找到通达信捆绑 Python, 用系统 Python 安装 numpy/pandas" -ForegroundColor Yellow
-    & $PY -m pip install --quiet numpy pandas
+    & $PY -m pip install --quiet numpy pandas -i $PipIndex --trusted-host $PipHost
 } else {
     foreach ($tp in $uniquePythons) {
         Write-Host "      给通达信 Python 装 numpy/pandas: $tp" -ForegroundColor DarkCyan
-        & $tp -m pip install --quiet numpy pandas 2>$null
+        & $tp -m pip install --quiet numpy pandas -i $PipIndex --trusted-host $PipHost 2>$null
         if ($LASTEXITCODE -eq 0) {
             Write-Host "        ✅ $tp 已安装 numpy/pandas" -ForegroundColor Green
         } else {
-            Write-Host "        ⚠️ $tp 安装失败, 请手动执行: `"$tp`" -m pip install numpy pandas" -ForegroundColor Yellow
+            Write-Host "        ⚠️ $tp 安装失败, 请手动执行: `"$tp`" -m pip install numpy pandas -i $PipIndex --trusted-host $PipHost" -ForegroundColor Yellow
         }
     }
 }

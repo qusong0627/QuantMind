@@ -33,7 +33,10 @@ if ! docker image inspect -- "$image" >/dev/null 2>&1; then
         exit 1
     fi
     printf '[strategy-sandbox] 构建缺失的默认镜像 %s\n' "$default_image"
-    docker build --tag "$default_image" --file docker/Dockerfile.sandbox .
+    PIP_INDEX_URL="${QUANTMIND_PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}" \
+        PIP_FALLBACK_INDEX_URL="${QUANTMIND_PIP_FALLBACK_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple/}" \
+        docker build --build-arg PIP_INDEX_URL --build-arg PIP_FALLBACK_INDEX_URL \
+            --tag "$default_image" --file docker/Dockerfile.sandbox .
 fi
 
 if ! docker run --rm --pull never --network none --entrypoint python "$image" \

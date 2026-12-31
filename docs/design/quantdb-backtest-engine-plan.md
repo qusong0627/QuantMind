@@ -10,6 +10,9 @@
 `update.sh --no-build` 需要提前导入可用镜像。直接使用 Compose 部署时，
 在仓库根目录执行同一个检查入口。
 
+沙箱构建默认使用清华 PyPI 镜像，失败时重试阿里云镜像。可分别通过
+`QUANTMIND_PIP_INDEX_URL` 和 `QUANTMIND_PIP_FALLBACK_INDEX_URL` 覆盖。
+
 ```bash
 bash deploy/ensure-strategy-sandbox.sh
 docker compose up -d --no-build quantmind celery-worker celery-beat

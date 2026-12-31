@@ -2,7 +2,7 @@ FROM docker.1panel.live/pytorch/pytorch:2.2.1-cuda12.1-cudnn8-runtime
 
 # For GPU support, please choose the proper tag from https://docker.1ms.run/pytorch/pytorch/tags
 
-RUN sed -i 's/archive.ubuntu.com/mirrors.aliyun.com/g' /etc/apt/sources.list  
+RUN sed -i 's/archive.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g; s/security.ubuntu.com/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list  
 RUN apt-get clean && apt-get update && apt-get install -y \  
     curl \  
     vim \  
@@ -16,7 +16,7 @@ WORKDIR /workspace/qlib
 
 RUN git reset c9ed050ef034fe6519c14b59f3d207abcb693282 --hard
 
-RUN pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
+RUN pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple/
 RUN python -m pip install --upgrade cython
 RUN python -m pip install -e .
 

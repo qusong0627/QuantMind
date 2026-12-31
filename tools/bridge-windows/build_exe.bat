@@ -18,8 +18,10 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [2/4] Installing PyInstaller...
-%PY% -m pip install --quiet pyinstaller
+set "PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple/"
+set "PIP_TRUSTED_HOST=pypi.tuna.tsinghua.edu.cn"
+echo [2/4] Installing PyInstaller (Tsinghua PyPI mirror)...
+%PY% -m pip install --quiet pyinstaller -i %PIP_INDEX_URL% --trusted-host %PIP_TRUSTED_HOST%
 if errorlevel 1 (
     echo [ERROR] PyInstaller install failed
     pause
@@ -27,7 +29,7 @@ if errorlevel 1 (
 )
 
 echo [2.5/4] Installing runtime deps (aiohttp/pyyaml)...
-%PY% -m pip install --quiet -r requirements.txt
+%PY% -m pip install --quiet -r requirements.txt -i %PIP_INDEX_URL% --trusted-host %PIP_TRUSTED_HOST%
 
 echo [3/4] Building EXE (onefile, windowed)...
 %PY% -m PyInstaller ^
