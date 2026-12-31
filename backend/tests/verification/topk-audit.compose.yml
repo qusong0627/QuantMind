@@ -1,0 +1,102 @@
+x-application: &application
+  image: ${QM_AUDIT_IMAGE:-quantmind-oss:latest}
+  pull_policy: never
+  working_dir: /app
+  environment: &application-env
+    PYTHONPATH: /app:/app/backend
+    PYTHONDONTWRITEBYTECODE: "1"
+    LITELLM_LOCAL_MODEL_COST_MAP: "True"
+    LOG_FORMAT: "%(levelname)s %(message)s"
+    DB_HOST: db
+    DB_MASTER_HOST: db
+    DB_USER: quantmind
+    DB_PASSWORD: ${QM_AUDIT_SECRET:?}
+    DB_NAME: quantmind
+    DATABASE_URL: postgresql+asyncpg://quantmind:${QM_AUDIT_SECRET:?}@db:5432/quantmind
+    REDIS_HOST: redis
+    INTERNAL_CALL_SECRET: ${QM_AUDIT_SECRET:?}
+    JWT_SECRET_KEY: ${QM_AUDIT_SECRET:?}
+    LLM_API_KEY: isolated-audit-placeholder
+    QM_QUANTDB_DATA_DIR: /data/quantdb
+    QUANTDB_READ_BACKEND: parquet
+    QLIB_PROVIDER_URI: /app/db/qlib-reference
+    QLIB_DATA_PATH: /app/db/qlib-reference
+    QLIB_BACKTEST_KERNELS: "1"
+    QLIB_BACKTEST_PRELOAD: "false"
+    QLIB_BACKTEST_RESULT_DIR: /audit/results
+    HOST_PROJECT_PATH: ${QM_AUDIT_STAGE:?}
+    HOST_SHARED_DATA_ROOT: ${QM_AUDIT_STAGE:?}/public
+    ENGINE_SERVICE_URL: http://engine:8001
+    BACKTEST_PROGRESS_URL: http://engine:8001
+    PANDAS_BACKTEST_ENABLED: "true"
+    ENABLE_VECTORIZED_MATCHER: "false"
+    AUTO_INFERENCE_ENABLED: "false"
+    STRATEGY_RUNTIME_IMAGE: ${QM_AUDIT_SANDBOX_IMAGE:-quantmind-sandbox:latest}
+  volumes: &application-volumes
+    - ${QM_AUDIT_REPO:?}/backend:/app/backend:ro
+    - ${QM_AUDIT_STAGE:?}/db:/app/db
+    - ${QM_AUDIT_QUANTDB:?}:/data/quantdb:ro
+    - ${QM_AUDIT_OUTPUT:?}:/audit
+
+services:
+  db:
+    image: postgres:15-alpine
+    pull_policy: never
+    environment:
+      POSTGRES_USER: quantmind
+      POSTGRES_PASSWORD: ${QM_AUDIT_SECRET:?}
+      POSTGRES_DB: quantmind
+    volumes:
+      - db-audit:/var/lib/postgresql/data
+      - ${QM_AUDIT_REPO:?}/backend/shared/db_init.sql:/audit-init.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "quantmind"]
+      interval: 2s
+      timeout: 3s
+      retries: 25
+  redis:
+    image: redis:7-alpine
+    pull_policy: never
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 10
+  engine:
+    <<: *application
+    environment:
+      <<: *application-env
+      SERVICE_MODE: engine
+    volumes:
+      - ${QM_AUDIT_REPO:?}/backend:/app/backend:ro
+      - ${QM_AUDIT_STAGE:?}/db:/app/db
+      - ${QM_AUDIT_QUANTDB:?}:/data/quantdb:ro
+      - ${QM_AUDIT_OUTPUT:?}:/audit
+      - /var/run/docker.sock:/var/run/docker.sock
+    command: ["python", "-m", "uvicorn", "backend.services.engine.main:app", "--host", "0.0.0.0", "--port", "8001"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8001/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  worker:
+    <<: *application
+    environment:
+      <<: *application-env
+      SERVICE_MODE: celery-worker
+    command: ["python", "-m", "backend.tests.verification.quantdb_topk_reconciliation", "worker"]
+    healthcheck:
+      test: ["CMD", "celery", "-A", "backend.services.engine.qlib_app.celery_config:celery_app", "inspect", "ping", "--timeout=3"]
+      interval: 5s
+      timeout: 8s
+      retries: 15
+  audit:
+    <<: *application
+    volumes: *application-volumes
+
+volumes:
+  db-audit:
+
+networks:
+  default:
+    internal: true

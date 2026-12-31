@@ -4,10 +4,14 @@
 
 ## OSS 沙箱部署
 
-首次启用 Pandas 回测时，在部署主机的仓库根目录构建独立沙箱镜像。
+完整部署和一键更新在启动核心服务前检查 Compose 生效的
+`STRATEGY_RUNTIME_IMAGE`。Pandas 已启用且默认镜像缺失时，自动用
+`docker/Dockerfile.sandbox` 构建。新离线包包含该镜像。自定义镜像和
+`update.sh --no-build` 需要提前导入可用镜像。直接使用 Compose 部署时，
+在仓库根目录执行同一个检查入口。
 
 ```bash
-docker build -f docker/Dockerfile.sandbox -t quantmind-sandbox:latest .
+bash deploy/ensure-strategy-sandbox.sh
 docker compose up -d --no-build quantmind celery-worker celery-beat
 ```
 
@@ -30,7 +34,7 @@ docker compose up -d --no-build quantmind celery-worker celery-beat
 - 多空试跑按信号日 QuantDB 两融分区名单限制新开空，不使用当日余额或未来名单。缺失名单不新开空，保留回补通道并记录缺口。模拟资格不代表有真实券源。空头持仓跨公司行动尚不支持，明确拒绝以免错计负债。
 - 账户净值、统计和 SDK 共用自由现金加多头市值加冻结卖空款减空头市值。以昨日持仓和昨收按 ACT/365 计息。融券账户单独披露空头及冻结款，避免展示不含空头的后复权模拟曲线。
 - 自适应漂移按原生模板的排名轮换规则，两个分数模板按全组合目标权重调仓，保留单票上限产生的现金。动态敞口对存量仓位生效。动量、基本面和动态参数按模板白名单透传，数据缺失不得静默取消筛选。
-- 验收使用反事实收盘价、跨调仓日、空头浮动盈亏、模板参数和真实 Parquet 双跑。详见[测试修复单](../workorders/20261227_Pandas回测正确性_修复单.md)。
+- 验收覆盖反事实收盘价、跨调仓日、空头浮动盈亏、模板参数和真实 Parquet 双跑。
 
 ## 范围
 
@@ -70,20 +74,25 @@ docker compose up -d --no-build quantmind celery-worker celery-beat
 - 同源模型对账先使用 `engine=pandas` 和 `deal_price=open`，再以同样参数提交 `engine=qlib`，并传入首跑结果的 `quantdb_topk.expected_signal_digest`。两个结果的模型、信号摘要、排名和换仓意图应一致。成交和账本差异须按成交和复权口径逐日归因。
 - `PANDAS_MODEL_TOPK_PILOT_ENABLED` 默认关闭。回切验收时关闭开关，确认新的 Pandas 历史推理批次请求在计费和入队前被拒，已受理任务可以完成，离线预测及显式 Qlib 模型对账仍可提交并查询。
 
-用 `backend/tests/verification/test_quantdb_daily_strategies.py` 复跑固定池截面选股和事件策略。样本根目录通过 `QM_QUANTDB_DAILY_ACCEPTANCE_ROOT` 指定，可选 `QM_QUANTDB_BACKTEST_REDIS_URL` 指向一次性本地 Redis。核对买卖、拒单、现金持仓、同版本复跑、公开接口结果查询以及跨用户和跨租户拒绝。生产发布单独安排。
-
-本地验收选择 2026-11-02 至 2026-11-13 的平安银行和招商银行。抽查发现本机 QuantDB 的 2026-11-30 至 2026-12-11 部分日频特征分区无法读取数据页，包含这些分区的运行应报告数据缺口。
+固定池截面选股、事件策略和订单回报的单元测试见
+[`test_pandas_engine.py`](../../backend/tests/strategy_lab/test_pandas_engine.py)。
 
 ### TopK 同源对账样本
 
-首轮双跑使用 2026-08-03 至 2026-08-18 的 8 只沪深股票，冻结 11 日 `turn_5` 分数，验证 12 个交易日的账本。验收脚本从同一批真实 Parquet 行情生成隔离的 Qlib 参考缓存，使用实际两条引擎，经现有 HTTP 入口和本地 Celery worker 执行。Pandas 在源码包子进程中运行，并显式禁止加载 Qlib。测试用本地消息队列、结果存储和鉴权夹具。
+双跑使用 2026-08-03 至 2026-08-18 的 8 只沪深股票，冻结 11 日 `turn_5`
+分数，验证 12 个交易日的账本。脚本从真实 QuantDB Parquet 生成一次性的 Qlib
+缓存。Pandas 沙箱直接读取同一份只读 Parquet。两次任务都经回测 HTTP 入口、
+Redis、Celery worker 和 PostgreSQL 执行，报告通过 API 读取，并检查结果归属。
 
-从仓库根目录复跑。环境需能导入 `pyqlib`、`fakeredis`、`reportlab` 和 `openpyxl`。
+在部署主机的仓库根目录运行，指定 QuantDB 根目录和一个新的报告目录。
+本机需已有 `quantmind-oss:latest`、`quantmind-sandbox:latest`、
+`postgres:15-alpine` 和 `redis:7-alpine`。脚本为验收创建独立网络和数据库，
+退出时清理。报告目录会保留。
 
-```powershell
-$env:QM_QUANTDB_DAILY_ACCEPTANCE_ROOT = 'E:/QuantDB'
-$env:QM_TOPK_AUDIT_DIR = Join-Path $env:TEMP 'qm-topk-audit'
-python -m pytest -q --no-cov backend/tests/verification/test_quantdb_topk_reconciliation.py
+```bash
+bash scripts/verify_quantdb_topk_reconciliation.sh /opt/quantmind/data/quantdb /tmp/qm-topk-report
 ```
 
-输出包括冻结信号、请求和重跑参数、两条引擎的账本及逐笔和逐日差异。样本核查要求成交股数和方向一致，现金差异须由成交额及费用重建，净值差异还须与复权估值差异吻合。
+报告包括冻结信号、请求、两条引擎的结果和逐笔、逐日差异。信号摘要、排名、
+调仓意图、成交股数和方向必须一致。现金差异按成交额及费用重建，净值差异还
+需与复权估值差异吻合。任一检查失败均返回非零，并将容器日志留在报告目录。

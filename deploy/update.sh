@@ -26,7 +26,7 @@ usage() {
   --ref <branch|tag>    更新到指定版本（默认 master）
   --remote <name>       远端名（默认 origin；项目实际远端是 gitee/github）
   --force               覆盖服务器上的未提交代码改动，不删除业务数据
-  --no-build            跳过核心镜像构建（仅代码改动时用，bind mount 已生效）
+  --no-build            跳过镜像构建（Pandas 启用时仍需已有可用沙箱镜像）
   --skip-backup         跳过升级前数据库备份
   --skip-skills         跳过 QwenPaw 技能与人格同步
   -h, --help            显示帮助
@@ -442,6 +442,12 @@ main() {
     record_system_event "info" "系统更新开始" "分支 $REF 远端 $REMOTE"
     backup_database
     sync_code
+    local sandbox_flags=()
+    if ! $BUILD; then
+        sandbox_flags+=(--no-build)
+    fi
+    QUANTMIND_PROJECT_DIR="$PROJECT_DIR" \
+        bash "$PROJECT_DIR/deploy/ensure-strategy-sandbox.sh" "${sandbox_flags[@]}"
     build_core
     restart_services
     update_database

@@ -205,12 +205,17 @@ import_images() {
 
     local image
     local images_ready=true
-    for image in \
+    local required_images=(
         quantmind-oss:latest \
         quantmind-data-gateway:latest \
         postgres:15-alpine redis:7-alpine \
         lcomplete/huntly:latest agentscope/qwenpaw:latest \
-        python:3.10-slim-bookworm; do
+        python:3.10-slim-bookworm
+    )
+    if grep -Fxq quantmind-sandbox:latest "$PACKAGE_DIR/images.list"; then
+        required_images+=(quantmind-sandbox:latest)
+    fi
+    for image in "${required_images[@]}"; do
         if ! docker image inspect "$image" >/dev/null 2>&1; then
             images_ready=false
             break
@@ -226,12 +231,7 @@ import_images() {
     # 流式导入，不产生同等大小的中间 .tar 文件。
     zstd --decompress --stdout "$archive" | docker load
 
-    for image in \
-        quantmind-oss:latest \
-        quantmind-data-gateway:latest \
-        postgres:15-alpine redis:7-alpine \
-        lcomplete/huntly:latest agentscope/qwenpaw:latest \
-        python:3.10-slim-bookworm; do
+    for image in "${required_images[@]}"; do
         docker image inspect "$image" >/dev/null 2>&1 \
             || die "离线镜像包未包含必需镜像: $image"
     done
@@ -592,6 +592,8 @@ main() {
     download_offline_package
     import_images
     checkout_code
+    QUANTMIND_PROJECT_DIR="$PROJECT_DIR" \
+        bash "$PROJECT_DIR/deploy/ensure-strategy-sandbox.sh"
     restore_payload_data
     install_payload_data
     restore_database

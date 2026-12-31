@@ -31,11 +31,12 @@ ASSUME_YES="${QUANTMIND_PKG_YES:-false}"
 ZSTD_LEVEL="${QUANTMIND_PKG_ZSTD_LEVEL:-3}"
 MIN_FREE_GB="${QUANTMIND_PKG_MIN_FREE_GB:-18}"
 
-# 与 full-deploy.sh import_images 硬校验同口径（7 个：rsshub 刻意不进包，
+# 与 full-deploy.sh import_images 校验同口径（rsshub 刻意不进包，
 # 部署时在线拉健康镜像；IB 通道已整体下线，ib-gateway 不再打包）。
 IMAGES=(
     quantmind-oss:latest
     quantmind-data-gateway:latest
+    quantmind-sandbox:latest
     postgres:15-alpine
     redis:7-alpine
     lcomplete/huntly:latest
@@ -162,7 +163,8 @@ save_images() {
             fi
         fi
     done
-    if reuse_ok images.tar.zst; then
+    if reuse_ok images.tar.zst \
+        && cmp -s "$OUT_DIR/images.list" <(printf '%s\n' "${IMAGES[@]}"); then
         log '复用已校验的 images.tar.zst'
     else
         log "docker save ${#IMAGES[@]} 个镜像 → images.tar.zst（流式压缩，较慢）"
@@ -411,6 +413,9 @@ main() {
     require_env
     ensure_torch_device
     prepare_quantmind_image
+    QUANTMIND_PROJECT_DIR="$PROJECT_DIR" PANDAS_BACKTEST_ENABLED=true \
+        STRATEGY_RUNTIME_IMAGE=quantmind-sandbox:latest \
+        bash "$PROJECT_DIR/deploy/ensure-strategy-sandbox.sh"
     save_images
     build_data_system
     dump_database
