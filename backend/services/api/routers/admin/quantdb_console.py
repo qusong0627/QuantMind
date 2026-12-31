@@ -1246,6 +1246,30 @@ async def cancel_local_scan_job(job_id: str, current_user: dict = Depends(requir
 # ---------------------------------------------------------------------------
 class ModelScopeInitRequest(BaseModel):
     datasets: list[str] | None = Field(None, description="数据集名列表，留空=仓库内全部")
+    profile: str | None = Field(
+        None,
+        description="初始化预设：minimal（模型训练数据集默认近30天）/ full（全量）",
+    )
+    ml_recent_days: int | None = Field(
+        None,
+        ge=1,
+        le=3650,
+        description="模型训练数据集（group=ml）仅拉取最近 N 天；留空按 profile 决定",
+    )
+
+
+def _resolve_ml_recent_days(
+    profile: str | None, ml_recent_days: int | None
+) -> int | None:
+    if ml_recent_days is not None:
+        return ml_recent_days
+    if (profile or "").strip().lower() == "minimal":
+        from backend.services.engine.data_platform.modelscope_dataset_sync import (
+            MINIMAL_ML_DAYS,
+        )
+
+        return MINIMAL_ML_DAYS
+    return None
 
 
 # 独立于 _jobs / _scan_jobs：目录组件轮询 sync-jobs 并取 jobs[0]，
@@ -1257,6 +1281,10 @@ MAX_MS_INIT_JOB_HISTORY = 5
 @router.get("/modelscope/preflight")
 async def modelscope_preflight(
     datasets: str | None = Query(None, description="数据集名（逗号分隔），留空=全部"),
+    profile: str | None = Query(None, description="初始化预设：minimal / full"),
+    ml_recent_days: int | None = Query(
+        None, ge=1, le=3650, description="模型训练数据集仅拉取最近 N 天"
+    ),
     current_user: dict = Depends(require_admin),
 ):
     """初始化数据预检：魔搭远端各数据集文件数/字节、目标目录与磁盘余量。"""
@@ -1268,9 +1296,12 @@ async def modelscope_preflight(
     if ds:
         for name in ds:
             _spec(name)
+    resolved_ml_days = _resolve_ml_recent_days(profile, ml_recent_days)
 
     try:
-        payload = await asyncio.to_thread(preflight_modelscope, ds)
+        payload = await asyncio.to_thread(
+            preflight_modelscope, ds, ml_recent_days=resolved_ml_days
+        )
         return {"success": True, "data": payload}
     except Exception as exc:  # noqa: BLE001
         logger.error("modelscope preflight failed: %s", exc, exc_info=True)
@@ -1380,9 +1411,11 @@ def _run_modelscope_init_job(job_id: str, payload: ModelScopeInitRequest) -> Non
                 )
 
     started_at = _now_iso()
+    resolved_ml_days = _resolve_ml_recent_days(payload.profile, payload.ml_recent_days)
     try:
         summary = init_from_modelscope(
             payload.datasets,
+            ml_recent_days=resolved_ml_days,
             progress_cb=_on_progress,
             should_cancel=_cancelled,
         )
@@ -1422,12 +1455,15 @@ async def start_modelscope_init(
         for name in payload.datasets:
             _spec(name)
 
+    resolved_ml_days = _resolve_ml_recent_days(payload.profile, payload.ml_recent_days)
     job_id = f"qdb-ms-{next(_job_counter)}"
     job = {
         "job_id": job_id,
         "kind": "modelscope_init",
         "status": "running",
         "stage": "enumerate",
+        "profile": "minimal" if resolved_ml_days else "full",
+        "ml_recent_days": resolved_ml_days,
         "datasets": payload.datasets,
         "total": 0,  # 数据集数，enumerate_done 回填
         "done": 0,

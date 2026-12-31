@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     Alert, Button, Col, Input, Modal, Progress,
-    Row, Space, Statistic, Table, Tag, Tooltip, Typography, message,
+    Row, Segmented, Select, Space, Statistic, Table, Tag, Tooltip, Typography, message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
@@ -65,6 +65,12 @@ export const AdminQuantDBPanel: React.FC = () => {
     }, []);
     const [scanOpen, setScanOpen] = useState(false);
     const [initOpen, setInitOpen] = useState(false);
+    const [initProfile, setInitProfile] = useState<'minimal' | 'full'>('minimal');
+
+    const openInitModal = useCallback((profile: 'minimal' | 'full') => {
+        setInitProfile(profile);
+        setInitOpen(true);
+    }, []);
 
     const loadInfo = useCallback(async () => {
         setLoading(true);
@@ -99,40 +105,49 @@ export const AdminQuantDBPanel: React.FC = () => {
 
     return (
         <div className="space-y-5">
-            {/* ① 数据初始化 — 首次全量落盘的两个动作 */}
+            {/* ① 数据初始化 — 区分最小数据（WSL/普通机器推荐）与全量初始化 */}
             <SectionCard
                 index="01"
                 title="数据初始化"
-                desc="首次全量落盘 · 后台执行可断点续传"
+                desc="最小数据（模型训练数据集默认最近 1 个月）或全量 78GB · 后台执行可断点续传"
                 icon={<CloudDownloadOutlined />}
                 tone="indigo"
             >
-                <div className="flex flex-wrap items-center gap-3 bg-white rounded-2xl border border-slate-100 p-3">
+                <div className="flex flex-wrap items-center gap-3 bg-white rounded-2xl border border-slate-200/70 p-3 shadow-sm">
                     <Button
                         type="primary"
                         size="large"
                         icon={<CloudDownloadOutlined />}
-                        onClick={() => setInitOpen(true)}
-                        className="rounded-xl font-black shadow-sm"
-                        style={{ height: 44, padding: '0 22px', fontSize: 14 }}
+                        onClick={() => openInitModal('minimal')}
+                        className="!rounded-full font-bold shadow-sm !bg-indigo-600 hover:!bg-indigo-700 !border-indigo-600 !text-white"
+                        style={{ height: 44, padding: '0 24px', fontSize: 14, borderRadius: 9999 }}
                     >
-                        初始化数据
+                        最小数据
+                    </Button>
+                    <Button
+                        size="large"
+                        icon={<CloudDownloadOutlined />}
+                        onClick={() => openInitModal('full')}
+                        className="!rounded-full font-bold shadow-sm !bg-indigo-50 hover:!bg-indigo-100 !border-indigo-200 hover:!border-indigo-300 !text-indigo-700 hover:!text-indigo-800"
+                        style={{ height: 44, padding: '0 24px', fontSize: 14, borderRadius: 9999 }}
+                    >
+                        全量初始化
                     </Button>
                     <Button
                         size="large"
                         icon={<FileSearchOutlined />}
                         onClick={() => setScanOpen(true)}
-                        className="rounded-xl font-bold border-slate-200 bg-white"
-                        style={{ height: 44, padding: '0 22px', fontSize: 14 }}
+                        className="!rounded-full font-bold shadow-sm !bg-indigo-50 hover:!bg-indigo-100 !border-indigo-200 hover:!border-indigo-300 !text-indigo-700 hover:!text-indigo-800"
+                        style={{ height: 44, padding: '0 24px', fontSize: 14, borderRadius: 9999 }}
                     >
                         本地扫描
                     </Button>
-                    <span className="text-xs text-slate-400 leading-relaxed">
-                        免流量拉取 78GB 全量（ModelScope 断点续传）或扫描已有离线包建增量
+                    <span className="text-xs text-slate-500 leading-relaxed">
+                        WSL / 普通电脑推荐 <b className="text-indigo-600">最小数据</b>（模型训练数据集默认仅下最近 1 个月），避免拉取 78GB 全量
                     </span>
                 </div>
                 <div className="text-[11px] text-slate-400 mt-2 px-1">
-                    已有网盘/归档包建议先 <b className="text-slate-600">本地扫描</b> 再走增量；无本地数据直接 <b className="text-slate-600">初始化数据</b>。完成后到「数据更新」检查差异并同步增量。
+                    已有网盘/归档包建议先 <b className="text-slate-600">本地扫描</b> 再走增量；新部署推荐 <b className="text-slate-600">最小数据</b>（如需完整历史可点 <b className="text-slate-600">全量初始化</b>）。完成后到「数据更新」检查差异并同步增量。
                 </div>
             </SectionCard>
 
@@ -278,6 +293,7 @@ export const AdminQuantDBPanel: React.FC = () => {
             {/* 初始化数据：魔搭 ModelScope → 覆盖本地数据目录 */}
             <ModelScopeInitModal
                 open={initOpen}
+                initialProfile={initProfile}
                 onClose={() => setInitOpen(false)}
                 onCompleted={bumpCatalogRefresh}
             />
@@ -565,14 +581,31 @@ export const LocalScanModal: React.FC<LocalScanModalProps> = ({ open, onClose, o
 // 初始化数据弹窗：魔搭预检 → 选择数据集/模式 → 后台拉取 → 进度/结果
 // ---------------------------------------------------------------------------
 const INIT_JOB_POLL_INTERVAL_MS = 2000;
+const MINIMAL_ML_RECENT_DAYS = 30;
+const ML_RANGE_OPTIONS = [
+    { label: '最近 1 个月（30 天，推荐）', value: 30 },
+    { label: '最近 3 个月（90 天）', value: 90 },
+    { label: '最近 1 年（365 天）', value: 365 },
+    { label: '全部历史（体积很大）', value: 0 },
+];
 
 interface ModelScopeInitModalProps {
     open: boolean;
+    initialProfile?: 'minimal' | 'full';
     onClose: () => void;
     onCompleted: () => void;
 }
 
-export const ModelScopeInitModal: React.FC<ModelScopeInitModalProps> = ({ open, onClose, onCompleted }) => {
+export const ModelScopeInitModal: React.FC<ModelScopeInitModalProps> = ({
+    open,
+    initialProfile = 'minimal',
+    onClose,
+    onCompleted,
+}) => {
+    const [profile, setProfile] = useState<'minimal' | 'full'>(initialProfile);
+    const [mlRecentDays, setMlRecentDays] = useState<number>(
+        initialProfile === 'minimal' ? MINIMAL_ML_RECENT_DAYS : 0,
+    );
     const [preflight, setPreflight] = useState<QuantDBModelScopePreflight | null>(null);
     const [preflightLoading, setPreflightLoading] = useState(false);
     const [selected, setSelected] = useState<string[]>([]);
@@ -580,10 +613,13 @@ export const ModelScopeInitModal: React.FC<ModelScopeInitModalProps> = ({ open, 
     const [starting, setStarting] = useState(false);
     const [cancelling, setCancelling] = useState(false);
 
-    const loadPreflight = useCallback(async () => {
+    const loadPreflight = useCallback(async (targetProfile: 'minimal' | 'full', targetMlDays: number) => {
         setPreflightLoading(true);
         try {
-            const data = await dataPlatformService.modelscopePreflight();
+            const data = await dataPlatformService.modelscopePreflight(undefined, {
+                profile: targetProfile,
+                ml_recent_days: targetMlDays > 0 ? targetMlDays : undefined,
+            });
             setPreflight(data);
             setSelected(data.datasets.map((d) => d.dataset));
         } catch (error: unknown) {
@@ -593,9 +629,12 @@ export const ModelScopeInitModal: React.FC<ModelScopeInitModalProps> = ({ open, 
         }
     }, []);
 
-    // 打开弹窗时：若后台已有运行中的任务，直接回到下载进度页；否则做预检
+    // 打开弹窗时：同步外部按钮预设模式；若后台已有运行中任务则回到进度页，否则做预检
     useEffect(() => {
         if (!open) return undefined;
+        const initDays = initialProfile === 'minimal' ? MINIMAL_ML_RECENT_DAYS : 0;
+        setProfile(initialProfile);
+        setMlRecentDays(initDays);
         let alive = true;
         (async () => {
             try {
@@ -613,12 +652,26 @@ export const ModelScopeInitModal: React.FC<ModelScopeInitModalProps> = ({ open, 
             }
             if (!alive) return;
             setJob(null);
-            loadPreflight();
+            loadPreflight(initialProfile, initDays);
         })();
         return () => {
             alive = false;
         };
-    }, [open, loadPreflight]);
+    }, [open, initialProfile, loadPreflight]);
+
+    const handleProfileChange = (nextProfile: 'minimal' | 'full') => {
+        const nextDays = nextProfile === 'minimal' ? MINIMAL_ML_RECENT_DAYS : 0;
+        setProfile(nextProfile);
+        setMlRecentDays(nextDays);
+        loadPreflight(nextProfile, nextDays);
+    };
+
+    const handleMlDaysChange = (nextDays: number) => {
+        const nextProfile: 'minimal' | 'full' = nextDays > 0 ? 'minimal' : 'full';
+        setMlRecentDays(nextDays);
+        setProfile(nextProfile);
+        loadPreflight(nextProfile, nextDays);
+    };
 
     // 轮询初始化任务进度；结束后回到预检（可再次发起）并刷新目录统计
     useEffect(() => {
@@ -631,19 +684,19 @@ export const ModelScopeInitModal: React.FC<ModelScopeInitModalProps> = ({ open, 
                     const s = resp.job.summary;
                     message.success(`初始化完成：下载 ${s?.downloaded ?? 0}，跳过 ${s?.skipped ?? 0}，失败 ${s?.errors ?? 0}`);
                     onCompleted();
-                    loadPreflight();
+                    loadPreflight(profile, mlRecentDays);
                 } else if (resp.job.status === 'failed') {
                     message.error(`初始化失败: ${resp.job.error ?? '未知错误'}`);
-                    loadPreflight();
+                    loadPreflight(profile, mlRecentDays);
                 } else if (resp.job.status === 'cancelled') {
                     message.warning('初始化已取消');
-                    loadPreflight();
+                    loadPreflight(profile, mlRecentDays);
                 }
             } catch (error: unknown) {
                 if (httpStatusOf(error) === 404) {
                     // 任务记录已不存在（服务重启/被清理）→ 停止轮询，回到预检
                     setJob(null);
-                    loadPreflight();
+                    loadPreflight(profile, mlRecentDays);
                     message.warning('后台任务记录已失效（服务可能重启过）。已下载的文件会保留，可再次发起续传。');
                     return;
                 }
@@ -651,7 +704,7 @@ export const ModelScopeInitModal: React.FC<ModelScopeInitModalProps> = ({ open, 
             }
         }, INIT_JOB_POLL_INTERVAL_MS);
         return () => clearInterval(timer);
-    }, [job, onCompleted, loadPreflight]);
+    }, [job, onCompleted, loadPreflight, profile, mlRecentDays]);
 
     const doStart = async () => {
         setStarting(true);
@@ -659,9 +712,15 @@ export const ModelScopeInitModal: React.FC<ModelScopeInitModalProps> = ({ open, 
             const all = preflight?.datasets.map((d) => d.dataset) ?? [];
             const resp = await dataPlatformService.startModelScopeInit({
                 datasets: selected.length === all.length ? undefined : selected,
+                profile,
+                ml_recent_days: mlRecentDays > 0 ? mlRecentDays : undefined,
             });
             setJob(resp.job);
-            message.success('初始化数据已启动（后台执行）');
+            message.success(
+                mlRecentDays > 0
+                    ? `最小数据初始化已启动（模型训练数据集近 ${mlRecentDays} 天）`
+                    : '全量初始化数据已启动（后台执行）',
+            );
         } catch (error: unknown) {
             message.error(`启动失败: ${describeError(error)}`);
         } finally {
@@ -689,27 +748,71 @@ export const ModelScopeInitModal: React.FC<ModelScopeInitModalProps> = ({ open, 
         ?? `https://www.modelscope.cn/datasets/${preflight?.repo_id ?? 'qusong0627/LightGBM_Alpha300'}`;
 
     const columns: ColumnsType<QuantDBModelScopePreflight['datasets'][number]> = [
-        { title: '数据集', dataIndex: 'name', width: 130 },
+        {
+            title: '数据集',
+            dataIndex: 'name',
+            width: 170,
+            render: (v: string, row) => (
+                <div className="space-y-0.5">
+                    <div>{v}</div>
+                    {row.is_ml && (
+                        <Tag className="m-0 rounded-md border border-indigo-100 bg-indigo-50 px-1.5 py-0 text-[10px] text-indigo-600">
+                            {row.cutoff_date ? `近 ${mlRecentDays} 天 (≥${row.cutoff_date})` : '模型训练 · 全部'}
+                        </Tag>
+                    )}
+                </div>
+            ),
+        },
         {
             title: '标识',
             dataIndex: 'dataset',
-            width: 160,
+            width: 155,
             render: (v: string) => <Text code className="text-xs">{v}</Text>,
         },
         {
             title: '落盘形态',
             dataIndex: 'layout',
-            width: 90,
-            render: (v: string) => <Tag>{v}</Tag>,
+            width: 85,
+            render: (v: string) => <Tag className="m-0 rounded-md border-slate-200 bg-slate-50 text-slate-600">{v}</Tag>,
         },
         { title: '远端目录', dataIndex: 'rel_dir', ellipsis: true },
-        { title: '文件数', dataIndex: 'files', width: 90, align: 'right', render: (v: number) => v.toLocaleString() },
-        { title: '大小', dataIndex: 'bytes', width: 90, align: 'right', render: (v: number) => formatBytes(v) },
+        {
+            title: '文件数',
+            dataIndex: 'files',
+            width: 105,
+            align: 'right',
+            render: (v: number, row) => (
+                <div>
+                    <div>{v.toLocaleString()}</div>
+                    {row.files_unfiltered && row.files_unfiltered > v && (
+                        <div className="text-[10px] text-slate-400">全量 {row.files_unfiltered.toLocaleString()}</div>
+                    )}
+                </div>
+            ),
+        },
+        {
+            title: '大小',
+            dataIndex: 'bytes',
+            width: 105,
+            align: 'right',
+            render: (v: number, row) => (
+                <div>
+                    <div>{formatBytes(v)}</div>
+                    {row.bytes_unfiltered && row.bytes_unfiltered > v && (
+                        <div className="text-[10px] text-slate-400">全量 {formatBytes(row.bytes_unfiltered)}</div>
+                    )}
+                </div>
+            ),
+        },
     ];
 
     return (
         <Modal
-            title="初始化数据 — 从魔搭覆盖本地 QuantDB 数据目录"
+            title={
+                profile === 'minimal'
+                    ? '最小数据初始化 — 模型训练数据集默认近 1 个月'
+                    : '全量初始化数据 — 从魔搭覆盖本地 QuantDB 数据目录'
+            }
             open={open}
             onCancel={onClose}
             width={880}
@@ -744,6 +847,30 @@ export const ModelScopeInitModal: React.FC<ModelScopeInitModalProps> = ({ open, 
             }
         >
             <Space direction="vertical" className="w-full" size="middle">
+                {!isRunning && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+                        <Segmented
+                            value={profile}
+                            onChange={(val) => handleProfileChange(val as 'minimal' | 'full')}
+                            options={[
+                                { label: '最小数据（推荐）', value: 'minimal' },
+                                { label: '全量初始化（约 78GB）', value: 'full' },
+                            ]}
+                        />
+                        <div className="flex items-center gap-2 text-xs text-slate-600">
+                            <span>模型训练数据集范围</span>
+                            <Select
+                                size="small"
+                                style={{ width: 195 }}
+                                value={mlRecentDays}
+                                options={ML_RANGE_OPTIONS}
+                                disabled={preflightLoading}
+                                onChange={handleMlDaysChange}
+                            />
+                        </div>
+                    </div>
+                )}
+
                 <Alert
                     type="info"
                     showIcon
@@ -759,7 +886,11 @@ export const ModelScopeInitModal: React.FC<ModelScopeInitModalProps> = ({ open, 
                     type="warning"
                     showIcon
                     message="数据每周末更新，如需更新请重新点击初始化"
-                    description="数据总量约 78GB，首次全量同步约需 1-3 小时，请耐心等待，您可稍后回来查看。下载在后台执行，启动后可以关闭本窗口或离开页面；已完整下载的文件会自动跳过，中断后重新发起可断点续传。"
+                    description={
+                        mlRecentDays > 0
+                            ? `当前为「最小数据」模式：模型训练数据集（6_ml_datasets）仅按远端最新分区往前拉取最近 ${mlRecentDays} 天${preflight?.saved_bytes ? `，本次预计节省约 ${formatBytes(preflight.saved_bytes)}` : ''}；其他基础/日线数据正常同步。后续需要更早历史时可切换回「全部历史」续传。`
+                            : '当前为「全量初始化」模式：数据总量约 78GB，首次全量同步约需 1-3 小时（WSL/普通机器建议优先使用「最小数据」）。下载在后台执行，启动后可关闭本窗口；已完整下载的文件会自动跳过，中断后重跑可断点续传。'
+                    }
                 />
 
                 {preflight?.warnings.map((w, i) => (

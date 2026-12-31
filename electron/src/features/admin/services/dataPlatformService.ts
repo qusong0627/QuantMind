@@ -257,6 +257,11 @@ export interface QuantDBModelScopeDataset {
     files: number;
     bytes: number;
     skip_bytes: number;
+    is_ml?: boolean;
+    files_unfiltered?: number;
+    bytes_unfiltered?: number;
+    cutoff_date?: string | null;
+    latest_date?: string | null;
 }
 
 export interface QuantDBModelScopePreflight {
@@ -264,9 +269,22 @@ export interface QuantDBModelScopePreflight {
     repo_url: string;
     revision: string;
     root: string;
+    profile?: 'minimal' | 'full';
+    ml_recent_days?: number | null;
+    ml_datasets?: string[];
+    ml_filter?: Record<string, {
+        latest_date: string;
+        cutoff_date: string;
+        total_files: number;
+        kept_files: number;
+        total_bytes: number;
+        kept_bytes: number;
+    }>;
     datasets: QuantDBModelScopeDataset[];
     total_files: number;
     total_bytes: number;
+    total_bytes_unfiltered?: number;
+    saved_bytes?: number;
     skip_files: number;
     skip_bytes: number;
     missing_bytes: number;
@@ -281,6 +299,8 @@ export interface QuantDBModelScopeInitJob {
     kind: 'modelscope_init';
     status: 'running' | 'completed' | 'failed' | 'cancelled' | 'cancelling';
     stage: string;
+    profile?: 'minimal' | 'full';
+    ml_recent_days?: number | null;
     datasets?: string[] | null;
     total: number;
     done: number;
@@ -792,9 +812,18 @@ class DataPlatformService {
     }
 
     // ---- 初始化数据（魔搭 ModelScope → 覆盖本地 QuantDB 数据目录） ----
-    async modelscopePreflight(datasets?: string[]): Promise<QuantDBModelScopePreflight> {
+    async modelscopePreflight(
+        datasets?: string[],
+        options?: { profile?: 'minimal' | 'full'; ml_recent_days?: number | null },
+    ): Promise<QuantDBModelScopePreflight> {
+        const params: Record<string, string | number> = {};
+        if (datasets && datasets.length) params.datasets = datasets.join(',');
+        if (options?.profile) params.profile = options.profile;
+        if (options?.ml_recent_days !== undefined && options?.ml_recent_days !== null) {
+            params.ml_recent_days = options.ml_recent_days;
+        }
         const resp = await this.axiosInstance.get('/admin/data-platform/quantdb/modelscope/preflight', {
-            params: datasets && datasets.length ? { datasets: datasets.join(',') } : undefined,
+            params: Object.keys(params).length ? params : undefined,
             timeout: 300000, // 预检需枚举远端数万个文件
         });
         return this.unwrap(resp);
@@ -802,6 +831,8 @@ class DataPlatformService {
 
     async startModelScopeInit(payload: {
         datasets?: string[];
+        profile?: 'minimal' | 'full';
+        ml_recent_days?: number | null;
     }): Promise<{ job: QuantDBModelScopeInitJob }> {
         const resp = await this.axiosInstance.post(
             '/admin/data-platform/quantdb/modelscope/init',

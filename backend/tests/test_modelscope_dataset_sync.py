@@ -622,3 +622,161 @@ def test_preflight_orders_by_spec_and_has_repo_url(tmp_path, monkeypatch):
     assert pf["skip_bytes"] == 1
     assert pf["missing_bytes"] == 3
     assert pf["changed_bytes"] == 0
+
+
+def test_preflight_minimal_filters_only_ml_recent_days(tmp_path, monkeypatch):
+    root = tmp_path / "quantdb"
+    monkeypatch.setenv("QM_QUANTDB_DATA_DIR", str(root))
+    monkeypatch.setenv("QUANTDB_STATE_DIR", str(tmp_path / "state"))
+
+    remote = [
+        # 非 ML 数据集：必须全部保留，不受 ml_recent_days 影响
+        ms.RemoteFile(
+            path="1_kline_data/daily_forward/dt=20250101/data.parquet",
+            size=10,
+            sha256="k1",
+            dataset="daily_forward",
+            layout="v2_daily_partition",
+        ),
+        ms.RemoteFile(
+            path="1_kline_data/daily_forward/dt=20261220/data.parquet",
+            size=10,
+            sha256="k2",
+            dataset="daily_forward",
+            layout="v2_daily_partition",
+        ),
+        # ML 数据集：按自身最新分区日期 2026-12-20 往前裁剪 30 天（cutoff=2026-11-20）
+        ms.RemoteFile(
+            path="6_ml_datasets/l1_l2_factors/dt=20250101/data.parquet",
+            size=100,
+            sha256="m0",
+            dataset="l1_l2_factors",
+            layout="v2_daily_partition",
+        ),
+        ms.RemoteFile(
+            path="6_ml_datasets/l1_l2_factors/dt=20261119/data.parquet",
+            size=100,
+            sha256="m1",
+            dataset="l1_l2_factors",
+            layout="v2_daily_partition",
+        ),
+        ms.RemoteFile(
+            path="6_ml_datasets/l1_l2_factors/dt=20261120/data.parquet",
+            size=50,
+            sha256="m2",
+            dataset="l1_l2_factors",
+            layout="v2_daily_partition",
+        ),
+        ms.RemoteFile(
+            path="6_ml_datasets/l1_l2_factors/dt=20261220/data.parquet",
+            size=50,
+            sha256="m3",
+            dataset="l1_l2_factors",
+            layout="v2_daily_partition",
+        ),
+        # 非分区快照文件：应保留
+        ms.RemoteFile(
+            path="6_ml_datasets/l1_l2_factors/schema.parquet",
+            size=5,
+            sha256="m4",
+            dataset="l1_l2_factors",
+            layout="v2_daily_partition",
+        ),
+    ]
+    monkeypatch.setattr(ms, "list_remote_files", lambda **kw: remote)
+
+    pf = ms.preflight_modelscope(ml_recent_days=30)
+    assert pf["profile"] == "minimal"
+    assert pf["ml_recent_days"] == 30
+    assert pf["total_bytes_unfiltered"] == 325
+    assert pf["total_bytes"] == 125
+    assert pf["saved_bytes"] == 200
+
+    by_name = {d["dataset"]: d for d in pf["datasets"]}
+    assert by_name["daily_forward"]["files"] == 2
+    assert by_name["daily_forward"]["is_ml"] is False
+    assert by_name["l1_l2_factors"]["is_ml"] is True
+    assert by_name["l1_l2_factors"]["files"] == 3
+    assert by_name["l1_l2_factors"]["files_unfiltered"] == 5
+    assert by_name["l1_l2_factors"]["latest_date"] == "2026-12-20"
+    assert by_name["l1_l2_factors"]["cutoff_date"] == "2026-11-20"
+
+
+def test_init_minimal_downloads_recent_ml_and_preserves_existing_state(
+    tmp_path, monkeypatch
+):
+    import hashlib
+    import sqlite3
+
+    root = tmp_path / "quantdb"
+    monkeypatch.setenv("QM_QUANTDB_DATA_DIR", str(root))
+    monkeypatch.setenv("QUANTDB_STATE_DIR", str(tmp_path / "state"))
+
+    payload_old = b"old-ml"
+    payload_new = b"new-ml"
+    remote = [
+        ms.RemoteFile(
+            path="6_ml_datasets/factor_dictionary/dt=20250101/data.parquet",
+            size=len(payload_old),
+            sha256=hashlib.sha256(payload_old).hexdigest(),
+            dataset="factor_dictionary",
+            layout="v2_daily_partition",
+        ),
+        ms.RemoteFile(
+            path="6_ml_datasets/factor_dictionary/dt=20261220/data.parquet",
+            size=len(payload_new),
+            sha256=hashlib.sha256(payload_new).hexdigest(),
+            dataset="factor_dictionary",
+            layout="v2_daily_partition",
+        ),
+    ]
+    monkeypatch.setattr(ms, "list_remote_files", lambda **kw: remote)
+
+    # 预先在状态库里登记一条历史分区记录，验证局部同步不会将其抹除
+    old_key = "6_ml_datasets/factor_dictionary/dt=20240101/data.parquet"
+    ms._upsert_state_rows(
+        root,
+        [
+            (
+                old_key,
+                "legacy-sha",
+                "legacy-sha",
+                12,
+                str(root / old_key),
+                "v2_daily_partition",
+                "factor_dictionary",
+            )
+        ],
+    )
+
+    downloaded_paths: list[str] = []
+
+    def _fake_download(_client, _url, rf, target):
+        downloaded_paths.append(rf.path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(payload_new)
+        return "downloaded"
+
+    monkeypatch.setattr(ms, "_download_one", _fake_download)
+
+    summary = ms.init_from_modelscope(ml_recent_days=30)
+    assert summary["profile"] == "minimal"
+    assert summary["ml_recent_days"] == 30
+    assert downloaded_paths == [
+        "6_ml_datasets/factor_dictionary/dt=20261220/data.parquet"
+    ]
+    assert summary["downloaded"] == 1
+
+    db_path = ms._state_db_paths(root)[0]
+    conn = sqlite3.connect(str(db_path))
+    try:
+        keys = {
+            row[0]
+            for row in conn.execute(
+                "SELECT key FROM objects WHERE dataset='factor_dictionary'"
+            ).fetchall()
+        }
+    finally:
+        conn.close()
+    assert old_key in keys
+    assert "6_ml_datasets/factor_dictionary/dt=20261220/data.parquet" in keys

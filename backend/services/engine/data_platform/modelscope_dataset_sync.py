@@ -27,6 +27,7 @@ import shutil
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
+from datetime import date, timedelta
 from pathlib import Path, PurePosixPath
 from typing import Any, Optional
 from collections.abc import Callable
@@ -50,6 +51,8 @@ DEFAULT_WORKERS = 6
 DOWNLOAD_RETRIES = 3
 FILE_PROGRESS_STEP = 25
 BATCH_FACTOR = 8  # 每批提交 workers * BATCH_FACTOR 个任务，便于响应取消
+ML_GROUP_ID = "ml"
+MINIMAL_ML_DAYS = 30
 
 _USER_AGENT = "QuantMind-ModelScopeSync/1.0"
 
@@ -558,11 +561,19 @@ def _open_state_db(path: Path):
 
 
 def _write_state_meta(
-    root: Path, per_dataset: dict[str, list[RemoteFile]]
+    root: Path,
+    per_dataset: dict[str, list[RemoteFile]],
+    *,
+    partial_datasets: set[str] | None = None,
 ) -> tuple[dict[str, str], int]:
-    """用远端元数据直接写 objects 表（免重哈希），使增量 fast-path 命中。"""
+    """用远端元数据直接写 objects 表（免重哈希），使增量 fast-path 命中。
+
+    对于按时间窗口裁剪的 ``partial_datasets``（例如最小数据模式下仅拉取最近 1 个月
+    的模型训练数据集），不清空该数据集原有记录，避免误抹用户先前已落盘的历史分区。
+    """
     from backend.scripts.quantdb_daily_sync import _state_path
 
+    partial = partial_datasets or set()
     targets: list[tuple[str, Path]] = [
         ("quantmind", _state_path(root)),
         ("sdk", root / "quantdb_sync.sqlite"),
@@ -572,7 +583,8 @@ def _write_state_meta(
         conn = _open_state_db(db_path)
         try:
             for dataset, files in per_dataset.items():
-                conn.execute("DELETE FROM objects WHERE dataset=?", (dataset,))
+                if dataset not in partial:
+                    conn.execute("DELETE FROM objects WHERE dataset=?", (dataset,))
                 rows = [
                     (
                         f.path,
@@ -670,20 +682,76 @@ def _group_remote(
     return grouped
 
 
+def _ml_dataset_names() -> set[str]:
+    """模型训练数据集（group='ml'，即 6_ml_datasets/*）。"""
+    from backend.shared.quantdb_datasets import DATASETS
+
+    return {spec.dataset for spec in DATASETS if spec.group == ML_GROUP_ID}
+
+
+def _apply_ml_recent_filter(
+    grouped: dict[str, list[RemoteFile]],
+    ml_recent_days: int | None,
+) -> tuple[dict[str, list[RemoteFile]], dict[str, dict[str, Any]]]:
+    """按每个 ML 数据集自身最新分区日期，裁剪为最近 ``ml_recent_days`` 天。
+
+    使用远端仓库各数据集自身的最新分区日期作为锚点（而非本机今天日期），
+    避免周末更新滞后导致误裁成空集。非分区文件（如字典/元数据快照）保留。
+    """
+    if ml_recent_days is None or ml_recent_days <= 0:
+        return grouped, {}
+
+    from backend.scripts.quantdb_daily_sync import partition_date_of
+
+    ml_names = _ml_dataset_names()
+    filtered: dict[str, list[RemoteFile]] = {}
+    meta: dict[str, dict[str, Any]] = {}
+
+    for dataset, files in grouped.items():
+        if dataset not in ml_names:
+            filtered[dataset] = files
+            continue
+
+        dated: list[tuple[RemoteFile, date | None]] = [
+            (f, partition_date_of(f.path)) for f in files
+        ]
+        all_dates = [d for _, d in dated if d is not None]
+        if not all_dates:
+            filtered[dataset] = files
+            continue
+
+        latest_date = max(all_dates)
+        cutoff_date = latest_date - timedelta(days=ml_recent_days)
+        kept = [f for f, d in dated if d is None or d >= cutoff_date]
+        filtered[dataset] = kept
+        meta[dataset] = {
+            "latest_date": latest_date.isoformat(),
+            "cutoff_date": cutoff_date.isoformat(),
+            "total_files": len(files),
+            "kept_files": len(kept),
+            "total_bytes": sum(f.size for f in files),
+            "kept_bytes": sum(f.size for f in kept),
+        }
+
+    return filtered, meta
+
+
 def init_from_modelscope(
     datasets: list[str] | None = None,
     *,
     repo_id: str | None = None,
     revision: str | None = None,
     endpoint: str | None = None,
+    ml_recent_days: int | None = None,
     progress_cb: Callable[..., None] | None = None,
     should_cancel: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
-    """从魔搭全量拉取 QuantDB 数据并原地覆盖本地目录。
+    """从魔搭拉取 QuantDB 数据并原地覆盖本地目录。
 
-    目标是与魔搭社区数据集完全对齐：不比对、不增量，逐文件下载并覆盖
-    已存在的文件；完成后用远端 sha256 重建同步状态库。
+    目标是与魔搭社区数据集对齐：逐文件下载并覆盖已存在的文件；完成后用
+    远端 sha256 重建同步状态库。
     datasets: 数据集名列表（DATASETS 规格）；None=仓库内可识别的全部。
+    ml_recent_days: 若指定正整数，模型训练数据集（group='ml'）仅拉取最近 N 天。
     """
     from backend.shared.quantdb_datasets import DATASETS
 
@@ -692,6 +760,9 @@ def init_from_modelscope(
         unknown = set(datasets) - known
         if unknown:
             raise ValueError(f"未知数据集: {', '.join(sorted(unknown))}")
+
+    if ml_recent_days is not None and ml_recent_days <= 0:
+        raise ValueError("ml_recent_days 必须为正整数")
 
     root = resolve_data_root()
     root.mkdir(parents=True, exist_ok=True)
@@ -713,6 +784,8 @@ def init_from_modelscope(
             raise ValueError(
                 f"魔搭仓库中不存在这些数据集: {', '.join(sorted(missing))}"
             )
+
+    grouped, ml_filter_meta = _apply_ml_recent_filter(grouped, ml_recent_days)
 
     total_files = sum(len(v) for v in grouped.values())
     total_bytes = sum(f.size for v in grouped.values() for f in v)
@@ -856,7 +929,11 @@ def init_from_modelscope(
                 d: [f for f in grouped[d] if _target_path(root, f.path).is_file()]
                 for d in grouped
             }
-            dbs, written = _write_state_meta(root, per_ds_files)
+            dbs, written = _write_state_meta(
+                root,
+                per_ds_files,
+                partial_datasets=set(ml_filter_meta),
+            )
             state_info = {
                 "mode": "meta",
                 "status": "ok",
@@ -870,6 +947,9 @@ def init_from_modelscope(
     return {
         "root": str(root),
         "repo_id": repo,
+        "profile": "minimal" if ml_recent_days else "full",
+        "ml_recent_days": ml_recent_days,
+        "ml_filter": ml_filter_meta,
         "cancelled": cancelled,
         "datasets": per_dataset_result,
         "total_files": total_files,
@@ -889,15 +969,20 @@ def preflight_modelscope(
     repo_id: str | None = None,
     revision: str | None = None,
     endpoint: str | None = None,
+    ml_recent_days: int | None = None,
 ) -> dict[str, Any]:
     """初始化前预检：远端各数据集文件数/字节、本地目录与磁盘余量。"""
     from backend.shared.quantdb_datasets import DATASETS
+
+    if ml_recent_days is not None and ml_recent_days <= 0:
+        raise ValueError("ml_recent_days 必须为正整数")
 
     root = resolve_data_root()
     root.mkdir(parents=True, exist_ok=True)
 
     remote = list_remote_files(endpoint=endpoint, repo_id=repo_id, revision=revision)
-    grouped = _group_remote(remote, datasets)
+    grouped_raw = _group_remote(remote, datasets)
+    grouped, ml_filter_meta = _apply_ml_recent_filter(grouped_raw, ml_recent_days)
 
     # 续传判据（size 一致 + 状态库 sha256 一致）决定「已就绪(将跳过)」，
     # 与 init_from_modelscope 的 `_split_resumable` 保持同一套口径。
@@ -906,25 +991,31 @@ def preflight_modelscope(
     # 按 DATASETS 规格顺序输出（天然按 6 大类分组），不按标识字母排序
     items = []
     total_bytes = 0
+    total_bytes_unfiltered = 0
     skip_files = 0
     skip_bytes = 0
     missing_bytes = 0
     changed_bytes = 0
+    ml_names = _ml_dataset_names()
     for spec in DATASETS:
         files = grouped.get(spec.dataset)
         if not files:
             continue
+        raw_files = grouped_raw.get(spec.dataset, files)
         ds_bytes = sum(f.size for f in files)
+        ds_bytes_unfiltered = sum(f.size for f in raw_files)
         # 缺失 = 路径不存在（真正占新增空间）；变更 = 存在但大小不同（原地覆盖）
         skippable, _present, ds_missing, ds_changed = _scan_local(
             root, files, state_shas
         )
         ds_skip = sum(f.size for f in skippable)
         total_bytes += ds_bytes
+        total_bytes_unfiltered += ds_bytes_unfiltered
         skip_files += len(skippable)
         skip_bytes += ds_skip
         missing_bytes += ds_missing
         changed_bytes += ds_changed
+        fmeta = ml_filter_meta.get(spec.dataset)
         items.append(
             {
                 "dataset": spec.dataset,
@@ -935,6 +1026,11 @@ def preflight_modelscope(
                 "files": len(files),
                 "bytes": ds_bytes,
                 "skip_bytes": ds_skip,
+                "is_ml": spec.dataset in ml_names,
+                "files_unfiltered": len(raw_files),
+                "bytes_unfiltered": ds_bytes_unfiltered,
+                "cutoff_date": fmeta["cutoff_date"] if fmeta else None,
+                "latest_date": fmeta["latest_date"] if fmeta else None,
             }
         )
 
@@ -960,9 +1056,15 @@ def preflight_modelscope(
         "repo_url": f"{ep}/datasets/{repo}",
         "revision": revision or _revision(),
         "root": str(root),
+        "profile": "minimal" if ml_recent_days else "full",
+        "ml_recent_days": ml_recent_days,
+        "ml_datasets": sorted(ml_names),
+        "ml_filter": ml_filter_meta,
         "datasets": items,
         "total_files": sum(it["files"] for it in items),
         "total_bytes": total_bytes,
+        "total_bytes_unfiltered": total_bytes_unfiltered,
+        "saved_bytes": max(0, total_bytes_unfiltered - total_bytes),
         "skip_files": skip_files,
         "skip_bytes": skip_bytes,
         "missing_bytes": missing_bytes,
