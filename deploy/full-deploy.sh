@@ -589,6 +589,17 @@ build_and_start() {
     docker compose ps
 }
 
+cleanup_downloads() {
+    if [[ ${QUANTMIND_KEEP_DOWNLOADS:-false} == true ]]; then
+        log "保留离线下载包: $DOWNLOAD_DIR（QUANTMIND_KEEP_DOWNLOADS=true）"
+        return 0
+    fi
+    if [[ -d "$DOWNLOAD_DIR" ]]; then
+        log "清理离线下载压缩包: $DOWNLOAD_DIR"
+        rm -rf "$DOWNLOAD_DIR"
+    fi
+}
+
 main() {
     require_root
     require_ubuntu
@@ -619,6 +630,7 @@ main() {
     restore_qwenpaw_volumes
     ensure_torch_device
     build_and_start
+    cleanup_downloads
     log "完成：代码=$PROJECT_DIR，Qlib 数据=$PROJECT_DIR/data/qlib/cn_data"
     echo ""
     echo "========================================================================="
@@ -632,7 +644,7 @@ main() {
     echo " 1. QuantDB 在线下载及日常增量更新（推荐）："
     echo "    在客户端【个人中心】->【数据平台】配置 API Key，"
     echo "    或在终端执行: docker exec quantmind python backend/scripts/quantdb_daily_sync.py"
-    echo " 2. 部署完成后请到【管理后台】->【数据管理】点击【初始化数据】完成历史数据拉取"
+    echo " 2. 部署完成后请到【管理后台】->【数据管理】选择【最小数据】（推荐）或【全量初始化】（模型训练）"
     echo "========================================================================="
     echo ""
 }

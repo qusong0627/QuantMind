@@ -55,7 +55,7 @@ from backend.shared.quantdb_sync_policy import (  # noqa: E402
     MINIMAL_ML_DAYS,
     ML_GROUP_ID,
     compute_ml_recent_cutoff,
-    ml_dataset_names as _ml_dataset_names,
+    ml_trimmed_dataset_names as _ml_trimmed_dataset_names,
     write_sync_policy,
 )
 
@@ -701,7 +701,7 @@ def _apply_ml_recent_filter(
 
     from backend.scripts.quantdb_daily_sync import partition_date_of
 
-    ml_names = _ml_dataset_names()
+    ml_names = _ml_trimmed_dataset_names()
     filtered: dict[str, list[RemoteFile]] = {}
     meta: dict[str, dict[str, Any]] = {}
 
@@ -945,8 +945,8 @@ def init_from_modelscope(
             state_info = {"mode": "meta", "status": "failed", "reason": str(exc)}
             log.error("[MODELSCOPE] 状态库写入失败: %s", exc, exc_info=True)
 
-        # 仅在全仓初始化或包含任一 ML 数据集时更新同步策略，防止单选 K线时冲掉 minimal 保护。
-        touches_ml = datasets is None or bool(set(datasets) & _ml_dataset_names())
+        # 仅在全仓初始化或包含任一被裁剪 ML 数据集时更新同步策略，防止单选 K线/features_daily 冲掉 minimal 保护。
+        touches_ml = datasets is None or bool(set(datasets) & _ml_trimmed_dataset_names())
         if touches_ml:
             try:
                 p_path = write_sync_policy(
@@ -1016,7 +1016,7 @@ def preflight_modelscope(
     skip_bytes = 0
     missing_bytes = 0
     changed_bytes = 0
-    ml_names = _ml_dataset_names()
+    ml_names = _ml_trimmed_dataset_names()
     for spec in DATASETS:
         files = grouped.get(spec.dataset)
         if not files:

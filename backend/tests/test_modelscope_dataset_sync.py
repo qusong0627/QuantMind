@@ -682,19 +682,37 @@ def test_preflight_minimal_filters_only_ml_recent_days(tmp_path, monkeypatch):
             dataset="l1_l2_factors",
             layout="v2_daily_partition",
         ),
+        # features_daily 为回测历史 ST 状态必需源，必须完整保留，不得被裁剪
+        ms.RemoteFile(
+            path="6_ml_datasets/features_daily/dt=20251225/data.parquet",
+            size=20,
+            sha256="f1",
+            dataset="features_daily",
+            layout="v2_daily_partition",
+        ),
+        ms.RemoteFile(
+            path="6_ml_datasets/features_daily/dt=20261220/data.parquet",
+            size=20,
+            sha256="f2",
+            dataset="features_daily",
+            layout="v2_daily_partition",
+        ),
     ]
     monkeypatch.setattr(ms, "list_remote_files", lambda **kw: remote)
 
     pf = ms.preflight_modelscope(ml_recent_days=30)
     assert pf["profile"] == "minimal"
     assert pf["ml_recent_days"] == 30
-    assert pf["total_bytes_unfiltered"] == 325
-    assert pf["total_bytes"] == 125
+    assert pf["total_bytes_unfiltered"] == 365
+    assert pf["total_bytes"] == 165
     assert pf["saved_bytes"] == 200
 
     by_name = {d["dataset"]: d for d in pf["datasets"]}
     assert by_name["daily_forward"]["files"] == 2
     assert by_name["daily_forward"]["is_ml"] is False
+    assert by_name["features_daily"]["files"] == 2
+    assert by_name["features_daily"]["is_ml"] is False
+    assert by_name["features_daily"]["cutoff_date"] is None
     assert by_name["l1_l2_factors"]["is_ml"] is True
     assert by_name["l1_l2_factors"]["files"] == 3
     assert by_name["l1_l2_factors"]["files_unfiltered"] == 5

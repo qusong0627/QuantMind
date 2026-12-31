@@ -17,6 +17,9 @@ from typing import Any
 
 ML_GROUP_ID = "ml"
 MINIMAL_ML_DAYS = 30
+# 回测强依赖 features_daily.is_st（历史 ST 状态），且全量体积很小（约 2MB/天），
+# 因此「最小数据」模式必须保留 features_daily 全量历史，只裁剪其余庞大因子/训练数据集。
+ML_REQUIRED_FULL_DATASETS = frozenset({"features_daily"})
 POLICY_REL_PATH = Path("_meta") / "sync_policy.json"
 
 
@@ -25,6 +28,11 @@ def ml_dataset_names() -> set[str]:
     from backend.shared.quantdb_datasets import DATASETS
 
     return {spec.dataset for spec in DATASETS if spec.group == ML_GROUP_ID}
+
+
+def ml_trimmed_dataset_names() -> set[str]:
+    """「最小数据」模式下允许按最近 N 天裁剪的庞大 ML/因子数据集（保留 features_daily）。"""
+    return ml_dataset_names() - ML_REQUIRED_FULL_DATASETS
 
 
 def policy_path(root: Path) -> Path:

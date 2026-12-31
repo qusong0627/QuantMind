@@ -451,13 +451,13 @@ def _sync_v2_dataset(
     if effective_since is None and not ignore_sync_policy:
         from backend.shared.quantdb_sync_policy import (
             compute_ml_recent_cutoff,
-            ml_dataset_names,
+            ml_trimmed_dataset_names,
             read_sync_policy,
         )
 
         policy = read_sync_policy(QUANTDB_DATA_DIR)
         ml_days = policy.get("ml_recent_days")
-        if ml_days and dataset in ml_dataset_names():
+        if ml_days and dataset in ml_trimmed_dataset_names():
             window = compute_ml_recent_cutoff(latest.keys(), int(ml_days), partition_date_of)
             if window is not None:
                 latest_day, effective_since = window
