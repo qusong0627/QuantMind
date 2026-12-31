@@ -573,9 +573,7 @@ def run_backtest_async(self, request_dict: dict[str, Any]) -> dict[str, Any]:
                 # 运行到这里说明回测无异常，策略逻辑闭环，可以标记为实盘可用
                 storage_svc = get_strategy_storage_service()
                 verified = _run_async(
-                    storage_svc.mark_as_verified(
-                        request.strategy_id, request.user_id, tenant_id=tenant_id
-                    )
+                    storage_svc.mark_as_verified(request.strategy_id, request.user_id)
                 )
                 if verified:
                     task_log.info(

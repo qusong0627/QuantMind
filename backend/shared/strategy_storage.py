@@ -582,9 +582,10 @@ class StrategyStorageService:
     async def mark_as_verified(self, strategy_id: str, user_id: str) -> bool:
         uid_int = _ensure_int_user_id(user_id)
         with get_db() as session:
-            session.execute(
+            result = session.execute(
                 text(
-                    "UPDATE strategies SET is_verified = TRUE, updated_at = :now WHERE id = :sid AND user_id = :uid"
+                    "UPDATE strategies SET is_verified = TRUE, updated_at = :now "
+                    "WHERE id = :sid AND user_id = :uid"
                 ),
                 {
                     "sid": int(strategy_id),
@@ -592,7 +593,7 @@ class StrategyStorageService:
                     "now": datetime.now(timezone.utc),
                 },
             )
-            return True
+            return result.rowcount > 0
 
     async def set_favorite(
         self, strategy_id: str, user_id: str, favorite: bool

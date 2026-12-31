@@ -101,6 +101,144 @@ async def test_qlib_preflight_resolves_owned_pool_file(monkeypatch, tmp_path):
     assert "another user or tenant" in caught.value.detail["message"]
 
 
+def test_completed_celery_backtest_verifies_only_owned_strategy(monkeypatch, caplog):
+    import asyncio
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, Mock
+
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.orm import sessionmaker
+
+    from backend.services.engine.qlib_app import cache_manager, tasks
+    from backend.shared import strategy_storage
+
+    db = create_engine("sqlite://")
+    with db.begin() as connection:
+        connection.execute(
+            text(
+                "CREATE TABLE strategies (id INTEGER PRIMARY KEY, user_id INTEGER, "
+                "is_verified BOOLEAN, updated_at TIMESTAMP)"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO strategies (id, user_id, is_verified) "
+                "VALUES (134, 1, FALSE), (135, 2, FALSE)"
+            )
+        )
+    sessions = sessionmaker(bind=db)
+    monkeypatch.setattr(strategy_storage, "_get_sync_session_factory", lambda: sessions)
+    storage = strategy_storage.StrategyStorageService.__new__(
+        strategy_storage.StrategyStorageService
+    )
+    monkeypatch.setattr(
+        strategy_storage, "get_strategy_storage_service", lambda: storage
+    )
+    task = tasks.run_backtest_async
+    service = SimpleNamespace(
+        initialize=Mock(), run_backtest=AsyncMock(return_value={"status": "completed"})
+    )
+    monkeypatch.setattr(task, "update_state", Mock())
+    monkeypatch.setattr(tasks, "_send_progress_update", Mock())
+    monkeypatch.setattr(tasks, "_get_qlib_service_instance", lambda: service)
+    monkeypatch.setattr(tasks, "begin_execution", lambda *_: nullcontext())
+    monkeypatch.setattr(tasks, "TaskLogCapture", lambda *_, **__: nullcontext())
+    monkeypatch.setattr(tasks, "_run_async", asyncio.run)
+    monkeypatch.setattr(cache_manager, "get_cache_manager", Mock())
+
+    for strategy_id in ("134", "135"):
+        result = task.run(
+            {
+                "engine": "qlib",
+                "strategy_id": strategy_id,
+                "user_id": "1",
+                "tenant_id": "default",
+            }
+        )
+        assert result["status"] == "completed"
+    with db.connect() as connection:
+        rows = connection.execute(
+            text("SELECT id, is_verified FROM strategies ORDER BY id")
+        ).all()
+    assert rows == [(134, True), (135, False)]
+    assert "未找到当前用户拥有的策略记录" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_pandas_pool_preflight_keeps_builtin_resolution_read_only(
+    monkeypatch, tmp_path
+):
+    from contextlib import nullcontext
+    from importlib import import_module
+    from unittest.mock import Mock
+
+    from backend.services.engine.qlib_app.api.backtest import _preflight_pandas_pool
+    from backend.services.engine.qlib_app.schemas.backtest import QlibBacktestRequest
+    from backend.shared import database_pool
+
+    pool_module = import_module("backend.shared.stock_pool.resolver")
+    db = Mock()
+    db.execute.return_value.mappings.return_value.first.return_value = None
+    monkeypatch.setattr(database_pool, "get_db", lambda: nullcontext(db))
+    monkeypatch.setattr(pool_module, "_fetch_builtin_symbols", lambda _: ["600036.SH"])
+    monkeypatch.setenv("QM_STOCK_POOL_TXT_DIR", str(tmp_path))
+    request = QlibBacktestRequest(
+        engine="pandas",
+        strategy_type="CustomStrategy",
+        strategy_content="def setup(ctx):\n    ctx.stock_pool = 'pool:csi300'\n"
+        "def on_bar(ctx, bar):\n    pass\n",
+        start_date="2026-08-03",
+        end_date="2026-08-05",
+        pool_id="pool:csi300",
+        tenant_id="default",
+        user_id="1",
+    )
+
+    await _preflight_pandas_pool(request)
+
+    assert request._trusted_pandas_pool_snapshot["symbols"] == ["600036.SH"]
+    assert request.pool_checksum
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.asyncio
+async def test_topk_preflight_resolves_fixed_custom_pool_read_only(
+    monkeypatch, tmp_path
+):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from backend.services.engine.qlib_app.api.backtest import _resolve_topk_fixed_pool
+    from backend.shared import database_pool
+    from backend.shared.stock_pool.resolver import resolver
+
+    db = Mock()
+    db.execute.return_value.mappings.return_value.first.return_value = {
+        "pool_id": "test-fixed-id",
+        "code": "watch",
+        "market": "CN",
+        "scope": "global",
+    }
+    monkeypatch.setattr(database_pool, "get_db", lambda: nullcontext(db))
+    monkeypatch.setenv("QM_STOCK_POOL_TXT_DIR", str(tmp_path))
+    (tmp_path / "watch.txt").write_text("SH600036\n", encoding="utf-8")
+    resolve_row = Mock(wraps=resolver._snapshot_for_row)
+    monkeypatch.setattr(resolver, "_snapshot_for_row", resolve_row)
+    request = SimpleNamespace(
+        quantdb_topk=SimpleNamespace(universe="pool_id:test-fixed-id"),
+        tenant_id="default",
+        user_id="1",
+    )
+
+    snapshot = await _resolve_topk_fixed_pool(request)
+
+    assert snapshot.pool_id == "test-fixed-id"
+    assert snapshot.symbols == ["600036.SH"]
+    assert resolve_row.call_args.args[2].persist is False
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("model_source", ["explicit_system_model", "user_default"])
 async def test_only_exact_system_model_can_supply_public_offline_scores(

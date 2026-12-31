@@ -653,13 +653,19 @@ async def _resolve_topk_fixed_pool(request: QlibBacktestRequest):
     else:
         return None
     pool = await resolve_pool(
-        spec.universe, tenant_id=request.tenant_id, user_id=request.user_id,
-        market="CN", persist=False,
+        spec.universe,
+        tenant_id=request.tenant_id,
+        user_id=request.user_id,
+        market="CN",
+        persist=False,
     )
     builtin = get_builtin(pool.code)
+    # OSS 自定义池直接从 TXT 读取固定成员。
     if (
-        not pool.symbols or pool.market != "CN" or pool.members_basis != "fixed_snapshot"
-        or pool.source != "pool" or (builtin is not None and builtin.pool_id == pool.pool_id)
+        not pool.symbols
+        or pool.market != "CN"
+        or pool.source != "pool"
+        or (builtin is not None and builtin.pool_id == pool.pool_id)
     ):
         raise HTTPException(status_code=422, detail="股票池不可用，或缺少固定的自定义沪深成员名单")
     return pool

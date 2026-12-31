@@ -548,10 +548,13 @@ async def resolve_pool(
     user_id: str | None = None,
     market: str | None = None,
     strict: bool = False,
+    persist: bool = True,
 ) -> PoolSnapshot:
     return await resolver.resolve(
         ref,
-        ResolveContext(tenant_id=tenant_id, user_id=user_id, market=market),
+        ResolveContext(
+            tenant_id=tenant_id, user_id=user_id, market=market, persist=persist
+        ),
         strict=strict,
     )
 
@@ -563,9 +566,12 @@ def resolve_pool_sync(
     user_id: str | None = None,
     market: str | None = None,
     strict: bool = False,
+    persist: bool = True,
 ) -> PoolSnapshot:
     return resolver.resolve_sync(
         ref,
-        ResolveContext(tenant_id=tenant_id, user_id=user_id, market=market),
+        ResolveContext(
+            tenant_id=tenant_id, user_id=user_id, market=market, persist=persist
+        ),
         strict=strict,
     )
