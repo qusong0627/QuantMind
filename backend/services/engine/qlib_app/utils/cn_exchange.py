@@ -40,6 +40,7 @@ class CnExchange(Exchange):
         transfer_fee_all_markets: bool = False,
         backtest_id: str | None = None,  # 新增 backtest_id 用于关联交易记录
         allow_short_selling: bool = False,
+        margin_limits: dict | None = None,
         max_participation_rate: float | None = None,  # 单笔成交占当日量上限（默认 5%，防 75% 一口吃）
         **kwargs,
     ):
@@ -60,6 +61,8 @@ class CnExchange(Exchange):
         self.transfer_fee_all_markets = transfer_fee_all_markets
         self.backtest_id = backtest_id
         self.allow_short_selling = bool(allow_short_selling)
+        # 多空仓位限制仅由 QuantMind 策略层/风控层消费，不透传给 Qlib Exchange.__init__。
+        self.margin_limits = dict(margin_limits) if isinstance(margin_limits, dict) else None
         if max_participation_rate is None:
             try:
                 import os

@@ -144,3 +144,24 @@ def test_quote_clipping_cannot_bypass_limit():
         deal_amount=100.0,
     )
     assert obj.quote_clipping(order).deal_amount == 0
+
+
+def test_cn_exchange_accepts_margin_limits_without_forwarding_to_qlib(monkeypatch):
+    from qlib.backtest.exchange import Exchange
+
+    received: dict = {}
+
+    def _fake_super_init(self, **kwargs):
+        received.update(kwargs)
+
+    monkeypatch.setattr(Exchange, "__init__", _fake_super_init)
+    limits = {
+        "topk": 10,
+        "short_topk": 50,
+        "max_leverage": 2.0,
+        "max_short_exposure": 1.0,
+    }
+    ex = CnExchange(allow_short_selling=True, margin_limits=limits)
+    assert ex.allow_short_selling is True
+    assert ex.margin_limits == limits
+    assert "margin_limits" not in received
