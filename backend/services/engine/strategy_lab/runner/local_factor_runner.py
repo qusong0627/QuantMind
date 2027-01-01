@@ -36,7 +36,14 @@ code = req["code"]
 run_id = req["run_id"]
 
 if mode == "series":
-    frame = pd.read_parquet(req["factor_input_path"])
+    input_path = Path(req["factor_input_path"])
+    # The controller stages the series DataFrame as a pickle. Older internal
+    # callers may still supply Parquet.
+    frame = (
+        pd.read_pickle(input_path)
+        if input_path.suffix == ".pkl"
+        else pd.read_parquet(input_path)
+    )
     ns = {"pd": pd, "np": np}
     exec(compile(code, "<factor>", "exec"), ns)
     factor_cls = None
@@ -58,7 +65,7 @@ if mode == "series":
     arr = np.asarray(res, dtype="<f8")
     if len(arr) != len(frame):
         arr = np.asarray(pd.Series(res).reindex(frame.index), dtype="<f8")
-    pd.DataFrame({"factor": arr}).to_parquet(out_dir / "factor_values.parquet", index=False)
+    (out_dir / "factor_series.bin").write_bytes(arr.tobytes())
     sys.exit(0)
 
 # functional_metrics / functional_values
@@ -314,7 +321,7 @@ def run_local_factor_sandbox(
         logs = proc.stdout.read() if proc.stdout else ""
         outputs: dict[str, bytes] = {}
         if out_dir.is_dir():
-            for name in ("result.json", "factor_values.parquet"):
+            for name in ("result.json", "factor_values.parquet", "factor_series.bin"):
                 p = out_dir / name
                 if p.is_file():
                     outputs[name] = p.read_bytes()
