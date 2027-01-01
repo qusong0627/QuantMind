@@ -31,7 +31,7 @@ class QlibStrategyParams(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     topk: int = Field(10, description="选股数量", ge=5, le=200)
-    short_topk: int = Field(50, description="做空选股数量", ge=0, le=200)
+    short_topk: int = Field(10, description="做空选股数量", ge=0, le=200)
     n_drop: int = Field(2, description="每期最大替换数，0 时只替换出榜股", ge=0, le=200)
     n_drop_ratio: float | None = Field(None, description="多空 TopK 每侧常规持仓轮换比例", ge=0.0, le=1.0)
     signal: str = Field("<PRED>", description="信号列名或文件路径")

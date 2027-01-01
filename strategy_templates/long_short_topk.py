@@ -7,7 +7,7 @@ STRATEGY_CONFIG = {
     "kwargs": {
         "signal": "<PRED>",
         "topk": 10,
-        "short_topk": 50,
+        "short_topk": 10,
         "min_score": 0.0,
         "max_weight": 0.05,
         "long_exposure": 1.0,

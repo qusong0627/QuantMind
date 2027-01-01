@@ -15,7 +15,7 @@
     {
       "name": "short_topk",
       "description": "空头持仓股票数",
-      "default": 50,
+      "default": 10,
       "min": 0,
       "max": 200
     },

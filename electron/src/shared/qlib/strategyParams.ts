@@ -89,7 +89,7 @@ const weightParams = { ...baseParams, min_score: 0.0, max_weight: 0.05 };
 const HARDCODED_FALLBACK_PARAMS: Record<string, QlibStrategyParams> = {
   standard_topk: rotationParams,
   alpha_cross_section: weightParams,
-  long_short_topk: { ...weightParams, short_topk: 50, long_exposure: 1.0, short_exposure: 1.0, enable_short_selling: true },
+  long_short_topk: { ...weightParams, short_topk: 10, long_exposure: 1.0, short_exposure: 1.0, enable_short_selling: true },
   momentum: { ...rotationParams, momentum_period: 20, momentum_weight: 0.3 },
   StopLoss: { ...rotationParams, stop_loss: -0.10, take_profit: 0.20 },
   adaptive_drift: { ...rotationParams, dynamic_position: true },

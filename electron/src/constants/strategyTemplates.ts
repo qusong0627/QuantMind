@@ -115,10 +115,10 @@ export const strategyTemplates: StrategyTemplate[] = [
         description: '同时做多最高分 TopK 与做空最低分 TopK，支持固定调仓周期、双向敞口和单票权重上限。',
         difficulty: 'advanced',
         tags: ['多空', 'Top-K', '双向交易', '做空'],
-        code: `"""\n多空 TopK 策略 (Long-Short TopK)\n[Native] 核心逻辑：做多最高分 TopK + 做空最低分 TopK。\n"""\nSTRATEGY_CONFIG = {\n    "class": "RedisLongShortTopkStrategy",\n    "kwargs": {\n        "signal": "<PRED>",\n        "topk": 10,\n        "short_topk": 50,\n        "min_score": 0.0,\n        "max_weight": 0.05,\n        "long_exposure": 1.0,\n        "short_exposure": 1.0,\n        "rebalance_days": 5,\n        "enable_short_selling": True\n    }\n}`,
+        code: `"""\n多空 TopK 策略 (Long-Short TopK)\n[Native] 核心逻辑：做多最高分 TopK + 做空最低分 TopK。\n"""\nSTRATEGY_CONFIG = {\n    "class": "RedisLongShortTopkStrategy",\n    "kwargs": {\n        "signal": "<PRED>",\n        "topk": 10,\n        "short_topk": 10,\n        "min_score": 0.0,\n        "max_weight": 0.05,\n        "long_exposure": 1.0,\n        "short_exposure": 1.0,\n        "rebalance_days": 5,\n        "enable_short_selling": True\n    }\n}`,
         parameters: [
             { name: 'topk', type: 'int', default: 10, description: '多头持仓股票数' },
-            { name: 'short_topk', type: 'int', default: 50, description: '空头持仓股票数' },
+            { name: 'short_topk', type: 'int', default: 10, description: '空头持仓股票数' },
             { name: 'rebalance_days', type: 'int', default: 5, description: '调仓周期（交易日）' },
             { name: 'max_weight', type: 'float', default: 0.05, description: '单票绝对权重上限 (0~1)' },
             { name: 'short_exposure', type: 'float', default: 1.0, description: '空头总敞口' },
