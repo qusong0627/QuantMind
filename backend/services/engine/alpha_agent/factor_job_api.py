@@ -937,8 +937,11 @@ async def submit_document_parse(doc_id: str, request: Request) -> dict:
     if doc["status"] not in {"uploaded", "parse_failed"}:
         raise HTTPException(status_code=409, detail="当前文档状态不支持解析")
 
+    from backend.services.engine.alpha_agent.doc_parser import DOCUMENT_PARSE_DISABLED_REASON
     from backend.services.engine.alpha_agent.mineru_client import resolve_mineru_config
 
+    if DOCUMENT_PARSE_DISABLED_REASON is not None:
+        raise HTTPException(status_code=503, detail=DOCUMENT_PARSE_DISABLED_REASON)
     if resolve_mineru_config() is None:
         raise HTTPException(
             status_code=503,

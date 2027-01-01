@@ -33,6 +33,7 @@ logger = logging.getLogger(__name__)
 POLL_INTERVAL_SECONDS = 15
 MAX_PARSE_SECONDS = 2 * 60 * 60
 MAX_RESULT_FILES = 2000
+DOCUMENT_PARSE_DISABLED_REASON: str | None = "OSS 未安装 MinerU，文档解析不可用"
 
 
 class DocumentParseError(RuntimeError):
@@ -137,8 +138,8 @@ async def execute_document_parse(
     submission. A crash in the submit/upload window is deliberately not retried
     blindly because that could create a second billable MinerU task.
     """
-    # OSS-ADAPT: OSS 未安装 MinerU，文档解析不可用。
-    raise RuntimeError("OSS 未安装 MinerU，文档解析不可用")
+    if DOCUMENT_PARSE_DISABLED_REASON is not None:
+        raise DocumentParseError(DOCUMENT_PARSE_DISABLED_REASON)
     if not isinstance(request, dict):
         raise DocumentParseError("文档解析任务快照无效")
     doc_id, source_sha256 = request.get("doc_id"), request.get("source_sha256")
