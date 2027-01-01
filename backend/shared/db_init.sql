@@ -3050,7 +3050,7 @@ BEGIN
     IF NEW.factor_code IS NULL OR btrim(NEW.factor_code) = '' THEN
         RETURN NEW;
     END IF;
-    IF TG_OP = 'UPDATE' AND NEW.factor_code IS DISTINCT FROM OLD.factor_code THEN
+    IF TG_OP = 'UPDATE' AND NEW.factor_code IS NOT DISTINCT FROM OLD.factor_code THEN
         RETURN NEW;
     END IF;
     IF NEW.tenant_id IS NULL OR btrim(NEW.tenant_id) = ''
