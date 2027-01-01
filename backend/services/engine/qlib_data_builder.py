@@ -58,14 +58,7 @@ _MARKET_QLIB_PREFIX: dict[str, str] = {
     "FUTURES": "fut_",
 }
 
-# A 股额外纳入 Qlib 的指数（index_daily 数据，原生代码格式）
-# 沪深300 / 中证500 / 中证1000
-CN_QLIB_INDEX_SYMBOLS: list[str] = [
-    "000300.SH",
-    "000905.SH",
-    "000852.SH",
-]
-
+INDEX_DAILY_REL = "1_kline_data/index_daily"
 # ETF 日线数据集（不并入 daily_* 分区，需单独建 features）
 ETF_KLINE_REL = "4_bond_etf/etf_kline"
 
@@ -350,20 +343,26 @@ class QlibDataBuilder:
         start_date = cal_dates[0]
         end_date = cal_dates[-1]
 
-        qlib_symbols = sorted({s for s in raw_symbols if s})
+        spans = {sym: (start_date, end_date) for sym in raw_symbols if sym}
+        if self._market == "CN":
+            index_daily = self._read_index_daily(cal_dates)
+            if not index_daily.empty:
+                index_spans = index_daily.groupby("symbol")["d"].agg(["min", "max"])
+                for symbol, first, last in index_spans.itertuples():
+                    spans[StockCodeUtil.to_qlib(symbol)] = (first, last)
 
         with open(inst_file, "w") as f:
-            for sym in qlib_symbols:
-                f.write(f"{sym}\t{start_date}\t{end_date}\n")
+            for sym, (first, last) in sorted(spans.items()):
+                f.write(f"{sym}\t{first}\t{last}\n")
 
-        logger.info("Qlib[%s] instruments: %d symbols -> %s", self._market, len(qlib_symbols), inst_file)
+        logger.info("Qlib[%s] instruments: %d symbols -> %s", self._market, len(spans), inst_file)
 
         # 各市场股票池成分文件（P2：仅 A 股有内置指数池，其他市场跳过；
         # ETF 池（system_etf）走同一套产物，Qlib 侧同样按 instruments/<pool>.txt 读）
         if self._market == "CN":
             from backend.shared.stock_pool.builtins import BUILTIN_POOLS, cn_index_symbols
 
-            known_set = set(qlib_symbols)
+            known_set = set(spans)
             has_etf_pool = any(p.pool_type == POOL_TYPE_SYSTEM_ETF for p in BUILTIN_POOLS)
             if cn_index_symbols() or has_etf_pool:
                 self._build_universe_instruments(
@@ -371,13 +370,10 @@ class QlibDataBuilder:
                 )
             # 两融标的池（宽松口径：出现在 2_base_sector/margin_trading 即纳入，按交易日连续区间写入）
             self._build_margin_instruments(inst_dir, cal_dates, known_set)
-        return len(qlib_symbols)
+        return len(spans)
 
     def _collect_raw_symbols(self) -> set[str]:
-        """收集原生 symbol 列表：优先 hub.fetch_stock_list，其次从行情 parquet 全量推导。
-
-        额外补充 A 股指数（CN_QLIB_INDEX_SYMBOLS），让指数进入 instruments 与 features。
-        """
+        """收集原生 symbol 列表：优先 hub.fetch_stock_list，其次从行情 parquet 全量推导。"""
         symbols: set[str] = set()
 
         # 1) 优先基础股票列表（如 2_base_sector/instrument_detail），记录是否取到真正的股票
@@ -424,16 +420,9 @@ class QlibDataBuilder:
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("从 parquet 推导标的失败: %s", exc)
 
-        # 3) A 股额外纳入指定指数（无论走哪条路径都补充）
+        # ETF 只纳入有实际日线的标的。
         if self._market == "CN":
-            for idx_code in CN_QLIB_INDEX_SYMBOLS:
-                qs = self._to_qlib_symbol(idx_code)
-                if qs:
-                    symbols.add(qs)
-            # 4) ETF：只纳入 etf_kline 里真正有行情的标的，避免 instruments 列了
-            #    却没有 features（Qlib 读缺失文件会直接报错）
-            for qs in self._etf_qlib_symbols():
-                symbols.add(qs)
+            symbols.update(self._etf_qlib_symbols())
 
         return symbols
 
@@ -751,22 +740,9 @@ class QlibDataBuilder:
 
         result = self.build_features_bulk(symbols=symbols, progress_cb=progress_cb)
 
-        # A 股指数不在 daily_* 行情分区中，bulk 读不到，单独补建（仅 3 只，开销极小）
+        # 指数和 ETF 使用各自的行情分区。
         if self._market == "CN":
-            cal_dates = self._load_calendar()
-            if cal_dates:
-                cal_index = {d: i for i, d in enumerate(cal_dates)}
-                for qlib_sym in (self._to_qlib_symbol(s) for s in CN_QLIB_INDEX_SYMBOLS):
-                    feat_dir = self._qlib_dir / "features" / self._feat_dir_name(qlib_sym)
-                    feat_dir.mkdir(parents=True, exist_ok=True)
-                    try:
-                        if self._build_index_features(qlib_sym, self._to_qdb_symbol(qlib_sym), feat_dir, cal_dates, cal_index):
-                            result["updated"] += 1
-                        else:
-                            result["skipped"] += 1
-                    except Exception as exc:  # noqa: BLE001
-                        logger.warning("构建指数 %s features 失败: %s", qlib_sym, exc)
-                        result["skipped"] += 1
+            result["updated"] += self.build_index_features()
 
             # ETF 同样不在 daily_* 分区，单独从 etf_kline 建 features
             if self._hub.data_dir.joinpath(ETF_KLINE_REL).is_dir():
@@ -1134,39 +1110,50 @@ class QlibDataBuilder:
                     symbols.append(parts[0])
         return symbols
 
-    def _build_index_features(
-        self,
-        qlib_sym: str,
-        qdb_sym: str,
-        feat_dir: Path,
-        cal_dates: list[str],
-        cal_index: dict[str, int],
-    ) -> bool:
-        """从 index_daily 构建指数 features（仅 A 股有指数）。"""
-        df = self._hub.fetch_index_kline(qdb_sym, date(2016, 1, 4), date(2026, 12, 31))
-        if df.empty:
-            return False
+    def _read_index_daily(self, cal_dates: list[str]) -> pd.DataFrame:
+        import duckdb
 
-        first_date = str(df.iloc[0].get("trade_date", ""))[:10]
-        start_idx = cal_index.get(first_date, 0)
+        pattern = self._hub.data_dir / INDEX_DAILY_REL
+        if not cal_dates or next(pattern.glob("dt=*/*.parquet"), None) is None:
+            return pd.DataFrame()
 
-        field_data = {
-            "open": df["open"].values if "open" in df.columns else None,
-            "high": df["high"].values if "high" in df.columns else None,
-            "low": df["low"].values if "low" in df.columns else None,
-            "close": df["close"].values if "close" in df.columns else None,
-            "volume": df["volume"].values if "volume" in df.columns else None,
-            "amount": df["amount"].values if "amount" in df.columns else None,
-            "factor": np.ones(len(df)),
-        }
+        with duckdb.connect(config={"threads": "2"}) as con:
+            frame = con.execute(
+                """
+                SELECT symbol, CAST(CAST(time AS DATE) AS VARCHAR) AS d,
+                       open, high, low, close, volume, amount
+                FROM read_parquet(?, hive_partitioning=true, union_by_name=true)
+                WHERE symbol IS NOT NULL AND close IS NOT NULL
+                """,
+                [str(pattern / "dt=*" / "*.parquet")],
+            ).fetchdf()
+        frame = frame[frame["d"].isin(cal_dates)]
+        if frame.duplicated(["symbol", "d"]).any():
+            raise ValueError("QuantDB index_daily has duplicate symbol and trading dates")
+        return frame
 
-        for field_name, values in field_data.items():
-            if values is None:
-                continue
-            bin_path = feat_dir / f"{field_name}.day.bin"
-            self._write_bin_file(bin_path, start_idx, values.astype(np.float32))
+    def build_index_features(self) -> int:
+        """将 QuantDB 指数日线按 Qlib 交易日历写入二进制文件，保留缺失日期。"""
+        if self._market != "CN":
+            return 0
+        cal_dates = self._load_calendar()
+        frame = self._read_index_daily(cal_dates)
+        if frame.empty:
+            return 0
 
-        return True
+        cal_index = {day: pos for pos, day in enumerate(cal_dates)}
+        for symbol, group in frame.groupby("symbol"):
+            feat_dir = self._qlib_dir / "features" / StockCodeUtil.to_qlib(symbol)
+            feat_dir.mkdir(parents=True, exist_ok=True)
+            positions = group["d"].map(cal_index).to_numpy()
+            start = int(positions.min())
+            span = int(positions.max()) - start + 1
+            offsets = positions - start
+            for field in QLIB_FIELDS:
+                values = np.full(span, np.nan, dtype=np.float32)
+                values[offsets] = 1.0 if field == "factor" else group[field].to_numpy()
+                self._write_bin_file(feat_dir / f"{field}.day.bin", start, values)
+        return frame["symbol"].nunique()
 
     # ------------------------------------------------------------------
     # Symbol 转换（多市场）

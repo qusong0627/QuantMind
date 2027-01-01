@@ -7,6 +7,8 @@
 
 from pathlib import Path
 
+import duckdb
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -72,6 +74,54 @@ def test_no_clip_without_parquet_partitions(tmp_path: Path):
     (tmp_path / "quantdb").mkdir(parents=True)
     lines = _build(tmp_path, _year_ahead_calendar(start="2026-10-01"))
     assert lines[-1] == "2026-12-31"
+
+
+def test_index_history_uses_actual_coverage_and_calendar_offsets(tmp_path, monkeypatch):
+    qlib_dir = tmp_path / "qlib"
+    cal_dir = qlib_dir / "calendars"
+    cal_dir.mkdir(parents=True)
+    (cal_dir / "day.txt").write_text(
+        "2026-12-30\n2026-12-31\n2027-01-04\n2027-01-05\n", encoding="utf-8"
+    )
+    data_dir = tmp_path / "quantdb"
+    with duckdb.connect() as con:
+        for day, symbol, close in (
+            ("2026-12-31", "000001.SH", 100),
+            ("2027-01-05", "000001.SH", 105),
+            ("2027-01-04", "899050.BJ", 200),
+        ):
+            partition = data_dir / "1_kline_data/index_daily" / f"dt={day.replace('-', '')}"
+            partition.mkdir(parents=True)
+            con.sql(
+                """
+                SELECT ? AS symbol, CAST(? AS TIMESTAMP) AS time,
+                       ? AS close, 1 AS open, 2 AS high, 3 AS low,
+                       4 AS volume, 5 AS amount
+                """,
+                params=[symbol, day, close],
+            ).write_parquet(str(partition / "data.parquet"))
+
+    builder = QlibDataBuilder(_StubHub(data_dir, pd.DataFrame()), qlib_dir=qlib_dir)
+    monkeypatch.setattr(builder, "_collect_raw_symbols", lambda: {"sh600036"})
+    monkeypatch.setattr(builder, "_build_universe_instruments", lambda *args, **kwargs: None)
+    monkeypatch.setattr(builder, "_build_margin_instruments", lambda *args: None)
+    monkeypatch.setattr(builder, "build_features_bulk", lambda **kwargs: {"updated": 0, "skipped": 0})
+    assert builder.build_instruments() == 3
+    assert builder.build_features() == {"updated": 2, "skipped": 0}
+    assert (qlib_dir / "instruments/all.txt").read_text().splitlines() == [
+        "bj899050\t2027-01-04\t2027-01-04",
+        "sh000001\t2026-12-31\t2027-01-05",
+        "sh600036\t2026-12-30\t2027-01-05",
+    ]
+    features = qlib_dir / "features"
+    start, close = builder._read_bin_file(features / "sh000001/close.day.bin")
+    assert start == 1
+    np.testing.assert_array_equal(close, [100, np.nan, 105])
+    _, factor = builder._read_bin_file(features / "sh000001/factor.day.bin")
+    np.testing.assert_array_equal(factor, [1, np.nan, 1])
+    start, close = builder._read_bin_file(features / "bj899050/close.day.bin")
+    assert start == 2
+    np.testing.assert_array_equal(close, [200])
 
 
 if __name__ == "__main__":
