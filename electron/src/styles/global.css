@@ -712,9 +712,9 @@ html.platform-win32.os-win10 .module-grid-container {
 }
 
 .dock-item.active {
-  background: #f1f5f9;
-  border-color: #e2e8f0;
-  box-shadow: none;
+  background: linear-gradient(180deg, rgba(224, 242, 254, 0.5) 0%, rgba(240, 249, 255, 0.5) 58%, rgba(255, 255, 255, 0.5) 100%);
+  border-color: rgba(186, 230, 253, 0.5);
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 
 .dock-icon {
@@ -730,7 +730,7 @@ html.platform-win32.os-win10 .module-grid-container {
 }
 
 .dock-item.active .dock-icon {
-  color: #0f172a;
+  color: #0369a1;
   stroke-width: 2.25;
 }
 
@@ -749,18 +749,18 @@ html.platform-win32.os-win10 .module-grid-container {
 }
 
 .dock-item.active .dock-label {
-  color: #0f172a;
+  color: #0369a1;
   font-weight: 700;
 }
 
-/* 极简底部品牌红细横条指示器 */
+/* 极简底部强调色细横条指示器 */
 .dock-active-dot {
   position: absolute;
   bottom: 3px;
   width: 16px;
   height: 2px;
   border-radius: 9999px;
-  background: #d92638;
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0.5) 0%, rgba(2, 132, 199, 0.5) 100%);
 }
 
 .dock-item:focus-visible {

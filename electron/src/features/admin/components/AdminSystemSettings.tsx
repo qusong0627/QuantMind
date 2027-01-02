@@ -70,6 +70,12 @@ function StatusPill({
     );
 }
 
+const STATUS_TAG_CLASS = {
+    success: 'm-0 rounded-md border border-emerald-200 bg-emerald-50 px-2 text-xs font-medium text-emerald-700',
+    warning: 'm-0 rounded-md border border-amber-200 bg-amber-50 px-2 text-xs font-medium text-amber-700',
+    default: 'm-0 rounded-md border border-slate-200 bg-slate-100 px-2 text-xs font-medium text-slate-600',
+} as const;
+
 function MultiMarketCard() {
     const dispatch = useAppDispatch();
     const [enabled, setEnabled] = useState<boolean>(true);
@@ -115,44 +121,42 @@ function MultiMarketCard() {
     };
 
     return (
-        <section className="overflow-hidden rounded-[22px] border border-slate-200/80 bg-white shadow-sm">
-            <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
-                <div className="flex items-start gap-3.5 min-w-0">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-                        <GlobalOutlined className="text-lg" />
-                    </div>
-                    <div className="min-w-0">
+        <section className="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
+            <div className="px-5 pt-5 pb-4 sm:px-6">
+                <div className="flex items-start justify-between gap-6">
+                    <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-[15px] font-semibold text-slate-800">
-                                多市场切换
+                            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                                <GlobalOutlined />
                             </span>
-                            <Tag
-                                className={`m-0 rounded-md border px-2 text-xs font-medium ${
-                                    enabled
-                                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                        : 'border-slate-200 bg-slate-100 text-slate-600'
-                                }`}
-                            >
+                            <h3 className="m-0 text-[15px] font-semibold text-slate-800">
+                                多市场切换
+                            </h3>
+                            <Tag className={enabled ? STATUS_TAG_CLASS.success : STATUS_TAG_CLASS.default}>
                                 {enabled ? '已开启' : '已关闭'}
                             </Tag>
                         </div>
-                        <Text className="mt-1 block text-[13px] leading-relaxed text-slate-500">
+                        <p className="mt-2 mb-0 text-[13px] leading-relaxed text-slate-500">
                             开启后顶栏展示 A股 / 港股 / 美股 / 期货 / 自定义 切换条；关闭后隐藏切换入口并自动锁定为 A股。
-                        </Text>
+                        </p>
                     </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-2.5">
-                    <span className="text-[13px] text-slate-500">{enabled ? '显示' : '隐藏'}</span>
-                    <Switch
-                        checked={enabled}
-                        loading={loading || saving}
-                        disabled={Boolean(loadError)}
-                        onChange={handleChange}
-                    />
+                    <div className="shrink-0 flex flex-col items-end gap-1.5 pt-0.5">
+                        <Switch
+                            checked={enabled}
+                            loading={loading || saving}
+                            disabled={Boolean(loadError)}
+                            onChange={handleChange}
+                            checkedChildren="开"
+                            unCheckedChildren="关"
+                        />
+                        <span className="text-xs text-slate-400">
+                            {loadError ? '不可用' : enabled ? '已显示' : '仅 A股'}
+                        </span>
+                    </div>
                 </div>
             </div>
             {loadError && (
-                <div className="px-5 pb-5 sm:px-6">
+                <div className="px-5 pb-4 sm:px-6">
                     <Alert
                         type="warning"
                         showIcon
@@ -163,7 +167,7 @@ function MultiMarketCard() {
                 </div>
             )}
             <div className="border-t border-slate-100 bg-slate-50/60 px-5 py-3 sm:px-6">
-                <Text className="text-[13px] text-slate-400">
+                <Text className="text-xs text-slate-400">
                     开关全局持久化，切换后立即生效；其他终端刷新页面即可同步。
                 </Text>
             </div>
@@ -226,15 +230,13 @@ function AutoUpdateCard() {
 
     if (!info) {
         return (
-            <section className="rounded-2xl border border-slate-200 bg-white shadow-sm px-5 py-4 sm:px-6">
+            <section className="rounded-2xl border border-slate-200/80 bg-white shadow-sm px-5 py-4 sm:px-6">
                 <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 text-slate-400">
+                    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-400">
                         <CloudSyncOutlined />
                     </span>
-                    <h3 className="m-0 text-base font-bold text-slate-800">每日自动强制更新</h3>
-                    <Tag className="m-0 border-none text-xs" color="default">
-                        不可用
-                    </Tag>
+                    <h3 className="m-0 text-[15px] font-semibold text-slate-800">每日自动强制更新</h3>
+                    <Tag className={STATUS_TAG_CLASS.default}>不可用</Tag>
                 </div>
                 <Text className="mt-2 block text-[13px] text-slate-400">
                     配置读取失败：{loadError || '未知原因'}
@@ -251,20 +253,25 @@ function AutoUpdateCard() {
         : '—';
 
     return (
-        <section className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+        <section className="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
             <div className="px-5 pt-5 pb-4 sm:px-6">
                 <div className="flex items-start justify-between gap-6">
                     <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900 text-white">
+                            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
                                 <CloudSyncOutlined />
                             </span>
-                            <h3 className="m-0 text-base font-bold text-slate-800">
+                            <h3 className="m-0 text-[15px] font-semibold text-slate-800">
                                 每日自动强制更新
                             </h3>
                             <Tag
-                                color={disabled ? 'warning' : info.enabled ? 'success' : 'default'}
-                                className="m-0 border-none text-xs"
+                                className={
+                                    disabled
+                                        ? STATUS_TAG_CLASS.warning
+                                        : info.enabled
+                                          ? STATUS_TAG_CLASS.success
+                                          : STATUS_TAG_CLASS.default
+                                }
                             >
                                 {disabled ? '不可用' : info.enabled ? '已开启' : '已关闭'}
                             </Tag>
@@ -274,7 +281,7 @@ function AutoUpdateCard() {
                             <code className="mx-1 text-xs">deploy/update.sh --force</code>
                             拉取最新代码并重启全部服务。
                         </p>
-                        <p className="mt-2 mb-0 text-[13px] font-semibold leading-relaxed text-amber-600">
+                        <p className="mt-2 mb-0 text-[13px] font-medium leading-relaxed text-amber-700">
                             谨慎开启：本开关用于让客户环境与远端仓库保持一致，会<b>覆盖丢弃</b>
                             服务器上的一切本地改动（未提交的修改、未推送的本地 commit），
                             且无自动回滚；重启期间回测与页面连接会中断。
@@ -290,7 +297,7 @@ function AutoUpdateCard() {
                             checkedChildren="开"
                             unCheckedChildren="关"
                         />
-                        <span className="text-[13px] text-slate-400">
+                        <span className="text-xs text-slate-400">
                             {disabled ? '需挂载 docker socket' : `下次 ${nextRun}`}
                         </span>
                     </div>
@@ -299,19 +306,19 @@ function AutoUpdateCard() {
 
             <div className="border-t border-slate-100 bg-slate-50/60 px-5 py-3 sm:px-6">
                 <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-                    <Text className="text-[13px] text-slate-500 flex items-center gap-1.5">
+                    <Text className="text-xs text-slate-500 flex items-center gap-1.5">
                         <ClockCircleOutlined />
                         上次决策：
-                        <span className={lastFailed ? 'font-semibold text-red-500' : 'font-semibold text-slate-700'}>
+                        <span className={lastFailed ? 'font-semibold text-red-600' : 'font-semibold text-slate-700'}>
                             {last ? `${last.at.replace('T', ' ')} · ${last.action} · ${last.reason}` : '尚未自动执行过'}
                         </span>
                     </Text>
                     {updateState?.state === 'running' ? (
-                        <Text className="text-[13px] font-semibold text-amber-600">
+                        <Text className="text-xs font-semibold text-amber-700">
                             更新正在执行中
                         </Text>
                     ) : (
-                        <Text className="text-[13px] text-slate-400">
+                        <Text className="text-xs text-slate-400">
                             如遇更新失败请查看 data/update.log
                         </Text>
                     )}
@@ -414,22 +421,19 @@ export const AdminSystemSettings: React.FC = () => {
                 <Text className="text-slate-400 text-[13px]">基础设施与 AI 能力开关</Text>
             </header>
 
-            <section className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+            <section className="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
                 {/* 主控区 */}
                 <div className="px-5 pt-5 pb-4 sm:px-6">
                     <div className="flex items-start justify-between gap-6">
                         <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
-                                <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900 text-white">
+                                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
                                     <RobotOutlined />
                                 </span>
-                                <h3 className="m-0 text-base font-bold text-slate-800">
+                                <h3 className="m-0 text-[15px] font-semibold text-slate-800">
                                     FinBERT 中文金融情感
                                 </h3>
-                                <Tag
-                                    color={statusTone.tag}
-                                    className="m-0 border-none text-xs"
-                                >
+                                <Tag className={STATUS_TAG_CLASS[statusTone.tag]}>
                                     {statusTone.text}
                                 </Tag>
                             </div>
@@ -448,7 +452,7 @@ export const AdminSystemSettings: React.FC = () => {
                                 unCheckedChildren="关"
                                 disabled={cannotEnable}
                             />
-                            <span className="text-[13px] text-slate-400">
+                            <span className="text-xs text-slate-400">
                                 {notInstalled
                                     ? '需先装权重'
                                     : noFramework
@@ -546,12 +550,12 @@ export const AdminSystemSettings: React.FC = () => {
                 {/* 页脚元信息 */}
                 <div className="border-t border-slate-100 bg-slate-50/60 px-5 py-3 sm:px-6">
                     <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-                        <Text className="text-[13px] text-slate-400 truncate">
+                        <Text className="text-xs text-slate-400 truncate">
                             模型 <span className="font-mono text-slate-500">{modelName}</span>
                             <span className="mx-1.5 text-slate-300">·</span>
                             约 391M · 离线推理
                         </Text>
-                        <Text className="text-[13px] text-slate-400">
+                        <Text className="text-xs text-slate-400">
                             首次开启约 10–20s 加载；历史资讯需重建 enrichment
                         </Text>
                     </div>

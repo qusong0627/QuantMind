@@ -120,6 +120,7 @@ export interface TrainingParams {
   dl_batch_size?: number;
   dl_lr?: number;
   dl_step_len?: number;
+  dl_early_stopping_rounds?: number;
   tcn_kernel_size?: number;
   tft_num_heads?: number;
   /** 截面预处理：按 (交易日, 特征) 中位数填充缺失 + 分位缩尾 + 截面 Z-score */
@@ -612,6 +613,7 @@ export const DEFAULT_PARAMS: TrainingParams = {
   objective: 'regression',
   metric: 'l2',
   // XGBoost
+  xgb_learning_rate: 0.05,
   xgb_max_depth: 4,
   xgb_subsample: 0.7,
   xgb_colsample_bytree: 0.65,
@@ -619,6 +621,7 @@ export const DEFAULT_PARAMS: TrainingParams = {
   xgb_reg_lambda: 2.0,
   xgb_min_child_weight: 100,
   // CatBoost
+  cb_learning_rate: 0.03,
   cb_depth: 6,
   cb_l2_leaf_reg: 3.0,
   cb_random_strength: 1.5,
@@ -638,6 +641,7 @@ export const DEFAULT_PARAMS: TrainingParams = {
   dl_batch_size: 4000,
   dl_lr: 0.0001,
   dl_step_len: 20,
+  dl_early_stopping_rounds: 20,
   tcn_kernel_size: 5,
   tft_num_heads: 4,
   // Stacking 集成
@@ -647,6 +651,12 @@ export const DEFAULT_PARAMS: TrainingParams = {
 
 /** 各 DL 模型的推荐默认参数，切换模型时自动填充 */
 export const MODEL_DL_DEFAULTS: Record<string, Partial<TrainingParams>> = {
+  mlp: {
+    dl_hidden_size: 64,
+    dl_lr: 0.001,
+    dl_n_epochs: 500,
+    dl_early_stopping_rounds: 20,
+  },
   gru: {
     dl_hidden_size: 64,
     dl_num_layers: 2,
@@ -655,6 +665,7 @@ export const MODEL_DL_DEFAULTS: Record<string, Partial<TrainingParams>> = {
     dl_batch_size: 4000,
     dl_n_epochs: 200,
     dl_step_len: 20,
+    dl_early_stopping_rounds: 20,
   },
   lstm: {
     dl_hidden_size: 64,
@@ -664,6 +675,7 @@ export const MODEL_DL_DEFAULTS: Record<string, Partial<TrainingParams>> = {
     dl_batch_size: 4000,
     dl_n_epochs: 200,
     dl_step_len: 20,
+    dl_early_stopping_rounds: 20,
   },
   alstm: {
     dl_hidden_size: 64,
@@ -673,6 +685,7 @@ export const MODEL_DL_DEFAULTS: Record<string, Partial<TrainingParams>> = {
     dl_batch_size: 4000,
     dl_n_epochs: 200,
     dl_step_len: 20,
+    dl_early_stopping_rounds: 20,
   },
   transformer: {
     dl_hidden_size: 64,
@@ -682,6 +695,7 @@ export const MODEL_DL_DEFAULTS: Record<string, Partial<TrainingParams>> = {
     dl_batch_size: 4000,
     dl_n_epochs: 200,
     dl_step_len: 20,
+    dl_early_stopping_rounds: 20,
   },
   tabnet: {
     dl_hidden_size: 64,
@@ -691,6 +705,7 @@ export const MODEL_DL_DEFAULTS: Record<string, Partial<TrainingParams>> = {
     dl_batch_size: 4000,
     dl_n_epochs: 200,
     dl_step_len: 20,
+    dl_early_stopping_rounds: 20,
   },
   tcn: {
     dl_hidden_size: 128,
@@ -700,6 +715,7 @@ export const MODEL_DL_DEFAULTS: Record<string, Partial<TrainingParams>> = {
     dl_batch_size: 4000,
     dl_n_epochs: 200,
     dl_step_len: 20,
+    dl_early_stopping_rounds: 20,
   },
   nativetft: {
     dl_hidden_size: 64,
@@ -709,6 +725,7 @@ export const MODEL_DL_DEFAULTS: Record<string, Partial<TrainingParams>> = {
     dl_batch_size: 4000,
     dl_n_epochs: 200,
     dl_step_len: 20,
+    dl_early_stopping_rounds: 20,
   },
 };
 
@@ -1160,7 +1177,9 @@ export const buildBackendTrainingPayload = (
     test_end: testEnd,
     val_ratio: Number(valRatio.toFixed(4)),
     num_boost_round: request.params.num_boost_round,
-    early_stopping_rounds: request.params.early_stopping_rounds,
+    early_stopping_rounds: modelType === 'catboost'
+      ? (request.params.cb_od_wait ?? request.params.early_stopping_rounds)
+      : request.params.early_stopping_rounds,
     features,
     feature_categories: request.featureCategories,
     target_horizon_days: request.target.horizonDays,
@@ -1204,12 +1223,12 @@ export const buildBackendTrainingPayload = (
     },
     catboost_params: {
       depth: request.params.cb_depth ?? request.params.max_depth ?? 6,
-      learning_rate: request.params.cb_learning_rate ?? request.params.learning_rate,
+      learning_rate: request.params.cb_learning_rate ?? 0.03,
       l2_leaf_reg: request.params.cb_l2_leaf_reg ?? 3.0,
       random_strength: request.params.cb_random_strength ?? 1.5,
       bagging_temperature: request.params.cb_bagging_temperature ?? 0.8,
-      od_wait: request.params.cb_od_wait ?? 100,
-      loss_function: request.params.metric === 'auc' ? 'Logloss' : 'RMSE',
+      od_wait: request.params.cb_od_wait ?? request.params.early_stopping_rounds ?? 100,
+      loss_function: request.params.objective === 'binary' || request.params.metric === 'auc' || request.params.metric === 'binary_logloss' ? 'Logloss' : 'RMSE',
     },
     dl_params: {
       hidden_size: request.params.dl_hidden_size ?? 64,
@@ -1224,9 +1243,8 @@ export const buildBackendTrainingPayload = (
       // alpha 是 Ridge 线性模型的正则槽位；MLP/RF/DL 各有自己的默认值，
       // 常驻透传会把 linear 的 3.0 串味过去（如 MLP 本应 1e-3），故仅 linear 发送。
       ...(modelType === 'linear' ? { alpha: request.params.linear_alpha ?? 3.0 } : {}),
-      // DL 早停：主训练路径读 dl_params.early_stopping_rounds，顶层键树模型用，
-      // 此处透传后 DL 也能响应通用区「早停轮数」（GBDT/线性/RF/MLP 不读此键，无影响）。
-      early_stopping_rounds: request.params.early_stopping_rounds,
+      // DL 早停使用独立的 dl_early_stopping_rounds（默认 20），不再被树模型 50 串味。
+      early_stopping_rounds: request.params.dl_early_stopping_rounds ?? 20,
       // 随机森林：后端从 dl_params 直读，无专属容器键（见 per_model.py 注释）。
       ...(modelType === 'random_forest'
         ? {
@@ -1369,6 +1387,45 @@ export const runRequestToPreview = (
   restoreNumbers(payload, { num_boost_round: 'num_boost_round', early_stopping_rounds: 'early_stopping_rounds' });
   restoreNumbers(lgbParams, Object.fromEntries(['learning_rate', 'num_leaves', 'max_depth', 'min_data_in_leaf', 'lambda_l1', 'lambda_l2', 'feature_fraction', 'bagging_fraction', 'path_smooth', 'bagging_freq'].map((key) => [key, key as keyof TrainingParams])));
   restoreNumbers(lgbParams, { learning_rate: 'lgb_learning_rate', max_depth: 'lgb_max_depth' });
+  const xgbParams = asObject(payload.xgb_params);
+  const catboostParams = asObject(payload.catboost_params);
+  const dlParams = asObject(payload.dl_params);
+  restoreNumbers(xgbParams, {
+    learning_rate: 'xgb_learning_rate',
+    max_depth: 'xgb_max_depth',
+    subsample: 'xgb_subsample',
+    colsample_bytree: 'xgb_colsample_bytree',
+    reg_alpha: 'xgb_reg_alpha',
+    reg_lambda: 'xgb_reg_lambda',
+    min_child_weight: 'xgb_min_child_weight',
+  });
+  restoreNumbers(catboostParams, {
+    learning_rate: 'cb_learning_rate',
+    depth: 'cb_depth',
+    l2_leaf_reg: 'cb_l2_leaf_reg',
+    random_strength: 'cb_random_strength',
+    bagging_temperature: 'cb_bagging_temperature',
+    od_wait: 'cb_od_wait',
+  });
+  restoreNumbers(dlParams, {
+    hidden_size: 'dl_hidden_size',
+    num_layers: 'dl_num_layers',
+    dropout: 'dl_dropout',
+    n_epochs: 'dl_n_epochs',
+    batch_size: 'dl_batch_size',
+    lr: 'dl_lr',
+    dl_step_len: 'dl_step_len',
+    step_len: 'dl_step_len',
+    early_stopping_rounds: 'dl_early_stopping_rounds',
+    kernel_size: 'tcn_kernel_size',
+    num_heads: 'tft_num_heads',
+    ...(modelType === 'linear' ? { alpha: 'linear_alpha' } : {}),
+    ...(modelType === 'random_forest' ? { n_estimators: 'rf_n_estimators', max_depth: 'rf_max_depth' } : {}),
+  });
+  if (modelType === 'random_forest') {
+    const rfMaxFeatures = asString(dlParams.max_features);
+    if (rfMaxFeatures) params.rf_max_features = rfMaxFeatures;
+  }
   const market = (asString(context.market) || 'CN') as TrainingContext['market'];
   const preview: TrainingRequestPayload = {
     displayName: asString(payload.display_name) || asString(payload.job_name) || `T+${horizonDays} 训练任务`,

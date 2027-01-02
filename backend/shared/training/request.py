@@ -95,7 +95,7 @@ def parse_date(date_str: str, field: str) -> datetime:
 def resolve_market(raw_market: Any, benchmark: str) -> str:
     """解析目标市场：显式字段优先，缺失/非法时从 benchmark 推断，回退 CN。"""
     market = str(raw_market or "").strip().upper()
-    if market in ("CN", "US", "HK", "CRYPTO", "FUTURES"):
+    if market in ("CN", "US", "HK", "CRYPTO", "FUTURES", "CUSTOM"):
         return market
     return _BENCHMARK_MARKET.get(str(benchmark or "").upper(), "CN")
 
@@ -113,7 +113,7 @@ class ContextRequest(BaseModel):
 
     initial_capital: Any = None
     initialCapital: Any = None
-    benchmark: Any = "SH000300"
+    benchmark: Any = "000300.SH"
     commission_rate: Any = None
     commissionRate: Any = None
     slippage: Any = None
@@ -134,7 +134,7 @@ class ContextRequest(BaseModel):
                 status_code=422, detail="context.initial_capital must be > 0"
             )
 
-        benchmark = str(self.benchmark or "SH000300").strip() or "SH000300"
+        benchmark = str(self.benchmark or "000300.SH").strip() or "000300.SH"
 
         commission_rate = coerce_float(self.commission_rate)
         if commission_rate is None:

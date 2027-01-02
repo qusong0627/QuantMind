@@ -265,7 +265,17 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
                     <Select
                       value={params.objective}
                       className="w-full"
-                      onChange={(value) => onParamsChange({ ...params, objective: value as TrainingParams['objective'] })}
+                      onChange={(value) => {
+                        const objective = value as TrainingParams['objective'];
+                        const isBinaryMetric = params.metric === 'auc' || params.metric === 'binary_logloss';
+                        const nextMetric: TrainingParams['metric'] =
+                          objective === 'binary' && !isBinaryMetric
+                            ? 'auc'
+                            : objective === 'regression' && isBinaryMetric
+                              ? 'l2'
+                              : params.metric;
+                        onParamsChange({ ...params, objective, metric: nextMetric });
+                      }}
                       options={[
                         { label: '回归 (regression)', value: 'regression' },
                         { label: '二分类 (binary)', value: 'binary' },
@@ -385,12 +395,12 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
                       <div className="space-y-1">
                         <div className="text-xs text-slate-500">学习率 (xgb_learning_rate)</div>
                         <InputNumber
-                          value={params.xgb_learning_rate ?? params.learning_rate}
+                          value={params.xgb_learning_rate ?? 0.05}
                           min={0.0001}
                           max={1}
                           step={0.001}
                           className="w-full"
-                          onChange={(v) => onParamsChange({ ...params, xgb_learning_rate: Number(v ?? params.learning_rate) })}
+                          onChange={(v) => onParamsChange({ ...params, xgb_learning_rate: Number(v ?? 0.05) })}
                         />
                       </div>
                     </Col>
@@ -420,9 +430,8 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
                       ['cb_l2_leaf_reg', 'L2 正则', { min: 0, max: 100, step: 0.5 }],
                       ['cb_random_strength', '随机扰动', { min: 0, max: 10, step: 0.5 }],
                       ['cb_bagging_temperature', 'Bagging 温度', { min: 0, max: 10, step: 0.5 }],
-                      ['cb_od_wait', '早停等待轮数', { min: 1, max: 1000, step: 10 }],
+                      ['cb_od_wait', '早停等待轮数 (od_wait)', { min: 1, max: 1000, step: 10 }],
                       ['num_boost_round', '最大迭代轮数', { min: 1, max: 10000, step: 10 }],
-                      ['early_stopping_rounds', '早停轮数', { min: 1, max: 1000, step: 5 }],
                     ].map(([key, label, lim]) => (
                       <Col span={12} key={key as string}>
                         <div className="space-y-1">
@@ -442,12 +451,12 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
                       <div className="space-y-1">
                         <div className="text-xs text-slate-500">学习率 (cb_learning_rate)</div>
                         <InputNumber
-                          value={params.cb_learning_rate ?? params.learning_rate}
+                          value={params.cb_learning_rate ?? 0.03}
                           min={0.001}
                           max={1}
                           step={0.01}
                           className="w-full"
-                          onChange={(v) => onParamsChange({ ...params, cb_learning_rate: Number(v ?? params.learning_rate) })}
+                          onChange={(v) => onParamsChange({ ...params, cb_learning_rate: Number(v ?? 0.03) })}
                         />
                       </div>
                     </Col>
@@ -477,12 +486,12 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
                       <div className="space-y-1">
                         <div className="text-xs text-slate-500">正则化系数 (alpha)</div>
                         <InputNumber
-                          value={params.linear_alpha ?? 1.0}
+                          value={params.linear_alpha ?? 3.0}
                           min={0.0001}
                           max={1000}
                           step={0.1}
                           className="w-full"
-                          onChange={(v) => onParamsChange({ ...params, linear_alpha: Number(v ?? 1.0) })}
+                          onChange={(v) => onParamsChange({ ...params, linear_alpha: Number(v ?? 3.0) })}
                         />
                       </div>
                     </Col>
@@ -556,20 +565,36 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
                     <span className="ml-2 text-slate-400">— 切换模型时自动填充推荐默认值</span>
                   </div>
                   <Row gutter={[12, 12]}>
-                    {[
-                      ['dl_hidden_size', '隐藏维度', { min: 16, max: 512, step: 16 }],
-                      ['dl_num_layers', '网络层数', { min: 1, max: 8, step: 1 }],
-                      ['dl_dropout', 'Dropout', { min: 0, max: 0.9, step: 0.05 }],
-                      ['dl_n_epochs', '训练轮数', { min: 10, max: 1000, step: 10 }],
-                      ['dl_batch_size', 'Batch Size', { min: 64, max: 10000, step: 64 }],
-                      ['dl_lr', '学习率', { min: 0.00001, max: 0.1, step: 0.0001 }],
-                      ['dl_step_len', '序列长度', { min: 5, max: 120, step: 5 }],
-                    ].map(([key, label, lim]) => (
+                    {(
+                      [
+                        ['dl_hidden_size', '隐藏维度', { min: 16, max: 512, step: 16 }],
+                        ['dl_num_layers', params.model_type === 'tabnet' ? '决策步数 (n_steps)' : '网络层数', { min: 1, max: 8, step: 1 }],
+                        ['dl_dropout', 'Dropout', { min: 0, max: 0.9, step: 0.05 }],
+                        ['dl_n_epochs', '训练轮数', { min: 10, max: 1000, step: 10 }],
+                        ['dl_batch_size', 'Batch Size', { min: 64, max: 10000, step: 64 }],
+                        ['dl_lr', '学习率', { min: 0.00001, max: 0.1, step: 0.0001 }],
+                        ['dl_step_len', '序列长度', { min: 5, max: 120, step: 5 }],
+                        ['dl_early_stopping_rounds', '早停轮数 (DL)', { min: 1, max: 200, step: 5 }],
+                      ] as const
+                    )
+                      .filter(([key]) => {
+                        if (params.model_type === 'mlp') {
+                          return !['dl_dropout', 'dl_num_layers', 'dl_batch_size', 'dl_step_len', 'dl_early_stopping_rounds'].includes(key);
+                        }
+                        if (params.model_type === 'tabnet') {
+                          return !['dl_dropout', 'dl_step_len'].includes(key);
+                        }
+                        if (params.model_type === 'nativetft') {
+                          return key !== 'dl_num_layers';
+                        }
+                        return true;
+                      })
+                      .map(([key, label, lim]) => (
                       <Col span={12} key={key as string}>
                         <div className="space-y-1">
                           <div className="text-xs text-slate-500">{label as string}</div>
                           <InputNumber
-                            value={params[key as keyof TrainingParams] as number}
+                            value={(params[key as keyof TrainingParams] as number | undefined) ?? (key === 'dl_early_stopping_rounds' ? 20 : undefined)}
                             min={(lim as any)?.min}
                             max={(lim as any)?.max}
                             step={(lim as any)?.step}
