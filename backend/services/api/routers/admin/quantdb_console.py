@@ -67,6 +67,8 @@ from backend.shared.quantdb_datasets import DATASETS, DatasetSpec, GROUPS  # noq
 
 _BY_NAME = {ds.dataset: ds for ds in DATASETS}
 _GROUP_BY_CAT: dict[str, dict[str, str]] = {g["category_id"]: g for g in GROUPS}
+# 已完全下线的数据集：即使远端目录仍返回旧条目，管理台目录与差异检查也不再展示
+_DEPRECATED_DATASETS: frozenset[str] = frozenset({"convertible_bond"})
 _REMOTE_CATALOG_TTL_SECONDS = 60.0
 _remote_catalog_lock = threading.Lock()
 _remote_catalog_cache: dict[str, Any] = {
@@ -127,7 +129,7 @@ def _resolve_catalog_entries(force_refresh: bool = False) -> tuple[str, list[dic
     if remote_rows:
         for row in remote_rows:
             ds_name = str(row.get("dataset") or "").strip()
-            if not ds_name:
+            if not ds_name or ds_name in _DEPRECATED_DATASETS:
                 continue
             seen.add(ds_name)
             local = _BY_NAME.get(ds_name)

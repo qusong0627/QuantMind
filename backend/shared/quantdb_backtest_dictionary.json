@@ -803,43 +803,6 @@
         "Zgb"
       ]
     },
-    "convertible_bond": {
-      "title": "可转债",
-      "rel_dir": "4_bond_etf/convertible_bond",
-      "layout": "single",
-      "symbol_col": null,
-      "date_col": null,
-      "pit_mode": "static_snapshot",
-      "adjust": "na",
-      "description": "可转债条款与行情快照",
-      "fields": [
-        "BondCode",
-        "bondCode_1",
-        "bondConvPrice",
-        "bondCouponRate",
-        "bondMaturityDate",
-        "bondName",
-        "bondPremium",
-        "bondPrice",
-        "bondRating",
-        "bondRestScope",
-        "bondValue",
-        "convStartDate",
-        "conversionPremium",
-        "conversionValue",
-        "expireRedeemPrice",
-        "expireYield",
-        "forceRedeemDate",
-        "forceRedeemPrice",
-        "forceRedeemRedeemPrice",
-        "putBackPrice",
-        "putDate",
-        "putPrice",
-        "stockCode",
-        "stockPrice",
-        "stockRating"
-      ]
-    },
     "etf_kline": {
       "title": "ETF行情",
       "rel_dir": "4_bond_etf/etf_kline",
