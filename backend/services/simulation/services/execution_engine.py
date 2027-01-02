@@ -17,6 +17,7 @@ from backend.services.simulation.models.order import (
     SimOrder,
 )
 from backend.services.simulation.models.trade import SimTrade
+from backend.services.simulation.services.market_rules import market_fill_price
 from backend.services.simulation.services.simulation_manager import (
     SimulationAccountManager,
 )
@@ -30,6 +31,16 @@ from backend.shared.trade_account_cache import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def cn_commission_and_transfer_fee(gross: float) -> tuple[float, float]:
+    return (
+        max(
+            round(gross * settings.SIMULATION_COMMISSION_RATE, 2),
+            float(settings.SIMULATION_COMMISSION_MIN),
+        ),
+        round(gross * 0.00001, 2),
+    )
 
 
 class ExecutionResult:
@@ -458,8 +469,6 @@ class SimulationExecutionEngine:
                 ),
             )
 
-        slippage = settings.SIMULATION_SLIPPAGE_BPS / 10000
-
         # 市场规则：由标的代码推断（信号/订单来自同一市场），佣金、
         # 印花税、T+1 语义均按市场区分。
         from backend.services.simulation.services.market_rules import (
@@ -517,13 +526,10 @@ class SimulationExecutionEngine:
                 )
 
         if order.order_type == OrderType.MARKET:
-            direction = 1 if side == "buy" else -1
-            exec_price = round(base_price * (1 + direction * slippage), 2)
-            # 市价滑点不得冲破涨跌停：钳制到日内限价内
-            if snapshot.limit_up_price and exec_price > snapshot.limit_up_price:
-                exec_price = round(float(snapshot.limit_up_price), 2)
-            if snapshot.limit_down_price and exec_price < snapshot.limit_down_price:
-                exec_price = round(float(snapshot.limit_down_price), 2)
+            exec_price = market_fill_price(
+                base_price, side, settings.SIMULATION_SLIPPAGE_BPS,
+                snapshot.limit_up_price, snapshot.limit_down_price,
+            )
             price_source = fetched_source
         elif order.order_type == OrderType.LIMIT:
             if order.price is None or order.price <= 0:
@@ -555,18 +561,13 @@ class SimulationExecutionEngine:
         gross = fill_quantity * exec_price
         if rules.market.value == "CN":
             # A 股保持既有全局费率口径（可由 env 覆盖），并设最低佣金（默认 5 元）
-            commission = round(
-                fill_quantity * exec_price * settings.SIMULATION_COMMISSION_RATE, 2
-            )
-            commission = max(commission, float(settings.SIMULATION_COMMISSION_MIN))
+            commission, transfer_fee = cn_commission_and_transfer_fee(gross)
             # 证券交易印花税：A 股卖出单边收取（买入不收取）
             stamp_duty = (
                 round(gross * float(settings.SIMULATION_STAMP_DUTY_RATE), 2)
                 if order.side.value == "sell"
                 else 0.0
             )
-            # 过户费：双向 0.001%（1e-5），与回放 ashare_matcher / 台账口径对齐
-            transfer_fee = round(gross * 0.00001, 2)
         else:
             commission = rules.compute_commission(fill_quantity, exec_price, side)
             stamp_duty = 0.0

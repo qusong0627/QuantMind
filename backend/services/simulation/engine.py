@@ -8,12 +8,15 @@ import json
 import logging
 import math
 import os
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.services.live_trading.services.risk_lock import load_risk_locks
 from backend.services.trade_shared.redis_client import RedisClient
 from backend.services.live_trading.services.real_mirror_service import (
     mirror_virtual_fill,
@@ -28,6 +31,12 @@ from backend.services.simulation.services.fund_snapshot_service import (
 from backend.services.simulation.services.local_market_data import (
     LocalMarketData,
     get_local_market_data,
+)
+from backend.services.simulation.services.position_refill import (
+    held_symbols,
+    pending_buy_reservations,
+    size_refill_order,
+    supports_position_refill,
 )
 from backend.services.simulation.services.rebalance_calculator import (
     Order,
@@ -93,6 +102,7 @@ class ExecutionReport:
     # 选股宇宙过滤审计（与实盘 manual_execution 的 raw/fundamental 计数对齐）
     st_filtered_count: int = 0
     fundamental_filtered_count: int = 0
+    position_summary: dict[str, Any] | None = None
 
 
 async def count_sim_orders_today(db: AsyncSession, tenant: str, uid_int: int) -> int:
@@ -250,6 +260,8 @@ class SimulationEngine:
         max_orders: int | None = None,
         price_mode: str = "close",
         quote_trade_date: date | None = None,
+        refill_only: bool = False,
+        refill_blocked_symbols: set[str] | None = None,
     ) -> ExecutionReport:
         """
         执行一次模拟盘调仓周期。
@@ -263,10 +275,8 @@ class SimulationEngine:
             params_override: 前端传递的策略参数覆盖
             allow_stale_quotes: 允许用本地日线兜底（bootstrap 盘后建仓）；
                 None 时若 run_id 以 bootstrap_ 开头则自动开启
-            max_orders: 单轮订单数上限（对应 live_trade_config.max_orders_per_cycle）。
-                卖单（减仓/风控）优先且不占额度，买入超出部分被丢弃。
-                建仓轮（当前无持仓）与补仓轮（持仓少于 topk）上限不低于策略
-                topk，避免账户因止损清仓后永久少配。
+            max_orders: A 股等权补位使用的单轮委托上限，优先执行卖单。
+            refill_only: 独立补位轮只买入空位，跳过常规轮换。
 
         Returns:
             执行报告
@@ -274,6 +284,7 @@ class SimulationEngine:
         tenant = (tenant_id or "").strip() or "default"
         uid = str(user_id or "").strip()
         now = datetime.now()
+        trade_day = datetime.now(ZoneInfo("Asia/Shanghai")).date()
         exec_run_id = run_id or f"sim_{now.strftime('%Y%m%d%H%M%S')}"
         resolved_price_mode = str(price_mode or "close").strip().lower()
         if resolved_price_mode not in {"close", "open"}:
@@ -408,6 +419,13 @@ class SimulationEngine:
                     return report
 
                 account = self._build_account(account_data)
+                supports_refill = supports_position_refill(strategy_config, market.value)
+                if refill_only and (not supports_refill or len(held_symbols(account)) >= strategy_config.topk):
+                    report.position_summary = self._position_summary(
+                        account, strategy_config, supports_refill,
+                        set() if supports_refill else {"strategy_exposure_policy"},
+                    )
+                    return report
 
                 # 4. 批量获取行情（信号 + 现有持仓，一次分区直读）
                 position_symbols = [
@@ -504,17 +522,34 @@ class SimulationEngine:
                         ),
                     )
 
-                orders = self.rebalance_calculator.calculate(
+                reconcile = supports_refill and not market_crash and not stale_ok
+                refill_reasons: set[str] = set()
+                locks = load_risk_locks(self.redis, tenant, uid, trade_day) if reconcile else None
+                blocked = set(refill_blocked_symbols or ())
+                if locks:
+                    blocked.update(StockCodeUtil.normalize(symbol) for symbol in locks.symbols)
+                if market_crash:
+                    refill_reasons.add("defensive_exposure")
+                if locks and locks.account_frozen:
+                    refill_reasons.add("account_risk_lock")
+                orders = [] if refill_only else self.rebalance_calculator.calculate(
                     signals=signals,
                     strategy=strategy_config,
                     quotes=quotes,
                     account=account,
                     market_crash=market_crash,
+                    blocked_buys=blocked,
                 )
                 orders = self._apply_risk_buy_locks(
-                    orders, tenant=tenant, user_id=uid, trade_date=datetime.now().date()
+                    orders, tenant=tenant, user_id=uid, trade_date=trade_day
                 )
-                report.order_count = len(orders)
+                if reconcile:
+                    # 新标的统一在卖单回报后按实际缺口、待成交单和可用资金定量。
+                    held = held_symbols(account)
+                    orders = [
+                        order for order in orders
+                        if order.side == "SELL" or StockCodeUtil.normalize(order.symbol) in held
+                    ]
 
                 # 闸门风控（管理后台 risk_rules）：规则只加载一次，逐单评估。
                 # SELL 同样受单笔上下限约束（与 RiskService 口径一致）。
@@ -538,18 +573,49 @@ class SimulationEngine:
                             sim_day_count,
                         )
 
-                if not orders:
+                if not orders and not reconcile:
                     logger.info(
                         "SimulationEngine: 无需调仓, tenant=%s user=%s",
                         tenant,
                         uid,
                     )
+                    if supports_refill:
+                        report.position_summary = self._position_summary(
+                            account, strategy_config, False, refill_reasons,
+                        )
                     return report
 
                 # 6. 模拟撮合（ashare_matcher + 当日不复权日 K）
                 exec_engine = SimulationExecutionEngine(db, self.account_manager)
                 failed_orders: list[str] = []
-                for order in orders:
+                daily_limits = [
+                    rule for rule in gate_rules if rule.rule_type == "max_daily_trades"
+                ]
+
+                async def cycle_orders() -> AsyncIterator[tuple[Order, bool]]:
+                    for planned in orders:
+                        if (
+                            reconcile and planned.side == "BUY" and max_orders
+                            and report.order_count >= max_orders
+                        ):
+                            refill_reasons.add("order_limit")
+                            break
+                        yield planned, False
+                    if reconcile and "account_risk_lock" not in refill_reasons:
+                        async for buy in self._refill_orders(
+                            db, report, strategy_config, signals, quotes,
+                            trade_day=trade_day, blocked=blocked,
+                            max_orders=max_orders, reasons=refill_reasons,
+                        ):
+                            if daily_limits and self._eval_sim_gate(
+                                0.0, account.total_asset, sim_day_count, daily_limits,
+                            ):
+                                refill_reasons.add("daily_trade_limit")
+                                break
+                            yield buy, True
+
+                async for order, refill_buy in cycle_orders():
+                    report.order_count += 1
                     # 单笔失败不能拖垮整个调仓批次。
                     # 注意：不要用 begin_nested/SAVEPOINT —— ExecutionEngine 的
                     # apply_filled/mark_rejected 内部各自 await self.db.commit()，
@@ -572,6 +638,7 @@ class SimulationEngine:
                             gate_rules=gate_rules,
                             portfolio_value=float(getattr(account, "total_asset", 0) or 0),
                             daily_trade_count=sim_day_count,
+                            allow_real_mirror=not refill_buy,
                         )
                         # 被闸门拦截的不计入当日笔数（与实盘排除 REJECTED 口径对齐），
                         # 其余（成交/撮合失败）均计入，避免同轮内笔数限制被绕过。
@@ -636,6 +703,12 @@ class SimulationEngine:
                     market=market.value,
                 )
                 report.account_snapshot = updated_account or {}
+                if supports_refill and updated_account:
+                    report.position_summary = self._position_summary(
+                        self._build_account(updated_account), strategy_config,
+                        not market_crash and "account_risk_lock" not in refill_reasons,
+                        refill_reasons, report,
+                    )
 
             logger.info(
                 "SimulationEngine: 执行完成, tenant=%s user=%s orders=%d filled=%d rejected=%d",
@@ -1065,6 +1138,101 @@ class SimulationEngine:
             positions=data.get("positions", {}) or {},
         )
 
+    async def _refill_orders(
+        self,
+        db: AsyncSession,
+        report: ExecutionReport,
+        strategy: StrategyConfig,
+        signals: list[SignalScore],
+        quotes: dict[str, Quote],
+        *,
+        trade_day: date,
+        blocked: set[str],
+        max_orders: int | None,
+        reasons: set[str],
+    ) -> AsyncIterator[Order]:
+        uid = canonical_sim_uid(report.user_id)
+        tenant = report.tenant_id
+        # 不重新买入同一轮刚发出卖单的标的，失败的买单也只尝试一次。
+        visited = {StockCodeUtil.normalize(order["symbol"]) for order in report.orders}
+        candidates = sorted(signals, key=lambda signal: (-signal.score, signal.symbol))
+        refresh = True
+        for signal in candidates:
+            if refresh:
+                data = await self.account_manager.get_account(uid, tenant_id=tenant, market="CN")
+                if not data:
+                    reasons.add("account_unavailable")
+                    return
+                account = self._build_account(data)
+                held = held_symbols(account)
+                pending, reserved = await pending_buy_reservations(
+                    db, tenant_id=tenant, user_id=uid, quotes=quotes,
+                )
+                vacant = strategy.topk - len(held | pending)
+                if vacant <= 0:
+                    if len(held) < strategy.topk:
+                        reasons.add("pending_buys")
+                    return
+                if max_orders is not None and max_orders > 0 and report.order_count >= max_orders:
+                    reasons.add("order_limit")
+                    return
+                locks = load_risk_locks(self.redis, tenant, uid, trade_day)
+                if locks.account_frozen:
+                    reasons.add("account_risk_lock")
+                    return
+                cash = max(0.0, account.cash - reserved)
+                target_value = min(
+                    min(1 / strategy.topk, strategy.max_position_pct) * account.total_asset,
+                    cash / vacant,
+                )
+                refresh = False
+
+            code = StockCodeUtil.normalize(signal.symbol)
+            if code in held or code in pending or code in visited:
+                continue
+            if code in blocked or locks.is_symbol_locked(code):
+                reasons.add("symbol_risk_lock")
+                continue
+            if (getattr(signal, "side", None) or "").lower() == "sell" or (
+                strategy.enable_min_score and signal.score < strategy.min_score
+            ):
+                continue
+            if not self.rebalance_calculator._is_tradable(signal, quotes):
+                reasons.add("quote_untradable")
+                continue
+            buy, reason = size_refill_order(code, quotes[signal.symbol], target_value, cash)
+            if buy is None:
+                reasons.add(reason or "insufficient_cash")
+                continue
+            visited.add(code)
+            yield buy
+            refresh = True
+
+        reasons.add("candidates_exhausted")
+
+    @staticmethod
+    def _position_summary(
+        account: SimulationAccount,
+        strategy: StrategyConfig,
+        eligible: bool,
+        reasons: set[str] | None = None,
+        report: ExecutionReport | None = None,
+    ) -> dict[str, Any]:
+        held_count = len(held_symbols(account))
+        gap = max(0, strategy.topk - held_count)
+        rejections = [] if report is None else [
+            {"symbol": order["symbol"], "reason": order["message"]}
+            for order in report.orders if order["side"] == "BUY" and not order["success"]
+        ]
+        return {
+            "target_count": strategy.topk,
+            "held_count": held_count,
+            "gap": gap,
+            "eligible": eligible,
+            "reasons": sorted(reasons or ()) if gap else [],
+            "rejections": rejections if gap else [],
+        }
+
     def _sim_gate_enabled(self) -> bool:
         """模拟盘闸门风控开关（默认开，SIM_GATE_RISK_ENABLED=0 可逃生）。"""
         import os as _os
@@ -1378,6 +1546,7 @@ class SimulationEngine:
         gate_rules: list | None = None,
         portfolio_value: float = 0.0,
         daily_trade_count: int = 0,
+        allow_real_mirror: bool = True,
     ) -> ExecutionResult:
         """执行单个订单（虚拟撮合；成功后按开关镜像一笔真单到 QMT）
 
@@ -1476,21 +1645,22 @@ class SimulationEngine:
             # 双轨镜像：虚拟成交已生效，按开关/白名单/限额向大 QMT 补一笔真单。
             # 用独立会话（db=None），避免真单写入提前提交本周期未完成的虚拟账本；
             # mirror_virtual_fill 自身吞掉全部异常，不影响上面的虚拟成交。
-            await mirror_virtual_fill(
-                db=None,
-                redis=self.redis,
-                tenant_id=tenant_id,
-                user_id=user_id,
-                symbol=order.symbol,
-                side=order.side,
-                quantity=result.quantity,
-                price=float(result.price or order.price or 0),
-                sim_order_id=str(sim_order.order_id or ""),
-                run_id=run_id,
-                strategy_id=strategy_id,
-                market=str(getattr(market, "value", market) or ""),
-                source="simulation_engine",
-            )
+            if allow_real_mirror:
+                await mirror_virtual_fill(
+                    db=None,
+                    redis=self.redis,
+                    tenant_id=tenant_id,
+                    user_id=user_id,
+                    symbol=order.symbol,
+                    side=order.side,
+                    quantity=result.quantity,
+                    price=float(result.price or order.price or 0),
+                    sim_order_id=str(sim_order.order_id or ""),
+                    run_id=run_id,
+                    strategy_id=strategy_id,
+                    market=str(getattr(market, "value", market) or ""),
+                    source="simulation_engine",
+                )
         else:
             await exec_engine.mark_rejected(sim_order, result.message)
 

@@ -141,7 +141,7 @@ def report_to_hosted_result(report: Any) -> dict[str, Any]:
             getattr(report, "run_id", None),
         )
 
-    return {
+    result = {
         "task_id": getattr(report, "run_id", None),
         "status": status,
         "error": error,
@@ -150,6 +150,9 @@ def report_to_hosted_result(report: Any) -> dict[str, Any]:
         "filled_count": filled,
         "rejected_count": rejected,
     }
+    if getattr(report, "position_summary", None) is not None:
+        result["position_summary"] = report.position_summary
+    return result
 
 
 async def _resolve_hosted_signal_run_id(
@@ -273,6 +276,31 @@ async def _sync_hosted_sim_task(
             f" 订单={result.get('order_count')} 成交={result.get('filled_count')}"
             f" 失败={result.get('rejected_count')}"
         )
+        if summary := result.get("position_summary"):
+            tail += (
+                f" 目标持仓={summary['target_count']} 只"
+                f" 实际持仓={summary['held_count']} 只 缺口={summary['gap']} 只"
+            )
+            reason_labels = {
+                "account_risk_lock": "账户禁买",
+                "symbol_risk_lock": "个股禁买或止损后冷却",
+                "defensive_exposure": "策略进入防御仓位",
+                "strategy_exposure_policy": "当前策略仓位规则不适用独立补位",
+                "pending_buys": "有待成交买单",
+                "order_limit": "已达单轮委托上限",
+                "daily_trade_limit": "已达当日交易笔数上限",
+                "insufficient_cash": "可用资金不足",
+                "lot_size": "可用单票额度不足一手",
+                "quote_untradable": "行情缺失或标的不可交易",
+                "candidates_exhausted": "已用完合格候选",
+                "account_unavailable": "账户状态不可用",
+            }
+            if summary["reasons"]:
+                tail += " 原因=" + "、".join(reason_labels.get(r, r) for r in summary["reasons"])
+            if summary["rejections"]:
+                tail += " 拒单=" + "、".join(
+                    f"{row['symbol']} {row['reason']}" for row in summary["rejections"]
+                )
         if error:
             tail += f" error={error}"
         manual_execution_log_stream.append_log(
@@ -303,6 +331,7 @@ async def run_simulation_cycle_for_active(
     trigger_context: dict[str, Any] | None = None,
     price_mode: str = "close",
     catchup_trade_date: date | None = None,
+    refill_blocked_symbols: set[str] | None = None,
 ) -> dict[str, Any]:
     """托管模拟盘唯一执行入口：RebalanceCalculator + ashare_matcher。"""
     from backend.services.simulation.engine import simulation_engine
@@ -343,7 +372,7 @@ async def run_simulation_cycle_for_active(
             gate_error,
             strict,
         )
-        if strict:
+        if strict or refill_blocked_symbols is not None:
             return {
                 "task_id": run_id,
                 "status": "skipped",
@@ -365,6 +394,8 @@ async def run_simulation_cycle_for_active(
     await _sync_hosted_sim_task(**task_common)
     try:
         extra_kwargs: dict[str, Any] = {}
+        if refill_blocked_symbols is not None:
+            extra_kwargs.update(refill_only=True, refill_blocked_symbols=refill_blocked_symbols)
         if str(price_mode or "close").lower() == "open":
             extra_kwargs["allow_stale_quotes"] = True
             extra_kwargs["price_mode"] = "open"
@@ -378,6 +409,7 @@ async def run_simulation_cycle_for_active(
             params_override=params_override or None,
             pool_id=cfg.get("pool_id"),
             signal_run_id=signal_run_id,
+            max_orders=cfg["max_orders_per_cycle"],
             **extra_kwargs,
         )
     except Exception as exc:  # noqa: BLE001
@@ -846,16 +878,30 @@ class SimulationHostedScheduler:
             started_day=started_day,
         )
         is_catchup = False
+        refill_blocked_symbols: set[str] | None = None
         if not decision.should_trigger:
             catchup = _should_catchup(
                 now=now,
                 live_trade_config=live_trade_config,
                 started_at=started_at,
             )
-            if catchup is None:
+            if catchup is not None:
+                decision = catchup
+                is_catchup = True
+            elif started_at is not None and decision.reason in {"interval_skip", "weekday_skip"}:
+                local_now = now.astimezone(_SH_TZ)
+                phase = _resolve_phase(local_now, live_trade_config)
+                if not hosted_cycle_ready(phase) or started_at.date() >= local_now.date():
+                    return False
+                refill_blocked_symbols = await SimulationRebalanceJobService.refill_context(
+                    tenant_id=tenant_id, user_id=user_id, strategy_id=strategy_id,
+                    started_at=started_at.replace(tzinfo=None), trade_day=local_now.date(),
+                )
+                if refill_blocked_symbols is None:
+                    return False
+                decision = SimulationScheduleDecision(True, phase, decision.trade_date, "refill")
+            else:
                 return False
-            decision = catchup
-            is_catchup = True
         if not hosted_cycle_ready(decision.phase):
             logger.info(
                 "simulation hosted skip SELL-only window tenant=%s user=%s strategy=%s "
@@ -889,7 +935,7 @@ class SimulationHostedScheduler:
             return False
 
         try:
-            await SimulationRebalanceJobService.ensure_job(
+            job_ready = await SimulationRebalanceJobService.ensure_job(
                 job_id=task_id,
                 tenant_id=tenant_id,
                 user_id=user_id,
@@ -901,7 +947,10 @@ class SimulationHostedScheduler:
                     30, _to_int(live_trade_config.get("trigger_window_seconds"), 90)
                 ),
                 idempotency_key=lock_key,
+                job_type="refill" if refill_blocked_symbols is not None else "rebalance",
             )
+            if not job_ready:
+                return False
             await SimulationRebalanceJobService.mark_ready(task_id)
             await SimulationRebalanceJobService.mark_started(task_id)
             result = await run_simulation_cycle_for_active(
@@ -915,13 +964,17 @@ class SimulationHostedScheduler:
                     "run_id": task_id,
                     "phase": decision.phase,
                     "trade_date": decision.trade_date,
-                    "trigger": "hosted_catchup_open" if is_catchup else "hosted_scheduler",
+                    "trigger": (
+                        "hosted_refill" if refill_blocked_symbols is not None
+                        else "hosted_catchup_open" if is_catchup else "hosted_scheduler"
+                    ),
                     "price_mode": "open" if is_catchup else "live",
                 },
                 price_mode="open" if is_catchup else "close",
                 catchup_trade_date=(
                     date.fromisoformat(decision.trade_date) if is_catchup else None
                 ),
+                refill_blocked_symbols=refill_blocked_symbols,
             )
             if result.get("status") == "skipped":
                 # 没有可用信号批次：本轮不建仓，作业标记为 skipped 而非失败。
@@ -950,6 +1003,12 @@ class SimulationHostedScheduler:
                 )
                 return False
             if result.get("status") != "succeeded":
+                if result.get("position_summary") is not None:
+                    await SimulationRebalanceJobService.mark_finished(
+                        task_id, status="failed", last_error=result.get("error"),
+                        position_summary=result["position_summary"],
+                    )
+                    return False
                 raise RuntimeError(str(result.get("error") or "simulation cycle failed"))
             logger.info(
                 "simulation hosted cycle finished: tenant=%s user=%s strategy=%s phase=%s task=%s status=%s filled=%s",
@@ -964,6 +1023,7 @@ class SimulationHostedScheduler:
             await SimulationRebalanceJobService.mark_finished(
                 task_id,
                 status="succeeded",
+                position_summary=result.get("position_summary"),
             )
             return True
         except Exception as exc:

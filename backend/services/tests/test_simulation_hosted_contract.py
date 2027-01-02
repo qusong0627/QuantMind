@@ -119,6 +119,37 @@ def _scheduler(payload):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("due", [None, {"600000.SH"}, set()])
+async def test_non_rebalance_day_runs_only_a_due_refill_at_the_buy_window(due):
+    scheduler = _scheduler({"started_at": "2026-06-01T09:00:00+08:00"})
+    jobs = MagicMock()
+    jobs.refill_context = AsyncMock(return_value=due)
+    for name in ("ensure_job", "mark_ready", "mark_started", "mark_finished"):
+        setattr(jobs, name, AsyncMock())
+    summary = {"target_count": 10, "held_count": 8, "gap": 2, "eligible": True}
+    cycle = AsyncMock(return_value={"status": "succeeded", "position_summary": summary})
+    timezone = ZoneInfo("Asia/Shanghai")
+    key = "trade:active_strategy:default:10000001"
+    with (
+        patch.object(hosted, "SimulationRebalanceJobService", jobs),
+        patch.object(hosted, "is_exchange_trading_day", return_value=True),
+        patch.object(hosted, "_is_interval_rebalance_day", return_value=False),
+        patch.object(hosted, "run_simulation_cycle_for_active", cycle),
+        patch.object(hosted, "refresh_active_permission", AsyncMock(return_value=None)),
+    ):
+        assert not await scheduler._process_key(key, now=datetime(2026, 6, 2, 14, 45, tzinfo=timezone))
+        jobs.refill_context.assert_not_awaited()
+        triggered = await scheduler._process_key(key, now=datetime(2026, 6, 2, 14, 50, tzinfo=timezone))
+    assert triggered is (due is not None)
+    if due is None:
+        cycle.assert_not_awaited()
+    else:
+        assert cycle.await_args.kwargs["refill_blocked_symbols"] == due
+        assert jobs.ensure_job.await_args.kwargs["job_type"] == "refill"
+        assert jobs.mark_finished.await_args.kwargs["position_summary"] == summary
+
+
+@pytest.mark.asyncio
 async def test_repeat_poll_preserves_successful_job_and_does_not_execute_again():
     scheduler = _scheduler({})
     scheduler.redis.client.set.side_effect = [True, False]

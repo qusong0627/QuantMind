@@ -2129,6 +2129,7 @@ CREATE TABLE IF NOT EXISTS simulation_rebalance_jobs (
     status              VARCHAR(32) NOT NULL DEFAULT 'pending',
     attempt_count       INTEGER NOT NULL DEFAULT 0,
     last_error          VARCHAR(500),
+    position_summary    JSONB,
     idempotency_key     VARCHAR(128),
     started_at          TIMESTAMP,
     finished_at         TIMESTAMP,
@@ -2137,6 +2138,7 @@ CREATE TABLE IF NOT EXISTS simulation_rebalance_jobs (
 );
 CREATE INDEX IF NOT EXISTS idx_sim_rebalance_jobs_owner_status
     ON simulation_rebalance_jobs (tenant_id, user_id, status);
+ALTER TABLE simulation_rebalance_jobs ADD COLUMN IF NOT EXISTS position_summary JSONB;
 CREATE INDEX IF NOT EXISTS idx_sim_rebalance_jobs_job_id
     ON simulation_rebalance_jobs (job_id);
 CREATE INDEX IF NOT EXISTS idx_sim_rebalance_jobs_idempotency_key

@@ -190,6 +190,7 @@ class RebalanceCalculator:
         account: SimulationAccount,
         day_index: int = 0,
         market_crash: bool = False,
+        blocked_buys: set[str] | None = None,
     ) -> list[Order]:
         """
         计算调仓指令。
@@ -295,6 +296,12 @@ class RebalanceCalculator:
             if len(topk_signals) >= strategy.topk:
                 break
             held = account.positions.get(sig.symbol) or {}
+            if (
+                blocked_buys
+                and StockCodeUtil.normalize(sig.symbol) in blocked_buys
+                and float(held.get("volume") or 0) <= 0
+            ):
+                continue
             if (
                 strategy.n_drop == 0
                 and strategy.weight_mode == WeightMode.EQUAL
@@ -470,8 +477,8 @@ class RebalanceCalculator:
         被独立风控（止损）清掉的持仓缺口。卖不掉的剔除股（跌停/无行情/T+1 锁定）
         仍留在账户里，计入「实际留存」并抵扣缺口。
 
-        买卖对账：可买名额 = 能卖出的剔除股数 + 可用现金可承接的只数，且不超过
-        topk 缺口。只有「T+1 可卖量 > 0 且行情价有效」的剔除股才计入可释放资金，
+        买卖对账按逐笔整手金额扣减预算，新增标的不超过 topk 缺口。
+        只有「T+1 可卖量 > 0 且行情价有效」的剔除股才计入可释放资金，
         避免盘中行情覆盖不全时卖了 2 只却仍按 10 只分摊买入、仓位越调越胖。
         """
         kept_set = {s.symbol for s in target_signals}
@@ -507,8 +514,7 @@ class RebalanceCalculator:
                 fundable += 1
 
         # 新增股：目标集里未持仓的（顺序已按分数降序）。
-        # 名额 = 可释放标的数（等量轮换）+ 可用现金可承接只数（补仓缺口），
-        # 且不超过 topk 缺口（still_held 已包含卖不掉的持仓，不会超配）。
+        # still_held 已包含不能卖出的持仓，新增名额只取剩余缺口。
         held_with_vol = {
             sym
             for sym, pos in positions.items()
@@ -519,32 +525,34 @@ class RebalanceCalculator:
         per_value = self._per_position_value(account, strategy)
         cash_available = max(0.0, float(account.cash or 0.0))
         budget = freed_value + cash_available
-        if per_value > 0:
-            cash_slots = int(cash_available // per_value)
-        else:
-            # 没有总资产口径（异常账户）时不额外收紧名额
-            cash_slots = deficit
-        slots = max(0, min(len(add_pool), deficit, fundable + cash_slots))
-        add_list = add_pool[:slots]
-        skipped_unfunded = [s.symbol for s in add_pool[slots:]]
+        skipped_unfunded: list[str] = []
         skipped_no_quote: list[str] = []
         skipped_zero_qty: list[str] = []
-        if add_list and budget > 0:
-            if per_value > 0:
-                per_value = min(per_value, budget / len(add_list))
-            else:
-                per_value = budget / len(add_list)
-            for s in add_list:
+        added = 0
+        if add_pool and deficit > 0 and budget > 0:
+            per_value = per_value or budget / deficit
+            sale_slots = min(fundable, deficit, len(add_pool))
+            if sale_slots:
+                per_value = min(per_value, budget / sale_slots)
+            for s in add_pool:
+                if added >= deficit:
+                    break
                 quote = quotes.get(s.symbol)
                 if not quote or quote.current_price <= 0:
                     skipped_no_quote.append(s.symbol)
                     continue
                 lot = self._lot_for(s.symbol, strategy)
                 qty = int(per_value / quote.current_price // lot) * lot
-                if qty > 0:
-                    target[s.symbol] = qty
-                else:
+                if qty <= 0:
                     skipped_zero_qty.append(s.symbol)
+                    continue
+                cost = qty * quote.current_price
+                if cost > budget + 1e-8:
+                    skipped_unfunded.append(s.symbol)
+                    continue
+                target[s.symbol] = qty
+                budget -= cost
+                added += 1
         logger.info(
             "RebalanceCalculator: Dropout 对账 留存=%d 缺口=%d 可释放标的=%d "
             "释放资金=%.2f 可用现金=%.2f 新增候选=%d unfunded=%s no_quote=%s zero_qty=%s",
@@ -553,7 +561,7 @@ class RebalanceCalculator:
             fundable,
             freed_value,
             cash_available,
-            len(add_list),
+            added,
             ",".join(skipped_unfunded[:10]),
             ",".join(skipped_no_quote[:10]),
             ",".join(skipped_zero_qty[:10]),
