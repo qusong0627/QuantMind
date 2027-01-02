@@ -11,9 +11,12 @@ import {
     ApiOutlined,
     ClockCircleOutlined,
     CloudSyncOutlined,
+    GlobalOutlined,
 } from '@ant-design/icons';
 import { adminService } from '../services/adminService';
 import { SectionLoading } from '../../../components/common/UnifiedLoading';
+import { useAppDispatch } from '../../../store';
+import { setMultiMarketEnabled } from '../../../store/slices/uiSlice';
 
 const { Title, Text } = Typography;
 
@@ -64,6 +67,107 @@ function StatusPill({
             </div>
             <div className="mt-1 text-sm font-semibold tracking-tight truncate">{value}</div>
         </div>
+    );
+}
+
+function MultiMarketCard() {
+    const dispatch = useAppDispatch();
+    const [enabled, setEnabled] = useState<boolean>(true);
+    const [loading, setLoading] = useState<boolean>(true);
+    const [saving, setSaving] = useState<boolean>(false);
+    const [loadError, setLoadError] = useState<string | null>(null);
+
+    useEffect(() => {
+        adminService
+            .getMultiMarket()
+            .then((cfg) => {
+                const next = Boolean(cfg?.enabled ?? true);
+                setEnabled(next);
+                dispatch(setMultiMarketEnabled(next));
+                setLoadError(null);
+            })
+            .catch((e: any) => {
+                const status = e?.response?.status;
+                setLoadError(
+                    status === 404
+                        ? '后端未部署该接口（404），需同步代码并重启 quantmind 容器'
+                        : status === 401 || status === 403
+                          ? '无权限访问（需管理员登录）'
+                          : e?.message || '网络错误',
+                );
+            })
+            .finally(() => setLoading(false));
+    }, [dispatch]);
+
+    const handleChange = async (next: boolean) => {
+        setSaving(true);
+        try {
+            const res = await adminService.setMultiMarket(next);
+            const actual = Boolean(res?.enabled ?? next);
+            setEnabled(actual);
+            dispatch(setMultiMarketEnabled(actual));
+            message.success(actual ? '已开启多市场切换' : '已关闭多市场切换，前端已锁定 A股');
+        } catch (e: any) {
+            message.error(e?.response?.data?.detail || '保存失败，请检查管理员权限');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <section className="overflow-hidden rounded-[22px] border border-slate-200/80 bg-white shadow-sm">
+            <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+                <div className="flex items-start gap-3.5 min-w-0">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                        <GlobalOutlined className="text-lg" />
+                    </div>
+                    <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[15px] font-semibold text-slate-800">
+                                多市场切换
+                            </span>
+                            <Tag
+                                className={`m-0 rounded-md border px-2 text-xs font-medium ${
+                                    enabled
+                                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                        : 'border-slate-200 bg-slate-100 text-slate-600'
+                                }`}
+                            >
+                                {enabled ? '已开启' : '已关闭'}
+                            </Tag>
+                        </div>
+                        <Text className="mt-1 block text-[13px] leading-relaxed text-slate-500">
+                            开启后顶栏展示 A股 / 港股 / 美股 / 期货 / 自定义 切换条；关闭后隐藏切换入口并自动锁定为 A股。
+                        </Text>
+                    </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2.5">
+                    <span className="text-[13px] text-slate-500">{enabled ? '显示' : '隐藏'}</span>
+                    <Switch
+                        checked={enabled}
+                        loading={loading || saving}
+                        disabled={Boolean(loadError)}
+                        onChange={handleChange}
+                    />
+                </div>
+            </div>
+            {loadError && (
+                <div className="px-5 pb-5 sm:px-6">
+                    <Alert
+                        type="warning"
+                        showIcon
+                        className="rounded-xl text-[13px] !py-2 !px-3"
+                        message="暂时无法读取多市场开关"
+                        description={loadError}
+                    />
+                </div>
+            )}
+            <div className="border-t border-slate-100 bg-slate-50/60 px-5 py-3 sm:px-6">
+                <Text className="text-[13px] text-slate-400">
+                    开关全局持久化，切换后立即生效；其他终端刷新页面即可同步。
+                </Text>
+            </div>
+        </section>
     );
 }
 
@@ -454,6 +558,7 @@ export const AdminSystemSettings: React.FC = () => {
                 </div>
             </section>
 
+            <MultiMarketCard />
             <AutoUpdateCard />
         </div>
     );

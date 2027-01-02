@@ -9,9 +9,14 @@ export interface UIState {
   notifications: any[];
   tradingMode: 'real' | 'simulation';
   currentMarket: AppMarket;
+  multiMarketEnabled: boolean;
 }
 
 export const MARKET_PREF_KEY = 'qm:current_market';
+export const MULTI_MARKET_PREF_KEY = 'qm:multi_market_enabled';
+
+const savedMultiMarket = localStorage.getItem(MULTI_MARKET_PREF_KEY);
+const initialMultiMarketEnabled = savedMultiMarket === null ? true : savedMultiMarket !== 'false';
 
 // 仅保留模拟交易：实盘入口已在前端移除（HeaderBar / RealTradingPage），默认值必须与
 // 产品口径一致为 simulation。历史 localStorage 可能残留 'real'，这里不再读取——否则
@@ -22,7 +27,7 @@ const initialTradingMode: 'real' | 'simulation' = 'simulation';
 const savedMarket = localStorage.getItem(MARKET_PREF_KEY);
 const validMarkets: AppMarket[] = (['CN', 'US', 'HK', 'CRYPTO', 'FUTURES', 'CUSTOM'] as AppMarket[]).filter((m) => isMarketEnabled(m));
 const initialMarket: AppMarket =
-  validMarkets.includes(savedMarket as AppMarket) ? (savedMarket as AppMarket) : 'CN';
+  initialMultiMarketEnabled && validMarkets.includes(savedMarket as AppMarket) ? (savedMarket as AppMarket) : 'CN';
 
 const initialState: UIState = {
   theme: 'light',
@@ -30,6 +35,7 @@ const initialState: UIState = {
   notifications: [],
   tradingMode: initialTradingMode,
   currentMarket: initialMarket,
+  multiMarketEnabled: initialMultiMarketEnabled,
 };
 
 const uiSlice = createSlice({
@@ -52,17 +58,35 @@ const uiSlice = createSlice({
       state.tradingMode = action.payload;
     },
     setMarket: (state, action: PayloadAction<AppMarket>) => {
-      const market = isMarketEnabled(action.payload) ? action.payload : 'CN';
+      const market = state.multiMarketEnabled && isMarketEnabled(action.payload) ? action.payload : 'CN';
       state.currentMarket = market;
       localStorage.setItem(MARKET_PREF_KEY, market);
+    },
+    setMultiMarketEnabled: (state, action: PayloadAction<boolean>) => {
+      const enabled = Boolean(action.payload);
+      state.multiMarketEnabled = enabled;
+      localStorage.setItem(MULTI_MARKET_PREF_KEY, enabled ? 'true' : 'false');
+      if (!enabled && state.currentMarket !== 'CN') {
+        state.currentMarket = 'CN';
+        localStorage.setItem(MARKET_PREF_KEY, 'CN');
+      }
     },
   },
 });
 
-export const { setTheme, toggleSidebar, addNotification, removeNotification, setTradingMode, setMarket } = uiSlice.actions;
+export const {
+  setTheme,
+  toggleSidebar,
+  addNotification,
+  removeNotification,
+  setTradingMode,
+  setMarket,
+  setMultiMarketEnabled,
+} = uiSlice.actions;
 
 // Selectors
 export const selectCurrentMarket = (state: { ui: UIState }) => state.ui.currentMarket;
 export const selectTradingMode = (state: { ui: UIState }) => state.ui.tradingMode;
+export const selectMultiMarketEnabled = (state: { ui: UIState }) => state.ui.multiMarketEnabled;
 
 export default uiSlice.reducer;

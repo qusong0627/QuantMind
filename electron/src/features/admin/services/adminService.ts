@@ -622,6 +622,16 @@ class AdminService {
         return resp.data?.data ?? resp.data;
     }
 
+    async getMultiMarket(): Promise<{ enabled: boolean }> {
+        const resp = await this.axiosInstance.get('/admin/system/multi-market');
+        return resp.data?.data ?? resp.data;
+    }
+
+    async setMultiMarket(enabled: boolean): Promise<{ enabled: boolean }> {
+        const resp = await this.axiosInstance.post('/admin/system/multi-market', { enabled });
+        return resp.data?.data ?? resp.data;
+    }
+
     // FinBERT 开关（独立控制按键）
     async getFinbertStatus(): Promise<{
         enabled: boolean;

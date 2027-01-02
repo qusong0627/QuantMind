@@ -6,6 +6,7 @@ import { Wifi, ShieldCheck } from 'lucide-react';
 import { MarketSelector } from './MarketSelector';
 import { motion } from 'framer-motion';
 import { selectCurrentTab } from '../../store/slices/aiStrategySlice';
+import { selectMultiMarketEnabled } from '../../store/slices/uiSlice';
 
 import { SERVICE_URLS } from '../../config/services';
 
@@ -14,6 +15,7 @@ export const HeaderBar: React.FC = () => {
   const [apiStatus, setApiStatus] = useState<'checking' | 'connected' | 'disconnected'>('checking');
   const [networkLatency, setNetworkLatency] = useState<number>(0);
   const currentTab = useSelector(selectCurrentTab);
+  const multiMarketEnabled = useSelector(selectMultiMarketEnabled);
 
   const { isConnected: realtimeConnected } = useRealtimeData({
     enabled: false,
@@ -85,13 +87,15 @@ export const HeaderBar: React.FC = () => {
           </motion.div>
         )}
 
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="flex items-center ml-2 shrink-0"
-        >
-          <MarketSelector />
-        </motion.div>
+        {multiMarketEnabled && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="flex items-center ml-2 shrink-0"
+          >
+            <MarketSelector />
+          </motion.div>
+        )}
 
         {/* ===== 实盘入口（REAL/SIM 数据源切换，暂隐藏，后期功能完善后恢复）=====
         <motion.div

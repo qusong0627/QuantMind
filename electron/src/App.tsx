@@ -17,14 +17,14 @@ import { WebSocketProvider } from './contexts/WebSocketContext';
 import { QueryProvider } from './providers/QueryProvider';
 import { selectCurrentTab, setCurrentTab } from './store/slices/aiStrategySlice';
 import type { DashboardTab } from './store/slices/aiStrategySlice';
-import { selectCurrentMarket } from './store/slices/uiSlice';
+import { selectCurrentMarket, setMultiMarketEnabled } from './store/slices/uiSlice';
 import logger from './utils/safeLogger';
 import { refreshOrchestrator } from './services/refreshOrchestrator';
 import { useTradingModeInitialization } from './hooks/useTradingModeInitialization';
 import { useMarketReset } from './hooks/useMarketReset';
 import { useAdminMarketBridge } from './hooks/useAdminMarketBridge';
 import { authService } from './features/auth/services/authService';
-import { initDynamicServerUrl, isElectronEnv } from './config/services';
+import { initDynamicServerUrl, isElectronEnv, SERVICE_URLS } from './config/services';
 
 // 认证相关组件
 import AppRoutes from './features/auth/AppRoutes';
@@ -385,6 +385,22 @@ export default function App() {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, []);
+
+  // 拉取服务端全局 UI 功能开关（如多市场切换开关）
+  React.useEffect(() => {
+    if (!serverConfigReady) return;
+    let cancelled = false;
+    fetch(`${SERVICE_URLS.API_GATEWAY}/api/v1/system/ui-config`, { cache: 'no-cache' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data || typeof data.multi_market_enabled !== 'boolean') return;
+        dispatch(setMultiMarketEnabled(data.multi_market_enabled));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [serverConfigReady, isAuthenticated, dispatch]);
 
   // 回到主仪表盘时刷新一次
   React.useEffect(() => {

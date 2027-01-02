@@ -1,7 +1,7 @@
 import React, { startTransition } from 'react';
 import { motion } from 'framer-motion';
 import { useAppDispatch, useAppSelector } from '../../store';
-import { setMarket, selectCurrentMarket, type AppMarket } from '../../store/slices/uiSlice';
+import { setMarket, selectCurrentMarket, selectMultiMarketEnabled, type AppMarket } from '../../store/slices/uiSlice';
 import { isMarketEnabled } from '../../config/marketFlags';
 import { notifySharedAdminMarket, type SharedAdminMarket } from '../../features/admin/hooks/useSharedAdminMarket';
 
@@ -27,6 +27,9 @@ const MARKET_OPTIONS: MarketOption[] = (
 export const MarketSelector: React.FC = () => {
   const dispatch = useAppDispatch();
   const currentMarket = useAppSelector(selectCurrentMarket);
+  const multiMarketEnabled = useAppSelector(selectMultiMarketEnabled);
+
+  if (!multiMarketEnabled) return null;
 
   // 当前市场被屏蔽时，回落 A股（避免选中的 CRYPTO 无高亮）
   const activeMarket = isMarketEnabled(currentMarket) ? currentMarket : 'CN';

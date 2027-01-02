@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Request
 from config.settings import settings
 from backend.services.api.user_app.middleware.auth import get_current_user
 from backend.shared.version import get_version_info, check_updates
+from backend.shared.ui_flags import get_ui_flags
 
 router = APIRouter(prefix="/api/v1/system", tags=["System"])
 
@@ -180,3 +181,9 @@ async def system_version(force: bool = False):
 async def get_capabilities():
     """获取当前版本的系统能力与开关"""
     return settings.capabilities
+
+
+@router.get("/ui-config")
+async def get_ui_config():
+    """返回前端公开 UI 功能开关（非管理员可读）。"""
+    return get_ui_flags()

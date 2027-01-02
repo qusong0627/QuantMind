@@ -30,6 +30,7 @@ export function StockSearchBar({ onSelect, watchlistSymbols, placeholder = '搜�
   const [items, setItems] = useState<StockListItem[]>([]);
   const [history, setHistory] = useState<string[]>(() => loadHistory());
   const [highlight, setHighlight] = useState(0);
+  const [focused, setFocused] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
   // 点击外部收起
@@ -96,7 +97,12 @@ export function StockSearchBar({ onSelect, watchlistSymbols, placeholder = '搜�
   return (
     <div ref={wrapRef} className="relative w-full max-w-[560px] mx-auto">
       <div className="relative flex items-center">
-        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+        {!q && !focused && (
+          <span className="pointer-events-none absolute inset-0 flex items-center justify-center gap-1.5 text-[13px] text-slate-400">
+            <Search className="w-4 h-4 shrink-0" />
+            <span>{placeholder}</span>
+          </span>
+        )}
         <input
           value={q}
           onChange={(e) => {
@@ -104,10 +110,15 @@ export function StockSearchBar({ onSelect, watchlistSymbols, placeholder = '搜�
             setHighlight(0);
             setOpen(true);
           }}
-          onFocus={() => setOpen(true)}
+          onFocus={() => {
+            setFocused(true);
+            setOpen(true);
+          }}
+          onBlur={() => setFocused(false)}
           onKeyDown={handleKeyDown}
-          placeholder={placeholder}
-          className="w-full h-9 pl-10 pr-10 rounded-full border border-slate-200 bg-white text-[13px] placeholder:text-slate-400 shadow-sm focus:outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100"
+          placeholder={focused ? placeholder : ''}
+          aria-label={placeholder}
+          className="w-full h-9 pl-10 pr-10 rounded-full border border-slate-200 bg-white text-[13px] text-center text-slate-800 placeholder:text-slate-400 shadow-sm focus:outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100"
         />
         {q ? (
           <button
