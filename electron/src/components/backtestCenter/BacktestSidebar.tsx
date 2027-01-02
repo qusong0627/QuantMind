@@ -34,21 +34,21 @@ const modules: Module[] = [
     id: 'quick-backtest',
     name: '快速回测',
     icon: Zap,
-    color: 'text-indigo-400',
+    color: 'text-[#007aff]',
     description: '快速运行单次回测'
   },
   {
     id: 'expert-mode',
     name: '专家模式',
     icon: Code2,
-    color: 'text-indigo-400',
+    color: 'text-[#007aff]',
     description: '云端策略开发与回测'
   },
   {
     id: 'backtest-history',
     name: '回测历史',
     icon: History,
-    color: 'text-indigo-400',
+    color: 'text-[#007aff]',
     description: '查看和管理历史记录'
   },
   {
@@ -146,14 +146,14 @@ const ModuleButton: React.FC<ModuleButtonProps> = ({
       whileTap={{ scale: 0.98 }}
       className={`
         relative w-full px-6 text-left transition-colors
-        ${isActive ? 'bg-indigo-50' : 'hover:bg-slate-50'}
+        ${isActive ? 'bg-[#f2f2f7]' : 'hover:bg-slate-50'}
       `}
     >
       {/* 激活指示器 */}
       {isActive && (
         <motion.div
           layoutId="activeIndicator"
-          className="absolute left-0 top-0 bottom-0 w-1 bg-indigo-500 rounded-r-full"
+          className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-orange-300 via-sky-400 to-[#007aff] rounded-r-full"
           transition={{ type: 'spring', stiffness: 300, damping: 30 }}
         />
       )}
@@ -161,9 +161,9 @@ const ModuleButton: React.FC<ModuleButtonProps> = ({
       <div className="flex items-center gap-3 py-3 px-0">
         <div className={`
           w-10 h-10 rounded-2xl flex items-center justify-center transition-colors
-          ${isActive ? 'bg-indigo-500/10 shadow-sm' : 'bg-slate-100'}
+          ${isActive ? 'bg-[#f2f2f7] shadow-sm' : 'bg-slate-100'}
         `}>
-          <Icon className={`w-5 h-5 ${isActive ? 'text-indigo-600' : 'text-slate-600'}`} />
+          <Icon className={`w-5 h-5 ${isActive ? 'text-[#007aff]' : 'text-slate-600'}`} />
         </div>
 
         <div className="flex-1 min-w-0">

@@ -51,7 +51,7 @@ export const PulseCards: React.FC<Props> = ({ market, industries, onSelect }) =>
       <div className={CARD}>
         <div className="flex items-center justify-center gap-2">
           <span className="flex items-center gap-1.5 text-xs font-bold text-slate-500">
-            <Gauge className="h-3.5 w-3.5 text-indigo-600" />
+            <Gauge className="h-3.5 w-3.5 text-[#007aff]" />
             市场温度
           </span>
           <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${stats.badgeCls}`}>
@@ -73,7 +73,7 @@ export const PulseCards: React.FC<Props> = ({ market, industries, onSelect }) =>
       {/* 涨跌家数 */}
       <div className={CARD}>
         <span className="flex items-center justify-center gap-1.5 text-xs font-bold text-slate-500">
-          <Activity className="h-3.5 w-3.5 text-indigo-600" />
+          <Activity className="h-3.5 w-3.5 text-[#007aff]" />
           涨跌家数
         </span>
         <div className="flex items-baseline justify-center gap-3 font-mono text-sm font-black">
@@ -94,7 +94,7 @@ export const PulseCards: React.FC<Props> = ({ market, industries, onSelect }) =>
       {/* 成交额与行业宽度 */}
       <div className={CARD}>
         <span className="flex items-center justify-center gap-1.5 text-xs font-bold text-slate-500">
-          <Wallet className="h-3.5 w-3.5 text-indigo-600" />
+          <Wallet className="h-3.5 w-3.5 text-[#007aff]" />
           总成交额
         </span>
         <div className="font-mono text-2xl font-black tracking-tight text-slate-800">

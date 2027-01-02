@@ -55,7 +55,7 @@ const TradingLogs: React.FC<TradingLogsProps> = ({ tenantId, userId, isActive })
                     <button
                         onClick={() => setAutoRefresh(!autoRefresh)}
                         className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium border transition-all ${autoRefresh
-                                ? 'bg-indigo-50 border-indigo-200 text-indigo-600 shadow-sm'
+                                ? 'bg-[#f2f2f7] border-[#007aff]/20 text-[#007aff] shadow-sm'
                                 : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
                             }`}
                     >

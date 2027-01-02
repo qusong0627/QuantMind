@@ -156,7 +156,7 @@ const AdminPage: React.FC = () => {
                         title={`前端版本 v${FRONTEND_VERSION}（electron/package.json）`}
                         placement="right"
                     >
-                        <div className="w-9 h-9 bg-slate-900 rounded-lg flex items-center justify-center shrink-0 shadow-sm cursor-default">
+                        <div className="w-9 h-9 bg-gradient-to-br from-orange-300 via-sky-400 to-[#007aff] rounded-xl flex items-center justify-center shrink-0 shadow-[0_6px_16px_-6px_rgba(0,122,255,0.45)] cursor-default">
                             <RocketOutlined className="text-white text-lg" />
                         </div>
                     </Tooltip>

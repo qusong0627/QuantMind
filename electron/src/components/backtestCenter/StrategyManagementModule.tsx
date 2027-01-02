@@ -146,7 +146,7 @@ export const StrategyManagementModule: React.FC = () => {
     const getStatusBadge = (status: Strategy['status']) => {
         const configs: any = {
             draft: { bg: 'bg-slate-100', text: 'text-slate-600', label: '草稿' },
-            repository: { bg: 'bg-indigo-100', text: 'text-indigo-600', label: '仓库' },
+            repository: { bg: 'bg-[#f2f2f7]', text: 'text-[#007aff]', label: '仓库' },
             live_trading: { bg: 'bg-emerald-100', text: 'text-emerald-600', label: '模拟中' },
             inactive: { bg: 'bg-slate-100', text: 'text-slate-400', label: '未激活' },
             archived: { bg: 'bg-red-100', text: 'text-red-400', label: '已归档' },
@@ -180,7 +180,7 @@ export const StrategyManagementModule: React.FC = () => {
                         placeholder="搜索策略..."
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
-                        className="w-full pl-10 pr-4 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none"
+                        className="w-full pl-10 pr-4 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#007aff]/25 outline-none"
                     />
                 </div>
             </div>
@@ -218,10 +218,10 @@ export const StrategyManagementModule: React.FC = () => {
                                     </div>
                                 </div>
                                 <div className="flex items-center gap-2 pt-3 border-t border-slate-100">
-                                    <button onClick={() => handleEdit(strategy)} className="flex items-center gap-1 px-3 py-1.5 bg-indigo-50 text-indigo-600 rounded-lg text-sm">
+                                    <button onClick={() => handleEdit(strategy)} className="flex items-center gap-1 px-3 py-1.5 bg-[#f2f2f7] text-[#007aff] rounded-lg text-sm">
                                         <Edit className="w-4 h-4" /> 编辑
                                     </button>
-                                    <button onClick={() => handleBacktest(strategy)} className="flex items-center gap-1 px-3 py-1.5 bg-indigo-50 text-indigo-600 rounded-lg text-sm">
+                                    <button onClick={() => handleBacktest(strategy)} className="flex items-center gap-1 px-3 py-1.5 bg-[#f2f2f7] text-[#007aff] rounded-lg text-sm">
                                         <TestTube className="w-4 h-4" /> 回测验证
                                     </button>
                                     <button onClick={() => handleDeleteClick(strategy)} className="flex items-center gap-1 px-3 py-1.5 bg-red-50 text-red-600 rounded-lg text-sm">

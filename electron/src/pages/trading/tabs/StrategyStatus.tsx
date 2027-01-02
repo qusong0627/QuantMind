@@ -51,7 +51,7 @@ const StrategyStatus: React.FC<StrategyStatusProps> = ({ tenantId, userId, isAct
             {/* Left: K8s Monitor */}
             <div className="w-1/2 bg-slate-50 rounded-xl p-6 border border-slate-100 shadow-sm flex flex-col">
                 <h3 className="text-lg font-bold text-slate-800 mb-6 flex items-center">
-                    <Server className="mr-2 text-indigo-600" size={20} />
+                    <Server className="mr-2 text-[#007aff]" size={20} />
                     K8s 运行监控
                 </h3>
 
@@ -59,13 +59,13 @@ const StrategyStatus: React.FC<StrategyStatusProps> = ({ tenantId, userId, isAct
                     <div className="space-y-6 flex-1">
                         <div className="flex items-center justify-between bg-white p-5 rounded-lg border border-slate-200 shadow-sm">
                             <span className="text-slate-500 font-medium text-sm">Pod Name</span>
-                            <span className="font-mono text-indigo-600 bg-indigo-50 px-2 py-1 rounded text-sm">{status.k8s_status?.name}</span>
+                            <span className="font-mono text-[#007aff] bg-[#f2f2f7] px-2 py-1 rounded text-sm">{status.k8s_status?.name}</span>
                         </div>
 
                         <div className="grid grid-cols-2 gap-4">
                             <div className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col items-center">
-                                <div className="w-10 h-10 rounded-full bg-indigo-100 flex items-center justify-center mb-2">
-                                    <Box size={20} className="text-indigo-600" />
+                                <div className="w-10 h-10 rounded-full bg-[#f2f2f7] flex items-center justify-center mb-2">
+                                    <Box size={20} className="text-[#007aff]" />
                                 </div>
                                 <span className="text-3xl font-bold text-slate-800">{status.k8s_status?.replicas}</span>
                                 <span className="text-xs text-slate-400 font-medium">Desired Replicas</span>
@@ -88,7 +88,7 @@ const StrategyStatus: React.FC<StrategyStatusProps> = ({ tenantId, userId, isAct
                                         <span>25%</span>
                                     </div>
                                     <div className="w-full bg-slate-100 rounded-full h-2">
-                                        <div className="bg-indigo-500 h-2 rounded-full" style={{ width: '25%' }}></div>
+                                        <div className="bg-[#007aff] h-2 rounded-full" style={{ width: '25%' }}></div>
                                     </div>
                                 </div>
                                 <div className="space-y-1">
@@ -97,7 +97,7 @@ const StrategyStatus: React.FC<StrategyStatusProps> = ({ tenantId, userId, isAct
                                         <span>40%</span>
                                     </div>
                                     <div className="w-full bg-slate-100 rounded-full h-2">
-                                        <div className="bg-indigo-500 h-2 rounded-full" style={{ width: '40%' }}></div>
+                                        <div className="bg-[#007aff] h-2 rounded-full" style={{ width: '40%' }}></div>
                                     </div>
                                 </div>
                             </div>
@@ -116,7 +116,7 @@ const StrategyStatus: React.FC<StrategyStatusProps> = ({ tenantId, userId, isAct
             {/* Right: Portfolio */}
             <div className="w-1/2 bg-slate-50 rounded-xl p-6 border border-slate-100 shadow-sm flex flex-col">
                 <h3 className="text-lg font-bold text-slate-800 mb-6 flex items-center">
-                    <PieChartIcon className="mr-2 text-indigo-600" size={20} />
+                    <PieChartIcon className="mr-2 text-[#007aff]" size={20} />
                     持仓分布
                 </h3>
                 <PositionOverview holdings={holdings} summary={summary} variant="compact" className="flex-1 min-h-0" />

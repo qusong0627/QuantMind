@@ -251,7 +251,7 @@ const McpSettings: React.FC = () => {
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="p-6 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <Plug className="w-5 h-5 text-indigo-500" />
+            <Plug className="w-5 h-5 text-[#007aff]" />
             <div>
               <h2 className="text-base font-black text-slate-800 uppercase tracking-widest">MCP 客户端接入</h2>
               <p className="text-xs text-slate-400 font-medium mt-0.5">
@@ -273,10 +273,10 @@ const McpSettings: React.FC = () => {
           <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-sm font-bold text-slate-700">
-                <Plug className="w-4 h-4 text-indigo-500" />
+                <Plug className="w-4 h-4 text-[#007aff]" />
                 连接地址
                 {endpoint?.source === 'env_override' ? (
-                  <Tag className="!bg-indigo-50 !text-indigo-600 !border-indigo-100">固定地址</Tag>
+                  <Tag className="!bg-[#f2f2f7] !text-[#007aff] !border-slate-200/70">固定地址</Tag>
                 ) : (
                   <Tag className="!bg-emerald-50 !text-emerald-700 !border-emerald-200">动态推导</Tag>
                 )}

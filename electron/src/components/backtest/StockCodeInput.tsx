@@ -187,12 +187,12 @@ export const StockCodeInput: React.FC<Props> = ({
           onChange={handleInputChange}
           onFocus={() => setShowDropdown(true)}
           placeholder={placeholder}
-          className="w-full px-3 py-2 pr-20 bg-white border border-slate-200 rounded-2xl text-slate-800 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+          className="w-full px-3 py-2 pr-20 bg-white border border-slate-200 rounded-2xl text-slate-800 focus:outline-none focus:border-[#007aff]/50 focus:ring-2 focus:ring-[#007aff]/25/20"
         />
 
         <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
           {loading && (
-            <div className="animate-spin h-4 w-4 border-2 border-indigo-500 border-t-transparent rounded-full" />
+            <div className="animate-spin h-4 w-4 border-2 border-[#007aff]/60 border-t-transparent rounded-full" />
           )}
           {value && (
             <button
@@ -217,7 +217,7 @@ export const StockCodeInput: React.FC<Props> = ({
             <div
               key={index}
               onClick={() => handleSelect(option)}
-              className="px-3 py-2 hover:bg-indigo-50 cursor-pointer border-b border-slate-100 last:border-b-0"
+              className="px-3 py-2 hover:bg-[#f2f2f7] cursor-pointer border-b border-slate-100 last:border-b-0"
             >
               <div className="flex justify-between items-center">
                 <div className="flex-1">
@@ -247,7 +247,7 @@ export const StockCodeInput: React.FC<Props> = ({
       {/* 提示信息 */}
       <div className="flex items-center justify-between mt-1">
         {allowEmpty && !value && (
-          <div className="flex items-center gap-1 text-xs text-indigo-600">
+          <div className="flex items-center gap-1 text-xs text-[#007aff]">
             <Info className="h-3 w-3" />
             <span>动态选股策略可以留空</span>
           </div>

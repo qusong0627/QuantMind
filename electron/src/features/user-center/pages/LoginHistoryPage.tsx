@@ -176,9 +176,9 @@ const LoginHistoryPage: React.FC<LoginHistoryPageProps> = ({ userId }) => {
       width: 120,
       render: (type: string) => {
         const typeMap: Record<string, { bg: string; color: string; text: string }> = {
-          password: { bg: 'bg-indigo-50', color: 'text-indigo-600', text: '密码登录' },
+          password: { bg: 'bg-[#f2f2f7]', color: 'text-[#007aff]', text: '密码登录' },
           mfa: { bg: 'bg-emerald-50', color: 'text-emerald-600', text: 'MFA认证' },
-          sso: { bg: 'bg-indigo-50', color: 'text-indigo-600', text: 'SSO单点' },
+          sso: { bg: 'bg-[#f2f2f7]', color: 'text-[#007aff]', text: 'SSO单点' },
         };
         const config = typeMap[type] || { bg: 'bg-slate-50', color: 'text-slate-400', text: type };
         return (
@@ -245,7 +245,7 @@ const LoginHistoryPage: React.FC<LoginHistoryPageProps> = ({ userId }) => {
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="p-6 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <Calendar className="w-5 h-5 text-indigo-500" />
+            <Calendar className="w-5 h-5 text-[#007aff]" />
             <h2 className="text-base font-black text-slate-800 uppercase tracking-widest">账户登录历史</h2>
           </div>
           <div className="flex items-center gap-6">
@@ -303,7 +303,7 @@ const LoginHistoryPage: React.FC<LoginHistoryPageProps> = ({ userId }) => {
 
             <button
               onClick={fetchLoginHistory}
-              className="flex items-center gap-2 px-6 py-2 bg-slate-900 text-white rounded-xl font-bold text-sm hover:bg-slate-800 transition-all shadow-md active:scale-95"
+              className="flex items-center gap-2 px-6 py-2 bg-[#f2f2f7] text-[#007aff] rounded-full font-bold text-sm hover:bg-[#e5e5ea] hover:text-[#0066d6] transition-all active:scale-95"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
               <span>同步历史记录</span>

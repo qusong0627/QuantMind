@@ -19,7 +19,7 @@ export const RUN_STATE_META: Record<RunState, { label: string; dot: string; bann
     idle: { label: '未启动', dot: 'bg-slate-300', banner: 'bg-slate-50 border-slate-200 text-slate-600' },
     starting: { label: '启动中', dot: 'bg-amber-500 animate-pulse', banner: 'bg-amber-50 border-amber-200 text-amber-700' },
     running: { label: '运行中', dot: 'bg-emerald-500 animate-pulse', banner: 'bg-emerald-50 border-emerald-200 text-emerald-700' },
-    observing: { label: '观察态', dot: 'bg-indigo-500 animate-pulse', banner: 'bg-indigo-50 border-indigo-200 text-indigo-700' },
+    observing: { label: '观察态', dot: 'bg-[#007aff] animate-pulse', banner: 'bg-[#f2f2f7] border-[#007aff]/20 text-[#007aff]' },
     stopped: { label: '已停止', dot: 'bg-slate-300', banner: 'bg-slate-50 border-slate-200 text-slate-500' },
     error: { label: '异常', dot: 'bg-red-500', banner: 'bg-red-50 border-red-200 text-red-700' },
 };

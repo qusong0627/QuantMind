@@ -87,7 +87,7 @@ export const TrainingTargetConfig: React.FC<TrainingTargetConfigProps> = ({
         <SectionHeader
           title="第二步：训练目标 T+N"
           desc="把训练目标与标签 horizon 独立出来，不再复用回测周期字段。"
-          icon={<Target size={18} className="text-indigo-500" />}
+          icon={<Target size={18} className="text-[#007aff]" />}
         />
         <Divider className="my-4" />
         <div className="space-y-4">
@@ -120,7 +120,7 @@ export const TrainingTargetConfig: React.FC<TrainingTargetConfigProps> = ({
                   key={preset}
                   size="small"
                   type={target.horizonDays === preset ? 'primary' : 'default'}
-                  className={clsx('h-8 rounded-xl font-bold px-3', target.horizonDays === preset && 'bg-indigo-600')}
+                  className={clsx('h-8 !rounded-full !font-bold px-3 !shadow-none', target.horizonDays === preset ? '!border-transparent !bg-[#f2f2f7] !text-[#007aff] hover:!bg-[#e5e5ea]' : 'border-slate-200 text-slate-600 hover:!text-[#007aff] hover:!border-[#007aff]/30')}
                   onClick={() => onTargetChange({ ...target, horizonDays: preset })}
                 >
                   T+{preset}
@@ -224,7 +224,7 @@ export const TrainingTargetConfig: React.FC<TrainingTargetConfigProps> = ({
                 <div className="text-[10px] font-black uppercase tracking-[0.22em] text-slate-400">生效日期预览</div>
                 <div className="mt-1 text-sm font-semibold text-slate-900">{effectiveTradeDate}</div>
               </div>
-              <div className="rounded-2xl bg-indigo-50 px-3 py-2 text-xs text-indigo-700">
+              <div className="rounded-2xl bg-[#f2f7ff] px-3 py-2 text-xs text-[#007aff]">
                 按交易日历校正时将由后端覆盖
               </div>
             </div>
@@ -235,7 +235,7 @@ export const TrainingTargetConfig: React.FC<TrainingTargetConfigProps> = ({
             showIcon
             message="设计说明"
             description="T+N 是训练标签 horizon，不是回测周期。训练请求、模型元数据和模型管理页都应使用同一字段口径。"
-            className="rounded-2xl border-indigo-100 bg-indigo-50/70"
+            className="rounded-2xl border-[#007aff]/20 bg-[#f2f7ff]"
           />
         </div>
       </Card>
@@ -244,14 +244,14 @@ export const TrainingTargetConfig: React.FC<TrainingTargetConfigProps> = ({
         <SectionHeader
           title="时空切分预览 (Time Split)"
           desc="设置样本的训练、验证与测试区间，各阶段日期自动防重叠。"
-          icon={<ArrowRightLeft size={18} className="text-indigo-500" />}
+          icon={<ArrowRightLeft size={18} className="text-[#007aff]" />}
         />
         <Divider className="my-4" />
         
         {dataCoverage && (
           <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
             <div className="flex items-center gap-2 text-xs">
-              <CalendarRange size={14} className="text-indigo-500" />
+              <CalendarRange size={14} className="text-[#007aff]" />
               <span className="font-semibold text-slate-700">数据有效期</span>
               <Tag className="m-0 rounded-lg border-0 bg-white/80 text-slate-600 font-mono text-[11px]">
                 {dataCoverage.min_date} ~ {dataCoverage.max_date}
@@ -273,18 +273,18 @@ export const TrainingTargetConfig: React.FC<TrainingTargetConfigProps> = ({
             const days = daysBetween(range);
             const width = (days / totalDays) * 100;
             const colorMap: Record<string, string> = {
-              indigo: 'bg-indigo-500',
+              indigo: 'bg-[#007aff]',
               amber: 'bg-amber-400',
               emerald: 'bg-emerald-500',
             };
             const barBgMap: Record<string, string> = {
-              indigo: 'bg-indigo-50/50',
+              indigo: 'bg-[#f2f7ff]/70',
               amber: 'bg-amber-50/50',
               emerald: 'bg-emerald-50/50',
             };
 
             return (
-              <div key={item.key} className={clsx('rounded-2xl border p-4 transition-colors', barBgMap[item.color], 'border-slate-200 hover:border-indigo-300')}>
+              <div key={item.key} className={clsx('rounded-2xl border p-4 transition-colors', barBgMap[item.color], 'border-slate-200 hover:border-[#007aff]/30')}>
                 <div className="flex items-center justify-between">
                   <div>
                     <div className="text-sm font-bold text-slate-800">{item.label}</div>

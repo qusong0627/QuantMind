@@ -664,7 +664,7 @@ export const InferenceCenterPage: React.FC = () => {
           market={currentMarket.toUpperCase()}
           title="模型推理中心"
           badge={
-            <span className="rounded-full border border-indigo-100 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-600">
+            <span className="rounded-full border border-slate-200/70 bg-[#f2f2f7] px-2.5 py-0.5 text-[11px] font-bold text-[#007aff]">
               {marketConfig.label}截面
             </span>
           }
@@ -676,7 +676,7 @@ export const InferenceCenterPage: React.FC = () => {
                 className={clsx(
                   'flex items-center gap-2 rounded-lg px-4 py-1.5 text-[12px] font-bold transition-all',
                   topTab === 'cross-section' && crossSectionMode === 'single'
-                    ? 'bg-white text-indigo-600 shadow-sm ring-1 ring-slate-200/70'
+                    ? 'bg-white text-[#007aff] shadow-sm ring-1 ring-slate-200/70'
                     : 'text-slate-500 hover:text-slate-800'
                 )}
               >
@@ -690,7 +690,7 @@ export const InferenceCenterPage: React.FC = () => {
                 className={clsx(
                   'flex items-center gap-2 rounded-lg px-4 py-1.5 text-[12px] font-bold transition-all',
                   topTab === 'cross-section' && crossSectionMode === 'history'
-                    ? 'bg-white text-indigo-600 shadow-sm ring-1 ring-slate-200/70'
+                    ? 'bg-white text-[#007aff] shadow-sm ring-1 ring-slate-200/70'
                     : 'text-slate-500 hover:text-slate-800'
                 )}
               >
@@ -703,7 +703,7 @@ export const InferenceCenterPage: React.FC = () => {
                 className={clsx(
                   'flex items-center gap-2 rounded-lg px-4 py-1.5 text-[12px] font-bold transition-all',
                   topTab === 'individual'
-                    ? 'bg-white text-indigo-600 shadow-sm ring-1 ring-slate-200/70'
+                    ? 'bg-white text-[#007aff] shadow-sm ring-1 ring-slate-200/70'
                     : 'text-slate-500 hover:text-slate-800'
                 )}
               >
@@ -721,7 +721,7 @@ export const InferenceCenterPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => navigate('/model-training')}
-                className="hidden items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-slate-600 transition-colors hover:border-indigo-300 hover:text-indigo-600 lg:inline-flex"
+                className="hidden items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-slate-600 transition-colors hover:border-[#007aff]/35 hover:text-[#007aff] lg:inline-flex"
               >
                 <Sparkles size={13} />
                 模型训练
@@ -729,7 +729,7 @@ export const InferenceCenterPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => navigate('/model-registry')}
-                className="hidden items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-slate-600 transition-colors hover:border-indigo-300 hover:text-indigo-600 lg:inline-flex"
+                className="hidden items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-slate-600 transition-colors hover:border-[#007aff]/35 hover:text-[#007aff] lg:inline-flex"
               >
                 <Database size={13} />
                 模型仓库
@@ -759,7 +759,7 @@ export const InferenceCenterPage: React.FC = () => {
                 </div>
               ) : !selectedModel ? (
                 <div className="flex h-full min-h-[360px] flex-col items-center justify-center gap-4 rounded-[22px] border border-slate-200/80 bg-white px-6 text-center shadow-sm">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-indigo-100 bg-indigo-50 text-indigo-600">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-slate-200/70 bg-[#f2f2f7] text-[#007aff]">
                     <Cpu size={22} />
                   </div>
                   <Empty
@@ -779,14 +779,14 @@ export const InferenceCenterPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => navigate('/model-training')}
-                      className="flex h-10 items-center gap-2 rounded-lg bg-indigo-600 px-5 text-[12px] font-bold text-white shadow-sm transition-colors hover:bg-indigo-700"
+                      className="flex h-10 items-center gap-2 rounded-lg bg-[#f2f2f7] px-5 text-[12px] font-bold text-[#007aff] shadow-none transition-colors hover:bg-[#e5e5ea] hover:text-[#0066d6]"
                     >
                       去训练模型
                     </button>
                     <button
                       type="button"
                       onClick={() => navigate('/model-registry')}
-                      className="flex h-10 items-center rounded-lg border border-slate-200 bg-white px-5 text-[12px] font-bold text-slate-700 transition-colors hover:border-indigo-300 hover:text-indigo-600"
+                      className="flex h-10 items-center rounded-lg border border-slate-200 bg-white px-5 text-[12px] font-bold text-slate-700 transition-colors hover:border-[#007aff]/35 hover:text-[#007aff]"
                     >
                       模型仓库
                     </button>
@@ -855,7 +855,7 @@ export const InferenceCenterPage: React.FC = () => {
                               <div className="flex items-center justify-between gap-2 text-[13px]">
                                 <span className="truncate font-semibold">{modelDisplayName(m)}</span>
                                 {m.is_default && (
-                                  <span className="rounded-md border border-indigo-100 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600">默认</span>
+                                  <span className="rounded-md border border-slate-200/70 bg-[#f2f2f7] px-1.5 py-0.5 text-[10px] font-bold text-[#007aff]">默认</span>
                                 )}
                               </div>
                             ),
@@ -880,7 +880,7 @@ export const InferenceCenterPage: React.FC = () => {
           <div className="w-80 shrink-0 flex flex-col border-r border-slate-200 bg-white p-5 overflow-y-auto custom-scrollbar">
             <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 mb-4 px-1">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
+                <div className="w-8 h-8 rounded-xl bg-[#f2f2f7] border border-slate-200/70 flex items-center justify-center text-[#007aff]">
                   <Sliders className="w-4 h-4" />
                 </div>
                 <div>
@@ -895,10 +895,10 @@ export const InferenceCenterPage: React.FC = () => {
               {/* 目标个股 */}
               <div className="flex flex-col gap-1.5">
                 <span className="text-[11px] font-bold text-slate-700 flex items-center gap-1">
-                  <Search className="w-3.5 h-3.5 text-indigo-500" /> 目标代码
+                  <Search className="w-3.5 h-3.5 text-[#007aff]" /> 目标代码
                 </span>
                 <div className="relative">
-                  <div className="flex items-center bg-slate-50/70 border border-slate-200 hover:border-indigo-400 focus-within:border-indigo-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-indigo-100 rounded-xl px-3 py-1.5 transition-all shadow-2xs">
+                  <div className="flex items-center bg-slate-50/70 border border-slate-200 hover:border-[#007aff]/40 focus-within:border-[#007aff]/50 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#007aff]/10 rounded-xl px-3 py-1.5 transition-all shadow-2xs">
                     <Input
                       variant="borderless"
                       placeholder="输入代码/名称搜索 (如 600036 或 茅台)"
@@ -919,7 +919,7 @@ export const InferenceCenterPage: React.FC = () => {
                       onKeyDown={(e) => {
                         if (e.key === 'Escape') setShowCodeSuggestions(false);
                       }}
-                      className="p-0 font-mono font-bold text-sm text-indigo-600 focus:outline-none"
+                      className="p-0 font-mono font-bold text-sm text-[#007aff] focus:outline-none"
                       style={{ flex: 1, minWidth: 100, padding: 0 }}
                     />
                     <div className="flex items-center gap-1 pl-2 border-l border-slate-200 shrink-0">
@@ -938,12 +938,12 @@ export const InferenceCenterPage: React.FC = () => {
                           // 阻止 mousedown 抢先触发输入框 onBlur 提交
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => handleSelectSuggestion(s)}
-                          className="px-3 py-2 hover:bg-indigo-50 cursor-pointer border-b border-slate-50 last:border-b-0 flex items-center justify-between gap-2"
+                          className="px-3 py-2 hover:bg-[#f2f2f7] cursor-pointer border-b border-slate-50 last:border-b-0 flex items-center justify-between gap-2"
                         >
                           <span className="text-xs font-bold text-slate-700 truncate">
                             {s.name || s.code}
                           </span>
-                          <span className="text-[11px] font-mono text-indigo-600 shrink-0">
+                          <span className="text-[11px] font-mono text-[#007aff] shrink-0">
                             {normalizeSymbol(s.symbol || `${s.market}${s.code}`)}
                           </span>
                         </div>
@@ -956,7 +956,7 @@ export const InferenceCenterPage: React.FC = () => {
               {/* 预测周期 */}
               <div className="flex flex-col gap-1.5">
                 <span className="text-[11px] font-bold text-slate-700 flex items-center gap-1">
-                  <Clock className="w-3.5 h-3.5 text-indigo-500" /> 预测周期 (Horizon)
+                  <Clock className="w-3.5 h-3.5 text-[#007aff]" /> 预测周期 (Horizon)
                 </span>
                 <Select
                   value={horizon}
@@ -994,9 +994,9 @@ export const InferenceCenterPage: React.FC = () => {
               <div className="flex flex-col gap-1.5 flex-1 min-h-[220px]">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold text-slate-700 flex items-center gap-1">
-                    <Database className="w-3.5 h-3.5 text-indigo-500" /> 模型选型
+                    <Database className="w-3.5 h-3.5 text-[#007aff]" /> 模型选型
                     <Tooltip title={`勾选参与本次个股推理的模型，将同时执行推理（最多 ${MAX_CONSENSUS_MODELS} 个，首个为主模型）`}>
-                      <span className="ml-1 text-[10px] font-mono font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.2 rounded-md border border-indigo-100 cursor-help">
+                      <span className="ml-1 text-[10px] font-mono font-bold text-[#007aff] bg-[#f2f2f7] px-1.5 py-0.2 rounded-md border border-slate-200/70 cursor-help">
                         {consensusModelIds.length}/{MAX_CONSENSUS_MODELS}
                       </span>
                     </Tooltip>
@@ -1009,7 +1009,7 @@ export const InferenceCenterPage: React.FC = () => {
                         onClick={() => setModelCategoryFilter(cat)}
                         className={clsx(
                           'px-2 py-0.5 rounded-md font-bold transition-all',
-                          modelCategoryFilter === cat ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-700 hover:text-slate-900'
+                          modelCategoryFilter === cat ? 'bg-white text-[#007aff] shadow-2xs' : 'text-slate-700 hover:text-slate-900'
                         )}
                       >
                         {cat === 'all' ? '全部' : cat === 'dl' ? '深度' : '树模'}
@@ -1053,17 +1053,17 @@ export const InferenceCenterPage: React.FC = () => {
                         className={clsx(
                           'p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col gap-1',
                           isSelected
-                            ? 'bg-indigo-50/80 border-indigo-400 ring-2 ring-indigo-100 shadow-xs'
+                            ? 'bg-[#f2f7ff] border-[#007aff]/40 ring-2 ring-slate-200/70 shadow-xs'
                             : 'bg-white border-slate-300 hover:bg-slate-50 hover:border-slate-400'
                         )}
                       >
                         <div className="flex items-center justify-between">
-                          <span className={clsx('text-[13px] font-black truncate', isSelected ? 'text-indigo-800' : 'text-slate-900')}>
+                          <span className={clsx('text-[13px] font-black truncate', isSelected ? 'text-[#0066d6]' : 'text-slate-900')}>
                             {m.modelName}
                           </span>
                           <span className="flex items-center gap-1 shrink-0">
                             {isMain && (
-                              <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-indigo-600 text-white">主</span>
+                              <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-[#f2f2f7] text-[#007aff]">主</span>
                             )}
                             <span className="text-[10px] font-bold font-mono px-1.5 py-0.2 rounded bg-slate-100 border border-slate-300 text-slate-700">
                               {m.tag}
@@ -1072,7 +1072,7 @@ export const InferenceCenterPage: React.FC = () => {
                         </div>
                         <div className="flex items-center justify-between text-[11px] font-semibold text-slate-700">
                           <span>{m.horizonDesc}</span>
-                          {isSelected && <CheckCircle2 size={12} className="text-indigo-600 shrink-0" />}
+                          {isSelected && <CheckCircle2 size={12} className="text-[#007aff] shrink-0" />}
                         </div>
                       </div>
                     );
@@ -1115,7 +1115,7 @@ export const InferenceCenterPage: React.FC = () => {
                     <span className="text-lg font-black text-slate-800 tracking-tight">
                       {prediction.stock_name}
                     </span>
-                    <span className="text-xs font-mono font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-lg border border-indigo-100/80">
+                    <span className="text-xs font-mono font-bold text-[#007aff] bg-[#f2f2f7] px-2 py-0.5 rounded-lg border border-slate-200/70/80">
                       {prediction.symbol}
                     </span>
                   </div>
@@ -1198,7 +1198,7 @@ export const InferenceCenterPage: React.FC = () => {
                             <>
                               <div className="grid grid-cols-3 gap-2 text-center">
                                 <div><div className="text-[10px] text-emerald-600">P10 下界</div><div className="font-mono text-xs font-bold text-emerald-700">{prediction.p10_return.toFixed(2)}%</div></div>
-                                <div><div className="text-[10px] text-indigo-600">P50 中枢</div><div className="font-mono text-xs font-bold text-indigo-700">{(prediction.p50_return ?? 0).toFixed(2)}%</div></div>
+                                <div><div className="text-[10px] text-[#007aff]">P50 中枢</div><div className="font-mono text-xs font-bold text-[#007aff]">{(prediction.p50_return ?? 0).toFixed(2)}%</div></div>
                                 <div><div className="text-[10px] text-red-600">P90 上界</div><div className="font-mono text-xs font-bold text-red-700">{prediction.p90_return.toFixed(2)}%</div></div>
                               </div>
                               <p className="mt-2 text-[10px] text-slate-600 m-0">验证集校准覆盖率：{prediction.confidence > 0 ? `${(prediction.confidence * 100).toFixed(1)}%` : '—'}</p>

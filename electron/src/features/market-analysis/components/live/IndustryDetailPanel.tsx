@@ -46,7 +46,7 @@ export const IndustryDetailPanel: React.FC<Props> = ({ industry, stocks, loading
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-bold text-slate-600 transition-colors hover:border-indigo-200 hover:text-indigo-600"
+          className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-bold text-slate-600 transition-colors hover:border-[#007aff]/25 hover:text-[#007aff]"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           返回榜单
@@ -58,7 +58,7 @@ export const IndustryDetailPanel: React.FC<Props> = ({ industry, stocks, loading
         <div className="flex items-baseline justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <h3 className="truncate text-base font-black text-slate-800">{industry.name}</h3>
-            <span className="rounded-md border border-indigo-100 bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-indigo-600">
+            <span className="rounded-md border border-slate-200/70 bg-[#f2f2f7] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#007aff]">
               {industry.code}
             </span>
           </div>
@@ -87,7 +87,7 @@ export const IndustryDetailPanel: React.FC<Props> = ({ industry, stocks, loading
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="搜代码 / 名称"
-            className="w-full rounded-full border border-slate-200 bg-white py-1 pl-8 pr-3 text-xs text-slate-700 placeholder-slate-400 outline-none focus:border-indigo-300"
+            className="w-full rounded-full border border-slate-200 bg-white py-1 pl-8 pr-3 text-xs text-slate-700 placeholder-slate-400 outline-none focus:border-[#007aff]/30"
           />
         </div>
         <div className="flex items-center rounded-full border border-slate-200/80 bg-slate-100/80 p-0.5 shrink-0">
@@ -98,7 +98,7 @@ export const IndustryDetailPanel: React.FC<Props> = ({ industry, stocks, loading
               onClick={() => setSort(o.value)}
               className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors ${
                 sort === o.value
-                  ? 'bg-white text-indigo-600 shadow-sm ring-1 ring-slate-200/70'
+                  ? 'bg-white text-[#007aff] shadow-sm ring-1 ring-slate-200/70'
                   : 'text-slate-500 hover:text-slate-700'
               }`}
             >

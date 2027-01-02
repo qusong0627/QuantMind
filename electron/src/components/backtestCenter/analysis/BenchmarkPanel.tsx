@@ -50,7 +50,7 @@ export const BenchmarkPanel: React.FC<BenchmarkPanelProps> = ({ backtestId }) =>
     return (
       <div className="flex items-center justify-center h-64">
         <div className="text-center">
-          <RefreshCw className="w-8 h-8 text-indigo-500 animate-spin mx-auto mb-2" />
+          <RefreshCw className="w-8 h-8 text-[#007aff] animate-spin mx-auto mb-2" />
           <p className="text-sm text-slate-600">正在分析...</p>
         </div>
       </div>
@@ -111,10 +111,10 @@ export const BenchmarkPanel: React.FC<BenchmarkPanelProps> = ({ backtestId }) =>
 
   return (
     <div className="space-y-6">
-      <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-4">
+      <div className="bg-[#f2f2f7] border border-[#007aff]/20 rounded-2xl p-4">
         <div className="flex items-start gap-2">
-          <Info className="w-4 h-4 text-indigo-600 mt-0.5 flex-shrink-0" />
-          <div className="text-xs text-indigo-700">
+          <Info className="w-4 h-4 text-[#007aff] mt-0.5 flex-shrink-0" />
+          <div className="text-xs text-[#007aff]">
             <div className="font-medium mb-1">基准对比</div>
             <div>选择基准指数，对比收益与风险暴露。</div>
           </div>
@@ -129,8 +129,8 @@ export const BenchmarkPanel: React.FC<BenchmarkPanelProps> = ({ backtestId }) =>
               key={option.id}
               onClick={() => setBenchmarkId(option.id)}
               className={`px-3 py-1 rounded-full text-xs border transition-colors ${benchmarkId === option.id
-                ? 'bg-indigo-600 text-white border-indigo-600'
-                : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-300'
+                ? 'bg-[#f2f2f7] text-[#007aff] border-[#007aff]/20'
+                : 'bg-white text-slate-600 border-slate-200 hover:border-[#007aff]/35'
                 }`}
             >
               {option.name}

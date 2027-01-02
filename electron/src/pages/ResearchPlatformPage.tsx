@@ -2175,10 +2175,10 @@ export const ResearchPlatformPage: React.FC = () => {
                         <Button
                           size="small"
                           type="primary"
-                          className={`flex-1 rounded-xl text-[11px] font-black shadow-sm transition-all ${
+                          className={`flex-1 !rounded-full text-[11px] !font-black !shadow-none transition-all ${
                             hasPendingFilterChanges
-                              ? 'bg-indigo-600 hover:-translate-y-0.5 hover:bg-indigo-500'
-                              : 'border-none bg-slate-300 text-slate-50 shadow-none'
+                              ? '!border-transparent !bg-[#f2f2f7] !text-[#007aff] hover:!bg-[#e5e5ea] hover:!text-[#0066d6]'
+                              : '!border-transparent !bg-slate-100 !text-slate-400'
                           }`}
                           disabled={!hasPendingFilterChanges}
                           onClick={applyCurrentFilters}
@@ -2465,7 +2465,7 @@ export const ResearchPlatformPage: React.FC = () => {
                   type="primary"
                   icon={<Sparkles className="h-3.5 w-3.5" />}
                   onClick={() => handleAddToFavorites(selectedStock)}
-                  className="h-8 rounded-xl border-none bg-indigo-600 text-xs font-bold shadow-sm transition-all hover:bg-indigo-500 active:scale-95"
+                  className="h-8 !rounded-full !border-transparent !bg-[#f2f2f7] hover:!bg-[#e5e5ea] !text-[#007aff] hover:!text-[#0066d6] text-xs !font-bold !shadow-none transition-all active:scale-95"
                 >
                   加入自选池
                 </Button>

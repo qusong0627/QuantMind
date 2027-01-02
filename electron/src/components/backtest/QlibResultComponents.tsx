@@ -385,7 +385,7 @@ export const ErrorLogModal: React.FC<{
               <button
                 onClick={handleAIFix}
                 disabled={isFixing}
-                className="px-4 py-2 bg-indigo-600 text-white rounded-xl font-bold hover:shadow-lg transition-all text-sm flex items-center gap-2 disabled:opacity-50"
+                className="px-4 py-2 bg-[#f2f2f7] text-[#007aff] rounded-xl font-bold hover:shadow-lg transition-all text-sm flex items-center gap-2 disabled:opacity-50"
               >
                 {isFixing ? (
                   <>

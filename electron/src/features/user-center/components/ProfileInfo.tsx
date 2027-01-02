@@ -205,7 +205,7 @@ export const ProfileInfo: React.FC<ProfileInfoProps> = ({ userId }) => {
                                         type="primary"
                                         onClick={handleSave}
                                         loading={updateStatus === 'loading'}
-                                        className="rounded-lg bg-indigo-600 font-bold px-6"
+                                        className="!rounded-full !border-transparent !bg-[#f2f2f7] hover:!bg-[#e5e5ea] !text-[#007aff] hover:!text-[#0066d6] !font-bold !shadow-none px-6"
                                     >
                                         保存更新
                                     </Button>
@@ -220,7 +220,7 @@ export const ProfileInfo: React.FC<ProfileInfoProps> = ({ userId }) => {
                                 <Button
                                     type="primary"
                                     onClick={() => setIsEditing(true)}
-                                    className="rounded-lg bg-slate-800 border-none font-bold px-6"
+                                    className="!rounded-full !border-transparent !bg-[#f2f2f7] hover:!bg-[#e5e5ea] !text-[#007aff] hover:!text-[#0066d6] !font-bold !shadow-none px-6"
                                 >
                                     编辑档案
                                 </Button>

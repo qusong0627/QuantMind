@@ -266,9 +266,9 @@ export const BacktestHistory: React.FC<BacktestHistoryProps> = ({
       <div className="p-6 border-b border-slate-200">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
-            <History className="w-6 h-6 text-indigo-500" />
+            <History className="w-6 h-6 text-[#007aff]" />
             <h2 className="text-xl font-bold text-slate-800">回测历史</h2>
-            <span className="px-2 py-1 text-xs bg-indigo-100 text-indigo-600 rounded-2xl">
+            <span className="px-2 py-1 text-xs bg-[#f2f2f7] text-[#007aff] rounded-2xl">
               {filteredHistory.length} 条记录
             </span>
           </div>
@@ -301,7 +301,7 @@ export const BacktestHistory: React.FC<BacktestHistoryProps> = ({
                   setFilter({ ...filter, page: 1 });
                 }
               }}
-              className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-2xl text-slate-800 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+              className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-2xl text-slate-800 placeholder-slate-500 focus:outline-none focus:border-[#007aff]/50 focus:ring-2 focus:ring-[#007aff]/25/20"
             />
           </div>
 
@@ -325,7 +325,7 @@ export const BacktestHistory: React.FC<BacktestHistoryProps> = ({
       <div className="overflow-auto max-h-[600px]">
         {isLoading ? (
           <div className="flex items-center justify-center py-20">
-            <RefreshCw className="w-8 h-8 text-indigo-400 animate-spin" />
+            <RefreshCw className="w-8 h-8 text-[#007aff] animate-spin" />
           </div>
         ) : error ? (
           <div className="flex items-center justify-center py-20 text-red-400">
@@ -663,7 +663,7 @@ const BacktestHistoryRow: React.FC<BacktestHistoryRowProps> = ({
           className="text-slate-600 hover:text-slate-800 transition-colors"
         >
           {isSelected ? (
-            <CheckSquare className="w-5 h-5 text-indigo-500" />
+            <CheckSquare className="w-5 h-5 text-[#007aff]" />
           ) : (
             <Square className="w-5 h-5" />
           )}
@@ -756,7 +756,7 @@ const BacktestHistoryRow: React.FC<BacktestHistoryRowProps> = ({
         <div className="flex items-center justify-center gap-2">
           <button
             onClick={onView}
-            className="p-1.5 hover:bg-indigo-500/20 rounded-2xl text-indigo-400"
+            className="p-1.5 hover:bg-[#007aff]/15 rounded-2xl text-[#007aff]"
             title="查看详情"
           >
             <Eye className="w-4 h-4" />
@@ -764,7 +764,7 @@ const BacktestHistoryRow: React.FC<BacktestHistoryRowProps> = ({
 
           <button
             onClick={onExportCSV}
-            className="p-1.5 hover:bg-indigo-500/20 rounded-2xl text-indigo-400"
+            className="p-1.5 hover:bg-[#007aff]/15 rounded-2xl text-[#007aff]"
             title="导出CSV"
           >
             <FileText className="w-4 h-4" />

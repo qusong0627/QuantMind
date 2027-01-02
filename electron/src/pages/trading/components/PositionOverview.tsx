@@ -58,7 +58,7 @@ const PositionOverview: React.FC<PositionOverviewProps> = ({ holdings, summary, 
         <div className={`h-full flex flex-row gap-4 ${className || ''}`}>
             <div className={`${compact ? COMPACT_LEFT_RATIO : FULL_LEFT_RATIO} bg-white rounded-xl p-6 border border-slate-200 flex flex-col`}>
                 <h3 className="text-base font-bold text-slate-800 mb-6 flex items-center">
-                    <PieChartIcon className="mr-2 text-indigo-600" size={18} />
+                    <PieChartIcon className="mr-2 text-[#007aff]" size={18} />
                     持仓分布
                 </h3>
 
@@ -147,8 +147,8 @@ const PositionOverview: React.FC<PositionOverviewProps> = ({ holdings, summary, 
                                 {currentHoldings.map((holding, index) => (
                                     <tr
                                         key={holding.code}
-                                        className={`border-b border-slate-100 transition-colors hover:bg-indigo-50/50 ${
-                                            index % 2 === 0 ? 'bg-white' : 'bg-indigo-50/30'
+                                        className={`border-b border-slate-100 transition-colors hover:bg-[#f2f7ff] ${
+                                            index % 2 === 0 ? 'bg-white' : 'bg-[#f2f7ff]/50'
                                         }`}
                                     >
                                         {!compact && (

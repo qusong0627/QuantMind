@@ -325,8 +325,8 @@ export const BacktestDetailModal: React.FC<BacktestDetailModalProps> = ({
         {/* 固定头部，避免 sticky 破坏弹窗圆角 */}
         <header className="shrink-0 bg-white border-b border-slate-200/70 px-6 py-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
-              <BarChart3 className="w-5 h-5 text-indigo-600" />
+            <div className="w-10 h-10 rounded-xl bg-[#f2f2f7] border border-slate-200/70 flex items-center justify-center shrink-0">
+              <BarChart3 className="w-5 h-5 text-[#007aff]" />
             </div>
             <div className="min-w-0">
               <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-[0.18em] leading-none mb-1.5">
@@ -358,9 +358,9 @@ export const BacktestDetailModal: React.FC<BacktestDetailModalProps> = ({
           {loading && (
             <div
               role="status"
-              className="w-full rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm text-indigo-600 flex items-center justify-center gap-2"
+              className="w-full rounded-xl border border-slate-200/70 bg-[#f2f2f7] px-4 py-3 text-sm text-[#007aff] flex items-center justify-center gap-2"
             >
-              <span className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" aria-hidden="true" />
+              <span className="w-2 h-2 rounded-full bg-[#007aff] animate-pulse" aria-hidden="true" />
               正在加载收益曲线和成交记录…
             </div>
           )}
@@ -448,7 +448,7 @@ export const BacktestDetailModal: React.FC<BacktestDetailModalProps> = ({
               )}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
                 <div className="flex items-center gap-2.5">
-                  <span className="w-1 h-4 rounded-full bg-indigo-500" aria-hidden="true" />
+                  <span className="w-1 h-4 rounded-full bg-[#007aff]" aria-hidden="true" />
                   <h3 className="text-base font-bold text-slate-800 tracking-tight">
                     成交记录 · {detail.trades?.length || 0} 笔
                   </h3>
@@ -464,7 +464,7 @@ export const BacktestDetailModal: React.FC<BacktestDetailModalProps> = ({
                         setQuery(e.target.value);
                         setPage(1);
                       }}
-                      className="w-full h-9 rounded-lg border border-slate-200 bg-slate-50/70 pl-9 pr-3 text-sm text-slate-700 placeholder:text-slate-400 focus:bg-white focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100 transition-colors"
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-slate-50/70 pl-9 pr-3 text-sm text-slate-700 placeholder:text-slate-400 focus:bg-white focus:border-[#007aff]/40 focus:outline-none focus:ring-2 focus:ring-[#007aff]/15 transition-colors"
                     />
                   </div>
                   <select
@@ -474,7 +474,7 @@ export const BacktestDetailModal: React.FC<BacktestDetailModalProps> = ({
                       setSide(e.target.value);
                       setPage(1);
                     }}
-                    className="h-9 rounded-lg border border-slate-200 bg-slate-50/70 px-3 text-sm text-slate-700 focus:bg-white focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100 transition-colors"
+                    className="h-9 rounded-lg border border-slate-200 bg-slate-50/70 px-3 text-sm text-slate-700 focus:bg-white focus:border-[#007aff]/40 focus:outline-none focus:ring-2 focus:ring-[#007aff]/15 transition-colors"
                   >
                     <option value="all">全部买卖</option>
                     <option value="buy">买入</option>

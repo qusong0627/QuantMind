@@ -151,7 +151,7 @@ export const TagLookupPanel: React.FC<{ date?: string }> = ({ date }) => {
       key: 'idx',
       width: 50,
       align: 'center',
-      render: (_, __, i) => <span className="font-mono text-xs font-bold text-indigo-600">{i + 1}</span>,
+      render: (_, __, i) => <span className="font-mono text-xs font-bold text-[#007aff]">{i + 1}</span>,
     },
     {
       title: '股票代码',
@@ -160,7 +160,7 @@ export const TagLookupPanel: React.FC<{ date?: string }> = ({ date }) => {
       width: 170,
       render: (symbol, r) => (
         <div className="flex items-center gap-2 whitespace-nowrap">
-          <div className="w-7 h-7 rounded-xl bg-indigo-50 text-indigo-700 font-extrabold text-xs flex items-center justify-center border border-indigo-100 shadow-inner">
+          <div className="w-7 h-7 rounded-xl bg-[#f2f2f7] text-[#007aff] font-extrabold text-xs flex items-center justify-center border border-slate-200/70 shadow-inner">
             {r.name?.substring(0, 1) || '?'}
           </div>
           <div>
@@ -228,7 +228,7 @@ export const TagLookupPanel: React.FC<{ date?: string }> = ({ date }) => {
       sub: '涵盖行业/概念/风格',
       icon: <Layers className="w-6 h-6" />,
       cardClass: 'bg-white border-slate-200/70',
-      iconClass: 'bg-indigo-50 text-indigo-600 border border-indigo-100',
+      iconClass: 'bg-[#f2f2f7] text-[#007aff] border border-slate-200/70',
     },
     {
       label: '覆盖股票',
@@ -236,7 +236,7 @@ export const TagLookupPanel: React.FC<{ date?: string }> = ({ date }) => {
       sub: '沪深京 A 股全量',
       icon: <Hash className="w-6 h-6" />,
       cardClass: 'bg-white border-slate-200/70',
-      iconClass: 'bg-indigo-50 text-indigo-600 border border-indigo-100',
+      iconClass: 'bg-[#f2f2f7] text-[#007aff] border border-slate-200/70',
     },
     {
       label: '平均标签数',
@@ -244,7 +244,7 @@ export const TagLookupPanel: React.FC<{ date?: string }> = ({ date }) => {
       sub: `最高单股 ${stats?.max_tags_per_stock ?? '—'} 个`,
       icon: <BarChart3 className="w-6 h-6" />,
       cardClass: 'bg-white border-slate-200/70',
-      iconClass: 'bg-indigo-50 text-indigo-600 border border-indigo-100',
+      iconClass: 'bg-[#f2f2f7] text-[#007aff] border border-slate-200/70',
     },
     {
       label: '总记录数',
@@ -252,7 +252,7 @@ export const TagLookupPanel: React.FC<{ date?: string }> = ({ date }) => {
       sub: '股票-板块映射关系',
       icon: <TagIcon className="w-6 h-6" />,
       cardClass: 'bg-white border-slate-200/70',
-      iconClass: 'bg-indigo-50 text-indigo-600 border border-indigo-100',
+      iconClass: 'bg-[#f2f2f7] text-[#007aff] border border-slate-200/70',
     },
   ];
 
@@ -282,7 +282,7 @@ export const TagLookupPanel: React.FC<{ date?: string }> = ({ date }) => {
               onClick={() => handlePerspectiveChange('stock')}
               className={`px-5 py-2 rounded-xl text-xs font-extrabold transition-all duration-200 ${
                 perspective === 'stock'
-                  ? 'bg-indigo-600 text-white shadow-sm'
+                  ? 'bg-white text-[#007aff] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -292,7 +292,7 @@ export const TagLookupPanel: React.FC<{ date?: string }> = ({ date }) => {
               onClick={() => handlePerspectiveChange('sector')}
               className={`px-5 py-2 rounded-xl text-xs font-extrabold transition-all duration-200 ${
                 perspective === 'sector'
-                  ? 'bg-indigo-600 text-white shadow-sm'
+                  ? 'bg-white text-[#007aff] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -308,7 +308,7 @@ export const TagLookupPanel: React.FC<{ date?: string }> = ({ date }) => {
                   onClick={() => setSectorFilter(sc)}
                   className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap ${
                     sectorFilter === sc
-                      ? 'bg-indigo-600 text-white shadow-sm'
+                      ? 'bg-white text-[#007aff] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
                       : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200/80'
                   }`}
                 >
@@ -337,12 +337,12 @@ export const TagLookupPanel: React.FC<{ date?: string }> = ({ date }) => {
             onKeyDown={(e) =>
               e.key === 'Enter' && (perspective === 'stock' ? handleStockSearch(searchQuery) : handleTagSearch(searchQuery))
             }
-            className="rounded-2xl border border-slate-200 bg-white text-xs text-slate-800 placeholder-slate-400 py-3 px-4 shadow-xs hover:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition-all"
+            className="rounded-2xl border border-slate-200 bg-white text-xs text-slate-800 placeholder-slate-400 py-3 px-4 shadow-xs hover:border-[#007aff]/40 focus:bg-white focus:ring-2 focus:ring-[#007aff]/15 transition-all"
           />
         </div>
         <button
           onClick={() => (perspective === 'stock' ? handleStockSearch(searchQuery) : handleTagSearch(searchQuery))}
-          className="px-6 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-sm transition-all flex items-center gap-2 flex-shrink-0"
+          className="px-6 py-3 rounded-2xl bg-[#f2f2f7] hover:bg-[#e5e5ea] text-[#007aff] hover:text-[#0066d6] text-xs font-extrabold shadow-sm transition-all flex items-center gap-2 flex-shrink-0"
         >
           <Search className="w-4 h-4" />
           <span>立即检索</span>
@@ -356,7 +356,7 @@ export const TagLookupPanel: React.FC<{ date?: string }> = ({ date }) => {
         <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex flex-col gap-3">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div className="flex items-center gap-2">
-              <span className="text-sm font-extrabold text-indigo-600 font-mono">{activeSymbol}</span>
+              <span className="text-sm font-extrabold text-[#007aff] font-mono">{activeSymbol}</span>
               <span className="text-xs text-slate-400">
                 包含 {Object.values(stockToTagsData).flat().length} 个板块标签
               </span>
@@ -397,8 +397,8 @@ export const TagLookupPanel: React.FC<{ date?: string }> = ({ date }) => {
         <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex flex-col gap-3">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div className="flex items-center gap-3">
-              <span className="text-sm font-extrabold text-indigo-600">{activeTag || searchQuery}</span>
-              <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-600 text-xs font-bold border border-indigo-100">
+              <span className="text-sm font-extrabold text-[#007aff]">{activeTag || searchQuery}</span>
+              <span className="px-2.5 py-0.5 rounded-full bg-[#f2f2f7] text-[#007aff] text-xs font-bold border border-slate-200/70">
                 {tagToStocksData.length} 只成分股
               </span>
             </div>
@@ -427,7 +427,7 @@ export const TagLookupPanel: React.FC<{ date?: string }> = ({ date }) => {
       <div className="bg-slate-50/80 rounded-2xl p-5 border border-slate-200/80 shadow-xs flex flex-col gap-3.5 transition-all">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-indigo-600" />
+            <Sparkles className="w-4 h-4 text-[#007aff]" />
             <h3 className="text-xs font-extrabold text-slate-900 tracking-tight">热门板块 (按成分股数量排序)</h3>
           </div>
         </div>
@@ -441,13 +441,13 @@ export const TagLookupPanel: React.FC<{ date?: string }> = ({ date }) => {
                   handlePerspectiveChange('sector');
                   handleTagSearch(tagItem.name);
                 }}
-                className="group flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white hover:bg-indigo-600 text-slate-700 hover:text-white border border-slate-200/80 hover:border-indigo-600 cursor-pointer transition-all duration-200 shadow-2xs hover:shadow-sm"
+                className="group flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white hover:bg-[#f2f2f7] text-slate-700 hover:text-[#007aff] border border-slate-200/80 hover:border-[#007aff]/50 cursor-pointer transition-all duration-200 shadow-2xs hover:shadow-sm"
               >
                 <span className="text-xs font-bold">{tagItem.name}</span>
-                <span className="px-2 py-0.5 rounded-full bg-slate-100 group-hover:bg-indigo-500 text-slate-500 group-hover:text-white text-[10px] font-medium border border-slate-200/60 group-hover:border-indigo-400">
+                <span className="px-2 py-0.5 rounded-full bg-slate-100 group-hover:bg-white text-slate-500 group-hover:text-[#007aff] text-[10px] font-medium border border-slate-200/60 group-hover:border-[#007aff]/40">
                   {tagItem.type}
                 </span>
-                <span className="px-2 py-0.5 rounded-full bg-indigo-50 group-hover:bg-indigo-700 text-indigo-600 group-hover:text-white text-[10px] font-mono font-extrabold">
+                <span className="px-2 py-0.5 rounded-full bg-[#f2f2f7] group-hover:bg-white text-[#007aff] group-hover:text-[#007aff] text-[10px] font-mono font-extrabold">
                   {tagItem.count}
                 </span>
               </div>

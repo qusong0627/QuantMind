@@ -462,7 +462,31 @@ export default function App() {
     <RecoilRoot>
       <QueryProvider>
         <WebSocketProvider>
-          <ConfigProvider locale={zhCN}>
+          <ConfigProvider
+            locale={zhCN}
+            theme={{
+              token: {
+                colorPrimary: '#007aff',
+                colorInfo: '#007aff',
+                colorSuccess: '#059669',
+                colorWarning: '#f59e0b',
+                colorError: '#ff3b30',
+                colorBgLayout: '#f8fafc',
+                colorBorder: '#e2e8f0',
+                borderRadius: 10,
+              },
+              components: {
+                Button: {
+                  primaryShadow: 'none',
+                  defaultShadow: 'none',
+                },
+                Switch: {
+                  colorPrimary: '#007aff',
+                  colorPrimaryHover: '#0066d6',
+                },
+              },
+            }}
+          >
             <AntdApp component={false}>
             <div className={`app-root${shouldShowNavigation ? ' has-dock' : ''}`}>
             <TitleBar />

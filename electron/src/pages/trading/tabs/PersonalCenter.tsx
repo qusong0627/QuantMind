@@ -176,7 +176,7 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
                 {/* User Profile Card */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm">
                     <div className="flex items-center gap-4 mb-3">
-                        <div className="w-12 h-12 bg-indigo-100 rounded-full flex items-center justify-center text-indigo-600">
+                        <div className="w-12 h-12 bg-[#f2f2f7] rounded-full flex items-center justify-center text-[#007aff]">
                             <User size={24} />
                         </div>
                         <div>
@@ -185,7 +185,7 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
                             <button 
                                 onClick={handleSyncTemplates}
                                 disabled={isSyncing}
-                                className="mt-2 flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 text-indigo-600 rounded-lg text-[11px] font-bold border border-indigo-100 hover:bg-indigo-100 transition-all disabled:opacity-50"
+                                className="mt-2 flex items-center gap-1.5 px-3 py-1.5 bg-[#f2f2f7] text-[#007aff] rounded-lg text-[11px] font-bold border border-slate-200/70 hover:bg-[#e5e5ea] transition-all disabled:opacity-50"
                             >
                                 {isSyncing ? <RefreshCw size={12} className="animate-spin" /> : <DownloadCloud size={12} />}
                                 同步系统策略
@@ -215,7 +215,7 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
                 {/* System Status Card */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm">
                     <h3 className="text-base font-bold text-slate-800 mb-2 flex items-center gap-2">
-                        <Activity className="text-indigo-500" size={16} />
+                        <Activity className="text-[#007aff]" size={16} />
                         系统运行状态
                     </h3>
 
@@ -257,13 +257,13 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
                 {/* Active Strategy Card */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm flex flex-col min-h-0">
                     <h3 className="text-base font-bold text-slate-800 mb-2 flex items-center gap-2">
-                        <Activity className="text-indigo-500" size={16} />
+                        <Activity className="text-[#007aff]" size={16} />
                         当前运行策略
                     </h3>
 
                     {activeStrategy ? (
-                        <div className="flex-1 flex flex-col justify-center items-center text-center p-4 bg-indigo-50/50 rounded-2xl border border-indigo-100 border-dashed">
-                            <div className="w-16 h-16 bg-indigo-100 rounded-full flex items-center justify-center text-indigo-600 mb-3">
+                        <div className="flex-1 flex flex-col justify-center items-center text-center p-4 bg-[#f2f7ff]/70 rounded-2xl border border-slate-200/70 border-dashed">
+                            <div className="w-16 h-16 bg-[#f2f2f7] rounded-full flex items-center justify-center text-[#007aff] mb-3">
                                 <Database size={32} />
                             </div>
                             <h2 className="text-xl font-bold text-slate-800 mb-1">{activeStrategy.name}</h2>
@@ -292,7 +292,7 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
                 {/* Other Settings Card */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm flex flex-col gap-2.5">
                     <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
-                        <Settings2 className="text-indigo-500" size={16} />
+                        <Settings2 className="text-[#007aff]" size={16} />
                         其他设置
                     </h3>
 
@@ -330,7 +330,7 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
                                     <button
                                         onClick={handleResetSimulation}
                                         disabled={resettingSimulation || loadingSettings}
-                                        className="w-full px-3 py-2 rounded-xl bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 transition-colors disabled:bg-slate-300 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                                        className="w-full px-3 py-2 rounded-xl bg-[#f2f2f7] text-[#007aff] text-sm font-medium hover:bg-[#e5e5ea] transition-colors disabled:bg-slate-300 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                                     >
                                         <RefreshCw size={14} className={resettingSimulation ? 'animate-spin' : ''} />
                                         {resettingSimulation ? '重置中...' : '重置模拟盘'}
@@ -350,12 +350,12 @@ const PersonalCenter: React.FC<PersonalCenterProps> = ({ tenantId, userId, statu
                                             min={0}
                                             value={draftInitialCash}
                                             onChange={(e) => setDraftInitialCash(Number(e.target.value || 0))}
-                                            className="flex-1 px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-mono"
+                                            className="flex-1 px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#007aff]/25 text-sm font-mono"
                                             placeholder="请输入模拟初始资金基准"
                                         />
                                         <button
                                             onClick={handleSaveInitialCash}
-                                            className="px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-bold transition-all shadow-sm active:scale-95"
+                                            className="px-6 py-2 bg-[#f2f2f7] hover:bg-[#e5e5ea] text-[#007aff] hover:text-[#0066d6] rounded-xl text-sm font-bold transition-all shadow-sm active:scale-95"
                                         >
                                             保存
                                         </button>

@@ -179,7 +179,7 @@ const SessionManagementPage: React.FC<SessionManagementPageProps> = ({ userId })
             <ShieldCheck className="w-3 h-3" /> 当前会话
           </span>
         ) : (
-          <span className="px-2 py-0.5 bg-indigo-50 text-indigo-500 rounded-lg text-[10px] font-black uppercase tracking-tighter border border-indigo-100 flex items-center gap-1.5 w-fit">
+          <span className="px-2 py-0.5 bg-[#f2f2f7] text-[#007aff] rounded-lg text-[10px] font-black uppercase tracking-tighter border border-slate-200/70 flex items-center gap-1.5 w-fit">
             活跃中
           </span>
         ),
@@ -242,7 +242,7 @@ const SessionManagementPage: React.FC<SessionManagementPageProps> = ({ userId })
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="p-6 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <Monitor className="w-5 h-5 text-indigo-500" />
+            <Monitor className="w-5 h-5 text-[#007aff]" />
             <h2 className="text-base font-black text-slate-800 uppercase tracking-widest">活跃会话管理</h2>
           </div>
           {hasOtherSessions && (
@@ -261,9 +261,9 @@ const SessionManagementPage: React.FC<SessionManagementPageProps> = ({ userId })
         </div>
 
         <div className="p-8">
-          <div className="bg-indigo-50 p-4 rounded-xl flex items-start gap-3 border border-indigo-100 mb-8">
-            <Info className="w-5 h-5 text-indigo-500 shrink-0 mt-0.5" />
-            <div className="text-xs text-indigo-700 leading-relaxed font-medium">
+          <div className="bg-[#f2f2f7] p-4 rounded-xl flex items-start gap-3 border border-slate-200/70 mb-8">
+            <Info className="w-5 h-5 text-[#007aff] shrink-0 mt-0.5" />
+            <div className="text-xs text-[#007aff] leading-relaxed font-medium">
               安全提示：如果发现不认识的设备或位置，请立即终止相应会话并修改您的账户密码。
             </div>
           </div>
@@ -370,7 +370,7 @@ const SessionManagementPage: React.FC<SessionManagementPageProps> = ({ userId })
               </div>
               <div className="flex justify-between items-center pt-3 border-t border-slate-200">
                 <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Security Status</span>
-                <span className={`text-[10px] font-black uppercase ${selectedSession.is_current ? 'text-emerald-500' : 'text-indigo-500'}`}>
+                <span className={`text-[10px] font-black uppercase ${selectedSession.is_current ? 'text-emerald-500' : 'text-[#007aff]'}`}>
                   {selectedSession.is_current ? 'Authenticated · Active now' : 'Persistent · Idle'}
                 </span>
               </div>

@@ -44,8 +44,8 @@ export const BroadMarketHeader: React.FC<BroadMarketHeaderProps> = ({
             onClick={() => handleCardClick(item.symbol)}
             className={`group relative rounded-2xl px-4 py-2.5 transition-all duration-300 cursor-pointer border flex flex-col justify-between ${
               isSelected
-                ? 'bg-indigo-50/60 border-indigo-400 shadow-sm ring-2 ring-indigo-400/30 scale-[1.01]'
-                : 'bg-white/95 hover:bg-indigo-50/30 border-slate-200/70 hover:border-indigo-300 shadow-xs hover:shadow-sm'
+                ? 'bg-[#f2f7ff]/80 border-[#007aff]/40 shadow-sm ring-2 ring-[#007aff]/25 scale-[1.01]'
+                : 'bg-white/95 hover:bg-[#f2f7ff]/60 border-slate-200/70 hover:border-[#007aff]/35 shadow-xs hover:shadow-sm'
             }`}
           >
             {/* 顶部指数名称 + 股票代码 Badge */}
@@ -55,7 +55,7 @@ export const BroadMarketHeader: React.FC<BroadMarketHeaderProps> = ({
                   <span className="text-xs font-black text-slate-900 tracking-tight">{item.name}</span>
                   <span className={`w-1.5 h-1.5 rounded-full ${isPositive ? 'bg-red-500' : 'bg-emerald-500'} animate-pulse`} />
                 </div>
-                <span className="text-[10px] text-indigo-700 bg-indigo-50/90 px-2 py-0.5 rounded-full font-mono border border-indigo-200/60 font-bold shadow-2xs">
+                <span className="text-[10px] text-[#007aff] bg-[#f2f7ff] px-2 py-0.5 rounded-full font-mono border border-[#007aff]/20 font-bold shadow-2xs">
                   {item.symbol}
                 </span>
               </div>

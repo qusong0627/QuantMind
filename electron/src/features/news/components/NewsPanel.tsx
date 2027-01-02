@@ -744,7 +744,7 @@ export const NewsPanel: React.FC = () => {
           {/* Row 1: header + actions */}
           <div className="news-toolbar-row news-toolbar-head">
             <div className="news-toolbar-left">
-              <div className="w-9 h-9 bg-indigo-50 border border-indigo-100 rounded-xl flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 bg-[#f2f2f7] border border-slate-200/70 rounded-xl flex items-center justify-center shrink-0">
                 <BellOutlined style={{ color: '#4f46e5', fontSize: 16 }} />
               </div>
               <Title level={5} style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#1e293b', whiteSpace: 'nowrap' }}>新闻快讯</Title>
@@ -787,7 +787,7 @@ export const NewsPanel: React.FC = () => {
                     size="small"
                     icon={<SettingOutlined />}
                     onClick={() => navigate('/admin/news')}
-                    className="!rounded-lg !border-indigo-200 !bg-indigo-50 !text-indigo-600 hover:!bg-indigo-100"
+                    className="!rounded-lg !border-transparent !bg-[#f2f2f7] !text-[#007aff] hover:!bg-[#e5e5ea]"
                   >
                     后台
                   </Button>

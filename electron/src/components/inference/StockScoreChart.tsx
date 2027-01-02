@@ -712,7 +712,7 @@ export const StockScoreChart: React.FC<Props> = ({ symbol, name, stockInfo, mark
               ]}
             />
             {selectedModel !== 'all' && (
-              <Tag className="m-0 border-0 bg-indigo-50 text-indigo-600 text-[8px] font-black rounded px-1.5">已过滤</Tag>
+              <Tag className="m-0 border-0 bg-[#f2f2f7] text-[#007aff] text-[8px] font-black rounded px-1.5">已过滤</Tag>
             )}
           </div>
         )}
@@ -915,7 +915,7 @@ export const StockScoreChart: React.FC<Props> = ({ symbol, name, stockInfo, mark
             <Button
               size="small"
               type="primary"
-              className="rounded-lg text-xs font-bold bg-indigo-600"
+              className="!rounded-full !border-transparent !bg-[#f2f2f7] hover:!bg-[#e5e5ea] !text-[#007aff] hover:!text-[#0066d6] text-xs !font-bold !shadow-none"
               onClick={() => setShowRefLineModal(false)}
             >
               完成
@@ -1022,7 +1022,7 @@ const ScoreCalendar: React.FC<{
               title={it ? (onSelectDate ? '点击跳转到该日K线' : undefined) : undefined}
               className={clsx(
                 'rounded-lg border px-1.5 py-1.5 min-h-[52px]',
-                it && onSelectDate ? 'cursor-pointer hover:ring-2 hover:ring-indigo-300 transition-shadow' : '',
+                it && onSelectDate ? 'cursor-pointer hover:ring-2 hover:ring-[#007aff]/30 transition-shadow' : '',
                 it
                   ? Number(it.fusion_score) >= 0
                     ? 'border-red-200 bg-red-50/70'

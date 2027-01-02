@@ -41,7 +41,7 @@ export const MarketSelector: React.FC = () => {
       className="flex items-center"
     >
       <div
-        className="relative flex h-8 items-center rounded-full border border-slate-200/80 bg-white/68 backdrop-blur-md shadow-sm"
+        className="relative flex h-8 items-center rounded-full bg-[#f2f2f7] p-0.5"
         role="radiogroup"
         aria-label="市场切换"
       >
@@ -57,13 +57,13 @@ export const MarketSelector: React.FC = () => {
               // 同时广播给管理后台（训练服务/模型管理跟随）。
               onClick={() => startTransition(() => { dispatch(setMarket(market.id)); notifySharedAdminMarket(market.id as SharedAdminMarket); })}
               className={`relative z-10 flex items-center justify-center px-3 h-full text-[11px] font-bold tracking-tight transition-colors ${
-                isActive ? 'text-slate-800' : 'text-slate-400 hover:text-slate-600'
+                isActive ? 'text-[#007aff]' : 'text-slate-600 hover:text-[#007aff]'
               }`}
             >
               {isActive && (
                 <motion.div
                   layoutId="market-active-bg"
-                  className={`absolute inset-0.5 rounded-full ${market.bgColor} border ${market.borderColor} shadow-sm`}
+                  className="absolute inset-0 rounded-full bg-white shadow-[0_1px_4px_rgba(0,0,0,0.08)]"
                   transition={{ type: 'spring', bounce: 0.15, duration: 0.3 }}
                 />
               )}

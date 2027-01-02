@@ -51,7 +51,7 @@ export const RankPanel: React.FC<Props> = ({ data, onSelect }) => {
                 type="button"
                 onClick={() => setTab(t.value)}
                 className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors ${
-                  active ? 'bg-white text-indigo-600 shadow-sm ring-1 ring-slate-200/70' : 'text-slate-500 hover:text-slate-700'
+                  active ? 'bg-white text-[#007aff] shadow-sm ring-1 ring-slate-200/70' : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
                 {t.label}
@@ -72,7 +72,7 @@ export const RankPanel: React.FC<Props> = ({ data, onSelect }) => {
                 : (Math.abs(x.pct) / maxAbsPct) * 100;
           const barCls =
             tab === 'money'
-              ? 'bg-indigo-500'
+              ? 'bg-[#007aff]'
               : tab === 'breadth'
                 ? ratio >= 0.5
                   ? 'bg-red-500'

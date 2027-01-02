@@ -54,7 +54,7 @@ export const HeatWall: React.FC<Props> = ({
               style={{ backgroundColor: bg }}
               className={`flex flex-col items-center justify-center gap-0.5 rounded-lg border px-1 py-1.5 text-center transition-all hover:opacity-90 ${
                 selected
-                  ? 'border-indigo-600 ring-2 ring-indigo-500/40 ring-offset-1'
+                  ? 'border-[#007aff] ring-2 ring-[#007aff]/35 ring-offset-1'
                   : 'border-white/80'
               }`}
             >

@@ -40,7 +40,7 @@ const fieldError = (issues: ValidationIssue[] | undefined, field: string) =>
   issues?.find((item) => item.field === field)?.message;
 
 const controlClassName =
-  'h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none transition-colors hover:border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10 disabled:bg-slate-50 disabled:text-slate-400';
+  'h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none transition-colors hover:border-slate-300 focus:border-[#007aff]/50 focus:ring-2 focus:ring-[#007aff]/25/10 disabled:bg-slate-50 disabled:text-slate-400';
 
 const FieldLabel: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="mb-1 text-[11px] font-medium text-slate-500">{children}</div>
@@ -49,7 +49,7 @@ const FieldLabel: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 const SectionHeader: React.FC<{ title: string; subtitle?: string }> = ({ title, subtitle }) => (
   <div className="mb-3 flex items-baseline justify-between gap-2">
     <div className="flex items-center gap-1.5">
-      <span className="h-3 w-0.5 rounded-full bg-indigo-500" />
+      <span className="h-3 w-0.5 rounded-full bg-[#007aff]" />
       <span className="text-xs font-semibold text-slate-800">{title}</span>
     </div>
     {subtitle && <span className="text-[11px] text-slate-400">{subtitle}</span>}
@@ -154,7 +154,7 @@ const LiveTradeConfigForm: React.FC<Props> = ({
                         key={day}
                         className={`rounded-full border text-[10px] font-medium transition-colors ${
                           selected
-                            ? 'border-indigo-200 bg-indigo-50 text-indigo-600'
+                            ? 'border-[#007aff]/20 bg-[#f2f2f7] text-[#007aff]'
                             : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300'
                         }`}
                         onClick={() => {
@@ -188,7 +188,7 @@ const LiveTradeConfigForm: React.FC<Props> = ({
                     key={session}
                     className={`rounded-full border px-3.5 py-1 text-[11px] font-medium transition-colors ${
                       isActive
-                        ? 'border-indigo-200 bg-indigo-50 text-indigo-600'
+                        ? 'border-[#007aff]/20 bg-[#f2f2f7] text-[#007aff]'
                         : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300'
                     }`}
                     onClick={() => {
@@ -265,10 +265,10 @@ const LiveTradeConfigForm: React.FC<Props> = ({
 
           <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5">
             <span className="text-[11px] font-medium text-slate-500">执行顺序</span>
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-slate-200 bg-slate-50/70 px-3.5 py-1 transition-colors hover:border-indigo-200">
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-slate-200 bg-slate-50/70 px-3.5 py-1 transition-colors hover:border-[#007aff]/25">
               <input
                 type="checkbox"
-                className="h-3.5 w-3.5 accent-indigo-600"
+                className="h-3.5 w-3.5 accent-[#007aff]"
                 checked={liveTradeConfig.sell_first}
                 onChange={(e) => updateLive({ sell_first: e.target.checked })}
               />
@@ -281,7 +281,7 @@ const LiveTradeConfigForm: React.FC<Props> = ({
       {/* 股票池（通栏紧凑条） */}
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
         <div className="flex items-center gap-2">
-          <span className="h-3 w-0.5 rounded-full bg-indigo-500" />
+          <span className="h-3 w-0.5 rounded-full bg-[#007aff]" />
           <span className="text-xs font-semibold text-slate-800">股票池过滤</span>
           <span className="text-[11px] text-slate-400">可选，留空则默认全市场（不过滤模型信号）</span>
         </div>

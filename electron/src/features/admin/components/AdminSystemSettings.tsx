@@ -76,6 +76,12 @@ const STATUS_TAG_CLASS = {
     default: 'm-0 rounded-md border border-slate-200 bg-slate-100 px-2 text-xs font-medium text-slate-600',
 } as const;
 
+const CARD_SHELL_CLASS =
+    'rounded-[22px] border border-slate-200/70 bg-gradient-to-br from-[#fffdfa] via-white to-[#f9fcff] shadow-[0_12px_32px_-22px_rgba(0,122,255,0.12)] overflow-hidden';
+
+const CARD_ICON_CLASS =
+    'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200/70 bg-gradient-to-br from-orange-50 via-white to-sky-50 text-[#007aff]';
+
 function MultiMarketCard() {
     const dispatch = useAppDispatch();
     const [enabled, setEnabled] = useState<boolean>(true);
@@ -121,12 +127,12 @@ function MultiMarketCard() {
     };
 
     return (
-        <section className="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
+        <section className={CARD_SHELL_CLASS}>
             <div className="px-5 pt-5 pb-4 sm:px-6">
                 <div className="flex items-start justify-between gap-6">
                     <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                            <span className={CARD_ICON_CLASS}>
                                 <GlobalOutlined />
                             </span>
                             <h3 className="m-0 text-[15px] font-semibold text-slate-800">
@@ -253,12 +259,12 @@ function AutoUpdateCard() {
         : '—';
 
     return (
-        <section className="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
+        <section className={CARD_SHELL_CLASS}>
             <div className="px-5 pt-5 pb-4 sm:px-6">
                 <div className="flex items-start justify-between gap-6">
                     <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                            <span className={CARD_ICON_CLASS}>
                                 <CloudSyncOutlined />
                             </span>
                             <h3 className="m-0 text-[15px] font-semibold text-slate-800">
@@ -421,13 +427,13 @@ export const AdminSystemSettings: React.FC = () => {
                 <Text className="text-slate-400 text-[13px]">基础设施与 AI 能力开关</Text>
             </header>
 
-            <section className="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
+            <section className={CARD_SHELL_CLASS}>
                 {/* 主控区 */}
                 <div className="px-5 pt-5 pb-4 sm:px-6">
                     <div className="flex items-start justify-between gap-6">
                         <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
-                                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                                <span className={CARD_ICON_CLASS}>
                                     <RobotOutlined />
                                 </span>
                                 <h3 className="m-0 text-[15px] font-semibold text-slate-800">

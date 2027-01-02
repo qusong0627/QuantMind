@@ -190,7 +190,7 @@ export const BrokerConfigCard: React.FC<{ market: string }> = ({ market }) => {
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-            <BankOutlined className="text-indigo-500" /> 券商实盘接入
+            <BankOutlined className="text-[#007aff]" /> 券商实盘接入
           </div>
           <p className="text-xs text-slate-500 mt-1">
             配置保存在服务器（敏感字段只写不回显）。下单前请确认已在券商侧开通 OpenAPI 权限；
@@ -207,12 +207,12 @@ export const BrokerConfigCard: React.FC<{ market: string }> = ({ market }) => {
             onClick={() => setSelected(key)}
             className={`px-3 py-2 rounded-xl text-xs font-bold border transition-colors text-left ${
               selected === key
-                ? 'bg-indigo-50 text-indigo-700 border-indigo-300 shadow-sm'
+                ? 'bg-[#f2f2f7] text-[#007aff] border-[#007aff]/30 shadow-sm'
                 : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
             }`}
           >
             <div className="flex items-center gap-1.5">
-              <BankOutlined className={selected === key ? 'text-indigo-500' : 'text-slate-400'} />
+              <BankOutlined className={selected === key ? 'text-[#007aff]' : 'text-slate-400'} />
               {label}
               {key === 'futu' && <Tag className="!text-[10px] !mr-0">需 FutuOpenD</Tag>}
               {key === 'tiger' && <Tag color="green" className="!text-[10px] !mr-0">免网关</Tag>}

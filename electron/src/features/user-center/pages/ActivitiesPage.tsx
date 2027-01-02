@@ -171,7 +171,7 @@ export const ActivitiesPage: React.FC<ActivitiesPageProps> = ({ userId }) => {
     const text = getActivityText(activity.type);
 
     return (
-      <div className="bg-white rounded-xl border border-slate-100 p-4 mb-3 transition-all hover:border-indigo-100 hover:shadow-sm">
+      <div className="bg-white rounded-xl border border-slate-100 p-4 mb-3 transition-all hover:border-[#007aff]/20 hover:shadow-sm">
         <div className="flex items-start gap-4">
           <div className="w-10 h-10 rounded-xl bg-slate-50 flex items-center justify-center text-xl shadow-inner border border-white">
             {icon}
@@ -193,7 +193,7 @@ export const ActivitiesPage: React.FC<ActivitiesPageProps> = ({ userId }) => {
               return (
                 <div className="flex gap-2 flex-wrap mt-2">
                   {meta.strategy_name && (
-                    <span className="px-2 py-0.5 bg-indigo-50 text-indigo-600 rounded-lg text-[10px] font-bold border border-indigo-100">
+                    <span className="px-2 py-0.5 bg-[#f2f2f7] text-[#007aff] rounded-lg text-[10px] font-bold border border-slate-200/70">
                       {meta.strategy_name}
                     </span>
                   )}
@@ -203,7 +203,7 @@ export const ActivitiesPage: React.FC<ActivitiesPageProps> = ({ userId }) => {
                     </span>
                   )}
                   {meta.post_title && (
-                    <span className="px-2 py-0.5 bg-indigo-50 text-indigo-600 rounded-lg text-[10px] font-bold border border-indigo-100">
+                    <span className="px-2 py-0.5 bg-[#f2f2f7] text-[#007aff] rounded-lg text-[10px] font-bold border border-slate-200/70">
                       {meta.post_title}
                     </span>
                   )}
@@ -222,7 +222,7 @@ export const ActivitiesPage: React.FC<ActivitiesPageProps> = ({ userId }) => {
                 <span className="flex items-center gap-1.5"><Clock className="w-3 h-3" /> {formatActivityTime(activity.created_at)}</span>
               </div>
               <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-tighter ${
-                activity.source === ActivitySource.COMMUNITY ? 'bg-indigo-50 text-indigo-500' : 'bg-slate-50 text-slate-400'
+                activity.source === ActivitySource.COMMUNITY ? 'bg-[#f2f2f7] text-[#007aff]' : 'bg-slate-50 text-slate-400'
               }`}>
                 {activity.source === ActivitySource.COMMUNITY ? 'Community' : 'System'}
               </span>
@@ -246,12 +246,12 @@ export const ActivitiesPage: React.FC<ActivitiesPageProps> = ({ userId }) => {
             <div className="text-2xl font-black text-emerald-600">{stats.today_count}</div>
             <div className="text-[10px] text-slate-400 font-black uppercase tracking-widest mt-1">Activities Today</div>
           </div>
-          <div className="text-center p-4 bg-indigo-50/30 rounded-xl border border-indigo-100/50">
-            <div className="text-2xl font-black text-indigo-600">{stats.week_count}</div>
+          <div className="text-center p-4 bg-[#f2f7ff] rounded-xl border border-slate-200/70/50">
+            <div className="text-2xl font-black text-[#007aff]">{stats.week_count}</div>
             <div className="text-[10px] text-slate-400 font-black uppercase tracking-widest mt-1">Weekly Volume</div>
           </div>
-          <div className="text-center p-4 bg-indigo-50/30 rounded-xl border border-indigo-100/50">
-            <div className="text-2xl font-black text-indigo-600">{stats.month_count}</div>
+          <div className="text-center p-4 bg-[#f2f7ff] rounded-xl border border-slate-200/70/50">
+            <div className="text-2xl font-black text-[#007aff]">{stats.month_count}</div>
             <div className="text-[10px] text-slate-400 font-black uppercase tracking-widest mt-1">Monthly Engagement</div>
           </div>
         </div>
@@ -290,7 +290,7 @@ export const ActivitiesPage: React.FC<ActivitiesPageProps> = ({ userId }) => {
 
         <button
           onClick={loadActivities}
-          className={`flex items-center gap-2 px-6 py-2 bg-slate-900 text-white rounded-xl font-bold text-sm hover:bg-slate-800 transition-all ${loading ? 'opacity-50 cursor-not-allowed' : ''}`}
+          className={`flex items-center gap-2 px-6 py-2 bg-[#f2f2f7] text-[#007aff] rounded-full font-bold text-sm hover:bg-[#e5e5ea] hover:text-[#0066d6] transition-all ${loading ? 'opacity-50 cursor-not-allowed' : ''}`}
         >
           <ReloadOutlined className={loading ? 'animate-spin' : ''} />
           <span>刷新记录</span>
@@ -298,7 +298,7 @@ export const ActivitiesPage: React.FC<ActivitiesPageProps> = ({ userId }) => {
       </div>
 
       {/* 活动时间线 */}
-      <Spin spinning={loading} indicator={<RefreshCw className="animate-spin text-indigo-500" />}>
+      <Spin spinning={loading} indicator={<RefreshCw className="animate-spin text-[#007aff]" />}>
         {groupedActivities.length === 0 ? (
           <div className="py-24 text-center">
             <Empty description={<span className="text-slate-400 font-medium">暂无活动记录</span>} image={Empty.PRESENTED_IMAGE_SIMPLE} />
@@ -310,7 +310,7 @@ export const ActivitiesPage: React.FC<ActivitiesPageProps> = ({ userId }) => {
                 {/* 日期标签 */}
                 <div className="flex items-center gap-3 mb-6 px-2">
                   <div className="w-10 h-10 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-center">
-                    <Calendar className="w-5 h-5 text-indigo-500" />
+                    <Calendar className="w-5 h-5 text-[#007aff]" />
                   </div>
                   <div>
                     <div className="text-base font-black text-slate-800">{group.dateLabel}</div>
@@ -322,7 +322,7 @@ export const ActivitiesPage: React.FC<ActivitiesPageProps> = ({ userId }) => {
                 <div className="pl-5 border-l-2 border-slate-100 ml-5 space-y-2">
                   {group.activities.map(activity => (
                     <div key={activity.id} className="relative">
-                      <div className="absolute -left-[31px] top-5 w-2.5 h-2.5 rounded-full bg-white border-2 border-indigo-500 z-10 shadow-sm" />
+                      <div className="absolute -left-[31px] top-5 w-2.5 h-2.5 rounded-full bg-white border-2 border-[#007aff]/60 z-10 shadow-sm" />
                       {renderActivityItem(activity)}
                     </div>
                   ))}

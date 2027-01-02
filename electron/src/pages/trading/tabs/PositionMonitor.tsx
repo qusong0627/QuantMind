@@ -269,7 +269,7 @@ const PositionMonitor: React.FC<PositionMonitorProps> = ({
                             <AlertTriangle size={15} />
                         </span>
                         <span className="font-black text-slate-800 text-sm">模拟盘一键清仓</span>
-                        <Tag className="!m-0 !rounded-md !bg-indigo-50 !text-indigo-600 !border-indigo-100 text-[11px] font-bold">
+                        <Tag className="!m-0 !rounded-md !bg-[#f2f2f7] !text-[#007aff] !border-slate-200/70 text-[11px] font-bold">
                             保留历史数据
                         </Tag>
                     </div>
@@ -284,7 +284,7 @@ const PositionMonitor: React.FC<PositionMonitorProps> = ({
                         <Button
                             type="primary"
                             shape="round"
-                            className="!rounded-full !bg-indigo-600 hover:!bg-indigo-700 !border-none font-bold px-5"
+                            className="!rounded-full !border-transparent !bg-[#f2f2f7] hover:!bg-[#e5e5ea] !text-[#007aff] hover:!text-[#0066d6] !font-bold !shadow-none px-5"
                             onClick={() => setLiquidateOpen(false)}
                         >
                             完成并关闭
@@ -377,7 +377,7 @@ const PositionMonitor: React.FC<PositionMonitorProps> = ({
 
                         <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
                             {liquidateResult.strategy_stopped && (
-                                <Tag className="!m-0 !rounded-md !bg-indigo-50 !text-indigo-600 !border-indigo-100">
+                                <Tag className="!m-0 !rounded-md !bg-[#f2f2f7] !text-[#007aff] !border-slate-200/70">
                                     已停止运行中策略
                                 </Tag>
                             )}

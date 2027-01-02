@@ -303,7 +303,7 @@ export const CapitalFlowHorizontalBarChart: React.FC<CapitalFlowHorizontalBarCha
       </div>
       {loading && (
         <div className="absolute inset-0 bg-white/60 backdrop-blur-xs flex items-center justify-center rounded-2xl">
-          <span className="text-xs text-indigo-600 font-bold animate-pulse">数据加载中...</span>
+          <span className="text-xs text-[#007aff] font-bold animate-pulse">数据加载中...</span>
         </div>
       )}
     </div>

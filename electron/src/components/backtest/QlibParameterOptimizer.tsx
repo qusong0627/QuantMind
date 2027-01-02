@@ -179,7 +179,7 @@ export const QlibParameterOptimizer: React.FC = () => {
     <div className="flex flex-col h-full overflow-hidden">
       <div className="pb-4 border-b border-slate-200 flex justify-between items-center">
         <h2 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
-          <Settings className="w-5 h-5 text-indigo-600" />
+          <Settings className="w-5 h-5 text-[#007aff]" />
           策略参数优化（WeightedStrategy 遗传算法）
         </h2>
       </div>
@@ -190,13 +190,13 @@ export const QlibParameterOptimizer: React.FC = () => {
 
           <div className="space-y-4">
             <h3 className="text-sm font-medium text-slate-700 uppercase tracking-wider">基础设置</h3>
-            <div className="p-3 rounded-2xl border bg-indigo-50 border-indigo-100 text-xs text-slate-600 leading-relaxed">
+            <div className="p-3 rounded-2xl border bg-[#f2f2f7] border-slate-200/70 text-xs text-slate-600 leading-relaxed">
               口径：前端显式传入的参数优先；初始资金、成交价格与回测日期建议在当前入口中显式确认，避免和专家模式或 AI-IDE 的默认值混淆。
             </div>
             <div>
               <label className="block text-xs text-slate-500 mb-1">
                 股票代码
-                <span className="ml-2 text-xs text-indigo-600">(支持多只，可留空)</span>
+                <span className="ml-2 text-xs text-[#007aff]">(支持多只，可留空)</span>
               </label>
               <MultiStockCodeInput
                 value={symbols}
@@ -343,7 +343,7 @@ export const QlibParameterOptimizer: React.FC = () => {
             <button
               onClick={handleRunOptimization}
               disabled={isRunning}
-              className="flex-1 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl shadow font-medium disabled:opacity-50 flex items-center justify-center gap-2"
+              className="flex-1 py-3 bg-[#f2f2f7] hover:bg-[#e5e5ea] text-[#007aff] hover:text-[#0066d6] rounded-2xl shadow font-medium disabled:opacity-50 flex items-center justify-center gap-2"
             >
               {isRunning ? (
                 <>
@@ -383,14 +383,14 @@ export const QlibParameterOptimizer: React.FC = () => {
           </div>
 
           {isRunning && (
-            <div className="bg-white border border-indigo-100 rounded-2xl p-3 text-sm">
+            <div className="bg-white border border-slate-200/70 rounded-2xl p-3 text-sm">
               <div className="flex items-center justify-between text-slate-700 mb-2">
                 <span>优化进度</span>
                 <span>{Math.round(progress * 100)}%</span>
               </div>
-              <div className="w-full h-2 bg-indigo-100 rounded-full overflow-hidden">
+              <div className="w-full h-2 bg-[#f2f2f7] rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-indigo-500 rounded-full transition-all"
+                  className="h-full bg-gradient-to-r from-orange-300 via-sky-400 to-[#007aff] rounded-full transition-all"
                   style={{ width: `${Math.round(progress * 100)}%` }}
                 />
               </div>
@@ -411,7 +411,7 @@ export const QlibParameterOptimizer: React.FC = () => {
               </div>
               <div className="mt-2 w-full h-2 bg-slate-200 rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-indigo-500 rounded-full transition-all"
+                  className="h-full bg-gradient-to-r from-orange-300 via-sky-400 to-[#007aff] rounded-full transition-all"
                   style={{ width: `${Math.round(progress * 100)}%` }}
                 />
               </div>
@@ -436,9 +436,9 @@ export const QlibParameterOptimizer: React.FC = () => {
             {result ? (
               <div className="space-y-6">
                 {/* 最佳结果卡片 */}
-                <div className="bg-indigo-50 p-6 rounded-2xl border border-indigo-100">
+                <div className="bg-[#f2f2f7] p-6 rounded-2xl border border-slate-200/70">
                   <div className="flex items-center gap-2 mb-4">
-                    <TrendingUp className="w-6 h-6 text-indigo-600" />
+                    <TrendingUp className="w-6 h-6 text-[#007aff]" />
                     <h3 className="text-xl font-bold text-slate-800">优化完成</h3>
                   </div>
                   <div className="grid grid-cols-2 gap-8">
@@ -446,7 +446,7 @@ export const QlibParameterOptimizer: React.FC = () => {
                       <div className="text-sm text-slate-500 mb-1">
                         最佳适应度 (Sharpe)
                       </div>
-                      <div className="text-3xl font-bold text-indigo-700">
+                      <div className="text-3xl font-bold text-[#007aff]">
                         {result.best_fitness.toFixed(4)}
                       </div>
                     </div>
@@ -454,7 +454,7 @@ export const QlibParameterOptimizer: React.FC = () => {
                       <div className="text-sm text-slate-500 mb-2">
                         最佳参数组合
                       </div>
-                      <div className="bg-white/60 rounded-2xl p-2 font-mono text-sm border border-indigo-100">
+                      <div className="bg-white/60 rounded-2xl p-2 font-mono text-sm border border-slate-200/70">
                         {Object.entries(result.best_params).map(([k, v]) => (
                           <div key={k} className="flex justify-between">
                             <span className="text-slate-600">{k}:</span>

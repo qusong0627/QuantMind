@@ -162,7 +162,7 @@ export const InferenceBackfillBar: React.FC<InferenceBackfillBarProps> = ({
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           {isRunning ? (
-            <RefreshCw size={13} className="shrink-0 animate-spin text-indigo-600" />
+            <RefreshCw size={13} className="shrink-0 animate-spin text-[#007aff]" />
           ) : (
             <History
               size={13}
@@ -178,7 +178,7 @@ export const InferenceBackfillBar: React.FC<InferenceBackfillBarProps> = ({
             </div>
             <div className="truncate text-xs font-bold text-slate-800">
               {isRunning ? (
-                <span className="font-mono text-indigo-600">补全中 {displayProgress}%</span>
+                <span className="font-mono text-[#007aff]">补全中 {displayProgress}%</span>
               ) : loading && gapCount === null ? (
                 <span className="text-slate-400">检测中…</span>
               ) : gapCount === null ? (
@@ -204,7 +204,7 @@ export const InferenceBackfillBar: React.FC<InferenceBackfillBarProps> = ({
       {isRunning && (
         <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
           <div
-            className="h-full rounded-full bg-indigo-600 transition-all duration-300"
+            className="h-full rounded-full bg-gradient-to-r from-orange-300 via-sky-400 to-[#007aff] transition-all duration-300"
             style={{ width: `${Math.max(4, displayProgress)}%` }}
           />
         </div>

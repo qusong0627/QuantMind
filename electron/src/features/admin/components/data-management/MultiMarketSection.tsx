@@ -180,10 +180,10 @@ const MultiMarketDetail: React.FC<MultiMarketDetailProps> = ({
                         icon={<SyncOutlined />}
                         loading={marketSyncing === m.market_id}
                         onClick={() => onSyncMarket(m.market_id, m.data_ready)}
-                        className={`rounded-xl h-10 px-6 font-bold border-none shadow-md ${
+                        className={`!rounded-full h-10 px-6 !font-bold !border-transparent !shadow-none ${
                             m.data_ready
-                                ? 'bg-slate-600 hover:bg-slate-700'
-                                : 'bg-indigo-600 hover:bg-indigo-700'
+                                ? '!bg-[#f5f5f7] !text-slate-600 hover:!bg-[#e8e8ed] hover:!text-[#007aff]'
+                                : '!bg-[#f2f2f7] !text-[#007aff] hover:!bg-[#e5e5ea] hover:!text-[#0066d6]'
                         }`}
                     >
                         {m.data_ready ? '重新同步' : '开始同步'}

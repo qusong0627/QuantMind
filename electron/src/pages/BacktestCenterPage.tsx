@@ -26,8 +26,8 @@ export const BacktestCenterPage: React.FC = () => {
       <div className={PAGE_LAYOUT.frameClass}>
         <div className={PAGE_LAYOUT.headerClass} style={{ height: PAGE_LAYOUT.headerHeight }}>
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center">
-              <TrendingUp className="w-5 h-5 text-indigo-600" />
+            <div className="w-8 h-8 rounded-xl bg-[#f2f2f7] border border-slate-200/70 flex items-center justify-center">
+              <TrendingUp className="w-5 h-5 text-[#007aff]" />
             </div>
             <div>
               <h1 className="text-lg font-bold text-slate-800 leading-tight">回测中心 · {marketCfg.label}</h1>
@@ -80,8 +80,8 @@ const BacktestDetailModal: React.FC<BacktestDetailModalProps> = ({ backtest: ini
 
   const metrics = [
     { label: '总收益率', value: `${((backtest.total_return || 0) * 100).toFixed(2)}%`, icon: TrendingUp, color: (backtest.total_return || 0) > 0 ? 'text-emerald-600' : 'text-red-600' },
-    { label: '年化收益', value: `${((backtest.annual_return || 0) * 100).toFixed(2)}%`, icon: Activity, color: 'text-indigo-600' },
-    { label: '夏普比率', value: (backtest.sharpe_ratio || 0).toFixed(2), icon: Shield, color: 'text-indigo-600' },
+    { label: '年化收益', value: `${((backtest.annual_return || 0) * 100).toFixed(2)}%`, icon: Activity, color: 'text-[#007aff]' },
+    { label: '夏普比率', value: (backtest.sharpe_ratio || 0).toFixed(2), icon: Shield, color: 'text-[#007aff]' },
     { label: '最大回撤', value: `${((backtest.max_drawdown || 0) * 100).toFixed(2)}%`, icon: TrendingDown, color: 'text-orange-600' },
     { label: '交易日盈亏占比', value: `${((backtest.win_rate || 0) * 100).toFixed(2)}%`, icon: Target, color: 'text-cyan-600' },
     { label: '盈亏比', value: (backtest.profit_factor || 0).toFixed(2), icon: DollarSign, color: 'text-amber-600' },
@@ -109,7 +109,7 @@ const BacktestDetailModal: React.FC<BacktestDetailModalProps> = ({ backtest: ini
           </div>
           <div className="flex gap-6 mt-4">
             {[ { id: 'overview', label: '概览', icon: Activity }, { id: 'analysis', label: '因子分析', icon: Target }, { id: 'trades', label: '成交记录', icon: DollarSign } ].map((tab) => (
-              <button key={tab.id} onClick={() => setActiveTab(tab.id as any)} className={`flex items-center gap-2 pb-2 text-sm font-bold transition-all border-b-2 ${activeTab === tab.id ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-400 hover:text-slate-600'}`}>
+              <button key={tab.id} onClick={() => setActiveTab(tab.id as any)} className={`flex items-center gap-2 pb-2 text-sm font-bold transition-all border-b-2 ${activeTab === tab.id ? 'border-[#007aff] text-[#007aff]' : 'border-transparent text-slate-400 hover:text-slate-600'}`}>
                 <tab.icon className="w-4 h-4" />{tab.label}
               </button>
             ))}
@@ -145,7 +145,7 @@ const BacktestDetailModal: React.FC<BacktestDetailModalProps> = ({ backtest: ini
               <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200">
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="text-sm font-bold text-slate-500 uppercase">高级分层收益统计</h3>
-                  {isLoadingFull && <RefreshCw className="w-4 h-4 animate-spin text-indigo-500" />}
+                  {isLoadingFull && <RefreshCw className="w-4 h-4 animate-spin text-[#007aff]" />}
                 </div>
                 {backtest.stratified_returns ? <StratifiedReturnsChart data={backtest.stratified_returns} /> : <div className="h-[300px] flex items-center justify-center text-slate-400">正在获取统计数据...</div>}
               </div>
@@ -214,7 +214,7 @@ const BacktestTradesSection: React.FC<{ backtestId: string }> = ({ backtestId })
         </thead>
         <tbody className="divide-y divide-slate-50">
           {data.trades.slice(0, 50).map((t, idx) => (
-            <tr key={idx} className="hover:bg-indigo-50/20"><td className="px-4 py-1 text-slate-400 font-mono italic">{t.datetime}</td><td className="px-4 py-1 font-bold text-slate-700">{t.instrument}</td><td className="px-4 py-1 text-right font-mono">¥{t.price?.toFixed(2)}</td><td className="px-4 py-1 text-right font-mono">{t.volume}</td></tr>
+            <tr key={idx} className="hover:bg-[#f2f7ff]"><td className="px-4 py-1 text-slate-400 font-mono italic">{t.datetime}</td><td className="px-4 py-1 font-bold text-slate-700">{t.instrument}</td><td className="px-4 py-1 text-right font-mono">¥{t.price?.toFixed(2)}</td><td className="px-4 py-1 text-right font-mono">{t.volume}</td></tr>
           ))}
         </tbody>
       </table>

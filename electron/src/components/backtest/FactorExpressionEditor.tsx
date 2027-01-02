@@ -105,7 +105,7 @@ export const FactorExpressionEditor: React.FC = () => {
     <div className="flex flex-col h-full bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
       <div className="p-4 border-b border-slate-200 flex justify-between items-center bg-slate-50">
         <h2 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
-          <Activity className="w-5 h-5 text-indigo-600" />
+          <Activity className="w-5 h-5 text-[#007aff]" />
           因子表达式计算器
         </h2>
       </div>
@@ -123,7 +123,7 @@ export const FactorExpressionEditor: React.FC = () => {
                 <input
                   value={symbol}
                   onChange={(e) => setSymbol(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm focus:outline-none focus:border-[#007aff]/50 transition-colors"
                   placeholder="000001.SZ"
                 />
               </div>
@@ -134,7 +134,7 @@ export const FactorExpressionEditor: React.FC = () => {
                     type="date"
                     value={startDate}
                     onChange={(e) => setStartDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm focus:outline-none focus:border-[#007aff]/50 transition-colors"
                   />
                 </div>
                 <div>
@@ -143,7 +143,7 @@ export const FactorExpressionEditor: React.FC = () => {
                     type="date"
                     value={endDate}
                     onChange={(e) => setEndDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm focus:outline-none focus:border-[#007aff]/50 transition-colors"
                   />
                 </div>
               </div>
@@ -159,7 +159,7 @@ export const FactorExpressionEditor: React.FC = () => {
                 onClick={handleAddExpression}
                 aria-label="添加表达式"
                 title="添加表达式"
-                className="text-indigo-600 hover:text-indigo-700 p-1 rounded-2xl hover:bg-indigo-50 transition-colors"
+                className="text-[#007aff] hover:text-[#0066d6] p-1 rounded-2xl hover:bg-[#f2f2f7] transition-colors"
               >
                 <Plus className="w-4 h-4" />
               </button>
@@ -173,13 +173,13 @@ export const FactorExpressionEditor: React.FC = () => {
                       value={expr.name || ''}
                       onChange={(e) => handleExpressionChange(index, 'name', e.target.value)}
                       placeholder="因子名称 (可选)"
-                      className="w-full px-2 py-1 bg-transparent border-b border-slate-200 text-xs text-slate-600 focus:outline-none focus:border-indigo-400 placeholder-slate-300"
+                      className="w-full px-2 py-1 bg-transparent border-b border-slate-200 text-xs text-slate-600 focus:outline-none focus:border-[#007aff]/40 placeholder-slate-300"
                     />
                     <input
                       value={expr.expression}
                       onChange={(e) => handleExpressionChange(index, 'expression', e.target.value)}
                       placeholder="输入 Qlib 表达式, e.g. Ref($close, 1)"
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm font-mono text-slate-800 focus:outline-none focus:border-indigo-500 focus:shadow-sm transition-all"
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm font-mono text-slate-800 focus:outline-none focus:border-[#007aff]/50 focus:shadow-sm transition-all"
                     />
                   </div>
                   <button
@@ -200,7 +200,7 @@ export const FactorExpressionEditor: React.FC = () => {
           <button
             onClick={handleCalculate}
             disabled={loading}
-            className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl shadow-sm hover:shadow transition-all disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center gap-2 text-sm font-medium"
+            className="w-full py-2.5 bg-[#f2f2f7] hover:bg-[#e5e5ea] text-[#007aff] hover:text-[#0066d6] rounded-2xl shadow-sm hover:shadow transition-all disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center gap-2 text-sm font-medium"
           >
             {loading ? (
               <span className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent"></span>

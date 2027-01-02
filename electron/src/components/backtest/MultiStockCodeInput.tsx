@@ -194,12 +194,12 @@ export const MultiStockCodeInput: React.FC<Props> = ({
           {value.map((symbol) => (
             <div
               key={symbol}
-              className="flex items-center gap-1 px-2 py-1 bg-indigo-100 text-indigo-700 rounded-2xl text-sm"
+              className="flex items-center gap-1 px-2 py-1 bg-[#f2f2f7] text-[#007aff] rounded-2xl text-sm"
             >
               <span>{symbol}</span>
               <button
                 onClick={() => handleRemove(symbol)}
-                className="hover:bg-indigo-200 rounded-2xl p-0.5"
+                className="hover:bg-[#e5e5ea] rounded-2xl p-0.5"
                 title="移除"
               >
                 <X className="h-3 w-3" />
@@ -223,12 +223,12 @@ export const MultiStockCodeInput: React.FC<Props> = ({
           onFocus={() => setShowDropdown(true)}
           placeholder={value.length >= maxStocks ? `已达到最大数量限制(${maxStocks}只)` : placeholder}
           disabled={value.length >= maxStocks}
-          className="w-full px-3 py-2 pr-10 bg-white border border-slate-200 rounded-2xl text-slate-800 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-100 disabled:cursor-not-allowed"
+          className="w-full px-3 py-2 pr-10 bg-white border border-slate-200 rounded-2xl text-slate-800 focus:outline-none focus:border-[#007aff]/50 focus:ring-2 focus:ring-[#007aff]/25/20 disabled:bg-slate-100 disabled:cursor-not-allowed"
         />
 
         <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
           {loading && (
-            <div className="animate-spin h-4 w-4 border-2 border-indigo-500 border-t-transparent rounded-full" />
+            <div className="animate-spin h-4 w-4 border-2 border-[#007aff]/60 border-t-transparent rounded-full" />
           )}
           {value.length < maxStocks && <Plus className="h-4 w-4 text-slate-400" />}
         </div>
@@ -244,7 +244,7 @@ export const MultiStockCodeInput: React.FC<Props> = ({
             <div
               key={index}
               onClick={() => handleSelect(option)}
-              className="px-3 py-2 hover:bg-indigo-50 cursor-pointer border-b border-slate-100 last:border-b-0"
+              className="px-3 py-2 hover:bg-[#f2f2f7] cursor-pointer border-b border-slate-100 last:border-b-0"
             >
               <div className="flex justify-between items-center">
                 <div className="flex-1">
@@ -274,7 +274,7 @@ export const MultiStockCodeInput: React.FC<Props> = ({
       {/* 提示信息 */}
       <div className="flex items-center justify-between mt-1">
         {allowEmpty && value.length === 0 && (
-          <div className="flex items-center gap-1 text-xs text-indigo-600">
+          <div className="flex items-center gap-1 text-xs text-[#007aff]">
             <Info className="h-3 w-3" />
             <span>动态选股策略可以留空</span>
           </div>

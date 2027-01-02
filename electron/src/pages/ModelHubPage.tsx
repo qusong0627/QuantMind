@@ -183,18 +183,18 @@ export const ModelHubPage: React.FC = () => {
   return (
     <div className="h-full flex flex-col bg-[#f4f6f8] overflow-y-auto custom-scrollbar">
       {/* 顶部 Header */}
-      <div className="bg-white border-b border-slate-200/80 px-6 pt-7 pb-5 sticky top-0 z-10 shadow-sm">
+      <div className="bg-gradient-to-br from-[#fffdfa] via-white to-[#f9fcff] border-b border-slate-200/70 px-6 pt-7 pb-5 sticky top-0 z-10 shadow-sm">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <Button
               shape="round"
               icon={<ArrowLeft size={16} />}
-              className="!rounded-full border-slate-200 text-slate-700 hover:text-indigo-600 font-bold text-xs"
+              className="!rounded-full border-slate-200 text-slate-700 hover:text-[#007aff] font-bold text-xs"
               onClick={() => navigate('/model-registry')}
             >
               返回模型管理
             </Button>
-            <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#ffedd5] via-[#eef6ff] to-[#dbeafe] text-[#007aff] border border-white/80 flex items-center justify-center">
               <Compass size={20} />
             </div>
             <div>
@@ -202,7 +202,7 @@ export const ModelHubPage: React.FC = () => {
                 <h1 className="text-lg font-black text-slate-800 tracking-tight !mb-0">
                   社区模型广场 (Model Hub)
                 </h1>
-                <Tag className="!m-0 !rounded-md !bg-indigo-50 !text-indigo-600 !border-indigo-100 font-bold text-[10px]">
+                <Tag className="!m-0 !rounded-md !bg-[#f2f2f7] !text-[#007aff] !border-transparent font-bold text-[10px]">
                   QuantDB 开放生态
                 </Tag>
               </div>
@@ -227,7 +227,7 @@ export const ModelHubPage: React.FC = () => {
               type="primary"
               shape="round"
               icon={<Sparkles size={14} />}
-              className="!rounded-full bg-indigo-600 hover:bg-indigo-700 font-bold text-xs h-9 border-none shadow-sm flex items-center gap-1"
+              className="!rounded-full !border-transparent !bg-[#f2f2f7] hover:!bg-[#e5e5ea] !text-[#007aff] hover:!text-[#0066d6] !font-bold text-xs h-9 !shadow-none flex items-center gap-1"
               onClick={() => setShowPublishModal(true)}
             >
               发布我的模型
@@ -249,7 +249,7 @@ export const ModelHubPage: React.FC = () => {
           {/* 左侧维度选择 */}
           <div className="flex flex-wrap items-center gap-3 text-xs">
             <div className="flex items-center gap-1.5 text-slate-500 font-bold">
-              <Filter size={13} className="text-indigo-500" />
+              <Filter size={13} className="text-[#007aff]" />
               <span>筛选:</span>
             </div>
 
@@ -297,7 +297,7 @@ export const ModelHubPage: React.FC = () => {
             <Button
               size="small"
               icon={<Download size={12} />}
-              className="!rounded-lg border-slate-200 text-slate-700 hover:!text-indigo-600 hover:!border-indigo-200 font-medium text-xs inline-flex items-center gap-1 px-2.5"
+              className="!rounded-lg border-slate-200 text-slate-700 hover:!text-[#007aff] hover:!border-[#007aff]/30 font-medium text-xs inline-flex items-center gap-1 px-2.5"
               onClick={() => setShowImportByIdModal(true)}
             >
               按模型 ID 导入
@@ -305,7 +305,7 @@ export const ModelHubPage: React.FC = () => {
           </div>
 
           {/* 右侧排序方式 */}
-          <div className="flex items-center gap-1 bg-slate-100/80 p-1 rounded-xl text-xs">
+          <div className="flex items-center gap-1 bg-[#f2f2f7] p-1 rounded-full text-xs">
             <span className="text-[11px] font-bold text-slate-400 px-2">排序:</span>
             {[
               { key: 'sharpe', label: '夏普比率', icon: Award },
@@ -320,10 +320,10 @@ export const ModelHubPage: React.FC = () => {
                   key={sortItem.key}
                   onClick={() => { setSortBy(sortItem.key); setPage(1); }}
                   className={clsx(
-                    'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-bold text-xs transition-all',
+                    'inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-bold text-xs transition-all',
                     sortBy === sortItem.key
-                      ? 'bg-white text-indigo-600 shadow-xs'
-                      : 'text-slate-500 hover:text-slate-800'
+                      ? 'bg-white text-[#007aff] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
+                      : 'text-slate-600 hover:text-[#007aff]'
                   )}
                 >
                   <SortIcon size={12} strokeWidth={1.8} />
@@ -358,7 +358,7 @@ export const ModelHubPage: React.FC = () => {
           </div>
         ) : models.length === 0 ? (
           <div className="bg-white rounded-3xl p-16 text-center border border-slate-200/80 shadow-sm flex flex-col items-center justify-center gap-4">
-            <div className="w-16 h-16 rounded-3xl bg-indigo-50 text-indigo-500 flex items-center justify-center">
+            <div className="w-16 h-16 rounded-3xl bg-gradient-to-br from-[#ffedd5] via-[#eef6ff] to-[#dbeafe] text-[#007aff] flex items-center justify-center">
               <Compass size={32} />
             </div>
             <div>
@@ -369,7 +369,7 @@ export const ModelHubPage: React.FC = () => {
               type="primary"
               shape="round"
               icon={<Sparkles size={14} />}
-              className="!rounded-full bg-indigo-600 hover:bg-indigo-700 font-bold mt-2 border-none"
+              className="!rounded-full !border-transparent !bg-[#f2f2f7] hover:!bg-[#e5e5ea] !text-[#007aff] hover:!text-[#0066d6] !font-bold mt-2 !shadow-none"
               onClick={() => setShowPublishModal(true)}
             >
               发布我的第一个模型
@@ -520,7 +520,7 @@ export const ModelHubPage: React.FC = () => {
           overlayInnerStyle={{ borderRadius: 16, padding: 16, maxWidth: 360 }}
           title={
             <div className="flex items-center gap-1.5 text-sm font-black text-slate-800 pb-1 border-b border-slate-100">
-              <HelpCircle size={15} className="text-indigo-600" />
+              <HelpCircle size={15} className="text-[#007aff]" />
               <span>模型广场统一评估方法</span>
             </div>
           }
@@ -551,7 +551,7 @@ export const ModelHubPage: React.FC = () => {
           <button
             type="button"
             aria-label="查看模型广场评估方法"
-            className="w-10 h-10 rounded-full bg-white border border-slate-200 text-slate-500 hover:text-indigo-600 hover:border-indigo-300 shadow-sm flex items-center justify-center transition-colors cursor-pointer"
+            className="w-10 h-10 rounded-full bg-white border border-slate-200 text-slate-500 hover:text-[#007aff] hover:border-[#007aff]/30 shadow-sm flex items-center justify-center transition-colors cursor-pointer"
           >
             <HelpCircle size={18} />
           </button>

@@ -187,8 +187,8 @@ function TradesTable({ sessionId }: { sessionId: string }) {
     };
 
     const SortIcon = ({ col }: { col: string }) => {
-        if (sort === col) return <ChevronUp size={12} className="text-indigo-500" />;
-        if (sort === `-${col}`) return <ChevronDown size={12} className="text-indigo-500" />;
+        if (sort === col) return <ChevronUp size={12} className="text-[#007aff]" />;
+        if (sort === `-${col}`) return <ChevronDown size={12} className="text-[#007aff]" />;
         return null;
     };
 
@@ -480,7 +480,7 @@ const ReplayReportPage: React.FC<ReplayReportPageProps> = ({ sessionId, onBack }
                         key={t}
                         onClick={() => setTab(t)}
                         className={`px-3 py-2 text-xs font-medium border-b-2 transition-colors ${
-                            tab === t ? 'border-indigo-500 text-indigo-600' : 'border-transparent text-slate-400 hover:text-slate-600'
+                            tab === t ? 'border-[#007aff]/60 text-[#007aff]' : 'border-transparent text-slate-400 hover:text-slate-600'
                         }`}
                     >
                         {t === 'overview' ? '总览' : t === 'trades' ? '逐笔流水' : '个股归因'}

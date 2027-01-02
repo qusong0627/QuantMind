@@ -80,13 +80,13 @@ export const ModelHubCard: React.FC<ModelHubCardProps> = ({
     : model.factors_summary?.count ?? model.factors_summary?.items?.length;
 
   return (
-    <div className="group relative rounded-[22px] border border-slate-200 bg-white p-4 shadow-sm hover:border-indigo-300 transition-colors duration-150 flex flex-col justify-between">
+    <div className="group relative rounded-[22px] border border-slate-200 bg-white p-4 shadow-sm hover:border-[#007aff]/35 transition-colors duration-150 flex flex-col justify-between">
       {/* 顶部标签与标题 */}
       <div>
         <div className="flex items-start justify-between gap-2 mb-2">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1 mb-1.5">
-              <Tag className="!m-0 !text-[10px] !px-1.5 !py-0 !rounded-md !bg-indigo-50 !text-indigo-600 !border-indigo-100 font-bold shrink-0">
+              <Tag className="!m-0 !text-[10px] !px-1.5 !py-0 !rounded-md !bg-[#f2f2f7] !text-[#007aff] !border-transparent font-bold shrink-0">
                 {getMarketLabel(model.market)}
               </Tag>
               <Tag className="!m-0 !text-[10px] !px-1.5 !py-0 !rounded-md !bg-slate-100 !text-slate-700 !border-slate-200 font-bold shrink-0">
@@ -119,7 +119,7 @@ export const ModelHubCard: React.FC<ModelHubCardProps> = ({
             </div>
             <h4
               onClick={() => onViewDetail(model)}
-              className="text-sm font-bold text-slate-800 group-hover:text-indigo-600 transition-colors truncate cursor-pointer !mb-0"
+              className="text-sm font-bold text-slate-800 group-hover:text-[#007aff] transition-colors truncate cursor-pointer !mb-0"
               title={model.name}
             >
               {model.name}
@@ -155,7 +155,7 @@ export const ModelHubCard: React.FC<ModelHubCardProps> = ({
               className={clsx(
                 'text-sm font-black font-mono',
                 typeof model.sharpe_ratio === 'number' && model.sharpe_ratio >= 1
-                  ? 'text-indigo-600'
+                  ? 'text-[#007aff]'
                   : typeof model.sharpe_ratio === 'number' && model.sharpe_ratio < 0
                     ? 'text-emerald-700'
                     : 'text-slate-800',
@@ -237,7 +237,7 @@ export const ModelHubCard: React.FC<ModelHubCardProps> = ({
       <div>
         <div className="flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-100 pt-2.5 mb-3">
           <div className="flex items-center gap-1.5 truncate max-w-[130px]" title={model.author_username}>
-            <div className="w-4 h-4 rounded-full bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center text-[9px] font-black shrink-0">
+            <div className="w-4 h-4 rounded-full bg-[#f2f2f7] text-[#007aff] border border-slate-200/70 flex items-center justify-center text-[9px] font-black shrink-0">
               {model.author_username?.charAt(0)?.toUpperCase() || 'U'}
             </div>
             <span className="truncate font-medium text-slate-600">{model.author_username}</span>
@@ -262,7 +262,7 @@ export const ModelHubCard: React.FC<ModelHubCardProps> = ({
           <Button
             size="small"
             shape="round"
-            className="flex-1 !rounded-full border-slate-200 text-slate-700 hover:text-indigo-600 hover:border-indigo-200 font-bold text-xs h-8"
+            className="flex-1 !rounded-full border-slate-200 text-slate-700 hover:text-[#007aff] hover:border-[#007aff]/30 font-bold text-xs h-8"
             onClick={() => onViewDetail(model)}
           >
             查看完整详情
@@ -273,7 +273,7 @@ export const ModelHubCard: React.FC<ModelHubCardProps> = ({
             shape="round"
             icon={<Download size={12} />}
             loading={importing}
-            className="flex-1 !rounded-full bg-indigo-600 hover:bg-indigo-700 font-bold text-xs h-8 border-none shadow-sm"
+            className="flex-1 !rounded-full !border-transparent !bg-[#f2f2f7] hover:!bg-[#e5e5ea] !text-[#007aff] hover:!text-[#0066d6] !font-bold text-xs h-8 !shadow-none"
             onClick={() => onImport(model)}
           >
             一键导入

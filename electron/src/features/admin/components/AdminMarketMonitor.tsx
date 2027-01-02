@@ -121,7 +121,7 @@ export const AdminMarketMonitor: React.FC = () => {
                     icon={<ReloadOutlined />} 
                     onClick={fetchData} 
                     loading={loading}
-                    className="bg-indigo-600 rounded-lg shadow-sm"
+                    className="!rounded-full !border-transparent !bg-[#f2f2f7] hover:!bg-[#e5e5ea] !text-[#007aff] hover:!text-[#0066d6] !font-bold !shadow-none"
                 >
                     手动刷新
                 </Button>

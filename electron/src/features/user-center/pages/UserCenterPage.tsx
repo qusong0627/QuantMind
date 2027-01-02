@@ -85,7 +85,7 @@ const UserCenterPage: React.FC = () => {
     return (
       <div className="min-h-screen bg-[#f8fafc] p-4 flex items-center justify-center">
         <div className="bg-white rounded-2xl p-12 flex flex-col items-center gap-4 shadow-sm border border-slate-100">
-          <LogOut className="w-8 h-8 text-indigo-500 animate-pulse opacity-40" />
+          <LogOut className="w-8 h-8 text-[#007aff] animate-pulse opacity-40" />
           <p className="text-sm font-bold text-slate-400 uppercase tracking-widest">Verifying Identity...</p>
         </div>
       </div>
@@ -121,7 +121,7 @@ const UserCenterPage: React.FC = () => {
             <div className="flex flex-col w-full gap-3">
               <button
                 onClick={() => window.location.reload()}
-                className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold transition-all shadow-sm"
+                className="w-full py-3 bg-[#f2f2f7] hover:bg-[#e5e5ea] text-[#007aff] hover:text-[#0066d6] rounded-xl font-bold transition-all shadow-sm"
               >
                 重试同步
               </button>
@@ -140,7 +140,7 @@ const UserCenterPage: React.FC = () => {
     return (
       <div className="min-h-screen bg-[#f8fafc] p-4 flex items-center justify-center">
         <div className="bg-white rounded-2xl p-12 flex flex-col items-center gap-4 shadow-sm border border-slate-100">
-          <Settings2 className="w-8 h-8 text-indigo-500 animate-spin opacity-40" />
+          <Settings2 className="w-8 h-8 text-[#007aff] animate-spin opacity-40" />
           <p className="text-sm font-bold text-slate-400 uppercase tracking-widest">Syncing Profile...</p>
         </div>
       </div>
@@ -281,7 +281,7 @@ const UserCenterPage: React.FC = () => {
             <div className="bg-white rounded-[32px] border border-slate-100 p-6 mb-6">
               {profileLoading ? (
                 <div className="flex flex-col items-center gap-2 py-6">
-                  <LogOut className="w-6 h-6 animate-pulse text-indigo-500 opacity-20" />
+                  <LogOut className="w-6 h-6 animate-pulse text-[#007aff] opacity-20" />
                   <span className="text-xs text-slate-400 font-bold uppercase tracking-widest">Loading...</span>
                 </div>
               ) : (
@@ -303,7 +303,7 @@ const UserCenterPage: React.FC = () => {
                       <h2 className="text-2xl font-black text-slate-800 tracking-tight">
                         {profile?.username || user?.username || '量化交易者'}
                       </h2>
-                      <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-widest ${profile?.trading_experience === 'advanced' ? 'bg-amber-100 text-amber-600' : 'bg-indigo-100 text-indigo-600'
+                      <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-widest ${profile?.trading_experience === 'advanced' ? 'bg-amber-100 text-amber-600' : 'bg-[#f2f2f7] text-[#007aff]'
                         }`}>
                         {profile?.trading_experience === 'beginner'
                           ? '初级交易员'

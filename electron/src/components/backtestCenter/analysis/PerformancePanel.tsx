@@ -55,7 +55,7 @@ export const PerformancePanel: React.FC<PerformancePanelProps> = ({ backtestId }
     return (
       <div className="flex items-center justify-center h-64">
         <div className="text-center">
-          <RefreshCw className="w-8 h-8 text-indigo-500 animate-spin mx-auto mb-2" />
+          <RefreshCw className="w-8 h-8 text-[#007aff] animate-spin mx-auto mb-2" />
           <p className="text-sm text-slate-600">正在分析...</p>
         </div>
       </div>
@@ -139,10 +139,10 @@ export const PerformancePanel: React.FC<PerformancePanelProps> = ({ backtestId }
 
   return (
     <div className="space-y-6">
-      <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-4">
+      <div className="bg-[#f2f2f7] border border-[#007aff]/20 rounded-2xl p-4">
         <div className="flex items-start gap-2">
-          <Info className="w-4 h-4 text-indigo-600 mt-0.5 flex-shrink-0" />
-          <div className="text-xs text-indigo-700">
+          <Info className="w-4 h-4 text-[#007aff] mt-0.5 flex-shrink-0" />
+          <div className="text-xs text-[#007aff]">
             <div className="font-medium mb-1">绩效分析</div>
             <div>
               分析时间: {new Date(safeData.analyzed_at).toLocaleString()} | 滚动窗口: {safeData.rolling_window}天
@@ -534,11 +534,11 @@ const MetricCard: React.FC<MetricCardProps> = ({
   suffix = '',
 }) => {
   const colorClasses = {
-    blue: 'text-indigo-600 bg-indigo-50',
+    blue: 'text-[#007aff] bg-[#f2f2f7]',
     green: 'text-emerald-600 bg-emerald-50',
     red: 'text-red-600 bg-red-50',
     orange: 'text-orange-600 bg-orange-50',
-    purple: 'text-indigo-600 bg-indigo-50',
+    purple: 'text-[#007aff] bg-[#f2f2f7]',
     gray: 'text-slate-600 bg-slate-50',
   };
 

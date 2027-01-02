@@ -488,7 +488,7 @@ export const ModelHubDetailModal: React.FC<ModelHubDetailModalProps> = ({
       value: fmtNum(activeModel.sharpe_ratio, 2),
       tone:
         typeof activeModel.sharpe_ratio === 'number' && activeModel.sharpe_ratio >= 1
-          ? 'text-indigo-600'
+          ? 'text-[#007aff]'
           : typeof activeModel.sharpe_ratio === 'number' && activeModel.sharpe_ratio < 0
             ? 'text-emerald-700'
             : 'text-slate-800',
@@ -580,7 +580,7 @@ export const ModelHubDetailModal: React.FC<ModelHubDetailModalProps> = ({
         <div className="pr-8">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-base font-black text-slate-800">{activeModel.name}</span>
-            <Tag className="!m-0 !rounded-md !bg-indigo-50 !text-indigo-600 !border-indigo-100 font-bold text-[11px]">
+            <Tag className="!m-0 !rounded-md !bg-[#f2f2f7] !text-[#007aff] !border-transparent font-bold text-[11px]">
               {fmtMarket(activeModel.market)}
             </Tag>
             <Tag className="!m-0 !rounded-md !bg-slate-100 !text-slate-700 !border-slate-200 font-bold text-[11px]">
@@ -606,7 +606,7 @@ export const ModelHubDetailModal: React.FC<ModelHubDetailModalProps> = ({
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-xs text-slate-500 font-normal">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-5 h-5 rounded-full bg-indigo-50 text-indigo-600 border border-indigo-100 font-black flex items-center justify-center text-[10px]">
+              <span className="w-5 h-5 rounded-full bg-[#f2f2f7] text-[#007aff] border border-slate-200/70 font-black flex items-center justify-center text-[10px]">
                 {activeModel.author_username?.charAt(0)?.toUpperCase() || 'U'}
               </span>
               <span className="font-semibold text-slate-700">{activeModel.author_username}</span>
@@ -614,7 +614,7 @@ export const ModelHubDetailModal: React.FC<ModelHubDetailModalProps> = ({
             <button
               type="button"
               onClick={() => copyText(activeModel.id, '模型 ID')}
-              className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-400 hover:text-indigo-600 transition-colors"
+              className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-400 hover:text-[#007aff] transition-colors"
               title="点击复制模型 ID"
             >
               {activeModel.id}
@@ -662,7 +662,7 @@ export const ModelHubDetailModal: React.FC<ModelHubDetailModalProps> = ({
               shape="round"
               icon={<Download size={14} />}
               loading={importing}
-              className="!rounded-full bg-indigo-600 hover:bg-indigo-700 font-bold px-5 border-none shadow-sm"
+              className="!rounded-full !border-transparent !bg-[#f2f2f7] hover:!bg-[#e5e5ea] !text-[#007aff] hover:!text-[#0066d6] !font-bold px-5 !shadow-none"
               onClick={() => onImport(activeModel)}
             >
               一键导入为本地模型
@@ -688,7 +688,7 @@ export const ModelHubDetailModal: React.FC<ModelHubDetailModalProps> = ({
         <section>
           <div className="flex items-center justify-between mb-2.5">
             <h4 className="text-xs font-bold uppercase tracking-[0.14em] text-slate-400 flex items-center gap-1.5 !mb-0">
-              <BarChart3 size={13} className="text-indigo-600" />
+              <BarChart3 size={13} className="text-[#007aff]" />
               核心回测绩效与风险指标
             </h4>
             {evaluation?.start_date && evaluation?.end_date && (
@@ -726,7 +726,7 @@ export const ModelHubDetailModal: React.FC<ModelHubDetailModalProps> = ({
         <section>
           <div className="flex items-center justify-between mb-2.5">
             <h4 className="text-xs font-bold uppercase tracking-[0.14em] text-slate-400 flex items-center gap-1.5 !mb-0">
-              <TrendingUp size={13} className="text-indigo-600" />
+              <TrendingUp size={13} className="text-[#007aff]" />
               历史回测净值曲线（悬停查看每日明细）
             </h4>
             {detailLoading && (
@@ -742,7 +742,7 @@ export const ModelHubDetailModal: React.FC<ModelHubDetailModalProps> = ({
         {evaluation && (
           <section>
             <h4 className="text-xs font-bold uppercase tracking-[0.14em] text-slate-400 flex items-center gap-1.5 mb-2.5">
-              <SlidersHorizontal size={13} className="text-indigo-600" />
+              <SlidersHorizontal size={13} className="text-[#007aff]" />
               标准评估口径与策略参数
             </h4>
             <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
@@ -811,7 +811,7 @@ export const ModelHubDetailModal: React.FC<ModelHubDetailModalProps> = ({
             {/* 训练配置与分段表现 */}
             <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
               <div className="text-xs font-bold uppercase tracking-[0.14em] text-slate-400 flex items-center gap-1.5">
-                <Database size={13} className="text-indigo-600" />
+                <Database size={13} className="text-[#007aff]" />
                 训练配置与分段指标
               </div>
 
@@ -912,7 +912,7 @@ export const ModelHubDetailModal: React.FC<ModelHubDetailModalProps> = ({
             <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
               <div className="flex items-center justify-between">
                 <div className="text-xs font-bold uppercase tracking-[0.14em] text-slate-400 flex items-center gap-1.5">
-                  <Activity size={13} className="text-indigo-600" />
+                  <Activity size={13} className="text-[#007aff]" />
                   特征分布漂移诊断 (PSI)
                 </div>
                 {drift?.overall && (
@@ -1015,7 +1015,7 @@ export const ModelHubDetailModal: React.FC<ModelHubDetailModalProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-2">
               <h4 className="text-xs font-bold uppercase tracking-[0.14em] text-slate-400 flex items-center gap-1.5 !mb-0">
-                <Layers size={13} className="text-indigo-600" />
+                <Layers size={13} className="text-[#007aff]" />
                 依赖特征库 ({factorList.length > 0 ? `${factorList.length} 个因子` : '通用因子'})
               </h4>
               <span className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md inline-flex items-center gap-1 font-medium">

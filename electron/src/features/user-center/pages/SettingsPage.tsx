@@ -114,7 +114,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({ userId }) => {
             type="button"
             onClick={refreshUpdateCheck}
             disabled={checkingUpdate}
-            className="ml-auto inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-indigo-600 disabled:opacity-50"
+            className="ml-auto inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-[#007aff] disabled:opacity-50"
             title="重新检查上游更新"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
@@ -126,14 +126,14 @@ const SettingsPage: React.FC<SettingsPageProps> = ({ userId }) => {
       {/* 通知设置 */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="p-6 border-b border-slate-100 bg-slate-50/50 flex items-center gap-3">
-          <Bell className="w-5 h-5 text-indigo-500" />
+          <Bell className="w-5 h-5 text-[#007aff]" />
           <h2 className="text-base font-black text-slate-800 uppercase tracking-widest">通知设置</h2>
         </div>
         <div className="p-8">
           <Form layout="vertical" className="space-y-6">
             <div className="flex items-center justify-between p-4 bg-slate-50/50 rounded-xl border border-slate-100">
               <div className="flex items-center gap-4">
-                <div className="w-10 h-10 rounded-xl bg-white border border-slate-100 flex items-center justify-center text-indigo-500">
+                <div className="w-10 h-10 rounded-xl bg-white border border-slate-100 flex items-center justify-center text-[#007aff]">
                   <Mail className="w-5 h-5" />
                 </div>
                 <div>
@@ -150,7 +150,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({ userId }) => {
 
             <div className="flex items-center justify-between p-4 bg-slate-50/50 rounded-xl border border-slate-100">
               <div className="flex items-center gap-4">
-                <div className="w-10 h-10 rounded-xl bg-white border border-slate-100 flex items-center justify-center text-indigo-500">
+                <div className="w-10 h-10 rounded-xl bg-white border border-slate-100 flex items-center justify-center text-[#007aff]">
                   <Zap className="w-5 h-5" />
                 </div>
                 <div>

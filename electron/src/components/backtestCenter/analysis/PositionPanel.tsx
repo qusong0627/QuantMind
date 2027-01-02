@@ -43,7 +43,7 @@ export const PositionPanel: React.FC<PositionPanelProps> = ({ backtestId }) => {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="text-center">
-          <RefreshCw className="w-8 h-8 text-indigo-500 animate-spin mx-auto mb-2" />
+          <RefreshCw className="w-8 h-8 text-[#007aff] animate-spin mx-auto mb-2" />
           <p className="text-sm text-slate-600">正在分析...</p>
         </div>
       </div>
@@ -278,11 +278,11 @@ const MetricCard: React.FC<MetricCardProps> = ({
   suffix = '',
 }) => {
   const colorClasses = {
-    blue: 'text-indigo-600 bg-indigo-50',
+    blue: 'text-[#007aff] bg-[#f2f2f7]',
     green: 'text-emerald-600 bg-emerald-50',
     red: 'text-red-600 bg-red-50',
     orange: 'text-orange-600 bg-orange-50',
-    purple: 'text-indigo-600 bg-indigo-50',
+    purple: 'text-[#007aff] bg-[#f2f2f7]',
     gray: 'text-slate-600 bg-slate-50',
   };
 

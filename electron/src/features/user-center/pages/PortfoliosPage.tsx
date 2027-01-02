@@ -21,7 +21,7 @@ const PortfoliosPage: React.FC<PortfoliosPageProps> = ({ userId }) => {
   if (isLoading) {
     return (
       <div className="flex flex-col items-center gap-4 py-24">
-         <RefreshCw className="w-8 h-8 animate-spin text-indigo-500 opacity-20" />
+         <RefreshCw className="w-8 h-8 animate-spin text-[#007aff] opacity-20" />
          <p className="text-sm font-bold text-slate-400 uppercase tracking-widest">Loading Portfolios...</p>
       </div>
     );
@@ -45,7 +45,7 @@ const PortfoliosPage: React.FC<PortfoliosPageProps> = ({ userId }) => {
         >
           <button
             onClick={() => setCreateModalVisible(true)}
-            className="flex items-center gap-2 px-8 py-3 bg-indigo-600 text-white rounded-xl font-black text-sm shadow-sm mx-auto"
+            className="flex items-center gap-2 px-8 py-3 bg-[#f2f2f7] text-[#007aff] rounded-xl font-black text-sm shadow-sm mx-auto"
           >
             <Plus className="w-4 h-4" />
             <span>立即创建第一个组合</span>
@@ -65,12 +65,12 @@ const PortfoliosPage: React.FC<PortfoliosPageProps> = ({ userId }) => {
     <div className="portfolios-page">
       <div className="mb-8 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <LayoutGrid className="w-5 h-5 text-indigo-500" />
+          <LayoutGrid className="w-5 h-5 text-[#007aff]" />
           <h2 className="text-xl font-black text-slate-800 tracking-tight">我的投资组合</h2>
         </div>
         <button
           onClick={() => setCreateModalVisible(true)}
-          className="flex items-center gap-2 px-6 py-2 bg-indigo-600 text-white rounded-xl font-black text-sm shadow-md hover:shadow-lg transition-all active:scale-95"
+          className="flex items-center gap-2 px-6 py-2 bg-[#f2f2f7] text-[#007aff] rounded-xl font-black text-sm shadow-md hover:shadow-lg transition-all active:scale-95"
         >
           <Plus className="w-4 h-4" />
           <span>创建新组合</span>
@@ -94,11 +94,11 @@ const PortfoliosPage: React.FC<PortfoliosPageProps> = ({ userId }) => {
 
           return (
             <List.Item>
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 transition-all hover:border-indigo-200 hover:shadow-md group">
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 transition-all hover:border-[#007aff]/25 hover:shadow-md group">
                 <div className="flex items-start justify-between mb-6">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-indigo-50 flex items-center justify-center">
-                      <PieChart className="w-5 h-5 text-indigo-500" />
+                    <div className="w-10 h-10 rounded-xl bg-[#f2f2f7] flex items-center justify-center">
+                      <PieChart className="w-5 h-5 text-[#007aff]" />
                     </div>
                     <div>
                       <h3 className="font-black text-slate-800 leading-tight">{portfolio.portfolio_name}</h3>
@@ -135,7 +135,7 @@ const PortfoliosPage: React.FC<PortfoliosPageProps> = ({ userId }) => {
                         <div key={idx} className="flex items-center gap-3">
                           <span className="text-[10px] font-bold text-slate-600 w-12">{pos.symbol}</span>
                           <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                            <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${Math.min(pos.weight, 100)}%` }} />
+                            <div className="h-full bg-gradient-to-r from-orange-300 via-sky-400 to-[#007aff] rounded-full" style={{ width: `${Math.min(pos.weight, 100)}%` }} />
                           </div>
                           <span className="text-[10px] font-black text-slate-400 w-8 text-right">{pos.weight}%</span>
                         </div>
@@ -144,7 +144,7 @@ const PortfoliosPage: React.FC<PortfoliosPageProps> = ({ userId }) => {
                   </div>
                 )}
 
-                <button className="w-full flex items-center justify-center gap-2 py-2.5 text-[11px] font-black text-indigo-500 hover:text-indigo-600 uppercase tracking-widest transition-all">
+                <button className="w-full flex items-center justify-center gap-2 py-2.5 text-[11px] font-black text-[#007aff] hover:text-[#007aff] uppercase tracking-widest transition-all">
                   View Portfolio Details <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>

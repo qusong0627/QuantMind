@@ -664,12 +664,12 @@ const RealTradingPage: React.FC = () => {
                                                         onClick={() => setActiveTab(tab.id)}
                                                         className={`group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] transition-all duration-200 ${
                                                             selected
-                                                                ? 'bg-white font-bold text-indigo-600 shadow-sm ring-1 ring-slate-200/70'
+                                                                ? 'bg-white font-bold text-[#007aff] shadow-sm ring-1 ring-slate-200/70'
                                                                 : 'font-medium text-slate-500 hover:bg-white/70 hover:text-slate-800'
                                                         }`}
                                                     >
-                                                        {selected && <span className="absolute -left-3 h-5 w-[3px] rounded-r-full bg-indigo-500" />}
-                                                        <tab.icon size={17} strokeWidth={selected ? 2.2 : 1.8} className={selected ? 'text-indigo-500' : 'text-slate-400 group-hover:text-slate-600'} />
+                                                        {selected && <span className="absolute -left-3 h-5 w-[3px] rounded-r-full bg-gradient-to-b from-orange-300 via-sky-400 to-[#007aff]" />}
+                                                        <tab.icon size={17} strokeWidth={selected ? 2.2 : 1.8} className={selected ? 'text-[#007aff]' : 'text-slate-400 group-hover:text-slate-600'} />
                                                         <span>{tab.label}</span>
                                                         {tab.id === 'manage' && isRuntimeActive && (
                                                             <span className="ml-auto h-1.5 w-1.5 rounded-full bg-emerald-500" />
@@ -827,7 +827,7 @@ const RealTradingPage: React.FC = () => {
                             {permissionTag(tradingReadinessResult.trading_permission)}
                         </div>
                         {tradingReadinessResult.trading_permission === 'observe_only' && (
-                            <div className="rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-700">
+                            <div className="rounded-md border border-[#007aff]/20 bg-[#f2f2f7] p-3 text-sm text-[#007aff]">
                                 {tradingReadinessResult.signal_readiness?.message || '当前缺少可交易信号，本次启动将只运行观察链路，不会自动下单。'}
                             </div>
                         )}
@@ -898,12 +898,12 @@ const RealTradingPage: React.FC = () => {
                             {permissionTag(preflightResult.trading_permission)}
                         </div>
                         {preflightResult.trading_permission === 'observe_only' && (
-                            <div className="rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-700">
+                            <div className="rounded-md border border-[#007aff]/20 bg-[#f2f2f7] p-3 text-sm text-[#007aff]">
                                 {preflightResult.signal_readiness?.message || '当前缺少可交易信号，确认启动后将进入观察态，不会自动下单。'}
                             </div>
                         )}
                         {preflightResult.ready && pendingDeploy && (
-                            <div className="rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-700">
+                            <div className="rounded-md border border-[#007aff]/20 bg-[#f2f2f7] p-3 text-sm text-[#007aff]">
                                 全部检测项已通过，请在底部点击确认启动。
                             </div>
                         )}

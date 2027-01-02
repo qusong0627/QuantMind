@@ -11,7 +11,7 @@ export const TradingPlaceholder: React.FC = () => {
                 transition={{ duration: 0.5 }}
                 className="text-center max-w-2xl"
             >
-                <div className="w-24 h-24 mx-auto bg-indigo-600 rounded-3xl shadow-xl flex items-center justify-center mb-8 transform rotate-3 hover:rotate-6 transition-transform">
+                <div className="w-24 h-24 mx-auto bg-[#007aff] rounded-3xl shadow-xl flex items-center justify-center mb-8 transform rotate-3 hover:rotate-6 transition-transform">
                     <Construction className="w-12 h-12 text-white" />
                 </div>
 
@@ -26,24 +26,24 @@ export const TradingPlaceholder: React.FC = () => {
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-left">
                     <div className="p-6 bg-white rounded-2xl shadow-sm border border-slate-100 hover:shadow-md transition-shadow">
-                        <div className="w-10 h-10 bg-indigo-50 rounded-xl flex items-center justify-center mb-4">
-                            <Shield className="w-5 h-5 text-indigo-600" />
+                        <div className="w-10 h-10 bg-[#f2f2f7] rounded-xl flex items-center justify-center mb-4">
+                            <Shield className="w-5 h-5 text-[#007aff]" />
                         </div>
                         <h3 className="font-semibold text-slate-900 mb-2">隔离环境</h3>
                         <p className="text-sm text-slate-500">基于 K8s 与 API 安全网关的多租户强隔离环境</p>
                     </div>
 
                     <div className="p-6 bg-white rounded-2xl shadow-sm border border-slate-100 hover:shadow-md transition-shadow">
-                        <div className="w-10 h-10 bg-indigo-50 rounded-xl flex items-center justify-center mb-4">
-                            <Zap className="w-5 h-5 text-indigo-600" />
+                        <div className="w-10 h-10 bg-[#f2f2f7] rounded-xl flex items-center justify-center mb-4">
+                            <Zap className="w-5 h-5 text-[#007aff]" />
                         </div>
                         <h3 className="font-semibold text-slate-900 mb-2">极速通信</h3>
                         <p className="text-sm text-slate-500">Redis Stream 驱动的实时信号推送与亚秒级响应</p>
                     </div>
 
                     <div className="p-6 bg-white rounded-2xl shadow-sm border border-slate-100 hover:shadow-md transition-shadow">
-                        <div className="w-10 h-10 bg-indigo-50 rounded-xl flex items-center justify-center mb-4">
-                            <LineChart className="w-5 h-5 text-indigo-600" />
+                        <div className="w-10 h-10 bg-[#f2f2f7] rounded-xl flex items-center justify-center mb-4">
+                            <LineChart className="w-5 h-5 text-[#007aff]" />
                         </div>
                         <h3 className="font-semibold text-slate-900 mb-2">Qlib 引擎</h3>
                         <p className="text-sm text-slate-500">深度集成的 Qlib 框架，支持全自动 AI 策略执行</p>

@@ -64,7 +64,7 @@ export const SecuritySettings: React.FC<SecuritySettingsProps> = ({ userId }) =>
         {
             title: '登录密码',
             description: '已设置。建议定期更换密码以保障账户安全。',
-            icon: <LockOutlined className="text-indigo-500 text-xl" />,
+            icon: <LockOutlined className="text-[#007aff] text-xl" />,
             action: <Button onClick={() => setPassModalOpen(true)}>修改</Button>
         }
     ];
@@ -78,7 +78,7 @@ export const SecuritySettings: React.FC<SecuritySettingsProps> = ({ userId }) =>
                 renderItem={(item) => (
                     <List.Item actions={[item.action]}>
                         <List.Item.Meta
-                            avatar={<div className="p-3 bg-indigo-50 rounded-lg">{item.icon}</div>}
+                            avatar={<div className="p-3 bg-[#f2f2f7] rounded-lg">{item.icon}</div>}
                             title={<span className="font-bold text-slate-700">{item.title}</span>}
                             description={item.description}
                         />
@@ -123,7 +123,7 @@ export const SecuritySettings: React.FC<SecuritySettingsProps> = ({ userId }) =>
                                     <span className={`text-xs font-medium ${
                                         passwordStrength <= 1 ? 'text-red-500' :
                                         passwordStrength <= 2 ? 'text-orange-500' :
-                                        passwordStrength <= 3 ? 'text-emerald-500' : 'text-indigo-500'
+                                        passwordStrength <= 3 ? 'text-emerald-500' : 'text-[#007aff]'
                                     }`}>
                                         {passwordStrength <= 1 ? '弱' : passwordStrength <= 2 ? '中' : passwordStrength <= 3 ? '强' : '很强'}
                                     </span>

@@ -146,7 +146,7 @@ export const ParameterOptimization: React.FC<ParameterOptimizationProps> = ({
             <Settings className="w-6 h-6 text-amber-500" />
             <h2 className="text-xl font-bold text-slate-800">参数优化</h2>
             {strategy && (
-              <span className="px-3 py-1 text-sm bg-indigo-100 text-indigo-600 rounded-2xl">
+              <span className="px-3 py-1 text-sm bg-[#f2f2f7] text-[#007aff] rounded-2xl">
                 {strategy.name}
               </span>
             )}
@@ -165,22 +165,22 @@ export const ParameterOptimization: React.FC<ParameterOptimizationProps> = ({
       {!result && (
         <div className="p-6 space-y-6">
           {(optimize.isPending || optimizationStatus) && (
-            <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-4">
-              <div className="flex items-center justify-between text-sm text-indigo-800 mb-2">
+            <div className="bg-[#f2f2f7] border border-[#007aff]/20 rounded-2xl p-4">
+              <div className="flex items-center justify-between text-sm text-[#0066d6] mb-2">
                 <div className="flex items-center gap-2">
                   <RefreshCw className={`w-4 h-4 ${optimize.isPending ? 'animate-spin' : ''}`} />
                   <span>优化进行中</span>
                 </div>
                 <span>{Math.round(optimizationProgress * 100)}%</span>
               </div>
-              <div className="w-full h-2 bg-indigo-100 rounded-full overflow-hidden">
+              <div className="w-full h-2 bg-[#f2f2f7] rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-indigo-500 rounded-full transition-all"
+                  className="h-full bg-gradient-to-r from-orange-300 via-sky-400 to-[#007aff] rounded-full transition-all"
                   style={{ width: `${Math.round(optimizationProgress * 100)}%` }}
                 />
               </div>
               {optimizationStatus && (
-                <div className="text-xs text-indigo-700 mt-2">
+                <div className="text-xs text-[#007aff] mt-2">
                   状态: {optimizationStatus}
                 </div>
               )}
@@ -197,7 +197,7 @@ export const ParameterOptimization: React.FC<ParameterOptimizationProps> = ({
                   placeholder="例如: 000001.SZ"
                   value={config.symbol || ''}
                   onChange={(e) => setConfig({ ...config, symbol: e.target.value })}
-                  className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-2xl text-slate-800 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-2xl text-slate-800 placeholder-slate-500 focus:outline-none focus:border-[#007aff]/50 focus:ring-2 focus:ring-[#007aff]/25/20"
                 />
               </div>
 
@@ -206,7 +206,7 @@ export const ParameterOptimization: React.FC<ParameterOptimizationProps> = ({
                 <select
                   value={config.optimization_target || 'sharpe_ratio'}
                   onChange={(e) => setConfig({ ...config, optimization_target: e.target.value as any })}
-                  className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-2xl text-slate-800 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-2xl text-slate-800 focus:outline-none focus:border-[#007aff]/50 focus:ring-2 focus:ring-[#007aff]/25/20"
                 >
                   <option value="sharpe_ratio">夏普比率</option>
                   <option value="total_return">总收益率</option>
@@ -221,7 +221,7 @@ export const ParameterOptimization: React.FC<ParameterOptimizationProps> = ({
                   type="date"
                   value={config.start_date}
                   onChange={(e) => setConfig({ ...config, start_date: e.target.value })}
-                  className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-2xl text-slate-800 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-2xl text-slate-800 focus:outline-none focus:border-[#007aff]/50 focus:ring-2 focus:ring-[#007aff]/25/20"
                 />
               </div>
 
@@ -231,7 +231,7 @@ export const ParameterOptimization: React.FC<ParameterOptimizationProps> = ({
                   type="date"
                   value={config.end_date}
                   onChange={(e) => setConfig({ ...config, end_date: e.target.value })}
-                  className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-2xl text-slate-800 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-2xl text-slate-800 focus:outline-none focus:border-[#007aff]/50 focus:ring-2 focus:ring-[#007aff]/25/20"
                 />
               </div>
             </div>
@@ -243,7 +243,7 @@ export const ParameterOptimization: React.FC<ParameterOptimizationProps> = ({
               <h3 className="text-lg font-semibold text-slate-800">优化参数</h3>
               <button
                 onClick={addParameter}
-                className="px-3 py-1.5 bg-indigo-100 text-indigo-600 rounded-2xl hover:bg-indigo-200 transition-colors flex items-center gap-2"
+                className="px-3 py-1.5 bg-[#f2f2f7] text-[#007aff] rounded-2xl hover:bg-[#e5e5ea] transition-colors flex items-center gap-2"
               >
                 <Plus className="w-4 h-4" />
                 添加参数
@@ -355,28 +355,28 @@ const ParameterRangeInput: React.FC<ParameterRangeInputProps> = ({
           placeholder="参数名称"
           value={param.name}
           onChange={(e) => onUpdate('name', e.target.value)}
-          className="px-3 py-2 bg-white border border-slate-200 rounded-2xl text-slate-800 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+          className="px-3 py-2 bg-white border border-slate-200 rounded-2xl text-slate-800 placeholder-slate-500 focus:outline-none focus:border-[#007aff]/50 focus:ring-2 focus:ring-[#007aff]/25/20"
         />
         <input
           type="number"
           placeholder="最小值"
           value={param.min}
           onChange={(e) => onUpdate('min', parseFloat(e.target.value))}
-          className="px-3 py-2 bg-white border border-slate-200 rounded-2xl text-slate-800 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+          className="px-3 py-2 bg-white border border-slate-200 rounded-2xl text-slate-800 placeholder-slate-500 focus:outline-none focus:border-[#007aff]/50 focus:ring-2 focus:ring-[#007aff]/25/20"
         />
         <input
           type="number"
           placeholder="最大值"
           value={param.max}
           onChange={(e) => onUpdate('max', parseFloat(e.target.value))}
-          className="px-3 py-2 bg-white border border-slate-200 rounded-2xl text-slate-800 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+          className="px-3 py-2 bg-white border border-slate-200 rounded-2xl text-slate-800 placeholder-slate-500 focus:outline-none focus:border-[#007aff]/50 focus:ring-2 focus:ring-[#007aff]/25/20"
         />
         <input
           type="number"
           placeholder="步长"
           value={param.step}
           onChange={(e) => onUpdate('step', parseFloat(e.target.value))}
-          className="px-3 py-2 bg-white border border-slate-200 rounded-2xl text-slate-800 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+          className="px-3 py-2 bg-white border border-slate-200 rounded-2xl text-slate-800 placeholder-slate-500 focus:outline-none focus:border-[#007aff]/50 focus:ring-2 focus:ring-[#007aff]/25/20"
         />
       </div>
       <button
@@ -434,7 +434,7 @@ const OptimizationResults: React.FC<OptimizationResultsProps> = ({ result, onRes
           label="进度"
           value={`${((result.progress || 0) * 100).toFixed(0)}%`}
           icon={RefreshCw}
-          color="text-indigo-400"
+          color="text-[#007aff]"
         />
       </div>
 
@@ -447,7 +447,7 @@ const OptimizationResults: React.FC<OptimizationResultsProps> = ({ result, onRes
       <div className="flex justify-end">
         <button
           onClick={onReset}
-          className="px-6 py-2 bg-indigo-100 text-indigo-600 rounded-2xl hover:bg-indigo-200 transition-colors"
+          className="px-6 py-2 bg-[#f2f2f7] text-[#007aff] rounded-2xl hover:bg-[#e5e5ea] transition-colors"
         >
           重新优化
         </button>

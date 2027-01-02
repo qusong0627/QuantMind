@@ -16,7 +16,7 @@ export const FeatureDriversPanel: React.FC<FeatureDriversPanelProps> = ({ driver
     <div className="flex flex-col h-full bg-white/70 backdrop-blur-md rounded-2xl p-5 border border-white/80 shadow-sm">
       <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
+          <div className="w-7 h-7 rounded-lg bg-[#f2f2f7] border border-slate-200/70 flex items-center justify-center text-[#007aff]">
             <Sparkles className="w-4 h-4" />
           </div>
           <div>
@@ -26,7 +26,7 @@ export const FeatureDriversPanel: React.FC<FeatureDriversPanelProps> = ({ driver
         </div>
         <div className="flex items-center gap-1.5">
           {source === 'shap' ? (
-            <span className="text-[11px] font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-100">
+            <span className="text-[11px] font-bold text-[#007aff] bg-[#f2f2f7] px-2 py-0.5 rounded-md border border-slate-200/70">
               模型 SHAP 归因
             </span>
           ) : (

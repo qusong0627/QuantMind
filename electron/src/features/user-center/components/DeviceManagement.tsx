@@ -102,7 +102,7 @@ export const DeviceManagement: React.FC<DeviceManagementProps> = ({ userId }) =>
                     >
                         <List.Item.Meta
                             avatar={
-                                <div className={`p-3 rounded-xl flex items-center justify-center text-xl ${item.is_current ? 'bg-indigo-100 text-indigo-600' : 'bg-slate-100 text-slate-500'
+                                <div className={`p-3 rounded-xl flex items-center justify-center text-xl ${item.is_current ? 'bg-[#f2f2f7] text-[#007aff]' : 'bg-slate-100 text-slate-500'
                                     }`}>
                                     {getIcon(item.device_type || 'desktop')}
                                 </div>

@@ -94,7 +94,7 @@ const TopBar: React.FC<TopBarProps> = ({
             value: formatMoney(info?.cash),
             detail: `冻结 ${formatMoney(info?.frozen)}`,
             icon: Wallet,
-            tone: 'bg-indigo-50 text-indigo-600',
+            tone: 'bg-[#f2f2f7] text-[#007aff]',
         },
         {
             label: '持仓市值',
@@ -123,7 +123,7 @@ const TopBar: React.FC<TopBarProps> = ({
 
     return (
         <header className="relative shrink-0 overflow-hidden border-b border-slate-200/70 bg-white px-6 pb-5 pt-4">
-            <div className="pointer-events-none absolute -right-20 -top-32 h-72 w-72 rounded-full bg-indigo-100/50 blur-3xl" />
+            <div className="pointer-events-none absolute -right-20 -top-32 h-72 w-72 rounded-full bg-[#f2f2f7] blur-3xl" />
             <div className="relative mb-4 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
                     <div>
@@ -136,14 +136,14 @@ const TopBar: React.FC<TopBarProps> = ({
                             {isLive ? '实盘交易仪表盘' : '模拟交易仪表盘'}
                         </h1>
                     </div>
-                    <span className="ml-1 inline-flex items-center gap-1.5 rounded-full border border-indigo-100 bg-indigo-50/70 px-2.5 py-1 text-[12px] font-bold text-indigo-600">
+                    <span className="ml-1 inline-flex items-center gap-1.5 rounded-full border border-slate-200/70 bg-[#f2f7ff] px-2.5 py-1 text-[12px] font-bold text-[#007aff]">
                         <Layers size={12} />
                         {isLive ? '实盘账户' : '模拟账户'}
                     </span>
                 </div>
                 <div className="flex items-center gap-2.5 text-[12px] font-semibold">
                     <div className="flex items-center gap-2 rounded-full border border-slate-200/80 bg-slate-50/80 px-3 py-1.5 text-slate-500">
-                        <Wifi size={13} className={isConnected ? 'text-indigo-500' : 'text-slate-300'} />
+                        <Wifi size={13} className={isConnected ? 'text-[#007aff]' : 'text-slate-300'} />
                         {isConnected ? '数据已同步' : '等待数据'}
                     </div>
                     <div className="flex items-center gap-2 rounded-full border border-slate-200/80 bg-white px-3 py-1.5 text-slate-600 shadow-sm">
@@ -162,7 +162,7 @@ const TopBar: React.FC<TopBarProps> = ({
                     <div className="relative flex h-full flex-col">
                         <div className="flex items-center justify-between">
                             <span className="text-[12px] font-semibold tracking-[0.14em] text-slate-500">TOTAL EQUITY · 总资产</span>
-                            <Activity size={15} className="text-indigo-500" />
+                            <Activity size={15} className="text-[#007aff]" />
                         </div>
                         <div className="mt-2 flex items-end gap-2 whitespace-nowrap">
                             <span className="mb-1.5 text-lg font-medium text-slate-400">¥</span>
@@ -232,7 +232,7 @@ const TopBar: React.FC<TopBarProps> = ({
                         </div>
                         <div className="space-y-2 text-[12px]">
                             <div className="flex items-center justify-between gap-2">
-                                <span className="flex items-center gap-1.5 text-slate-500"><i className="h-1.5 w-1.5 rounded-full bg-indigo-500" />持仓</span>
+                                <span className="flex items-center gap-1.5 text-slate-500"><i className="h-1.5 w-1.5 rounded-full bg-[#007aff]" />持仓</span>
                                 <b className="font-mono text-slate-700">{info ? `${allocationPercent.toFixed(1)}%` : '—'}</b>
                             </div>
                             <div className="flex items-center justify-between gap-2">

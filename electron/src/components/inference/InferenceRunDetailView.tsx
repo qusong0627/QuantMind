@@ -42,7 +42,7 @@ const RankRow: React.FC<{ item: InferenceRankingItem; onOpen: (item: InferenceRa
   return (
     <div
       onClick={() => onOpen(item)}
-      className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-slate-50/70 border border-slate-100/60 hover:bg-indigo-50/40 transition-colors cursor-pointer"
+      className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-slate-50/70 border border-slate-100/60 hover:bg-[#f2f7ff] transition-colors cursor-pointer"
     >
       <span className="w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold shrink-0 bg-slate-200 text-slate-600">
         {item.rank}
@@ -206,7 +206,7 @@ export const InferenceRunDetailView: React.FC<Props> = ({ runId, result, loading
           >
             返回列表
           </Button>
-          <div className="w-10 h-10 bg-indigo-50 rounded-2xl flex items-center justify-center text-indigo-600 shadow-sm border border-indigo-100/50 flex-shrink-0">
+          <div className="w-10 h-10 bg-[#f2f2f7] rounded-2xl flex items-center justify-center text-[#007aff] shadow-sm border border-slate-200/70/50 flex-shrink-0">
             <TrendingUp size={18} />
           </div>
           <div className="flex flex-col min-w-0 flex-1">
@@ -437,7 +437,7 @@ export const InferenceRunDetailView: React.FC<Props> = ({ runId, result, loading
                             <Tag className="m-0 rounded-full border-0 bg-slate-100 text-slate-600 font-bold">
                               {precheck.effective_model_id || precheck.model_id || '—'}
                             </Tag>
-                            <Tag className="m-0 rounded-full border-0 bg-indigo-50 text-indigo-700 font-bold">
+                            <Tag className="m-0 rounded-full border-0 bg-[#f2f2f7] text-[#007aff] font-bold">
                               {precheck.prediction_trade_date || '—'}
                             </Tag>
                           </div>

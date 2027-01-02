@@ -151,7 +151,7 @@ export const AdminDashboard: React.FC = () => {
                             key="login" 
                             icon={<LoginOutlined />}
                             size="large"
-                            className="h-11 rounded-xl px-8 bg-slate-900 border-none shadow-sm"
+                            className="h-11 !rounded-full px-8 !border-transparent !bg-[#f2f2f7] hover:!bg-[#e5e5ea] !text-[#007aff] hover:!text-[#0066d6] !font-bold !shadow-none"
                             onClick={async () => {
                                 await dispatch(logout());
                                 navigate('/auth/login', { state: { from: location } });

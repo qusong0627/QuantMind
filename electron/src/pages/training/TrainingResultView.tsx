@@ -91,8 +91,8 @@ const FactorSelectionReport: React.FC<{ report: any }> = ({ report }) => {
 
   const funnel = [
     { label: '输入特征', value: Number(sc.input) || 0, color: 'bg-slate-400' },
-    { label: '|IC|/|ICIR| 通过', value: Number(sc.ic_pass) || 0, color: 'bg-indigo-400' },
-    { label: '相关性剪枝后', value: Number(sc.corr_pass) || 0, color: 'bg-indigo-400' },
+    { label: '|IC|/|ICIR| 通过', value: Number(sc.ic_pass) || 0, color: 'bg-[#60a5fa]' },
+    { label: '相关性剪枝后', value: Number(sc.corr_pass) || 0, color: 'bg-[#007aff]/80' },
     { label: '稳定性通过', value: Number(sc.stable) || 0, color: 'bg-emerald-400' },
     { label: '最终入选', value: Number(sc.selected) || 0, color: 'bg-emerald-500' },
   ];
@@ -291,7 +291,7 @@ export const TrainingResultView: React.FC<TrainingResultViewProps> = ({
          <SectionHeader
           title="第五步：结果入库"
           desc="展示训练完成后会进入模型管理页的元数据与产物预览。"
-          icon={<BarChart size={18} className="text-indigo-500" />}
+          icon={<BarChart size={18} className="text-[#007aff]" />}
         />
         <Divider className="my-4" />
         <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="先执行训练，再查看结果摘要" />
@@ -311,7 +311,7 @@ export const TrainingResultView: React.FC<TrainingResultViewProps> = ({
         <SectionHeader
           title="第五步：结果入库"
           desc="展示训练完成后会进入模型管理页的元数据与产物预览。"
-          icon={<BarChart size={18} className="text-indigo-500" />}
+          icon={<BarChart size={18} className="text-[#007aff]" />}
         />
         <Divider className="my-4" />
         {resultError ? (
@@ -351,7 +351,7 @@ export const TrainingResultView: React.FC<TrainingResultViewProps> = ({
                   {result.modelRegistration?.status || 'unknown'}
                 </Tag>
                 {result.metadata.market ? (
-                  <Tag className="m-0 rounded-full border-0 bg-indigo-50 px-3 py-1 text-indigo-600">
+                  <Tag className="m-0 rounded-full border-0 bg-[#f2f2f7] px-3 py-1 text-[#007aff]">
                     {MARKET_LABELS[result.metadata.market.toUpperCase()] || result.metadata.market}
                   </Tag>
                 ) : null}
@@ -361,7 +361,7 @@ export const TrainingResultView: React.FC<TrainingResultViewProps> = ({
                 <Button
                   size="small"
                   type="primary"
-                  className="rounded-xl bg-indigo-600"
+                  className="!rounded-full !border-transparent !bg-[#f2f2f7] hover:!bg-[#e5e5ea] !text-[#007aff] hover:!text-[#0066d6] !font-bold !shadow-none"
                   loading={settingDefaultModel}
                   disabled={result.modelRegistration?.status !== 'ready'}
                   onClick={onSetDefaultModel}
@@ -411,7 +411,7 @@ export const TrainingResultView: React.FC<TrainingResultViewProps> = ({
             <Card className="rounded-2xl border-slate-200" size="small" title="建议落盘文件">
               <div className="flex flex-wrap gap-2">
                 {result.artifacts.map((artifact) => (
-                  <Tag key={artifact} className="m-0 rounded-full border-0 bg-indigo-50 px-3 py-1 text-indigo-600">
+                  <Tag key={artifact} className="m-0 rounded-full border-0 bg-[#f2f2f7] px-3 py-1 text-[#007aff]">
                     {artifact}
                   </Tag>
                 ))}
@@ -426,7 +426,7 @@ export const TrainingResultView: React.FC<TrainingResultViewProps> = ({
       <div className="grid gap-4 md:grid-cols-2">
       <Card className="h-full rounded-3xl border-slate-200 shadow-sm" styles={{ body: { padding: 20, height: '100%', display: 'flex', flexDirection: 'column' } }}>
         <div className="mb-3 flex items-center gap-2">
-          <BarChart size={15} className="text-indigo-500" />
+          <BarChart size={15} className="text-[#007aff]" />
           <span className="text-sm font-black text-slate-800">模型元数据预览</span>
         </div>
         <div className="space-y-2">
@@ -453,7 +453,7 @@ export const TrainingResultView: React.FC<TrainingResultViewProps> = ({
             </div>
             <div className="flex flex-wrap gap-1.5">
               {selectedFactors.map((f) => (
-                <span key={f.name} className="rounded-md border border-indigo-100 bg-indigo-50/70 px-2 py-0.5 font-mono text-[10px] font-semibold text-indigo-600">
+                <span key={f.name} className="rounded-md border border-slate-200/80 bg-[#f2f2f7] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#007aff]">
                   {f.name}
                 </span>
               ))}
@@ -464,7 +464,7 @@ export const TrainingResultView: React.FC<TrainingResultViewProps> = ({
 
       <Card className="h-full rounded-3xl border-slate-200 shadow-sm" styles={{ body: { padding: 20 } }}>
         <div className="mb-3 flex items-center gap-2">
-          <MonitorPlay size={15} className="text-indigo-500" />
+          <MonitorPlay size={15} className="text-[#007aff]" />
           <span className="text-sm font-black text-slate-800">结果摘要</span>
           <span className="text-[10px] text-slate-400">给模型管理页与后续回放使用的最小信息集合</span>
         </div>
@@ -521,10 +521,10 @@ export const TrainingResultView: React.FC<TrainingResultViewProps> = ({
             )}
 
             {result.wfa?.enabled && result.wfa.windows?.length > 0 && (
-              <div className="rounded-2xl border border-indigo-200 bg-white p-4">
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-4">
                 <div className="mb-3 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <Activity size={14} className="text-indigo-500" />
+                    <Activity size={14} className="text-[#007aff]" />
                     <div className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">
                       WFA 稳定性诊断
                     </div>

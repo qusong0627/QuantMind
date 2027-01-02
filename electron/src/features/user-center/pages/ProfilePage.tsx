@@ -120,7 +120,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId }) => {
               >
                 <Button
                   loading={avatarUploadStatus === 'loading'}
-                  className="rounded-xl font-bold border-slate-200 hover:text-indigo-500"
+                  className="rounded-xl font-bold border-slate-200 hover:text-[#007aff]"
                   size="middle"
                 >
                   {avatarUploadStatus === 'loading' ? `上传中 ${Math.round(avatarUploadProgress)}%` : '更换头像'}
@@ -266,7 +266,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId }) => {
                       onClick={handleSave}
                       loading={updateStatus === 'loading'}
                       size="middle"
-                      className="rounded-xl bg-indigo-600 border-none font-bold px-6 shadow-sm"
+                      className="!rounded-full !border-transparent !bg-[#f2f2f7] hover:!bg-[#e5e5ea] !text-[#007aff] hover:!text-[#0066d6] !font-bold px-6 !shadow-none"
                     >
                       保存更新
                     </Button>
@@ -286,7 +286,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId }) => {
                       console.log('🖊️ 点击编辑档案按钮');
                       setIsEditing(true);
                     }}
-                    className="rounded-xl bg-slate-900 border-none font-bold px-6 hover:bg-slate-800 transition-all"
+                    className="!rounded-full !border-transparent !bg-[#f2f2f7] hover:!bg-[#e5e5ea] !text-[#007aff] hover:!text-[#0066d6] !font-bold px-6 !shadow-none transition-all"
                   >
                     编辑档案
                   </Button>

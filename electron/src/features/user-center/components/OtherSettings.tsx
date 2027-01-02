@@ -296,8 +296,8 @@ export const OtherSettings: React.FC<OtherSettingsProps> = ({ userId, tenantId }
       <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
         <div className="p-4 space-y-3">
           <div className="flex items-center gap-2.5">
-            <div className="p-1.5 bg-indigo-100 rounded-md">
-              <Key className="w-4 h-4 text-indigo-600" />
+            <div className="p-1.5 bg-[#f2f2f7] rounded-md">
+              <Key className="w-4 h-4 text-[#007aff]" />
             </div>
             <div>
               <h3 className="text-sm font-semibold text-slate-800">AI 服务配置</h3>
@@ -459,7 +459,7 @@ export const OtherSettings: React.FC<OtherSettingsProps> = ({ userId, tenantId }
                 onClick={handleSaveApiKey}
                 loading={isSaving}
                 disabled={!apiKey.trim() && !hasKey}
-                className="!h-8 !rounded-[8px] !bg-indigo-600 hover:!bg-indigo-700 !border-indigo-600"
+                className="!h-8 !rounded-full !border-transparent !bg-[#f2f2f7] hover:!bg-[#e5e5ea] !text-[#007aff] hover:!text-[#0066d6] !font-bold !shadow-none"
               >
                 保存
               </Button>
@@ -477,7 +477,7 @@ export const OtherSettings: React.FC<OtherSettingsProps> = ({ userId, tenantId }
           <div className="text-[11px] text-slate-400 space-y-0.5 pt-1 border-t border-slate-100">
             <p>• API Key 安全存储在您的个人档案中，统一用于 AI-IDE 智能助手与因子挖掘等 AI 服务</p>
             <p>• 支持多供应商：DeepSeek、阿里云百炼、智谱，可自定义接口地址与模型</p>
-            <p>• 获取 Key：<a href="https://platform.deepseek.com/" target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">DeepSeek</a> | <a href="https://bailian.console.aliyun.com/" target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">阿里云百炼</a> | <a href="https://bigmodel.cn/usercenter/proj-mgmt/apikeys" target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">智谱</a></p>
+            <p>• 获取 Key：<a href="https://platform.deepseek.com/" target="_blank" rel="noopener noreferrer" className="text-[#007aff] hover:underline">DeepSeek</a> | <a href="https://bailian.console.aliyun.com/" target="_blank" rel="noopener noreferrer" className="text-[#007aff] hover:underline">阿里云百炼</a> | <a href="https://bigmodel.cn/usercenter/proj-mgmt/apikeys" target="_blank" rel="noopener noreferrer" className="text-[#007aff] hover:underline">智谱</a></p>
           </div>
         </div>
       </div>

@@ -101,7 +101,7 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
         <SectionHeader
           title="第三步：参数配置"
           desc="把模型超参与训练上下文拆开，避免配置语义混在一起。"
-          icon={<Settings2 size={18} className="text-indigo-500" />}
+          icon={<Settings2 size={18} className="text-[#007aff]" />}
         />
         <Divider className="my-4" />
         <div className="space-y-4">
@@ -650,7 +650,7 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
         <SectionHeader
           title="训练上下文"
           desc="记录训练时的资产、基准与交易成本，方便后续回放与模型管理页对齐。"
-          icon={<MonitorPlay size={18} className="text-indigo-500" />}
+          icon={<MonitorPlay size={18} className="text-[#007aff]" />}
         />
         <Divider className="my-4" />
         <div className="space-y-4">
@@ -713,7 +713,7 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
           </div>
 
           {/* ── 行业编码作为特征 ── */}
-          <div className="rounded-2xl border border-indigo-100 bg-white px-3 py-2">
+          <div className="rounded-2xl border border-slate-200/80 bg-white px-3 py-2">
             <div className="flex items-center justify-between gap-3">
               <div className="space-y-0.5">
                 <div className="text-xs font-semibold text-slate-700">行业编码作为特征</div>
@@ -735,7 +735,7 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
           </div>
 
           {/* ── 特征截面预处理 ── */}
-          <div className="rounded-2xl border border-indigo-100 bg-white px-3 py-2">
+          <div className="rounded-2xl border border-slate-200/80 bg-white px-3 py-2">
             <div className="flex items-center justify-between gap-3">
               <div className="space-y-0.5">
                 <div className="text-xs font-semibold text-slate-700">特征截面预处理</div>
@@ -753,7 +753,7 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
           </div>
 
           {/* ── 收益率分位推理 ── */}
-          <div className="rounded-2xl border border-indigo-100 bg-white px-3 py-2">
+          <div className="rounded-2xl border border-slate-200/80 bg-white px-3 py-2">
             <div className="flex items-center justify-between gap-3">
               <div className="space-y-0.5">
                 <div className="text-xs font-semibold text-slate-700">收益率分位推理（P10 / P50 / P90）</div>
@@ -776,7 +776,7 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
 
           {/* ── Walk-Forward 稳定性诊断 ── */}
           {onWfaChange && (
-            <div className="rounded-2xl border border-indigo-100 bg-white px-3 py-2">
+            <div className="rounded-2xl border border-slate-200/80 bg-white px-3 py-2">
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-0.5">
                   <div className="text-xs font-semibold text-slate-700">Walk-Forward 稳定性诊断</div>
@@ -859,7 +859,7 @@ export const ParameterConfig: React.FC<ParameterConfigProps> = ({
                     </div>
                   </div>
                   <Alert
-                    className="mt-3 rounded-xl border-indigo-100 bg-white/60"
+                    className="mt-3 rounded-xl border-slate-200/80 bg-white/80"
                     type="info"
                     showIcon
                     message="诊断说明"

@@ -80,7 +80,7 @@ export const BrokerChannelCard: React.FC<{ market: string }> = ({ market }) => {
     const t0 = T0_MARKETS.has(market.toUpperCase());
 
     return (
-        <div className="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-4 space-y-3">
+        <div className="bg-[#f2f7ff] border border-[#007aff]/20 rounded-2xl p-4 space-y-3">
             <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-3 flex-1">
                     <div className="shrink-0 mt-0.5">
@@ -109,8 +109,8 @@ export const BrokerChannelCard: React.FC<{ market: string }> = ({ market }) => {
                             disabled={saving === broker}
                             className={`px-3 py-2 rounded-xl text-xs font-bold border transition-colors flex items-center gap-2 ${
                                 isSelected
-                                    ? 'bg-indigo-600 text-white border-indigo-500 shadow-sm'
-                                    : 'bg-white text-slate-700 border-slate-200 hover:border-indigo-300'
+                                    ? 'bg-[#f2f2f7] text-[#007aff] border-[#007aff]/60 shadow-sm'
+                                    : 'bg-white text-slate-700 border-slate-200 hover:border-[#007aff]/35'
                             }`}
                         >
                             <BankOutlined className={isSelected ? '' : 'text-slate-400'} />

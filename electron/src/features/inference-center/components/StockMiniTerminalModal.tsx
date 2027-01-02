@@ -153,7 +153,7 @@ export function StockMiniTerminalModal({ open, onClose, symbol, name, modelId, a
               <span className={`font-mono text-xs font-bold ${liveUp ? 'text-red-600' : 'text-emerald-600'}`}>
                 {liveSnap.price.toFixed(2)} {liveUp ? '+' : ''}{liveSnap.change_pct.toFixed(2)}%
               </span>
-              <span className="rounded-md border border-indigo-100 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600">
+              <span className="rounded-md border border-slate-200/70 bg-[#f2f2f7] px-1.5 py-0.5 text-[10px] font-bold text-[#007aff]">
                 实时 · {liveSnapDateNorm}
               </span>
             </>

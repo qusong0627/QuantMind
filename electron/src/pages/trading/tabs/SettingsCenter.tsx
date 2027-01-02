@@ -127,7 +127,7 @@ const SettingsCenter: React.FC<SettingsCenterProps> = ({ userId, isActive }) => 
     <div className="h-full flex flex-col overflow-hidden">
       <div className="px-4 pt-4 pb-3 border-b border-slate-200 bg-slate-50/30 shrink-0">
         <h3 className="text-xl font-bold text-slate-800 flex items-center">
-          <Settings className="mr-3 text-indigo-600" size={24} />
+          <Settings className="mr-3 text-[#007aff]" size={24} />
           模拟交易设置
         </h3>
         <p className="text-xs text-slate-500 mt-1">
@@ -141,7 +141,7 @@ const SettingsCenter: React.FC<SettingsCenterProps> = ({ userId, isActive }) => 
           onClick={() => setActiveTab('credentials')}
           className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
             activeTab === 'credentials'
-              ? 'bg-white text-indigo-700 border border-indigo-200 shadow-sm'
+              ? 'bg-white text-[#007aff] border border-[#007aff]/20 shadow-sm'
               : 'bg-white/60 text-slate-500 border border-slate-200 hover:text-slate-700'
           }`}
         >
@@ -153,7 +153,7 @@ const SettingsCenter: React.FC<SettingsCenterProps> = ({ userId, isActive }) => 
           onClick={() => setActiveTab('brokers')}
           className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
             activeTab === 'brokers'
-              ? 'bg-white text-indigo-700 border border-indigo-200 shadow-sm'
+              ? 'bg-white text-[#007aff] border border-[#007aff]/20 shadow-sm'
               : 'bg-white/60 text-slate-500 border border-slate-200 hover:text-slate-700'
           }`}
         >
@@ -195,7 +195,7 @@ const SettingsCenter: React.FC<SettingsCenterProps> = ({ userId, isActive }) => 
               <button
                 onClick={fetchBootstrap}
                 disabled={loading}
-                className="shrink-0 text-xs text-indigo-500 hover:text-indigo-700 font-medium flex items-center gap-1"
+                className="shrink-0 text-xs text-[#007aff] hover:text-[#0066d6] font-medium flex items-center gap-1"
               >
                 <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
                 刷新
@@ -205,14 +205,14 @@ const SettingsCenter: React.FC<SettingsCenterProps> = ({ userId, isActive }) => 
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-2xl border border-slate-100 bg-white px-4 py-3 min-w-0">
                 <div className="flex items-center gap-2 mb-2">
-                  <div className="p-2 bg-indigo-50 rounded-xl text-indigo-600 shrink-0">
+                  <div className="p-2 bg-[#f2f2f7] rounded-xl text-[#007aff] shrink-0">
                     <Key size={18} />
                   </div>
                   <div className="text-xs text-slate-500">Access Key</div>
                 </div>
                 <div className="min-w-0">
                     <div className="flex items-center gap-2 min-w-0 bg-white px-3 py-2 rounded-2xl border border-slate-100">
-                      <code className="text-xs font-mono text-indigo-700 truncate flex-1">
+                      <code className="text-xs font-mono text-[#007aff] truncate flex-1">
                         {keyInfo ? (showAccessKey ? keyInfo.access_key : maskValue(keyInfo.access_key)) : '-'}
                       </code>
                       {keyInfo && (
@@ -220,7 +220,7 @@ const SettingsCenter: React.FC<SettingsCenterProps> = ({ userId, isActive }) => 
                           <button onClick={() => setShowAccessKey(!showAccessKey)} className="p-1 text-slate-500 hover:text-slate-700">
                             {showAccessKey ? <EyeOff size={14} /> : <Eye size={14} />}
                           </button>
-                          <button onClick={() => handleCopy(keyInfo.access_key, 'access_key')} className="p-1 text-slate-500 hover:text-indigo-600">
+                          <button onClick={() => handleCopy(keyInfo.access_key, 'access_key')} className="p-1 text-slate-500 hover:text-[#007aff]">
                             {copied === 'access_key' ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
                           </button>
                           <div className={`hidden sm:flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold ${keyInfo.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
@@ -260,7 +260,7 @@ const SettingsCenter: React.FC<SettingsCenterProps> = ({ userId, isActive }) => 
                       <button
                         onClick={rotateSecret}
                         disabled={!keyInfo || loading}
-                        className="shrink-0 px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-black disabled:opacity-50"
+                        className="shrink-0 px-3.5 py-2 rounded-full bg-[#f2f2f7] text-[#007aff] text-xs font-bold hover:bg-[#e5e5ea] hover:text-[#0066d6] disabled:opacity-50"
                       >
                         重置密钥
                       </button>
@@ -269,17 +269,17 @@ const SettingsCenter: React.FC<SettingsCenterProps> = ({ userId, isActive }) => 
               </div>
             </div>
 
-            <div className="rounded-2xl border border-indigo-100 bg-indigo-50/40 px-5 py-4">
+            <div className="rounded-2xl border border-slate-200/70 bg-[#f2f7ff]/60 px-5 py-4">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                  <BookOpen size={16} className="text-indigo-600" />
+                  <BookOpen size={16} className="text-[#007aff]" />
                   外部系统接入指南
                 </div>
                 <a
                   href="https://oss.quantmindai.cn/sdk.html"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
+                  className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-[#007aff] hover:text-[#0066d6]"
                 >
                   查看完整文档
                   <ExternalLink size={12} />
@@ -292,24 +292,24 @@ const SettingsCenter: React.FC<SettingsCenterProps> = ({ userId, isActive }) => 
 
               <ol className="mt-3 space-y-3 text-xs text-slate-600">
                 <li className="flex items-start gap-2.5">
-                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[10px] font-bold text-indigo-700">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#f2f2f7] text-[10px] font-bold text-[#007aff]">
                     1
                   </span>
                   <span className="leading-5">复制上方 Access Key / Secret Key。</span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[10px] font-bold text-indigo-700">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#f2f2f7] text-[10px] font-bold text-[#007aff]">
                     2
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="leading-5">安装 Python SDK</div>
-                    <div className="mt-1.5 flex items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-white px-3 py-2">
-                      <code className="min-w-0 truncate font-mono text-xs text-indigo-700">
+                    <div className="mt-1.5 flex items-center justify-between gap-3 rounded-xl border border-slate-200/70 bg-white px-3 py-2">
+                      <code className="min-w-0 truncate font-mono text-xs text-[#007aff]">
                         pip install quantmindoss
                       </code>
                       <button
                         onClick={() => handleCopy('pip install quantmindoss', 'install_cmd')}
-                        className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
+                        className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-[#007aff] hover:text-[#0066d6]"
                       >
                         {copied === 'install_cmd' ? (
                           <Check size={13} className="text-emerald-500" />
@@ -322,14 +322,14 @@ const SettingsCenter: React.FC<SettingsCenterProps> = ({ userId, isActive }) => 
                   </div>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[10px] font-bold text-indigo-700">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#f2f2f7] text-[10px] font-bold text-[#007aff]">
                     3
                   </span>
                   <span className="leading-5">
-                    初始化 <code className="font-mono text-indigo-700">QuantMindClient</code>，调用
-                    <code className="ml-1 font-mono text-indigo-700">news</code> /
-                    <code className="ml-1 font-mono text-indigo-700">inference</code> /
-                    <code className="ml-1 font-mono text-indigo-700">paper</code>。
+                    初始化 <code className="font-mono text-[#007aff]">QuantMindClient</code>，调用
+                    <code className="ml-1 font-mono text-[#007aff]">news</code> /
+                    <code className="ml-1 font-mono text-[#007aff]">inference</code> /
+                    <code className="ml-1 font-mono text-[#007aff]">paper</code>。
                   </span>
                 </li>
               </ol>
@@ -340,7 +340,7 @@ const SettingsCenter: React.FC<SettingsCenterProps> = ({ userId, isActive }) => 
                   href="https://oss.quantmindai.cn/sdk.html"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-indigo-600 hover:underline"
+                  className="text-[#007aff] hover:underline"
                 >
                   https://oss.quantmindai.cn/sdk.html
                 </a>

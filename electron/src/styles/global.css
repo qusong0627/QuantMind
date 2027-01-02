@@ -9,11 +9,15 @@
   --font-family: 'Outfit', 'Inter', "Noto Sans SC", sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', var(--font-mono);
 
-  /* 核心品牌色：电光感升级 */
-  --primary-blue: #2563eb;
-  --primary-blue-glow: rgba(37, 99, 235, 0.4);
-  --electric-indigo: #6366f1;
-  --neon-purple: #a855f7;
+  /* 核心品牌色：企业版 Apple 轻盈橙蓝微渐变 + 苹果蓝 */
+  --primary-blue: #007aff;
+  --primary-blue-glow: rgba(0, 122, 255, 0.22);
+  --electric-indigo: #007aff;
+  --neon-purple: #60a5fa;
+  --apple-orange-soft: #fffdfa;
+  --apple-sky-soft: #f9fcff;
+  --apple-pill-bg: #f2f2f7;
+  --apple-gradient-accent: linear-gradient(90deg, #fdba74 0%, #60a5fa 50%, #007aff 100%);
   
   /* 精致灰度级 */
   --slate-50: #f8fafc;
@@ -24,10 +28,10 @@
   --slate-800: #1e293b;
   --slate-900: #0f172a;
 
-  /* 背景系统：软清晨层级 */
-  --bg-main: #f4f6f8;
-  --bg-card: rgba(255, 255, 255, 0.7);
-  --bg-glass: rgba(255, 255, 255, 0.4);
+  /* 背景系统：企业版极淡暖橙到天蓝微渐变 */
+  --bg-main: linear-gradient(135deg, #fffdfa 0%, #f8fafc 50%, #f2f7ff 100%);
+  --bg-card: rgba(255, 255, 255, 0.88);
+  --bg-glass: rgba(255, 255, 255, 0.65);
   
   /* 边框系统 */
   --border-glass: 1px solid rgba(255, 255, 255, 0.5);
@@ -712,9 +716,9 @@ html.platform-win32.os-win10 .module-grid-container {
 }
 
 .dock-item.active {
-  background: linear-gradient(180deg, rgba(224, 242, 254, 0.5) 0%, rgba(240, 249, 255, 0.5) 58%, rgba(255, 255, 255, 0.5) 100%);
-  border-color: rgba(186, 230, 253, 0.5);
-  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  background: rgba(242, 242, 247, 0.92);
+  border-color: rgba(15, 23, 42, 0.06);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.85);
 }
 
 .dock-icon {
@@ -726,11 +730,11 @@ html.platform-win32.os-win10 .module-grid-container {
 }
 
 .dock-item:hover .dock-icon {
-  color: #0f172a;
+  color: #007aff;
 }
 
 .dock-item.active .dock-icon {
-  color: #0369a1;
+  color: #007aff;
   stroke-width: 2.25;
 }
 
@@ -745,22 +749,23 @@ html.platform-win32.os-win10 .module-grid-container {
 }
 
 .dock-item:hover .dock-label {
-  color: #0f172a;
+  color: #007aff;
 }
 
 .dock-item.active .dock-label {
-  color: #0369a1;
+  color: #007aff;
   font-weight: 700;
 }
 
-/* 极简底部强调色细横条指示器 */
+/* 极简单色选中细横条指示器 */
 .dock-active-dot {
   position: absolute;
   bottom: 3px;
-  width: 16px;
+  width: 14px;
   height: 2px;
   border-radius: 9999px;
-  background: linear-gradient(90deg, rgba(56, 189, 248, 0.5) 0%, rgba(2, 132, 199, 0.5) 100%);
+  background: #007aff;
+  opacity: 0.9;
 }
 
 .dock-item:focus-visible {
@@ -920,13 +925,27 @@ html.platform-win32.os-win10 .module-grid-container {
 }
 
 .admin-menu-modern .ant-menu-item:hover {
-  background: #eef2ff;
+  background: #f2f2f7;
+  color: #007aff;
 }
 
 .admin-menu-modern .ant-menu-item-selected {
-  background: #e0e7ff !important;
-  color: #4f46e5 !important;
+  position: relative;
+  background: #f2f2f7 !important;
+  color: #007aff !important;
   font-weight: 600;
+  box-shadow: none;
+}
+
+.admin-menu-modern .ant-menu-item-selected::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 9999px;
+  background: #007aff;
 }
 
 .admin-menu-modern .ant-menu-submenu-title {

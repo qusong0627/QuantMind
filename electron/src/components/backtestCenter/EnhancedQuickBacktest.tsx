@@ -364,11 +364,11 @@ export const EnhancedQuickBacktest: React.FC = () => {
                   <div key={item.backtest_id} className="relative group">
                     <button
                       onClick={() => { setIsComparing(false); handleLoadResult(item.backtest_id); }}
-                      className={`w-full text-left p-3 rounded-2xl border transition-all ${result?.backtest_id === item.backtest_id ? 'bg-indigo-50 border-indigo-200' : 'bg-white border-slate-100'
+                      className={`w-full text-left p-3 rounded-2xl border transition-all ${result?.backtest_id === item.backtest_id ? 'bg-[#f2f2f7] border-[#007aff]/20' : 'bg-white border-slate-100'
                         }`}
                     >
                       <div className="flex justify-between items-start mb-1">
-                        <span className="text-xs font-mono text-indigo-600">{item.backtest_id.substring(0, 8)}</span>
+                        <span className="text-xs font-mono text-[#007aff]">{item.backtest_id.substring(0, 8)}</span>
                         <span className="text-[10px] text-slate-400">{new Date(item.created_at).toLocaleDateString()}</span>
                       </div>
                       <div className="text-sm font-bold text-slate-800 truncate">{item.config?.symbol || '未知品种'}</div>
@@ -427,8 +427,8 @@ export const EnhancedQuickBacktest: React.FC = () => {
                         }}
                         className={`px-1 py-2 text-[10px] font-bold rounded-xl border transition-all ${
                           active
-                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                            : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-300 hover:text-indigo-600'
+                            ? 'bg-[#f2f2f7] text-[#007aff] border-[#007aff]/20 shadow-sm'
+                            : 'bg-white text-slate-600 border-slate-200 hover:border-[#007aff]/35 hover:text-[#007aff]'
                         }`}
                       >
                         {preset.custom && customPoolActive && selectedCustomPool
@@ -454,7 +454,7 @@ export const EnhancedQuickBacktest: React.FC = () => {
                     onChange={(e) => updateBacktestConfig({
                       strategy_params: { ...backtestConfig.strategy_params, rebalance_days: Number(e.target.value) }
                     })}
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm focus:ring-2 focus:ring-[#007aff]/25 outline-none"
                   >
                     {QLIB_REBALANCE_DAY_OPTIONS.map(({ value, label, labelEn }) => (
                       <option key={value} value={value}>{label} ({labelEn})</option>
@@ -469,7 +469,7 @@ export const EnhancedQuickBacktest: React.FC = () => {
                   <select
                     value={backtestConfig.benchmark_symbol || '000300.SH'}
                     onChange={(e) => updateBacktestConfig({ benchmark_symbol: e.target.value })}
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm focus:ring-2 focus:ring-[#007aff]/25 outline-none"
                   >
                     <option value="000300.SH">沪深300</option>
                     <option value="000905.SH">中证500</option>
@@ -484,7 +484,7 @@ export const EnhancedQuickBacktest: React.FC = () => {
                   <select
                     value={backtestConfig.deal_price || 'open'}
                     onChange={(e) => updateBacktestConfig({ deal_price: e.target.value as any })}
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-2xl text-sm focus:ring-2 focus:ring-[#007aff]/25 outline-none"
                   >
                     <option value="open">开盘价 (Open)</option>
                     <option value="close">收盘价 (Close)</option>
@@ -496,15 +496,15 @@ export const EnhancedQuickBacktest: React.FC = () => {
 
           <ConfigSection title="策略代码" icon={FileCode}>
             <div className="space-y-3">
-              <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-3 text-xs text-indigo-700 flex gap-2 items-start">
+              <div className="bg-[#f2f2f7] border border-[#007aff]/20 rounded-2xl p-3 text-xs text-[#007aff] flex gap-2 items-start">
                 <AlertCircle className="w-4 h-4 flex-shrink-0" />
                 <p>当前使用 Qlib 回测引擎，建议使用预设模板。点击“开始回测”将代码提交至计算集群。</p>
               </div>
               <div className="flex gap-2">
-                <button onClick={() => setShowTemplates(!showTemplates)} className="flex-1 py-2 bg-indigo-100 text-indigo-700 rounded-2xl text-sm font-medium flex items-center justify-center gap-2">
+                <button onClick={() => setShowTemplates(!showTemplates)} className="flex-1 py-2 bg-[#f2f2f7] text-[#007aff] rounded-2xl text-sm font-medium flex items-center justify-center gap-2">
                   <BookOpen className="w-4 h-4" /> 策略模板
                 </button>
-                <button onClick={handleSaveConfig} className="px-4 py-2 bg-indigo-100 text-indigo-700 rounded-2xl text-sm font-medium flex items-center justify-center gap-2">
+                <button onClick={handleSaveConfig} className="px-4 py-2 bg-[#f2f2f7] text-[#007aff] rounded-2xl text-sm font-medium flex items-center justify-center gap-2">
                   <Save className="w-4 h-4" /> 保存
                 </button>
               </div>
@@ -512,7 +512,7 @@ export const EnhancedQuickBacktest: React.FC = () => {
                 {showTemplates && (
                   <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="space-y-2 max-h-60 overflow-y-auto custom-scrollbar p-2 bg-slate-50 rounded-2xl border border-slate-200">
                     {strategyTemplates.map((t) => (
-                      <button key={t.id} onClick={() => handleSelectTemplate(t.id)} className="w-full text-left p-3 bg-white hover:bg-indigo-50 rounded-xl transition-colors border border-slate-200 mb-2">
+                      <button key={t.id} onClick={() => handleSelectTemplate(t.id)} className="w-full text-left p-3 bg-white hover:bg-[#f2f2f7] rounded-xl transition-colors border border-slate-200 mb-2">
                         <div className="font-bold text-slate-800 text-sm">{t.name}</div>
                         <div className="text-[10px] text-slate-500 mt-1">{t.description}</div>
                       </button>
@@ -526,7 +526,7 @@ export const EnhancedQuickBacktest: React.FC = () => {
             </div>
           </ConfigSection>
 
-          <button onClick={handleRunBacktest} disabled={isRunning} className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl font-bold shadow-lg disabled:opacity-50 flex items-center justify-center gap-2">
+          <button onClick={handleRunBacktest} disabled={isRunning} className="w-full py-4 bg-[#f2f2f7] hover:bg-[#e5e5ea] text-[#007aff] hover:text-[#0066d6] rounded-2xl font-bold shadow-lg disabled:opacity-50 flex items-center justify-center gap-2">
             {isRunning ? <RefreshCwIcon className="w-5 h-5 animate-spin" /> : <Play className="w-5 h-5" />}
             {isRunning ? `运行中 ${progress.toFixed(0)}%` : '开始回测'}
           </button>
@@ -534,7 +534,7 @@ export const EnhancedQuickBacktest: React.FC = () => {
           {isRunning && (
             <div className="space-y-1.5 px-1">
               <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                <motion.div className="h-full bg-indigo-500" initial={{ width: 0 }} animate={{ width: `${progress}%` }} />
+                <motion.div className="h-full bg-gradient-to-r from-orange-300 via-sky-400 to-[#007aff]" initial={{ width: 0 }} animate={{ width: `${progress}%` }} />
               </div>
               <div className="flex justify-between text-[10px] text-slate-400 font-medium">
                 <span>{progressMessage || '准备中...'}</span>
@@ -605,8 +605,8 @@ const InputField: React.FC<{ label: string; value: string; onChange: (v: string)
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
       className={`w-full px-3 py-2 border rounded-2xl text-sm outline-none transition-all ${type === 'date'
-        ? 'bg-white border-slate-300 text-slate-900 focus:ring-2 focus:ring-indigo-500 premium-date-picker'
-        : 'bg-white border-slate-300 text-slate-900 focus:ring-2 focus:ring-indigo-500'
+        ? 'bg-white border-slate-300 text-slate-900 focus:ring-2 focus:ring-[#007aff]/25 premium-date-picker'
+        : 'bg-white border-slate-300 text-slate-900 focus:ring-2 focus:ring-[#007aff]/25'
         }`}
       style={type === 'date' ? { colorScheme: 'light' } : {}}
     />
@@ -646,7 +646,7 @@ const MetricCard: React.FC<{ label: string; value: string; color: string; icon: 
   const colors: any = {
     green: 'bg-emerald-50 text-emerald-600 border-emerald-100',
     red: 'bg-red-50 text-red-600 border-red-100',
-    blue: 'bg-indigo-50 text-indigo-600 border-indigo-100',
+    blue: 'bg-[#f2f2f7] text-[#007aff] border-slate-200/70',
   };
   return (
     <div className={`p-4 rounded-2xl border ${colors[color] || 'bg-slate-50 text-slate-600 border-slate-100 shadow-sm'}`}>

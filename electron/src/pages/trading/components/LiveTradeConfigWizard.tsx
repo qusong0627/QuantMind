@@ -223,7 +223,7 @@ const LiveTradeConfigWizard: React.FC<Props> = ({
                 message={`策略 ${strategyName || strategyId}：确认调仓节奏与买卖时点`}
               />
               {tips.length > 0 && (
-                <div className="rounded-xl border border-indigo-100 bg-indigo-50 px-3 py-1.5 text-[11px] text-indigo-900">
+                <div className="rounded-xl border border-slate-200/70 bg-[#f2f2f7] px-3 py-1.5 text-[11px] text-[#0066d6]">
                   <span className="font-semibold">推荐：</span>
                   {tips.join(' · ')}
                 </div>
@@ -275,7 +275,7 @@ const LiveTradeConfigWizard: React.FC<Props> = ({
               <div
                 className={`relative flex h-16 w-16 items-center justify-center rounded-full ${
                   checkPending || starting
-                    ? 'bg-indigo-50 text-indigo-600'
+                    ? 'bg-[#f2f2f7] text-[#007aff]'
                     : checkReady
                       ? 'bg-emerald-50 text-emerald-600'
                       : 'bg-red-50 text-red-600'
@@ -284,7 +284,7 @@ const LiveTradeConfigWizard: React.FC<Props> = ({
               >
                 {checkPending || starting ? (
                   <>
-                    <span className="absolute inset-0 rounded-full border border-indigo-200 motion-safe:animate-ping" />
+                    <span className="absolute inset-0 rounded-full border border-[#007aff]/20 motion-safe:animate-ping" />
                     <LoaderCircle size={28} className="motion-safe:animate-spin" />
                   </>
                 ) : checkReady ? (
@@ -309,7 +309,7 @@ const LiveTradeConfigWizard: React.FC<Props> = ({
               )}
               {startupCheck.status === 'ready' && startupCheck.observeOnly && (
                 <p className="text-sm text-slate-600">
-                  启动后进入 <span className="font-semibold text-indigo-600">观察态</span>，期间不会自动下单。
+                  启动后进入 <span className="font-semibold text-[#007aff]">观察态</span>，期间不会自动下单。
                 </p>
               )}
             </div>

@@ -118,7 +118,7 @@ export const AdminQuantDBPanel: React.FC = () => {
                         size="middle"
                         icon={<CloudDownloadOutlined />}
                         onClick={() => openInitModal('minimal')}
-                        className="!rounded-full font-semibold shadow-sm !bg-indigo-600 hover:!bg-indigo-700 !border-indigo-600 !text-white"
+                        className="!rounded-full !font-bold !shadow-none !bg-[#f2f2f7] hover:!bg-[#e5e5ea] !border-transparent !text-[#007aff] hover:!text-[#0066d6]"
                         style={{ height: 34, padding: '0 16px', fontSize: 13, borderRadius: 9999 }}
                     >
                         最小数据
@@ -128,7 +128,7 @@ export const AdminQuantDBPanel: React.FC = () => {
                         size="middle"
                         icon={<CloudDownloadOutlined />}
                         onClick={() => openInitModal('full')}
-                        className="!rounded-full font-semibold shadow-sm !bg-indigo-600 hover:!bg-indigo-700 !border-indigo-600 !text-white"
+                        className="!rounded-full !font-bold !shadow-none !bg-[#f2f2f7] hover:!bg-[#e5e5ea] !border-transparent !text-[#007aff] hover:!text-[#0066d6]"
                         style={{ height: 34, padding: '0 16px', fontSize: 13, borderRadius: 9999 }}
                     >
                         全量初始化

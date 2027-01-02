@@ -198,12 +198,12 @@ export const EnhancedAdvancedAnalysisModule: React.FC = () => {
               type="button"
               onClick={() => setActiveAnalysis(module.id)}
               className={`flex flex-col items-center text-center p-3 rounded-2xl border transition-colors ${activeAnalysis === module.id
-                ? 'border-indigo-500 bg-indigo-50'
+                ? 'border-[#007aff]/60 bg-[#f2f2f7]'
                 : 'border-slate-200 bg-white hover:bg-slate-50'
                 }`}
             >
               <div className="flex items-center justify-center gap-2 mb-1.5">
-                <module.icon className="w-4 h-4 text-indigo-600" />
+                <module.icon className="w-4 h-4 text-[#007aff]" />
                 <span className="text-sm font-medium text-slate-800">{module.name}</span>
               </div>
               <p className="text-xs text-slate-500">{module.description}</p>
@@ -246,9 +246,9 @@ const SummaryCard: React.FC<{
     rose: 'text-red-600',
     green: 'text-emerald-600',
     emerald: 'text-emerald-600',
-    blue: 'text-indigo-600',
+    blue: 'text-[#007aff]',
     orange: 'text-orange-600',
-    purple: 'text-indigo-600',
+    purple: 'text-[#007aff]',
     gray: 'text-slate-600',
   };
 

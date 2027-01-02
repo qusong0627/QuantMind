@@ -26,8 +26,8 @@ const StockPoolRow: React.FC<{ pool: StockPoolOption; selected: boolean; onSelec
     onClick={onSelect}
     className={`w-full text-left px-4 py-3 rounded-xl border mb-2 transition-all flex items-center gap-3 ${
       selected
-        ? 'border-indigo-500 bg-indigo-50/60'
-        : 'border-slate-100 bg-white hover:border-indigo-200 hover:bg-slate-50'
+        ? 'border-[#007aff]/60 bg-[#f2f7ff]'
+        : 'border-slate-100 bg-white hover:border-[#007aff]/25 hover:bg-slate-50'
     }`}
   >
     {/* 左：池名 + 类型徽标 + code */}
@@ -51,7 +51,7 @@ const StockPoolRow: React.FC<{ pool: StockPoolOption; selected: boolean; onSelec
         <div className="text-[10px] text-slate-400 font-mono leading-tight mt-0.5">{pool.checksum.slice(0, 8)}</div>
       )}
     </div>
-    {selected && <Check className="w-4 h-4 text-indigo-600 shrink-0" />}
+    {selected && <Check className="w-4 h-4 text-[#007aff] shrink-0" />}
   </button>
 );
 

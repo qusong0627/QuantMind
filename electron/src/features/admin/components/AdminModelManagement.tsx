@@ -508,7 +508,7 @@ export const AdminModelManagement: React.FC = () => {
                         type="primary"
                         icon={<ScanOutlined />}
                         loading={scanning}
-                        className="rounded-xl h-10 px-6 bg-slate-900 border-none font-bold shadow-lg shadow-slate-200"
+                        className="!rounded-full h-10 px-6 !border-transparent !bg-[#f2f2f7] hover:!bg-[#e5e5ea] !text-[#007aff] hover:!text-[#0066d6] !font-bold !shadow-none"
                         onClick={() => handleScan(false)}
                     >
                         {scanning ? '扫描中…' : scanResult ? '重新扫描' : '开始扫描'}

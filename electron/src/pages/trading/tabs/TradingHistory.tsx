@@ -294,7 +294,7 @@ const TradingHistory: React.FC<TradingHistoryProps> = ({ userId, isActive, tradi
                 return <Clock size={16} className="text-amber-500" />;
             case 'partial':
             case 'partially_filled':
-                return <Activity size={16} className="text-indigo-500" />;
+                return <Activity size={16} className="text-[#007aff]" />;
             case 'cancelled':
                 return <XCircle size={16} className="text-slate-400" />;
             case 'rejected':
@@ -408,7 +408,7 @@ const TradingHistory: React.FC<TradingHistoryProps> = ({ userId, isActive, tradi
             {/* Header with Filters */}
             <div className="flex flex-wrap items-center gap-4 mb-4">
                 <h3 className="text-base font-bold text-slate-800 flex items-center whitespace-nowrap">
-                    <FileText className="mr-2 text-indigo-600" size={18} />
+                    <FileText className="mr-2 text-[#007aff]" size={18} />
                     交易记录
                 </h3>
                 
@@ -418,7 +418,7 @@ const TradingHistory: React.FC<TradingHistoryProps> = ({ userId, isActive, tradi
                             key={range}
                             onClick={() => setTimeRange(range)}
                             className={`px-4 py-1.5 text-xs font-medium rounded-full transition-all ${timeRange === range
-                                ? 'bg-white text-indigo-600 shadow-sm'
+                                ? 'bg-white text-[#007aff] shadow-sm'
                                 : 'text-slate-500 hover:text-slate-700'
                                 }`}
                         >
@@ -430,7 +430,7 @@ const TradingHistory: React.FC<TradingHistoryProps> = ({ userId, isActive, tradi
                 <div className="flex items-center bg-slate-100 p-1 rounded-full gap-1 border border-slate-200">
                     <button
                         onClick={() => setDirectionFilter('all')}
-                        className={`px-3 py-1.5 text-xs font-medium rounded-full transition-all ${directionFilter === 'all' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                        className={`px-3 py-1.5 text-xs font-medium rounded-full transition-all ${directionFilter === 'all' ? 'bg-white text-[#007aff] shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                     >
                         全部方向
                     </button>
@@ -451,7 +451,7 @@ const TradingHistory: React.FC<TradingHistoryProps> = ({ userId, isActive, tradi
                 <div className="flex items-center bg-slate-100 p-1 rounded-full gap-1 border border-slate-200">
                     <button
                         onClick={() => setStatusFilter('all')}
-                        className={`px-3 py-1.5 text-xs font-medium rounded-full transition-all ${statusFilter === 'all' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                        className={`px-3 py-1.5 text-xs font-medium rounded-full transition-all ${statusFilter === 'all' ? 'bg-white text-[#007aff] shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                     >
                         全部状态
                     </button>
@@ -569,7 +569,7 @@ const TradingHistory: React.FC<TradingHistoryProps> = ({ userId, isActive, tradi
                                             {isFilled ? (
                                                 <span className="font-semibold text-slate-900">{trade.filledQty.toLocaleString()}</span>
                                             ) : isPartial ? (
-                                                <span className="text-indigo-600 font-medium">{trade.filledQty.toLocaleString()}/{trade.quantity.toLocaleString()}</span>
+                                                <span className="text-[#007aff] font-medium">{trade.filledQty.toLocaleString()}/{trade.quantity.toLocaleString()}</span>
                                             ) : isPending ? (
                                                 <span className="text-amber-600 font-medium">0/{trade.quantity.toLocaleString()}</span>
                                             ) : (
@@ -599,7 +599,7 @@ const TradingHistory: React.FC<TradingHistoryProps> = ({ userId, isActive, tradi
                                                 <span className={`font-medium ${
                                                     trade.status === 'filled' ? 'text-emerald-600' :
                                                     ['pending', 'open', 'submitted'].includes(trade.status) ? 'text-amber-600' :
-                                                    ['partial', 'partially_filled'].includes(trade.status) ? 'text-indigo-600' :
+                                                    ['partial', 'partially_filled'].includes(trade.status) ? 'text-[#007aff]' :
                                                     trade.status === 'rejected' ? 'text-red-600' :
                                                     'text-slate-400'
                                                 }`}>
@@ -618,7 +618,7 @@ const TradingHistory: React.FC<TradingHistoryProps> = ({ userId, isActive, tradi
                 <div className="border-t border-slate-200 bg-white px-6 py-4">
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2 pr-6 border-r border-slate-100">
-                            <Activity size={18} className="text-indigo-600 animate-pulse" />
+                            <Activity size={18} className="text-[#007aff] animate-pulse" />
                             <div className="flex flex-col">
                                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">今日</span>
                                 <span className="text-xs font-black text-slate-800">概览</span>
@@ -627,11 +627,11 @@ const TradingHistory: React.FC<TradingHistoryProps> = ({ userId, isActive, tradi
 
                         <div className="flex-1 flex items-center justify-center gap-6">
                             <div 
-                                className={`flex flex-col items-center cursor-pointer p-2 rounded-lg transition-all hover:bg-slate-50 w-[76px] shrink-0 ${statusFilter === 'all' ? 'bg-indigo-50 ring-1 ring-inset ring-indigo-100' : ''}`}
+                                className={`flex flex-col items-center cursor-pointer p-2 rounded-lg transition-all hover:bg-slate-50 w-[76px] shrink-0 ${statusFilter === 'all' ? 'bg-[#f2f2f7] ring-1 ring-inset ring-slate-200/70' : ''}`}
                                 onClick={() => setStatusFilter('all')}
                             >
-                                <span className={`text-[10px] mb-1 font-bold whitespace-nowrap ${statusFilter === 'all' ? 'text-indigo-600' : 'text-slate-500'}`}>总委托</span>
-                                <span className={`font-bold text-sm tabular-nums whitespace-nowrap ${statusFilter === 'all' ? 'text-indigo-700' : 'text-slate-900'}`}>
+                                <span className={`text-[10px] mb-1 font-bold whitespace-nowrap ${statusFilter === 'all' ? 'text-[#007aff]' : 'text-slate-500'}`}>总委托</span>
+                                <span className={`font-bold text-sm tabular-nums whitespace-nowrap ${statusFilter === 'all' ? 'text-[#007aff]' : 'text-slate-900'}`}>
                                     {stats.total} <span className="text-[10px] font-medium text-slate-400">笔</span>
                                 </span>
                             </div>

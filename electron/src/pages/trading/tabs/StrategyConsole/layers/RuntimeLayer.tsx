@@ -23,7 +23,7 @@ const ParamCell: React.FC<{ label: string; value: string; title?: string }> = ({
 const taskTone = (value?: string | null): string => {
     const s = String(value || '').toLowerCase();
     if (s === 'completed') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-    if (['running', 'dispatching', 'validating', 'queued'].includes(s)) return 'bg-indigo-50 text-indigo-700 border-indigo-200';
+    if (['running', 'dispatching', 'validating', 'queued'].includes(s)) return 'bg-[#f2f2f7] text-[#007aff] border-[#007aff]/20';
     if (s === 'failed' || s === 'cancelled') return 'bg-red-50 text-red-700 border-red-200';
     return 'bg-slate-50 text-slate-600 border-slate-200';
 };
@@ -94,7 +94,7 @@ const RuntimeLayer: React.FC<RuntimeLayerProps> = ({
     return (
         <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4">
             <div className="flex items-center gap-2 mb-3">
-                <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-500 tracking-widest">RUNTIME</span>
+                <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-[#f2f2f7] text-[#007aff] tracking-widest">RUNTIME</span>
                 <h3 className="font-bold text-slate-800 text-sm">运行状态</h3>
             </div>
 
@@ -141,7 +141,7 @@ const RuntimeLayer: React.FC<RuntimeLayerProps> = ({
                                         </div>
                                         <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
                                             <div
-                                                className="h-full rounded-full bg-indigo-600 transition-all"
+                                                className="h-full rounded-full bg-gradient-to-r from-orange-300 via-sky-400 to-[#007aff] transition-all"
                                                 style={{ width: `${Math.max(0, Math.min(100, progress))}%` }}
                                             />
                                         </div>
@@ -175,9 +175,9 @@ const RuntimeLayer: React.FC<RuntimeLayerProps> = ({
                                         <span className="font-mono text-xs font-bold text-slate-800 truncate" title={task.run_id}>{task.prediction_trade_date || '-'}</span>
                                     </div>
                                     {nextTrigger && (
-                                        <div className="flex justify-between gap-3 items-center bg-white rounded-xl border border-indigo-100 px-3.5 py-2.5">
-                                            <span className="text-indigo-400 font-semibold text-xs">下次窗口</span>
-                                            <span className="text-xs font-black text-indigo-700 truncate text-right" title={`${nextTrigger.target_at || ''} ~ ${nextTrigger.window_end_at || ''}`}>
+                                        <div className="flex justify-between gap-3 items-center bg-white rounded-xl border border-slate-200/70 px-3.5 py-2.5">
+                                            <span className="text-[#007aff] font-semibold text-xs">下次窗口</span>
+                                            <span className="text-xs font-black text-[#007aff] truncate text-right" title={`${nextTrigger.target_at || ''} ~ ${nextTrigger.window_end_at || ''}`}>
                                                 {nextTrigger.trade_date} {phaseLabel(nextTrigger.phase)} {formatTriggerAt(nextTrigger.target_at)}
                                             </span>
                                         </div>

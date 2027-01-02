@@ -45,9 +45,9 @@ const CATEGORY_ICON: Record<SnippetCategory, React.ComponentType<{ className?: s
 };
 
 const CATEGORY_COLOR: Record<SnippetCategory, { ring: string; chip: string; text: string }> = {
-  basic:    { ring: 'bg-indigo-500/10',    chip: 'bg-indigo-100',    text: 'text-indigo-600' },
-  trend:    { ring: 'bg-indigo-500/10',  chip: 'bg-indigo-100',  text: 'text-indigo-600' },
-  reversal: { ring: 'bg-indigo-500/10',  chip: 'bg-indigo-100',  text: 'text-indigo-600' },
+  basic:    { ring: 'bg-[#f2f2f7]',    chip: 'bg-[#f2f2f7]',    text: 'text-[#007aff]' },
+  trend:    { ring: 'bg-[#f2f2f7]',  chip: 'bg-[#f2f2f7]',  text: 'text-[#007aff]' },
+  reversal: { ring: 'bg-[#f2f2f7]',  chip: 'bg-[#f2f2f7]',  text: 'text-[#007aff]' },
   timing:   { ring: 'bg-cyan-500/10',    chip: 'bg-cyan-100',    text: 'text-cyan-600' },
   volume:   { ring: 'bg-orange-500/10',  chip: 'bg-orange-100',  text: 'text-orange-600' },
   cross:    { ring: 'bg-emerald-500/10',   chip: 'bg-emerald-100',   text: 'text-emerald-600' },
@@ -121,7 +121,7 @@ export const SnippetSidebar: React.FC<Props> = ({ activeSnippetId, onSelect }) =
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="搜索示例…"
-            className="w-full pl-8 pr-2 py-1.5 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-300 transition"
+            className="w-full pl-8 pr-2 py-1.5 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#007aff]/20 focus:border-[#007aff]/35 transition"
           />
         </div>
       </div>
@@ -215,26 +215,26 @@ const SnippetButton: React.FC<SnippetButtonProps> = ({ item, isActive, onClick, 
       whileHover={{ x: 4 }}
       whileTap={{ scale: 0.98 }}
       className={`relative w-full text-left transition-colors ${
-        isActive ? 'bg-indigo-50' : 'hover:bg-slate-50'
+        isActive ? 'bg-[#f2f2f7]' : 'hover:bg-slate-50'
       }`}
     >
       {isActive && (
         <motion.div
           layoutId="snippet-active-bar"
-          className="absolute left-0 top-0 bottom-0 w-1 bg-indigo-500 rounded-r-full"
+          className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-orange-300 via-sky-400 to-[#007aff] rounded-r-full"
           transition={{ type: 'spring', stiffness: 300, damping: 30 }}
         />
       )}
       <div className="flex items-start gap-2.5 pl-7 pr-4 py-2">
         <div
           className={`mt-0.5 w-1.5 h-1.5 rounded-full shrink-0 ${
-            isActive ? 'bg-indigo-500' : accent.text.replace('text-', 'bg-')
+            isActive ? 'bg-[#007aff]' : accent.text.replace('text-', 'bg-')
           } opacity-80`}
         />
         <div className="flex-1 min-w-0">
           <div
             className={`text-[13px] font-medium tracking-tight ${
-              isActive ? 'text-indigo-700' : 'text-slate-700'
+              isActive ? 'text-[#007aff]' : 'text-slate-700'
             }`}
           >
             {item.title}

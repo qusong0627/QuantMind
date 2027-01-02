@@ -351,7 +351,7 @@ const MaintenancePanel: React.FC<MaintenancePanelProps> = ({
                         <Button
                             type="primary"
                             block
-                            className="h-12 rounded-2xl bg-indigo-600 hover:bg-indigo-700 border-none font-black text-sm shadow-sm transition-all flex items-center justify-center"
+                            className="h-12 !rounded-full !border-transparent !bg-[#f2f2f7] hover:!bg-[#e5e5ea] !text-[#007aff] hover:!text-[#0066d6] !font-black text-sm !shadow-none transition-all flex items-center justify-center"
                             loading={dailySyncLoading}
                             onClick={() => {
                                 dataPlatformService
@@ -383,7 +383,7 @@ const MaintenancePanel: React.FC<MaintenancePanelProps> = ({
                         </Button>
                         <Button
                             block
-                            className="h-12 rounded-2xl bg-indigo-600 hover:bg-indigo-700 border-none font-black text-sm shadow-sm transition-all flex items-center justify-center"
+                            className="h-12 !rounded-full !border-transparent !bg-[#f2f2f7] hover:!bg-[#e5e5ea] !text-[#007aff] hover:!text-[#0066d6] !font-black text-sm !shadow-none transition-all flex items-center justify-center"
                             loading={dailySyncLoading}
                             onClick={() => onDailySync()}
                             icon={<SyncOutlined />}
@@ -416,7 +416,7 @@ const MaintenancePanel: React.FC<MaintenancePanelProps> = ({
                         <Button
                             type="primary"
                             block
-                            className="h-14 rounded-2xl border-none font-black text-sm shadow-sm transition-all flex items-center justify-center bg-indigo-600 hover:bg-indigo-700 text-white"
+                            className="h-14 !rounded-full !border-transparent !bg-[#f2f2f7] hover:!bg-[#e5e5ea] !text-[#007aff] hover:!text-[#0066d6] !font-black text-sm !shadow-none transition-all flex items-center justify-center"
                             loading={marketSyncing === selectedMarket}
                             onClick={() =>
                                 onSyncMarket(selectedMarket, currentMarket?.data_ready)

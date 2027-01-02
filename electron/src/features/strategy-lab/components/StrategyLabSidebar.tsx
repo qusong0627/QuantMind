@@ -74,9 +74,9 @@ const CATEGORY_ICON: Record<SnippetCategory, React.ComponentType<{ className?: s
 };
 
 const CATEGORY_COLOR: Record<SnippetCategory, { ring: string; chip: string; text: string }> = {
-  basic:    { ring: 'bg-indigo-500/10',    chip: 'bg-indigo-100',    text: 'text-indigo-600' },
-  trend:    { ring: 'bg-indigo-500/10',  chip: 'bg-indigo-100',  text: 'text-indigo-600' },
-  reversal: { ring: 'bg-indigo-500/10',  chip: 'bg-indigo-100',  text: 'text-indigo-600' },
+  basic:    { ring: 'bg-[#f2f2f7]',    chip: 'bg-[#f2f2f7]',    text: 'text-[#007aff]' },
+  trend:    { ring: 'bg-[#f2f2f7]',  chip: 'bg-[#f2f2f7]',  text: 'text-[#007aff]' },
+  reversal: { ring: 'bg-[#f2f2f7]',  chip: 'bg-[#f2f2f7]',  text: 'text-[#007aff]' },
   timing:   { ring: 'bg-cyan-500/10',    chip: 'bg-cyan-100',    text: 'text-cyan-600' },
   volume:   { ring: 'bg-orange-500/10',  chip: 'bg-orange-100',  text: 'text-orange-600' },
   cross:    { ring: 'bg-emerald-500/10',   chip: 'bg-emerald-100',   text: 'text-emerald-600' },
@@ -202,7 +202,7 @@ export const StrategyLabSidebar: React.FC<Props> = ({
             icon={BookOpen}
             name="示例策略"
             description={`${STRATEGY_LAB_SNIPPETS.length} 个可运行示例 · 7 大类别`}
-            color="text-indigo-400"
+            color="text-[#007aff]"
             isActive={activeTab === 'examples'}
             onClick={() => setActiveTab('examples')}
           />
@@ -212,7 +212,7 @@ export const StrategyLabSidebar: React.FC<Props> = ({
             icon={FolderKanban}
             name="我的策略"
             description={`已保存 ${strategies.length} 个策略`}
-            color="text-indigo-400"
+            color="text-[#007aff]"
             isActive={activeTab === 'my-strategies'}
             onClick={() => setActiveTab('my-strategies')}
           />
@@ -226,7 +226,7 @@ export const StrategyLabSidebar: React.FC<Props> = ({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={activeTab === 'examples' ? '搜索示例…' : '搜索策略…'}
-              className="w-full pl-8 pr-2 py-1.5 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-300 transition"
+              className="w-full pl-8 pr-2 py-1.5 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#007aff]/20 focus:border-[#007aff]/35 transition"
             />
           </div>
         </div>
@@ -312,14 +312,14 @@ export const StrategyLabSidebar: React.FC<Props> = ({
                 <div className="flex items-center gap-1">
                   <button
                     onClick={() => { setCreateMode('file'); setCreateName(''); }}
-                    className="p-1 hover:bg-slate-100 rounded transition-colors text-slate-500 hover:text-indigo-600"
+                    className="p-1 hover:bg-slate-100 rounded transition-colors text-slate-500 hover:text-[#007aff]"
                     title="新建策略"
                   >
                     <FilePlus className="w-3.5 h-3.5" />
                   </button>
                   <button
                     onClick={() => { setCreateMode('folder'); setCreateName(''); }}
-                    className="p-1 hover:bg-slate-100 rounded transition-colors text-slate-500 hover:text-indigo-600"
+                    className="p-1 hover:bg-slate-100 rounded transition-colors text-slate-500 hover:text-[#007aff]"
                     title="新建文件夹"
                   >
                     <FolderPlus className="w-3.5 h-3.5" />
@@ -329,7 +329,7 @@ export const StrategyLabSidebar: React.FC<Props> = ({
 
               {strategiesLoading && (
                 <div className="px-5 py-4 flex items-center justify-center">
-                  <Loader2 className="w-4 h-4 text-indigo-500 animate-spin" />
+                  <Loader2 className="w-4 h-4 text-[#007aff] animate-spin" />
                 </div>
               )}
 
@@ -361,24 +361,24 @@ export const StrategyLabSidebar: React.FC<Props> = ({
                       }
                     }}
                     className={`relative w-full text-left transition-colors group ${
-                      activeStrategyId === s.id ? 'bg-indigo-50' : 'hover:bg-slate-50'
+                      activeStrategyId === s.id ? 'bg-[#f2f2f7]' : 'hover:bg-slate-50'
                     }`}
                   >
                     {activeStrategyId === s.id && (
                       <motion.div
                         layoutId="strategy-active-bar"
-                        className="absolute left-0 top-0 bottom-0 w-1 bg-indigo-500 rounded-r-full"
+                        className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-orange-300 via-sky-400 to-[#007aff] rounded-r-full"
                         transition={{ type: 'spring', stiffness: 300, damping: 30 }}
                       />
                     )}
                     <div className="flex items-center gap-2.5 pl-6 pr-4 py-2.5">
                       <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${
-                        activeStrategyId === s.id ? 'bg-indigo-500/10' : 'bg-slate-100'
+                        activeStrategyId === s.id ? 'bg-[#f2f2f7]' : 'bg-slate-100'
                       }`}>
-                        <FileCode2 className={`w-4 h-4 ${activeStrategyId === s.id ? 'text-indigo-600' : 'text-slate-500'}`} />
+                        <FileCode2 className={`w-4 h-4 ${activeStrategyId === s.id ? 'text-[#007aff]' : 'text-slate-500'}`} />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <div className={`text-xs font-medium truncate ${activeStrategyId === s.id ? 'text-indigo-700' : 'text-slate-700'}`}>
+                        <div className={`text-xs font-medium truncate ${activeStrategyId === s.id ? 'text-[#007aff]' : 'text-slate-700'}`}>
                           {s.name}
                         </div>
                         <div className="text-[10px] text-slate-500 truncate">
@@ -433,7 +433,7 @@ export const StrategyLabSidebar: React.FC<Props> = ({
                 if (e.key === 'Escape') { setCreateMode(null); setCreateName(''); }
               }}
               placeholder={createMode === 'folder' ? '请输入文件夹名' : '请输入策略名（可省略 .py）'}
-              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500/20"
+              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-[#007aff]/25/20"
             />
             <div className="mt-4 flex justify-end gap-2">
               <button
@@ -444,7 +444,7 @@ export const StrategyLabSidebar: React.FC<Props> = ({
               </button>
               <button
                 onClick={handleConfirmCreate}
-                className="px-3 py-1.5 text-xs rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
+                className="px-3 py-1.5 text-xs rounded-lg bg-[#f2f2f7] text-[#007aff] hover:bg-[#e5e5ea] hover:text-[#0066d6]"
               >
                 确认
               </button>
@@ -474,20 +474,20 @@ const ModuleButton: React.FC<ModuleButtonProps> = ({ icon: Icon, name, descripti
     onClick={onClick}
     whileHover={{ x: 4 }}
     whileTap={{ scale: 0.98 }}
-    className={`relative w-full px-6 text-left transition-colors ${isActive ? 'bg-indigo-50' : 'hover:bg-slate-50'}`}
+    className={`relative w-full px-6 text-left transition-colors ${isActive ? 'bg-[#f2f2f7]' : 'hover:bg-slate-50'}`}
   >
     {isActive && (
       <motion.div
         layoutId="activeIndicator"
-        className="absolute left-0 top-0 bottom-0 w-1 bg-indigo-500 rounded-r-full"
+        className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-orange-300 via-sky-400 to-[#007aff] rounded-r-full"
         transition={{ type: 'spring', stiffness: 300, damping: 30 }}
       />
     )}
     <div className="flex items-center gap-3 py-3 px-0">
       <div className={`w-10 h-10 rounded-2xl flex items-center justify-center transition-colors ${
-        isActive ? 'bg-indigo-500/10 shadow-sm' : 'bg-slate-100'
+        isActive ? 'bg-[#f2f2f7] shadow-sm' : 'bg-slate-100'
       }`}>
-        <Icon className={`w-5 h-5 ${isActive ? 'text-indigo-600' : 'text-slate-600'}`} />
+        <Icon className={`w-5 h-5 ${isActive ? 'text-[#007aff]' : 'text-slate-600'}`} />
       </div>
       <div className="flex-1 min-w-0">
         <div className={`font-medium text-sm ${isActive ? 'text-slate-900' : 'text-slate-700'}`}>{name}</div>
@@ -513,23 +513,23 @@ const SnippetButton: React.FC<SnippetButtonProps> = ({ item, isActive, onClick, 
     onClick={onClick}
     whileHover={{ x: 4 }}
     whileTap={{ scale: 0.98 }}
-    className={`relative w-full text-left transition-colors ${isActive ? 'bg-indigo-50' : 'hover:bg-slate-50'}`}
+    className={`relative w-full text-left transition-colors ${isActive ? 'bg-[#f2f2f7]' : 'hover:bg-slate-50'}`}
   >
     {isActive && (
       <motion.div
         layoutId="snippet-active-bar"
-        className="absolute left-0 top-0 bottom-0 w-1 bg-indigo-500 rounded-r-full"
+        className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-orange-300 via-sky-400 to-[#007aff] rounded-r-full"
         transition={{ type: 'spring', stiffness: 300, damping: 30 }}
       />
     )}
     <div className="flex items-start gap-2.5 pl-7 pr-4 py-2">
       <div
         className={`mt-0.5 w-1.5 h-1.5 rounded-full shrink-0 ${
-          isActive ? 'bg-indigo-500' : accent.text.replace('text-', 'bg-')
+          isActive ? 'bg-[#007aff]' : accent.text.replace('text-', 'bg-')
         } opacity-80`}
       />
       <div className="flex-1 min-w-0">
-        <div className={`text-[13px] font-medium tracking-tight ${isActive ? 'text-indigo-700' : 'text-slate-700'}`}>
+        <div className={`text-[13px] font-medium tracking-tight ${isActive ? 'text-[#007aff]' : 'text-slate-700'}`}>
           {item.title}
         </div>
         <div className="text-[11px] text-slate-500 leading-snug line-clamp-2">

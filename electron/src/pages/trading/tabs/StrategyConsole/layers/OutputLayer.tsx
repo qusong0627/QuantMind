@@ -46,7 +46,7 @@ const OutputLayer: React.FC<OutputLayerProps> = ({
     return (
         <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4">
             <div className="flex items-center gap-2 mb-3">
-                <span className="text-xs font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-500">RECORDS</span>
+                <span className="text-xs font-bold px-1.5 py-0.5 rounded bg-[#f2f2f7] text-[#007aff]">RECORDS</span>
                 <h3 className="font-bold text-slate-800 text-sm">交易记录</h3>
                 {!ordersLoading && recentOrders.length > 0 && (
                     <span className="text-xs text-slate-400">最近 {recentOrders.length} 条</span>
@@ -64,7 +64,7 @@ const OutputLayer: React.FC<OutputLayerProps> = ({
                         <button
                             type="button"
                             onClick={onOpenHistory}
-                            className="text-xs font-bold text-indigo-600 hover:text-indigo-700"
+                            className="text-xs font-bold text-[#007aff] hover:text-[#0066d6]"
                         >
                             查看全部 →
                         </button>

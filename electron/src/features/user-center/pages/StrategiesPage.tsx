@@ -118,13 +118,13 @@ const StrategiesPage: React.FC<StrategiesPageProps> = ({ userId }) => {
   const getStatusTag = (status: StrategyStatus) => {
     const statusMap: Record<StrategyStatus, { bg: string; text: string; color: string }> = {
       draft: { bg: 'bg-slate-50', color: 'text-slate-500', text: '草稿' },
-      repository: { bg: 'bg-indigo-50', color: 'text-indigo-600', text: '仓库' },
+      repository: { bg: 'bg-[#f2f2f7]', color: 'text-[#007aff]', text: '仓库' },
       live_trading: { bg: 'bg-emerald-50', color: 'text-emerald-600', text: '模拟中' },
       active: { bg: 'bg-emerald-50', color: 'text-emerald-600', text: '已激活' },
       inactive: { bg: 'bg-slate-50', color: 'text-slate-400', text: '未激活' },
       paused: { bg: 'bg-amber-50', color: 'text-amber-600', text: '已暂停' },
       archived: { bg: 'bg-red-50', color: 'text-red-400', text: '已归档' },
-      backtesting: { bg: 'bg-indigo-50', color: 'text-indigo-600', text: '回测中' },
+      backtesting: { bg: 'bg-[#f2f2f7]', color: 'text-[#007aff]', text: '回测中' },
     };
     const config = statusMap[status] || { bg: 'bg-slate-50', color: 'text-slate-400', text: status };
     return (
@@ -223,7 +223,7 @@ const StrategiesPage: React.FC<StrategiesPageProps> = ({ userId }) => {
         <div className="flex items-center gap-1">
           <button
             onClick={() => handleViewDetail(record.strategy_id)}
-            className="p-2 hover:bg-indigo-50 text-slate-400 hover:text-indigo-500 rounded-xl transition-colors"
+            className="p-2 hover:bg-[#f2f2f7] text-slate-400 hover:text-[#007aff] rounded-xl transition-colors"
             title="查看详情"
           >
             <Eye size={16} />
@@ -233,7 +233,7 @@ const StrategiesPage: React.FC<StrategiesPageProps> = ({ userId }) => {
               onClick={() => handleEdit(record)}
               className={`p-2 rounded-xl transition-colors ${record.status === 'repository'
                 ? 'hover:bg-orange-50 text-slate-400 hover:text-orange-500'
-                : 'hover:bg-indigo-50 text-slate-400 hover:text-indigo-500'
+                : 'hover:bg-[#f2f2f7] text-slate-400 hover:text-[#007aff]'
                 }`}
               title={record.status === 'repository' ? '编辑（将降级到草稿）' : '编辑策略'}
             >
@@ -263,7 +263,7 @@ const StrategiesPage: React.FC<StrategiesPageProps> = ({ userId }) => {
             <SearchIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
               placeholder="搜索策略..."
-              className="pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:ring-4 focus:ring-indigo-500/10 outline-none transition-all w-64 shadow-sm"
+              className="pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:ring-4 focus:ring-[#007aff]/25/10 outline-none transition-all w-64 shadow-sm"
               onChange={(e) => handleFilterChange({ search: e.target.value })}
             />
           </div>
@@ -294,7 +294,7 @@ const StrategiesPage: React.FC<StrategiesPageProps> = ({ userId }) => {
             <SwapOutlined className="text-xs" />
             <span>策略对比</span>
           </button>
-          <button className="flex items-center gap-2 px-6 py-2 bg-indigo-600 text-white rounded-xl font-black text-sm shadow-md hover:shadow-lg transition-all active:scale-95">
+          <button className="flex items-center gap-2 px-6 py-2 bg-[#f2f2f7] text-[#007aff] rounded-xl font-black text-sm shadow-md hover:shadow-lg transition-all active:scale-95">
             <Plus className="w-4 h-4" />
             <span>创建新策略</span>
           </button>

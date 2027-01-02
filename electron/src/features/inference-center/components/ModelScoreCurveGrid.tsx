@@ -47,7 +47,7 @@ export const ModelScoreCurveGrid: React.FC<ModelScoreCurveGridProps> = ({
     <div className="flex flex-col h-full bg-white/70 backdrop-blur-md rounded-2xl p-5 border border-white/80 shadow-sm">
       <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
+          <div className="w-7 h-7 rounded-lg bg-[#f2f2f7] border border-slate-200/70 flex items-center justify-center text-[#007aff]">
             <Layers className="w-4 h-4" />
           </div>
           <div>
@@ -56,7 +56,7 @@ export const ModelScoreCurveGrid: React.FC<ModelScoreCurveGridProps> = ({
           </div>
         </div>
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1.5 bg-indigo-50 border border-indigo-100 px-3 py-1 rounded-xl">
+          <div className="flex items-center gap-1.5 bg-[#f2f2f7] border border-slate-200/70 px-3 py-1 rounded-xl">
             <span className="text-[11px] text-slate-700 font-semibold">平均分:</span>
             <span className={`text-sm font-black font-mono ${avgScore >= 0 ? 'text-red-600' : 'text-emerald-600'}`}>
               {avgScore.toFixed(4)}
@@ -79,7 +79,7 @@ export const ModelScoreCurveGrid: React.FC<ModelScoreCurveGridProps> = ({
 
       {Number(selectedCount) > 0 && consensus.length > 0 && (
         <div className="flex items-center gap-1 text-[10px] text-slate-600 -mt-1 mb-1">
-          <span className="font-bold text-indigo-600">自选模式</span>
+          <span className="font-bold text-[#007aff]">自选模式</span>
           <span>已匹配 {consensus.length}/{selectedCount} 个模型当日分数</span>
           <span className="text-slate-600">· 看多占比 {consensusScore.toFixed(1)}%</span>
         </div>

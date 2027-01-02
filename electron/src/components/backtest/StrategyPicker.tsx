@@ -349,7 +349,7 @@ export const StrategyPicker: React.FC<StrategyPickerProps> = ({
         {uploadedFile && validationResult?.is_valid && (
           <button
             onClick={() => setSaveDialogOpen(true)}
-            className="text-xs px-2 py-1 bg-indigo-50 text-indigo-600 rounded-2xl hover:bg-indigo-100 flex items-center gap-1"
+            className="text-xs px-2 py-1 bg-[#f2f2f7] text-[#007aff] rounded-2xl hover:bg-[#e5e5ea] flex items-center gap-1"
           >
             <Save className="w-3 h-3" />
             保存到个人中心
@@ -363,7 +363,7 @@ export const StrategyPicker: React.FC<StrategyPickerProps> = ({
           <button
             onClick={() => setActiveTab('upload')}
             className={`flex-1 px-4 py-2.5 text-sm font-medium flex items-center justify-center gap-2 ${activeTab === 'upload'
-              ? 'text-indigo-600 border-b-2 border-indigo-500 bg-indigo-50/50'
+              ? 'text-[#007aff] border-b-2 border-[#007aff]/60 bg-[#f2f7ff]'
               : 'text-slate-600 hover:text-slate-800 hover:bg-slate-50'
               }`}
           >
@@ -374,7 +374,7 @@ export const StrategyPicker: React.FC<StrategyPickerProps> = ({
         <button
           onClick={() => setActiveTab('personal')}
           className={`flex-1 px-4 py-2.5 text-sm font-medium flex items-center justify-center gap-2 ${activeTab === 'personal'
-            ? 'text-indigo-600 border-b-2 border-indigo-500 bg-indigo-50/50'
+            ? 'text-[#007aff] border-b-2 border-[#007aff]/60 bg-[#f2f7ff]'
             : 'text-slate-600 hover:text-slate-800 hover:bg-slate-50'
             }`}
         >
@@ -400,7 +400,7 @@ export const StrategyPicker: React.FC<StrategyPickerProps> = ({
             {/* 上传区域 */}
             <div
               onClick={() => fileInputRef.current?.click()}
-              className="border-2 border-dashed border-slate-300 rounded-2xl p-8 text-center cursor-pointer hover:border-indigo-400 hover:bg-indigo-50/30 transition-colors"
+              className="border-2 border-dashed border-slate-300 rounded-2xl p-8 text-center cursor-pointer hover:border-[#007aff]/40 hover:bg-[#f2f7ff] transition-colors"
             >
               <Upload className="w-12 h-12 mx-auto mb-3 text-slate-400" />
               <p className="text-sm text-slate-600 mb-1">
@@ -443,7 +443,7 @@ export const StrategyPicker: React.FC<StrategyPickerProps> = ({
 
             {/* 验证状态 */}
             {isValidating && (
-              <div className="flex items-center gap-2 text-indigo-600">
+              <div className="flex items-center gap-2 text-[#007aff]">
                 <Loader2 className="w-4 h-4 animate-spin" />
                 <span className="text-sm">正在验证策略...</span>
               </div>
@@ -488,8 +488,8 @@ export const StrategyPicker: React.FC<StrategyPickerProps> = ({
                   <div
                     key={strategy.id}
                     className={`p-3 rounded-2xl border transition-colors cursor-pointer ${selectedStrategy?.id === strategy.id
-                      ? 'border-indigo-300 bg-indigo-50'
-                      : 'border-slate-200 hover:border-indigo-200 hover:bg-slate-50'
+                      ? 'border-[#007aff]/30 bg-[#f2f2f7]'
+                      : 'border-slate-200 hover:border-[#007aff]/25 hover:bg-slate-50'
                       }`}
                     onClick={() => handleSelectStrategy(strategy)}
                   >
@@ -535,7 +535,7 @@ export const StrategyPicker: React.FC<StrategyPickerProps> = ({
 
             {/* 验证结果 */}
             {isValidating && (
-              <div className="flex items-center gap-2 text-indigo-600 mt-3">
+              <div className="flex items-center gap-2 text-[#007aff] mt-3">
                 <Loader2 className="w-4 h-4 animate-spin" />
                 <span className="text-sm">正在验证策略...</span>
               </div>
@@ -575,9 +575,9 @@ export const StrategyPicker: React.FC<StrategyPickerProps> = ({
                       <span
                         className={`text-xs px-2 py-0.5 rounded-full font-medium ${
                           selectedTemplate.category === 'basic'
-                            ? 'bg-indigo-100 text-indigo-700'
+                            ? 'bg-[#f2f2f7] text-[#007aff]'
                             : selectedTemplate.category === 'advanced'
-                            ? 'bg-indigo-100 text-indigo-700'
+                            ? 'bg-[#f2f2f7] text-[#007aff]'
                             : 'bg-orange-100 text-orange-700'
                         }`}
                       >
@@ -605,7 +605,7 @@ export const StrategyPicker: React.FC<StrategyPickerProps> = ({
             {/* 切换模板按钮 */}
             <button
               onClick={() => setIsTemplateModalOpen(true)}
-              className="w-full flex items-center justify-center gap-2 py-2.5 text-sm font-medium text-indigo-600 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 rounded-2xl transition-colors"
+              className="w-full flex items-center justify-center gap-2 py-2.5 text-sm font-semibold text-[#007aff] border border-[#007aff]/25 bg-[#eef6ff] hover:bg-[#dceeff] rounded-2xl shadow-sm transition-colors"
             >
               <BookOpen className="w-4 h-4" />
               切换策略模板
@@ -648,7 +648,7 @@ export const StrategyPicker: React.FC<StrategyPickerProps> = ({
                   value={strategyName}
                   onChange={(e) => setStrategyName(e.target.value)}
                   placeholder="例如：动量策略_v1"
-                  className="w-full px-3 py-2 border border-slate-200 rounded-2xl focus:outline-none focus:border-indigo-500"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-2xl focus:outline-none focus:border-[#007aff]/50"
                 />
               </div>
               <div>
@@ -660,7 +660,7 @@ export const StrategyPicker: React.FC<StrategyPickerProps> = ({
                   onChange={(e) => setStrategyDescription(e.target.value)}
                   placeholder="简单描述策略逻辑和参数..."
                   rows={3}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-2xl focus:outline-none focus:border-indigo-500 resize-none"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-2xl focus:outline-none focus:border-[#007aff]/50 resize-none"
                 />
               </div>
             </div>
@@ -673,7 +673,7 @@ export const StrategyPicker: React.FC<StrategyPickerProps> = ({
               </button>
               <button
                 onClick={handleSaveStrategy}
-                className="px-4 py-2 text-sm bg-indigo-500 text-white rounded-2xl hover:bg-indigo-600"
+                className="px-4 py-2 text-sm bg-[#f2f2f7] text-[#007aff] rounded-2xl hover:bg-[#e5e5ea]"
               >
                 保存
               </button>
@@ -733,16 +733,16 @@ const ValidationResultDisplay: React.FC<{ result: StrategyValidationResult }> = 
 
       {/* 建议信息 */}
       {result.suggestions && result.suggestions.length > 0 && (
-        <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-3">
+        <div className="bg-[#f2f2f7] border border-[#007aff]/20 rounded-2xl p-3">
           <div className="flex items-start gap-2">
-            <AlertTriangle className="w-4 h-4 text-indigo-600 mt-0.5 flex-shrink-0" />
+            <AlertTriangle className="w-4 h-4 text-[#007aff] mt-0.5 flex-shrink-0" />
             <div className="flex-1">
-              <div className="text-sm font-medium text-indigo-800 mb-2">
+              <div className="text-sm font-medium text-[#0066d6] mb-2">
                 建议
               </div>
               <div className="space-y-1.5">
                 {result.suggestions.map((suggestion, idx) => (
-                  <div key={idx} className="text-xs text-indigo-700">
+                  <div key={idx} className="text-xs text-[#007aff]">
                     • {suggestion}
                   </div>
                 ))}

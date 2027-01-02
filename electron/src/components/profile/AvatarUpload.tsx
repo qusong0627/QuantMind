@@ -255,7 +255,7 @@ export const AvatarUpload: React.FC<AvatarUploadProps> = ({
           'w-32 h-32 rounded-full overflow-hidden',
           'border-4 border-dashed transition-all duration-300',
           dragOver
-            ? 'border-indigo-500 bg-indigo-50'
+            ? 'border-[#007aff]/60 bg-[#f2f2f7]'
             : disabled
             ? 'border-slate-300 bg-slate-100 cursor-not-allowed'
             : 'border-slate-300 hover:border-slate-400 bg-white',
@@ -333,7 +333,7 @@ export const AvatarUpload: React.FC<AvatarUploadProps> = ({
         {uploading && (
           <div className="absolute bottom-0 left-0 right-0 h-1 bg-slate-200">
             <div
-              className="h-full bg-indigo-500 transition-all duration-300"
+              className="h-full bg-gradient-to-r from-orange-300 via-sky-400 to-[#007aff] transition-all duration-300"
               style={{ width: `${uploadProgress}%` }}
             />
           </div>

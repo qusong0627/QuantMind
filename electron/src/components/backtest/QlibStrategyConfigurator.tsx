@@ -68,7 +68,7 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
           min={min}
           max={max}
           step={1}
-          className="w-full h-2.5 bg-slate-200 rounded-2xl appearance-none cursor-pointer accent-indigo-500"
+          className="w-full h-2.5 bg-slate-200 rounded-2xl appearance-none cursor-pointer accent-[#007aff]"
         />
       </div>
     );
@@ -125,10 +125,10 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
           min={0}
           max={100}
           step={1}
-          className="w-full h-2.5 bg-slate-200 rounded-2xl appearance-none cursor-pointer accent-indigo-500"
+          className="w-full h-2.5 bg-slate-200 rounded-2xl appearance-none cursor-pointer accent-[#007aff]"
         />
         {nDrop === 0 && (
-          <div className="mt-1 text-[10px] text-indigo-500 italic">
+          <div className="mt-1 text-[10px] text-[#007aff] italic">
             * 设为 0 时，调仓日保留仍在 TOPK 的股票，只替换跌出的股票。止损和风控规则仍生效。
           </div>
         )}
@@ -140,7 +140,7 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-7">
       <div className="flex items-center gap-2 pb-2 border-b border-slate-50">
         <h3 className="font-bold text-slate-800 text-base tracking-tight">策略动态参数</h3>
-        <div className="px-2 py-0.5 bg-indigo-50 text-indigo-600 rounded text-[11px] font-bold uppercase">{strategyType}</div>
+        <div className="px-2 py-0.5 bg-[#f2f2f7] text-[#007aff] rounded text-[11px] font-bold uppercase">{strategyType}</div>
       </div>
 
       <div className="space-y-7">
@@ -168,7 +168,7 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
                 </div>
                 <div className="flex flex-col items-end">
                   <span className="text-[10px] text-slate-400 font-bold uppercase mb-1">多头比例</span>
-                  <span className={`text-sm font-mono px-2 py-0.5 rounded-lg ${params.long_exposure && params.long_exposure > 0.01 ? 'bg-indigo-50 text-indigo-600 border border-indigo-100' : 'bg-slate-50 text-slate-400'}`}>
+                  <span className={`text-sm font-mono px-2 py-0.5 rounded-lg ${params.long_exposure && params.long_exposure > 0.01 ? 'bg-[#f2f2f7] text-[#007aff] border border-slate-200/70' : 'bg-slate-50 text-slate-400'}`}>
                     {params.long_exposure ? params.long_exposure.toFixed(2) : '0.00'}x
                   </span>
                 </div>
@@ -195,7 +195,7 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
                   min={-200}
                   max={200}
                   step={5}
-                  className="w-full h-3 bg-gradient-to-r from-red-400 via-slate-200 to-indigo-400 rounded-2xl appearance-none cursor-pointer accent-slate-900 border border-slate-100"
+                  className="w-full h-3 bg-gradient-to-r from-red-400 via-slate-200 to-sky-400 rounded-2xl appearance-none cursor-pointer accent-slate-900 border border-slate-100"
                 />
                 <div className="absolute left-1/2 -translate-x-1/2 -top-4 text-[10px] text-slate-400 font-bold bg-white px-1">NEUTRAL (0.00)</div>
                 <div className="flex justify-between mt-2 px-1">
@@ -225,7 +225,7 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
                 min={1}
                 max={20}
                 step={0.5}
-                className="w-full h-2.5 bg-slate-200 rounded-2xl appearance-none cursor-pointer accent-indigo-500"
+                className="w-full h-2.5 bg-slate-200 rounded-2xl appearance-none cursor-pointer accent-[#007aff]"
               />
             </div>
           </>
@@ -258,7 +258,7 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
                   min={-50}
                   max={200}
                   step={1}
-                  className="w-full h-2.5 bg-slate-200 rounded-2xl appearance-none cursor-pointer accent-indigo-500"
+                  className="w-full h-2.5 bg-slate-200 rounded-2xl appearance-none cursor-pointer accent-[#007aff]"
                 />
               </div>
             )}
@@ -274,7 +274,7 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
                 min={1}
                 max={20}
                 step={0.5}
-                className="w-full h-2.5 bg-slate-200 rounded-2xl appearance-none cursor-pointer accent-indigo-500"
+                className="w-full h-2.5 bg-slate-200 rounded-2xl appearance-none cursor-pointer accent-[#007aff]"
               />
             </div>
           </>
@@ -294,14 +294,14 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
               min={5}
               max={60}
               step={1}
-              className="w-full h-2.5 bg-slate-200 rounded-2xl appearance-none cursor-pointer accent-indigo-500"
+              className="w-full h-2.5 bg-slate-200 rounded-2xl appearance-none cursor-pointer accent-[#007aff]"
             />
           </div>
         )}
 
         {/* 4. 自适应提示 */}
         {strategyType === 'adaptive_drift' && (
-          <div className="p-3 bg-indigo-50 rounded-xl text-[10px] text-indigo-700 leading-relaxed border border-indigo-100 italic">
+          <div className="p-3 bg-[#f2f2f7] rounded-xl text-[10px] text-[#007aff] leading-relaxed border border-slate-200/70 italic">
             提示：该策略将根据基准指数波动率自动调整选股宽度。
           </div>
         )}
@@ -315,7 +315,7 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
               <select
                 value={params.market || 'csi300'}
                 onChange={(e) => onChange({ ...params, market: e.target.value })}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-[#007aff]/50"
               >
                 <option value="csi300">沪深300 (csi300)</option>
                 <option value="csi500">中证500 (csi500)</option>
@@ -338,7 +338,7 @@ export const QlibStrategyConfigurator: React.FC<Props> = ({ strategyType, params
               min={20}
               max={120}
               step={5}
-              className="w-full h-2.5 bg-slate-200 rounded-2xl appearance-none cursor-pointer accent-indigo-500"
+              className="w-full h-2.5 bg-slate-200 rounded-2xl appearance-none cursor-pointer accent-[#007aff]"
             />
           </div>
         )}

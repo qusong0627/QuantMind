@@ -305,7 +305,7 @@ export const RiskControlTab: React.FC<Props> = () => {
             {/* 页头 */}
             <div className="mb-5 flex flex-wrap items-center gap-4">
                 <h3 className="flex items-center whitespace-nowrap text-base font-bold text-slate-800">
-                    <ShieldCheck className="mr-2 text-indigo-600" size={18} />
+                    <ShieldCheck className="mr-2 text-[#007aff]" size={18} />
                     风险控制
                 </h3>
                 <p className="text-xs text-slate-500">

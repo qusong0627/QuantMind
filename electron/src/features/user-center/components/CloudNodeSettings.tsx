@@ -103,7 +103,7 @@ const MetricTile: React.FC<{
   hint?: string;
   bar?: number;
   accent?: string;
-}> = ({ icon, label, value, hint, bar, accent = 'bg-indigo-500' }) => (
+}> = ({ icon, label, value, hint, bar, accent = 'bg-[#007aff]' }) => (
   <div className="rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5 min-w-0">
     <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
       {icon}
@@ -424,7 +424,7 @@ export const CloudNodeSettings: React.FC = () => {
           value={`${formatGbFromMb(st.mem_used_mb)} / ${formatGbFromMb(st.mem_total_mb)} GB`}
           hint={memPct != null ? `已用 ${memPct.toFixed(0)}%` : undefined}
           bar={memPct}
-          accent="bg-indigo-500"
+          accent="bg-[#007aff]"
         />
         <MetricTile
           icon={<HardDrive className="w-3 h-3" />}
@@ -440,7 +440,7 @@ export const CloudNodeSettings: React.FC = () => {
           value={gpu ? `${gpu.util}%` : '—'}
           hint={gpuHint}
           bar={gpu ? gpu.util : undefined}
-          accent="bg-indigo-500"
+          accent="bg-[#007aff]"
         />
       </div>
     );
@@ -465,7 +465,7 @@ export const CloudNodeSettings: React.FC = () => {
     <div className="w-full space-y-3">
       <div className="bg-white rounded-2xl border border-slate-200/80 px-5 py-3.5 shadow-xs flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#ffedd5] via-[#eef6ff] to-[#dbeafe] border border-white/80 flex items-center justify-center text-[#007aff] shadow-sm shrink-0">
             <Cloud className="w-4 h-4" />
           </div>
           <div className="min-w-0">
@@ -517,7 +517,7 @@ export const CloudNodeSettings: React.FC = () => {
               <div className="px-5 py-4 flex items-start justify-between gap-4">
                 <div className="flex items-start gap-3 min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center shrink-0">
-                    <Server className="w-5 h-5 text-indigo-500" />
+                    <Server className="w-5 h-5 text-[#007aff]" />
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -531,7 +531,7 @@ export const CloudNodeSettings: React.FC = () => {
                         {online ? '在线' : st ? '离线' : '待检测'}
                       </span>
                       {st?.training_active ? (
-                        <span className="inline-flex rounded-full bg-indigo-50 text-indigo-700 px-2 py-0.5 text-[10px] font-bold">
+                        <span className="inline-flex rounded-full bg-[#f2f2f7] text-[#007aff] px-2 py-0.5 text-[10px] font-bold">
                           训练中
                         </span>
                       ) : null}
@@ -640,8 +640,8 @@ export const CloudNodeSettings: React.FC = () => {
               )}
             </div>
           )}
-          <div className="mb-4 rounded-xl border border-indigo-100 bg-indigo-50/40 p-3">
-            <div className="text-[11px] font-semibold text-indigo-700 mb-1.5">粘贴 AutoDL SSH 命令</div>
+          <div className="mb-4 rounded-xl border border-slate-200/70 bg-[#f2f7ff] p-3">
+            <div className="text-[11px] font-semibold text-[#007aff] mb-1.5">粘贴 AutoDL SSH 命令</div>
             <Input.TextArea
               value={sshPaste}
               rows={3}

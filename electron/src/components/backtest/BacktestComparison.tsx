@@ -147,7 +147,7 @@ export const BacktestComparison: React.FC<BacktestComparisonProps> = ({
       {/* 头部 */}
       <div className="p-6 border-b border-slate-200">
         <div className="flex items-center gap-3 mb-4">
-          <GitCompare className="w-6 h-6 text-indigo-500" />
+          <GitCompare className="w-6 h-6 text-[#007aff]" />
           <h2 className="text-xl font-bold text-slate-800">策略对比</h2>
         </div>
 
@@ -240,7 +240,7 @@ const BacktestSelector: React.FC<BacktestSelectorProps> = ({
       <label className="block text-sm text-slate-600 mb-2">{label}</label>
       {selectedId ? (
         <div className="flex items-center gap-2 p-3 bg-slate-50 border border-slate-200 rounded-2xl">
-          <BarChart3 className="w-4 h-4 text-indigo-500" />
+          <BarChart3 className="w-4 h-4 text-[#007aff]" />
           <span className="flex-1 text-sm text-slate-800 truncate">
             {selectedName || selectedId.slice(0, 8)}
           </span>
@@ -254,7 +254,7 @@ const BacktestSelector: React.FC<BacktestSelectorProps> = ({
       ) : (
         <button
           onClick={onSelect}
-          className="w-full p-3 border-2 border-dashed border-slate-300 rounded-2xl hover:border-indigo-500 hover:bg-indigo-50 transition-colors text-slate-600 hover:text-indigo-600"
+          className="w-full p-3 border-2 border-dashed border-slate-300 rounded-2xl hover:border-[#007aff]/50 hover:bg-[#f2f2f7] transition-colors text-slate-600 hover:text-[#007aff]"
         >
           点击选择回测
         </button>
@@ -334,7 +334,7 @@ const BacktestSelectorModal: React.FC<BacktestSelectorModalProps> = ({
               placeholder="搜索策略名称、股票代码或回测ID..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-2xl text-slate-800 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+              className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-2xl text-slate-800 placeholder-slate-500 focus:outline-none focus:border-[#007aff]/50 focus:ring-2 focus:ring-[#007aff]/25/20"
             />
           </div>
         </div>
@@ -472,7 +472,7 @@ const MetricsComparisonTable: React.FC<MetricsComparisonTableProps> = ({ metrics
               {metric.better === 1 ? (
                 <span className="px-2 py-0.5 text-xs font-medium bg-red-100 text-red-700 rounded-full">A 更优</span>
               ) : metric.better === 2 ? (
-                <span className="px-2 py-0.5 text-xs font-medium bg-indigo-100 text-indigo-700 rounded-full">B 更优</span>
+                <span className="px-2 py-0.5 text-xs font-medium bg-[#f2f2f7] text-[#007aff] rounded-full">B 更优</span>
               ) : (
                 <span className="px-2 py-0.5 text-xs font-medium bg-slate-100 text-slate-600 rounded-full">持平</span>
               )}
@@ -508,7 +508,7 @@ const EmptyState = () => (
 
 const LoadingState = () => (
   <div className="flex items-center justify-center py-20">
-    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-400"></div>
+    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#007aff]/40"></div>
   </div>
 );
 

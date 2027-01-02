@@ -194,7 +194,7 @@ export const MarketAnalysisPage: React.FC = () => {
           market="CN"
           title="市场分析"
           badge={
-            <span className="rounded-full border border-indigo-100 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-600">
+            <span className="rounded-full border border-slate-200/70 bg-[#f2f2f7] px-2.5 py-0.5 text-[11px] font-bold text-[#007aff]">
               在线实时大屏 · DB5
             </span>
           }
@@ -208,7 +208,7 @@ export const MarketAnalysisPage: React.FC = () => {
                 type="button"
                 onClick={openOnlineData}
                 title="在浏览器中打开在线市场数据大屏"
-                className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3.5 py-1.5 text-xs font-bold text-indigo-600 transition-colors hover:bg-indigo-100 hover:border-indigo-300"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#007aff]/20 bg-[#f2f2f7] px-3.5 py-1.5 text-xs font-bold text-[#007aff] transition-colors hover:bg-[#e5e5ea] hover:border-[#007aff]/35"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
                 在线数据
@@ -246,7 +246,7 @@ export const MarketAnalysisPage: React.FC = () => {
                           onClick={() => setView(o.value)}
                           className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition-colors ${
                             active
-                              ? 'bg-white text-indigo-600 shadow-sm ring-1 ring-slate-200/70'
+                              ? 'bg-white text-[#007aff] shadow-sm ring-1 ring-slate-200/70'
                               : 'text-slate-500 hover:text-slate-700'
                           }`}
                         >
@@ -268,7 +268,7 @@ export const MarketAnalysisPage: React.FC = () => {
                           onClick={() => setWallSort(o.value)}
                           className={`rounded-full px-2.5 py-0.5 font-bold ${
                             wallSort === o.value
-                              ? 'bg-indigo-50 text-indigo-600 border border-indigo-100'
+                              ? 'bg-[#f2f2f7] text-[#007aff] border border-slate-200/70'
                               : 'text-slate-500 hover:text-slate-700'
                           }`}
                         >
@@ -288,7 +288,7 @@ export const MarketAnalysisPage: React.FC = () => {
                           onClick={() => setSizeMetric(o.value)}
                           className={`rounded-full px-2.5 py-0.5 font-bold ${
                             sizeMetric === o.value
-                              ? 'bg-indigo-50 text-indigo-600 border border-indigo-100'
+                              ? 'bg-[#f2f2f7] text-[#007aff] border border-slate-200/70'
                               : 'text-slate-500 hover:text-slate-700'
                           }`}
                         >
@@ -309,7 +309,7 @@ export const MarketAnalysisPage: React.FC = () => {
                           onClick={() => setColorMetric(o.value)}
                           className={`rounded-full px-2.5 py-0.5 font-bold ${
                             colorMetric === o.value
-                              ? 'bg-indigo-50 text-indigo-600 border border-indigo-100'
+                              ? 'bg-[#f2f2f7] text-[#007aff] border border-slate-200/70'
                               : 'text-slate-500 hover:text-slate-700'
                           }`}
                         >
@@ -327,7 +327,7 @@ export const MarketAnalysisPage: React.FC = () => {
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="搜索行业名称或代码"
-                    className="w-full rounded-full border border-slate-200 bg-slate-50/70 py-1 pl-8 pr-3 text-xs text-slate-700 placeholder-slate-400 outline-none focus:border-indigo-300 focus:bg-white"
+                    className="w-full rounded-full border border-slate-200 bg-slate-50/70 py-1 pl-8 pr-3 text-xs text-slate-700 placeholder-slate-400 outline-none focus:border-[#007aff]/30 focus:bg-white"
                   />
                 </div>
               </div>

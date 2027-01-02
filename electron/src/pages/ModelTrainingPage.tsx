@@ -959,9 +959,9 @@ export const ModelTrainingPage: React.FC = () => {
               </div>
               <div className="space-y-1">
                 {TRAINING_MODULES.map((m, i) => (
-                  <button key={m.title} onClick={() => setCurrentStep(i)} className={clsx('relative w-full px-6 text-left py-3 flex items-center gap-3', currentStep === i ? 'bg-indigo-50' : 'hover:bg-slate-50')}>
-                    {currentStep === i && <div className="absolute left-0 top-0 bottom-0 w-1 bg-indigo-500 rounded-r-full" />}
-                    <div className={clsx('w-9 h-9 rounded-xl flex items-center justify-center', currentStep === i ? 'bg-indigo-100 text-indigo-600' : 'bg-slate-100 text-slate-400')}>
+                  <button key={m.title} onClick={() => setCurrentStep(i)} className={clsx('relative w-full px-6 text-left py-3 flex items-center gap-3', currentStep === i ? 'bg-gradient-to-r from-[#fff6ec] via-[#f5f9ff] to-[#ebf4ff]' : 'hover:bg-slate-50')}>
+                    {currentStep === i && <div className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-orange-300 via-sky-400 to-[#007aff] rounded-r-full" />}
+                    <div className={clsx('w-9 h-9 rounded-xl flex items-center justify-center', currentStep === i ? 'bg-[#f2f2f7] text-[#007aff]' : 'bg-slate-100 text-slate-400')}>
                       <m.icon size={16} />
                     </div>
                     <div className="min-w-0 flex-1">
@@ -980,7 +980,7 @@ export const ModelTrainingPage: React.FC = () => {
                       type="button"
                       onClick={() => loadNodes()}
                       disabled={nodesLoading}
-                      className="text-[10px] text-slate-400 hover:text-indigo-600 flex items-center gap-1 transition-colors disabled:opacity-50"
+                      className="text-[10px] text-slate-400 hover:text-[#007aff] flex items-center gap-1 transition-colors disabled:opacity-50"
                       title="刷新节点就绪状态"
                     >
                       <RefreshCcw className={clsx('w-2.5 h-2.5', nodesLoading && 'animate-spin')} />
@@ -1041,7 +1041,7 @@ export const ModelTrainingPage: React.FC = () => {
                 <Card className="rounded-2xl border-slate-200 shadow-sm" styles={{ body: { padding: '12px 20px' } }}>
                   <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
                     <div className="flex items-center gap-2 shrink-0">
-                      <CurrentIcon size={18} className="text-indigo-500" />
+                      <CurrentIcon size={18} className="text-[#007aff]" />
                       <Title level={5} className="!mb-0">{currentModule.title}</Title>
                     </div>
                     {isQuantDBMarket(currentMarket) && (
@@ -1099,7 +1099,7 @@ export const ModelTrainingPage: React.FC = () => {
                       )}
                       <Tooltip title={disableStartTraining ? startDisabledReason : undefined}>
                         <span className={disableStartTraining ? 'inline-block' : undefined}>
-                          <Button size="small" type="primary" icon={<ChevronRight size={14}/>} className="rounded-xl h-8 bg-indigo-600 font-bold px-4 shadow-sm" onClick={stepAction} disabled={disableStartTraining}>
+                          <Button size="small" type="primary" icon={<ChevronRight size={14}/>} className="!rounded-full h-8 !border-transparent !bg-[#f2f2f7] hover:!bg-[#e5e5ea] !text-[#007aff] hover:!text-[#0066d6] !font-bold px-4 !shadow-none" onClick={stepAction} disabled={disableStartTraining}>
                             {stepActionLabel}
                           </Button>
                         </span>
@@ -1143,7 +1143,7 @@ export const ModelTrainingPage: React.FC = () => {
                       <>
                         <Card className="rounded-3xl border-slate-200 shadow-sm mb-4" styles={{ body: { padding: 20 } }}>
                           <div className="flex items-center gap-2 mb-1">
-                            <Layers size={18} className="text-indigo-500" />
+                            <Layers size={18} className="text-[#007aff]" />
                             <Typography.Title level={4} className="!mb-0 !text-slate-900">训练股票池</Typography.Title>
                           </div>
                           <Typography.Paragraph className="!mb-3 !mt-2 !text-xs !text-slate-500 leading-relaxed">

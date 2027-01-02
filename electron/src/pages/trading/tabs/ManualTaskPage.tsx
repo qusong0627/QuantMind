@@ -104,7 +104,7 @@ const stageLabel = (value?: string | null) => STAGE_LABELS[String(value || '').t
 
 const statusTone = (index: number, currentStep: number) => {
     if (index < currentStep) return 'border-emerald-200 bg-emerald-50 text-emerald-700';
-    if (index === currentStep) return 'border-indigo-200 bg-indigo-50 text-indigo-700';
+    if (index === currentStep) return 'border-[#007aff]/20 bg-[#f2f2f7] text-[#007aff]';
     return 'border-slate-200 bg-white text-slate-500';
 };
 
@@ -167,7 +167,7 @@ const renderOrderCard = (
                 </div>
                 <div className="flex flex-col">
                     <span className="text-slate-500 font-bold uppercase tracking-tighter">目标价</span>
-                    <span className="font-mono text-indigo-600 font-bold">
+                    <span className="font-mono text-[#007aff] font-bold">
                         {order.price === 0 ? <span className="text-slate-500 font-medium">未获取</span> : renderMoney(order.price)}
                     </span>
                 </div>
@@ -526,7 +526,7 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
         <div className="manual-task-typography h-full overflow-y-auto bg-slate-50 p-4 custom-scrollbar">
             <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600">
+                    <div className="p-2 rounded-xl bg-[#f2f2f7] text-[#007aff]">
                         <ClipboardList size={18} />
                     </div>
                     <div>
@@ -563,7 +563,7 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                                         setCurrentStep(currentStep + 1);
                                     }
                                 }}
-                                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm transition-all active:scale-[0.98]"
+                                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#f2f2f7] text-[#007aff] text-xs font-bold hover:bg-[#e5e5ea] disabled:opacity-50 disabled:cursor-not-allowed shadow-sm transition-all active:scale-[0.98]"
                             >
                                 下一步
                                 <ArrowRight size={14} />
@@ -616,7 +616,7 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                             <div className="w-full lg:w-[320px] flex flex-col border-r border-slate-100 bg-slate-50/20">
                                 <div className="p-4 border-b border-slate-100">
                                     <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2 mb-3">
-                                        <Layers size={14} className="text-indigo-600" />
+                                        <Layers size={14} className="text-[#007aff]" />
                                         部署推理模型
                                     </h2>
                                     <div className="relative">
@@ -628,7 +628,7 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                                             placeholder="快速搜索..."
                                             value={modelSearch}
                                             onChange={(e) => setModelSearch(e.target.value)}
-                                            className="w-full pl-9 pr-3 py-1.5 !rounded-2xl border border-slate-100 bg-white focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 outline-none transition-all text-xs"
+                                            className="w-full pl-9 pr-3 py-1.5 !rounded-2xl border border-slate-100 bg-white focus:ring-2 focus:ring-[#007aff]/25/10 focus:border-[#007aff]/50 outline-none transition-all text-xs"
                                         />
                                     </div>
                                 </div>
@@ -644,37 +644,37 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                                                 type="button"
                                                 onClick={() => resetDownstreamFromModel(model.model_id)}
                                                 className={`group relative w-full flex flex-col p-3 rounded-xl border-2 text-left transition-all duration-300 ${isActive
-                                                        ? 'bg-indigo-50 border-indigo-500 shadow-sm scale-[1.02] z-10'
-                                                        : 'bg-white border-slate-100 hover:border-indigo-100 text-slate-700'
+                                                        ? 'bg-[#f2f2f7] border-[#007aff]/60 shadow-sm scale-[1.02] z-10'
+                                                        : 'bg-white border-slate-100 hover:border-slate-200/70 text-slate-700'
                                                     }`}
                                             >
                                                 <div className="flex items-center justify-between mb-1.5 w-full overflow-hidden">
                                                     <div className="flex items-center gap-2 truncate">
-                                                        <span className={`text-[12px] font-black truncate ${isActive ? 'text-indigo-950' : 'text-slate-800'}`}>
+                                                        <span className={`text-[12px] font-black truncate ${isActive ? 'text-[#007aff]' : 'text-slate-800'}`}>
                                                             {name}
                                                         </span>
-                                                        {isActive && <CheckCircle2 size={12} className="text-indigo-500 shrink-0" />}
+                                                        {isActive && <CheckCircle2 size={12} className="text-[#007aff] shrink-0" />}
                                                     </div>
                                                     <span className="shrink-0 flex items-center gap-1">
-                                                        <span className={`px-1.5 rounded text-[10px] font-black uppercase tracking-tighter ${isActive ? 'bg-indigo-500 text-white' : 'bg-indigo-50 text-indigo-500'}`}>
+                                                        <span className={`px-1.5 rounded text-[10px] font-black uppercase tracking-tighter ${isActive ? 'bg-[#f2f2f7] text-[#007aff]' : 'bg-[#f2f2f7] text-[#007aff]'}`}>
                                                             {extractModelType(model)}
                                                         </span>
-                                                        <UserIcon size={10} className={isActive ? 'text-indigo-500' : 'text-indigo-300'} />
+                                                        <UserIcon size={10} className={isActive ? 'text-[#007aff]' : 'text-[#60a5fa]'} />
                                                     </span>
                                                 </div>
                                                 <div className="flex items-center justify-between w-full">
-                                                    <div className={`font-mono text-[11px] truncate tracking-tight ${isActive ? 'text-indigo-800/70' : 'text-slate-500'}`}>
+                                                    <div className={`font-mono text-[11px] truncate tracking-tight ${isActive ? 'text-[#0066d6]/70' : 'text-slate-500'}`}>
                                                         ID: {model.model_id.slice(-8).toUpperCase()}
                                                     </div>
-                                                    <div className={`text-[11px] font-bold ${isActive ? 'text-indigo-700' : 'text-indigo-600'}`}>
+                                                    <div className={`text-[11px] font-bold ${isActive ? 'text-[#007aff]' : 'text-[#007aff]'}`}>
                                                         T+{Number(getMeta(model).target_horizon_days ?? getMeta(model).horizon_days ?? 5)}
                                                     </div>
                                                 </div>
                                                 <div className="mt-2.5 flex items-center gap-1.5">
-                                                    <Tag bordered={false} className={`m-0 text-[10px] px-2 py-0 rounded-md font-bold ${isActive ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-100 text-slate-500'}`}>
+                                                    <Tag bordered={false} className={`m-0 text-[10px] px-2 py-0 rounded-md font-bold ${isActive ? 'bg-[#f2f2f7] text-[#007aff]' : 'bg-slate-100 text-slate-500'}`}>
                                                         私有
                                                     </Tag>
-                                                    <span className={`text-[10px] font-bold uppercase tracking-wider ${isActive ? 'text-indigo-700/80' : 'text-slate-500'}`}>
+                                                    <span className={`text-[10px] font-bold uppercase tracking-wider ${isActive ? 'text-[#007aff]/80' : 'text-slate-500'}`}>
                                                         {extractModelType(model as any)}
                                                     </span>
                                                 </div>
@@ -706,7 +706,7 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                                                 <Tag color="default" bordered={false} className="m-0 text-[12px] font-bold rounded-md px-2 py-0.5 uppercase tracking-wider bg-slate-100 text-slate-500">
                                                     {String(getMeta(selectedModelObject as any).data_source || '全局数据')}
                                                 </Tag>
-                                                <Tag color="purple" bordered={false} className="m-0 text-[12px] font-bold rounded-md px-2 py-0.5 uppercase tracking-wider bg-indigo-50 text-indigo-600">
+                                                <Tag color="purple" bordered={false} className="m-0 text-[12px] font-bold rounded-md px-2 py-0.5 uppercase tracking-wider bg-[#f2f2f7] text-[#007aff]">
                                                     {String(getMeta(selectedModelObject as any).freq || 'Daily')}
                                                 </Tag>
                                             </div>
@@ -733,10 +733,10 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                                             return (
                                                 <div className="mb-6 p-3 rounded-xl bg-slate-900 border border-slate-800 shadow-inner group transition-all hover:bg-slate-800">
                                                     <div className="flex items-center justify-center gap-2 text-[12px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">
-                                                        <Target size={12} className="text-indigo-400" />
+                                                        <Target size={12} className="text-sky-400" />
                                                         预测目标 (Target Factor Formula)
                                                     </div>
-                                                    <code className="block text-center text-[12px] font-mono font-bold text-indigo-300 break-all leading-relaxed">
+                                                    <code className="block text-center text-[12px] font-mono font-bold text-sky-300 break-all leading-relaxed">
                                                         {String(formula)}
                                                     </code>
                                                 </div>
@@ -753,15 +753,15 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                                                 
                                                 return (
                                                     <>
-                                                        <div className="rounded-2xl bg-indigo-50/50 border border-indigo-100/50 p-4 text-center">
-                                                            <div className="text-[12px] font-bold text-indigo-500 uppercase tracking-widest mb-1">平均 IC</div>
+                                                        <div className="rounded-2xl bg-[#f2f7ff]/70 border border-slate-200/70 p-4 text-center">
+                                                            <div className="text-[12px] font-bold text-[#007aff] uppercase tracking-widest mb-1">平均 IC</div>
                                                             <div className="text-xl font-black text-slate-800 font-mono tracking-tighter">
                                                                 {icVal?.toFixed(4) || '0.0000'}
                                                             </div>
                                                         </div>
 
-                                                        <div className="rounded-2xl bg-indigo-50/50 border border-indigo-100/50 p-4 text-center">
-                                                            <div className="text-[12px] font-bold text-indigo-500 uppercase tracking-widest mb-1">Rank IC</div>
+                                                        <div className="rounded-2xl bg-[#f2f7ff]/70 border border-slate-200/70 p-4 text-center">
+                                                            <div className="text-[12px] font-bold text-[#007aff] uppercase tracking-widest mb-1">Rank IC</div>
                                                             <div className="text-xl font-black text-slate-800 font-mono tracking-tighter">
                                                                 {rankIcVal?.toFixed(4) || icVal?.toFixed(4) || '0.0000'}
                                                             </div>
@@ -789,7 +789,7 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                                                     return (
                                                         <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/60 overflow-hidden flex flex-col">
                                                             <div className="text-[12px] font-bold text-slate-500 uppercase tracking-widest mb-3 flex items-center justify-center gap-2">
-                                                                <Database size={12} className="text-indigo-500" />
+                                                                <Database size={12} className="text-[#007aff]" />
                                                                 特征因子 (Top 5)
                                                             </div>
                                                             <div className="flex flex-wrap justify-center gap-1.5">
@@ -811,15 +811,15 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                                                     const periods = extractTimePeriods(getMeta(selectedModelObject as any));
                                                     if (!periods) return null;
                                                     return (
-                                                        <div className="p-4 rounded-2xl bg-indigo-50/20 border border-indigo-100/50">
-                                                            <div className="text-[12px] font-bold text-indigo-400 uppercase tracking-widest mb-3 flex items-center justify-center gap-2">
+                                                        <div className="p-4 rounded-2xl bg-[#f2f7ff]/40 border border-slate-200/70">
+                                                            <div className="text-[12px] font-bold text-[#007aff] uppercase tracking-widest mb-3 flex items-center justify-center gap-2">
                                                                 <Calendar size={12} />
                                                                 数据周期
                                                             </div>
                                                             <div className="space-y-2">
                                                                 <div className="flex items-center justify-center gap-3">
                                                                     <span className="text-[11px] font-bold text-slate-500 uppercase">训练</span>
-                                                                    <span className="text-[12px] font-mono text-indigo-700 font-black">{periods.train[0].slice(2)} → {periods.train[1].slice(2)}</span>
+                                                                    <span className="text-[12px] font-mono text-[#007aff] font-black">{periods.train[0].slice(2)} → {periods.train[1].slice(2)}</span>
                                                                 </div>
                                                                 {periods.test && (
                                                                     <div className="flex items-center justify-center gap-3">
@@ -847,7 +847,7 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                                                 <div className="flex flex-col items-center gap-1.5">
                                                     <span className="text-[12px] font-bold text-slate-500 uppercase tracking-widest">特征维度</span>
                                                     <div className="text-xs font-bold text-slate-800 flex items-center gap-2">
-                                                        <Cpu size={14} className="text-indigo-500" />
+                                                        <Cpu size={14} className="text-[#007aff]" />
                                                         {(() => {
                                                             const meta = getMeta(selectedModelObject as any);
                                                             return Number(meta.feature_count ?? meta.features?.length ?? 0);
@@ -934,7 +934,7 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                                 <div className="rounded-2xl border border-slate-100 bg-slate-50/10 p-4">
                                     <div className="flex items-center justify-between mb-4 px-1">
                                         <div className="font-bold text-slate-900 text-xs flex items-center gap-2">
-                                            <History size={14} className="text-indigo-500" />
+                                            <History size={14} className="text-[#007aff]" />
                                             推理批次历史
                                         </div>
                                         <div className="text-[12px] font-bold text-slate-500 bg-slate-100/50 px-2 py-0.5 rounded-md">Total: {total}</div>
@@ -955,12 +955,12 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                                                     }}
                                                     className={`group relative flex flex-col p-3 rounded-xl border transition-all duration-300 ${
                                                         active 
-                                                            ? 'border-indigo-500 bg-indigo-50/80 ring-2 ring-indigo-500/10 shadow-sm scale-[1.02] z-10' 
-                                                            : 'bg-white border-slate-100 hover:border-indigo-200'
+                                                            ? 'border-[#007aff]/60 bg-[#f2f7ff] ring-2 ring-[#007aff]/10 shadow-sm scale-[1.02] z-10' 
+                                                            : 'bg-white border-slate-100 hover:border-[#007aff]/25'
                                                     }`}
                                                 >
                                                     <div className="flex items-center justify-between gap-2 mb-2 w-full">
-                                                        <div className={`font-mono text-[12px] font-bold truncate ${active ? 'text-indigo-900' : 'text-slate-600'}`}>
+                                                        <div className={`font-mono text-[12px] font-bold truncate ${active ? 'text-[#0066d6]' : 'text-slate-600'}`}>
                                                             {run.run_id.slice(-12).toUpperCase()}
                                                         </div>
                                                         <Tag color={active ? 'blue' : 'default'} bordered={false} className="m-0 text-[10px] px-1 py-0 rounded-md font-bold shrink-0">
@@ -968,11 +968,11 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                                                         </Tag>
                                                     </div>
                                                     <div className="flex items-center justify-between w-full">
-                                                        <div className={`flex flex-col ${active ? 'text-indigo-600' : 'text-slate-500'}`}>
+                                                        <div className={`flex flex-col ${active ? 'text-[#007aff]' : 'text-slate-500'}`}>
                                                             <span className="text-[10px] uppercase font-bold opacity-60">Trade Date</span>
                                                             <span className="font-mono text-[12px] font-bold">{run.prediction_trade_date || run.target_date || '-'}</span>
                                                         </div>
-                                                        <div className={`flex flex-col items-end ${active ? 'text-indigo-600' : 'text-slate-500'}`}>
+                                                        <div className={`flex flex-col items-end ${active ? 'text-[#007aff]' : 'text-slate-500'}`}>
                                                             <span className="text-[10px] uppercase font-bold opacity-60">Signals</span>
                                                             <span className="font-mono text-[12px] font-bold">{run.signals_count ?? 0}</span>
                                                         </div>
@@ -1028,7 +1028,7 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                                             
                                             <div className="flex-1 overflow-y-auto space-y-1.5 pr-1 custom-scrollbar">
                                                 {selectedRunDetail.rankings.slice(0, 10).map((item) => (
-                                                    <div key={`${item.code}-${item.rank}`} className="group flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-50 hover:border-indigo-100 transition-colors shadow-sm">
+                                                    <div key={`${item.code}-${item.rank}`} className="group flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-50 hover:border-slate-200/70 transition-colors shadow-sm">
                                                         <div className="flex items-center gap-3 flex-1 overflow-hidden">
                                                             <div className="flex items-center justify-center min-w-[28px] h-7 rounded-lg bg-slate-50 text-[12px] font-bold text-slate-500 shrink-0">
                                                                 #{item.rank}
@@ -1076,7 +1076,7 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                                     <div>
                                         <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
                                             第三步：绑定交易策略
-                                            <Zap className="text-indigo-500" size={18} />
+                                            <Zap className="text-[#007aff]" size={18} />
                                         </h2>
                                         <p className="text-[12px] text-slate-500 mt-0.5">
                                             选定经过验证的策略，系统将基于推理信号生成调仓方案。
@@ -1093,7 +1093,7 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                                         placeholder="搜索策略名称..."
                                         value={strategySearch}
                                         onChange={(e) => setStrategySearch(e.target.value)}
-                                        className="w-full pl-10 pr-4 py-2.5 !rounded-2xl border border-slate-100 bg-slate-50/50 focus:bg-white focus:ring-4 focus:ring-indigo-500/5 focus:border-indigo-500 outline-none transition-all font-medium text-sm text-slate-900"
+                                        className="w-full pl-10 pr-4 py-2.5 !rounded-2xl border border-slate-100 bg-slate-50/50 focus:bg-white focus:ring-4 focus:ring-[#007aff]/25/5 focus:border-[#007aff]/50 outline-none transition-all font-medium text-sm text-slate-900"
                                     />
                                 </div>
 
@@ -1110,20 +1110,20 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                                                 }}
                                                 className={`group relative flex items-center p-3 rounded-2xl border transition-all duration-300 ${
                                                     isActive 
-                                                        ? 'bg-indigo-50/80 border-indigo-500 ring-2 ring-indigo-500/5 shadow-sm scale-[1.02] z-10' 
-                                                        : 'bg-white border-slate-100/80 hover:border-indigo-200'
+                                                        ? 'bg-[#f2f7ff] border-[#007aff]/60 ring-2 ring-[#007aff]/30/5 shadow-sm scale-[1.02] z-10' 
+                                                        : 'bg-white border-slate-100/80 hover:border-[#007aff]/25'
                                                 }`}
                                             >
                                                 {/* ID Badge */}
                                                 <div className={`flex items-center justify-center min-w-[32px] h-8 rounded-xl font-mono text-[12px] font-bold shrink-0 transition-colors ${
-                                                    isActive ? 'bg-indigo-600 text-white shadow-md' : 'bg-slate-100 text-slate-500'
+                                                    isActive ? 'bg-[#f2f2f7] text-[#007aff] shadow-sm' : 'bg-slate-100 text-slate-500'
                                                 }`}>
                                                     #{strategy.id}
                                                 </div>
                                                 
                                                 {/* Strategy Info */}
                                                 <div className="flex-1 min-w-0 mx-3 text-left">
-                                                    <div className={`font-bold text-[12px] truncate flex items-center gap-1 ${isActive ? 'text-indigo-900' : 'text-slate-700'}`}>
+                                                    <div className={`font-bold text-[12px] truncate flex items-center gap-1 ${isActive ? 'text-[#0066d6]' : 'text-slate-700'}`}>
                                                         {strategy.is_favorite && (
                                                             <Star size={12} className="text-amber-400 shrink-0" fill="currentColor" />
                                                         )}
@@ -1137,7 +1137,7 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                                                         {strategy.is_system ? 'SYS' : 'USR'}
                                                     </Tag>
                                                     {isActive && (
-                                                        <div className="text-indigo-600">
+                                                        <div className="text-[#007aff]">
                                                             <CheckCircle2 size={16} strokeWidth={3} />
                                                         </div>
                                                     )}
@@ -1165,7 +1165,7 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                             <div className="w-full lg:w-[320px] space-y-3">
                                 <div className="p-5 rounded-2xl bg-slate-50/50 border border-slate-100 h-full flex flex-col">
                                     <h3 className="font-bold text-slate-900 flex items-center gap-2 mb-4 text-sm">
-                                        <Link size={16} className="text-indigo-500" />
+                                        <Link size={16} className="text-[#007aff]" />
                                         策略上下文
                                     </h3>
                                     
@@ -1191,7 +1191,7 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                                                     {Object.entries(selectedStrategy.parameters).slice(0, 4).map(([key, value]) => (
                                                         <div key={key} className="flex flex-col">
                                                             <div className="text-[11px] text-slate-500 font-bold uppercase tracking-tighter">{key}</div>
-                                                            <div className="text-[12px] font-mono text-indigo-700 break-all">{String(value)}</div>
+                                                            <div className="text-[12px] font-mono text-[#007aff] break-all">{String(value)}</div>
                                                         </div>
                                                     ))}
                                                 </div>
@@ -1219,7 +1219,7 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                                 <div>
                                     <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
                                         第四步：向导生成执行预案
-                                        <Eye className="text-indigo-500" size={18} />
+                                        <Eye className="text-[#007aff]" size={18} />
                                     </h2>
                                     <p className="text-[13px] text-slate-500 mt-1">
                                         系统已根据行情和策略逻辑生成指令概要。此步骤不会发起真实报单，仅供核对执行细节。
@@ -1228,7 +1228,7 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
 
                                 {!preview && (
                                     <div className="p-10 rounded-2xl border-2 border-dashed border-slate-100 bg-slate-50/50 flex flex-col items-center justify-center text-center">
-                                        <div className="w-16 h-16 rounded-2xl bg-white border border-slate-200/70 shadow-sm flex items-center justify-center text-indigo-600 mb-5">
+                                        <div className="w-16 h-16 rounded-2xl bg-white border border-slate-200/70 shadow-sm flex items-center justify-center text-[#007aff] mb-5">
                                             <Wand2 size={32} />
                                         </div>
                                         <h3 className="text-base font-bold text-slate-900 mb-1.5">生成预案以继续</h3>
@@ -1237,7 +1237,7 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                                             type="button"
                                             onClick={() => void generatePreview()}
                                             disabled={previewLoading}
-                                            className="px-6 py-3 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 disabled:opacity-50 shadow-sm transition-all flex items-center gap-2"
+                                            className="px-6 py-3 rounded-xl bg-[#f2f2f7] text-[#007aff] text-xs font-bold hover:bg-[#e5e5ea] disabled:opacity-50 shadow-sm transition-all flex items-center gap-2"
                                         >
                                             {previewLoading ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} fill="currentColor" />}
                                             立即计算调仓预案
@@ -1250,7 +1250,7 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                                         <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
                                             <div className="p-4 rounded-xl border border-slate-100 bg-slate-50/50">
                                                 <div className="text-[11px] font-bold text-slate-500 uppercase tracking-widest mb-3 flex items-center gap-2">
-                                                    <CreditCard size={12} className="text-indigo-500" />
+                                                    <CreditCard size={12} className="text-[#007aff]" />
                                                     资产快照
                                                 </div>
                                                 <div className="grid grid-cols-2 gap-4">
@@ -1347,7 +1347,7 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                                 <div className="sticky top-4 space-y-3">
                                     <div className="p-5 rounded-2xl bg-white border border-slate-100 shadow-sm flex flex-col h-full font-bold">
                                         <h3 className="font-bold text-slate-900 flex items-center gap-2 mb-5 text-sm">
-                                            <Activity size={16} className="text-indigo-500" />
+                                            <Activity size={16} className="text-[#007aff]" />
                                             执行摘要
                                         </h3>
                                         
@@ -1360,19 +1360,19 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                                                 </div>
                                             </div>
 
-                                            <div className="p-4 rounded-xl bg-indigo-50/50 border border-indigo-100 space-y-3.5">
+                                            <div className="p-4 rounded-xl bg-[#f2f7ff]/70 border border-slate-200/70 space-y-3.5">
                                                 <div className="flex items-center justify-between text-[12px]">
-                                                    <span className="text-indigo-700 uppercase">卖出总额</span>
+                                                    <span className="text-[#007aff] uppercase">卖出总额</span>
                                                     <span className="font-mono text-slate-900">{renderMoney(previewSummary?.estimated_sell_proceeds)}</span>
                                                 </div>
                                                 <div className="flex items-center justify-between text-[12px]">
-                                                    <span className="text-indigo-700 uppercase">买入总额</span>
+                                                    <span className="text-[#007aff] uppercase">买入总额</span>
                                                     <span className="font-mono text-slate-900">{renderMoney(previewSummary?.estimated_buy_amount)}</span>
                                                 </div>
-                                                <div className="h-px bg-indigo-100" />
+                                                <div className="h-px bg-[#f2f2f7]" />
                                                 <div className="flex items-center justify-between text-[12px]">
-                                                    <span className="text-indigo-600 uppercase tracking-tighter">预估剩余</span>
-                                                    <span className="font-mono text-indigo-700">{renderMoney(previewSummary?.estimated_remaining_cash)}</span>
+                                                    <span className="text-[#007aff] uppercase tracking-tighter">预估剩余</span>
+                                                    <span className="font-mono text-[#007aff]">{renderMoney(previewSummary?.estimated_remaining_cash)}</span>
                                                 </div>
                                             </div>
 
@@ -1397,7 +1397,7 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                                                 disabled={previewLoading || !!preview}
                                                 className={`w-full py-3.5 rounded-2xl text-[13px] font-black transition-all active:scale-[0.95] flex items-center justify-center gap-2 ${preview
                                                         ? 'bg-emerald-50 text-emerald-600 border border-emerald-100 cursor-default'
-                                                        : 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm'
+                                                        : 'bg-[#f2f2f7] text-[#007aff] hover:bg-[#e5e5ea] hover:text-[#0066d6] shadow-sm'
                                                     }`}
                                             >
                                                 {previewLoading ? (
@@ -1458,7 +1458,7 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
                                             <div className="text-[12px] font-mono font-bold text-slate-500 uppercase tracking-widest">Agent Runtime</div>
                                         </div>
                                         {selectedTaskId && (
-                                            <div className="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-100 text-[12px] font-mono text-indigo-700">
+                                            <div className="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-100 text-[12px] font-mono text-[#007aff]">
                                                 ID: {selectedTaskId.slice(0, 12)}
                                             </div>
                                         )}
@@ -1466,7 +1466,7 @@ const ManualTaskPage: React.FC<ManualTaskPageProps> = ({ tradingMode, onBack }) 
 
                                     <div className="flex-1 overflow-y-auto custom-scrollbar pr-2 font-mono text-[12px] leading-relaxed">
                                         {logs.length > 0 ? logs.map((entry) => (
-                                            <div key={entry.id} className="group flex gap-4 py-1 hover:bg-slate-50/80 transition-colors border-l-2 border-transparent hover:border-indigo-500/20 pl-1">
+                                            <div key={entry.id} className="group flex gap-4 py-1 hover:bg-slate-50/80 transition-colors border-l-2 border-transparent hover:border-[#007aff]/60/20 pl-1">
                                                 <span className="text-slate-500 select-none shrink-0 w-24 text-[12px]">[{entry.ts?.split(' ')[1] || '-'}]</span>
                                                 <span className={`shrink-0 uppercase text-[11px] font-black flex items-center h-4 mt-0.5 px-1.5 rounded-md ${
                                                     entry.level === 'error' ? 'bg-red-50 text-red-500' : 
