@@ -331,10 +331,10 @@ const COLUMN_DEFS: Record<string, ColumnDef> = {  // ---- 标识 ----
   kdjK: { title: 'KDJ-K', width: 76, render: rNum(1) },
   beta20: { title: 'β20', width: 70, render: rNum(2) },
 
-  // ---- 波动率（vol_std_* 来自宽表） ----
-  volStd5: { title: '波5日', width: 80, render: rNum(4) },
-  volStd20: { title: '波20日', width: 80, render: rNum(4) },
-  volStd60: { title: '波60日', width: 80, render: rNum(4) },
+  // ---- 波动率（vol_std_* 来自宽表，已为百分数口径） ----
+  volStd5: { title: '波5日', width: 80, render: rNum(2, '%') },
+  volStd20: { title: '波20日', width: 80, render: rNum(2, '%') },
+  volStd60: { title: '波60日', width: 80, render: rNum(2, '%') },
 
   // ---- 标签 ----
   sector: { title: '行业', width: 100, ellipsis: true },
@@ -438,9 +438,9 @@ const FILTER_SECTIONS: FilterSectionConfig[] = [
     key: 'volatility',
     label: '波动率',
     fields: [
-      { key: 'volStd5Range', label: '5日波动率', step: 0.001 },
-      { key: 'volStd20Range', label: '20日波动率', step: 0.001 },
-      { key: 'volStd60Range', label: '60日波动率', step: 0.001 },
+      { key: 'volStd5Range', label: '5日波动率 (%)', suffix: '%', step: 0.1 },
+      { key: 'volStd20Range', label: '20日波动率 (%)', suffix: '%', step: 0.1 },
+      { key: 'volStd60Range', label: '60日波动率 (%)', suffix: '%', step: 0.1 },
       { key: 'atr14Range', label: 'ATR(14)', step: 0.01 },
     ],
   },
@@ -1377,7 +1377,8 @@ export const ResearchPlatformPage: React.FC = () => {
     const activityScore = clamp((safeNum(selectedStock.turnoverRate, 0) / 30) * 100, 0, 100);
     // 波动率越低得分越高（5% 日波动率视为满档风险；兼容小数 0.05 与百分数 5.0 两种口径）
     const rawVol20 = safeNum(selectedStock.volStd20, 0);
-    const volStd20Pct = rawVol20 > 0 ? (rawVol20 <= 1 ? rawVol20 * 100 : rawVol20) : 0;
+    // QuantDB features_daily.vol_std_20 已是百分数口径（如 0.87 表示 0.87%）
+    const volStd20Pct = rawVol20 > 0 ? rawVol20 : 0;
     const stabilityScore = clamp(100 - (volStd20Pct / 5) * 100, 0, 100);
 
     return {
@@ -2504,7 +2505,7 @@ export const ResearchPlatformPage: React.FC = () => {
                   <div className="text-[9px] font-bold text-slate-400">20日波动</div>
                   <div className="text-lg font-black leading-7 text-amber-500">
                     {selectedStock.volStd20 != null && selectedStock.volStd20 > 0
-                      ? `${(selectedStock.volStd20 <= 1 ? selectedStock.volStd20 * 100 : selectedStock.volStd20).toFixed(2)}%`
+                      ? `${selectedStock.volStd20.toFixed(2)}%`
                       : '-'}
                   </div>
                 </div>

@@ -4,14 +4,10 @@ export const safeNum = (value: unknown, fallback = 0): number =>
 /**
  * ROE 统一口径：百分数（如 11.76 表示 11.76%）。
  *
- * 与后端 `research_service._format_candidate_record` 的契约完全一致：
- * 小数（|v| <= 1.5，如 0.1192）视为「小数」→ ×100 转百分数；
- * 其余（已是百分数，如 QuantDB `fun_roe`）原样返回。全局只有这一条规则。
+ * QuantDB `fun_roe` 已统一为百分数，直接返回数值，不再按 |v| <= 1.5 乘 100，
+ * 避免微利/微亏股（如 1.22% / -0.84%）被错误放大 100 倍。
  */
-export const normalizeRoe = (value: unknown): number => {
-  const v = safeNum(value, 0);
-  return Math.abs(v) <= 1.5 ? v * 100 : v;
-};
+export const normalizeRoe = (value: unknown): number => safeNum(value, 0);
 
 export const fmt2 = (value: unknown): string => safeNum(value, 0).toFixed(2);
 export const fmtPercent2 = (value: unknown): string => `${safeNum(value, 0).toFixed(2)}%`;

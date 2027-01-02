@@ -125,6 +125,9 @@ _CAMEL_ALIASES: dict[str, str] = {
     # 前端列（volRatio5/volRatio20）取不到值。
     "vol_to_ma5": "volRatio5",
     "vol_to_ma20": "volRatio20",
+    # 换手率：features_daily 2026-09 起直接提供 hs_turnover（百分比口径，
+    # 与 volume * 100 / circulating_capital 一致），优先直读避免多扫日线。
+    "hs_turnover": "turnoverRate",
     # QuantDB 2026-09：未来收益 future_return_Nd → 前端 return1d…
     "future_return_1d": "return1d",
     "future_return_3d": "return3d",
@@ -181,6 +184,23 @@ _DERIVED_FALLBACKS: dict[str, tuple[str, float]] = {
     "rsi": ("rsi6", 1.0),
     "atr": ("volAtr14", 1.0),
 }
+
+# 价格量纲字段：features_daily / technical_indicators 基于后复权价计算，
+# 投研平台统一对齐为前复权口径，按 qfq_close / raw_fd_close 同比例缩放。
+_PRICE_SCALE_FIELDS: frozenset[str] = frozenset(
+    {
+        "closePrice",
+        "ma5",
+        "ma10",
+        "ma20",
+        "ma60",
+        "atr",
+        "volAtr14",
+        "macdDif",
+        "macdDea",
+        "macdHist",
+    }
+)
 
 # 单位对齐：QuantDB parquet 存原始单位（元），而 `/research/universe` 已把同名字段
 # 换算过（市值 → 亿元，资金流 → 百万元）。前端在 universe 缺值或填 0 占位时才采用
@@ -336,6 +356,8 @@ def _build_projected_payload(
     available: list[str] = []
 
     for view, rows_by_symbol in sources.items():
+        if view == "_qfq_anchor":
+            continue
         row = rows_by_symbol.get(symbol)
         if not row:
             continue
@@ -377,6 +399,33 @@ def _build_projected_payload(
     # 与 universe 行的单位对齐（亿元 / 百万元）
     _apply_unit_scales(values)
 
+    # 价格量纲字段统一从后复权（features_daily/technical_indicators）换算为前复权（daily_forward）
+    if wanted & _PRICE_SCALE_FIELDS:
+        qfq_row = (sources.get("_qfq_anchor") or {}).get(symbol) or {}
+        qfq_close = _to_jsonable(qfq_row.get("close"))
+        fd_row = (
+            (sources.get("qdb_features_daily") or {}).get(symbol)
+            or (sources.get("qdb_technical_indicators") or {}).get(symbol)
+            or (sources.get("qdb_valuation") or {}).get(symbol)
+            or {}
+        )
+        fd_close = _to_jsonable(fd_row.get("close"))
+        if (
+            isinstance(qfq_close, (int, float))
+            and not isinstance(qfq_close, bool)
+            and qfq_close > 0
+            and isinstance(fd_close, (int, float))
+            and not isinstance(fd_close, bool)
+            and fd_close > 0
+        ):
+            qfq_scale = float(qfq_close) / float(fd_close)
+            for field in _PRICE_SCALE_FIELDS:
+                val = values.get(field)
+                if isinstance(val, (int, float)) and not isinstance(val, bool):
+                    values[field] = float(val) * qfq_scale
+            if "closePrice" in wanted:
+                values["closePrice"] = float(qfq_close)
+
     return {
         "symbol": symbol,
         "tradeDate": _resolve_trade_date(
@@ -416,7 +465,14 @@ def _query_sources(
         sources["qdb_features_daily"] = features_daily_rows
 
         if dt is not None:
-            # 减负模式：主源之后按需分段补 L1 与日线（列裁剪，只取必要列）
+            # 减负模式：主源之后按需分段补 L1、前复权锚点与日线（列裁剪，只取必要列）
+            if wanted & _PRICE_SCALE_FIELDS:
+                qfq_anchor = _latest_rows(
+                    "qdb_daily_forward", symbols, dt, columns=["close"]
+                )
+                if qfq_anchor:
+                    sources["_qfq_anchor"] = qfq_anchor
+
             l1_cols: list[str] = []
             if "roe" in wanted:
                 l1_cols.append("fun_roe")
@@ -441,6 +497,11 @@ def _query_sources(
         sources["qdb_technical_indicators"] = _latest_rows(
             "qdb_technical_indicators", symbols, dt
         )
+
+    if wanted & _PRICE_SCALE_FIELDS:
+        qfq_anchor = _latest_rows("qdb_daily_forward", symbols, dt, columns=["close"])
+        if qfq_anchor:
+            sources["_qfq_anchor"] = qfq_anchor
 
     # 2. 情绪面、L1 因子、L1+L2 因子（非 dt 模式沿用全量）
     sources["qdb_market_sentiment"] = _latest_rows("qdb_market_sentiment", symbols, dt)

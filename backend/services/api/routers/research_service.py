@@ -804,13 +804,9 @@ def _format_candidate_record(row: dict[str, Any]) -> dict[str, Any]:
     amount_raw = _serialize_float(row.get("amount"))
     turnover_raw = _serialize_float(row.get("turnover_rate"))
     pe_raw = _serialize_float(row.get("pe"))
-    # PG `stock_daily_latest.roe` 存小数（0.1192 = 11.92%），而前端与 QuantDB 的
-    # fun_roe 都用百分数。统一在这里换算，覆盖所有进入本函数的查询路径；
-    # 阈值 1.5 之上视为已是百分数，避免对已换算的数据重复乘 100
-    # （A 股 ROE 超过 150% 的极少，且这类异常值本身不适合参与筛选）。
+    # QuantDB `fun_roe` 与投研平台统一使用百分数口径（如 1.22 = 1.22%）。
+    # 不再按 abs(v) <= 1.5 乘 100，避免微利/微亏股（如 ROE 0.2% ~ 1.5%）被放大 100 倍。
     roe_raw = _serialize_float(row.get("roe"))
-    if roe_raw is not None and abs(roe_raw) <= 1.5:
-        roe_raw = roe_raw * 100
     rsi_raw = _serialize_float(row.get("rsi"))
     rsi14_raw = _serialize_float(row.get("rsi_14"))
     atr_raw = _serialize_float(row.get("atr"))
@@ -2257,9 +2253,9 @@ async def get_symbols_features(tid: str, uid: str, symbols: list[str], lite: boo
 def _quantdb_kline_items(
     normalized_symbol: str, days: int, end_date: str | None = None, start_date: str | None = None
 ) -> list[dict[str, Any]]:
-    """从 QuantDB 读取截止到 end_date 的最近 days 日「不复权」日线（真实成交价），与行情软件同口径。
+    """从 QuantDB 读取截止到 end_date 的最近 days 日「前复权」日线，与投研指标口径统一。
 
-    当前价格/前端 K 线统一走 QuantDB（qdb_daily_unadjusted，不复权原始价）。
+    当前价格/前端 K 线统一走 QuantDB（qdb_daily_forward，前复权价）。
     视图或数据不可用时返回空列表，由调用方回退到聚合表/实时行情源。
 
     end_date 为 K 线截止日（含当日）：指标计算等需要无前视口径时按基准日截断；
@@ -2294,7 +2290,7 @@ def _quantdb_kline_items(
             # 自然日回退缓冲，确保覆盖 days 个交易日
             start = end - timedelta(days=days * 2 + 20)
             window_cap = days
-        df = hub.fetch_daily_kline(suffix, start, end, adjust="none")
+        df = hub.fetch_daily_kline(suffix, start, end, adjust="qfq")
         if df is None or df.empty or "trade_date" not in df.columns:
             return []
         df = df.dropna(subset=["close"]).copy()

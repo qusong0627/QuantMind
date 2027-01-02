@@ -38,10 +38,10 @@ export const DEFAULT_RESEARCH_FILTERS: ResearchFiltersState = {
   rsi14Range: [0, 100],
   kdjKRange: [0, 100],
   macdHistRange: [-10, 10],
-  // Volatility
-  volStd5Range: [0, 10],
-  volStd20Range: [0, 10],
-  volStd60Range: [0, 10],
+  // Volatility (QuantDB vol_std_* 为百分数口径，实测可达 12%+)
+  volStd5Range: [0, 100],
+  volStd20Range: [0, 100],
+  volStd60Range: [0, 100],
   atr14Range: [0, 100],
   // Technical
   volRatio5Range: 0,

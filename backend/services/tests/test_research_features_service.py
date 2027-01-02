@@ -630,3 +630,57 @@ def test_batch_projected_features_from_features_daily(monkeypatch):
     assert values["ma5"] == 39.08
     assert values["maGap5"] == 0.5
     assert values["atr"] == 0.88
+
+
+def test_projected_price_fields_scaled_to_qfq_and_uses_hs_turnover(monkeypatch):
+    """features_daily 后复权价格量纲字段统一按 qfq_close / fd_close 换算为前复权。"""
+    _install_hub(
+        monkeypatch,
+        _FakeHub(
+            {
+                "qdb_features_daily": [
+                    {
+                        "symbol": "600036.SH",
+                        "time": "2026-12-31",
+                        "dt": 20261231,
+                        "close": 69.4616,
+                        "ma5": 69.1363,
+                        "ma_gap_5": 0.4704,
+                        "vol_atr_14": 1.0783,
+                        "macd_hist": 0.8121,
+                        "vol_std_20": 0.8676,
+                        "hs_turnover": 0.4203,
+                    }
+                ],
+                "qdb_daily_forward": [
+                    {
+                        "symbol": "600036.SH",
+                        "dt": 20261231,
+                        "close": 44.85,
+                    }
+                ],
+            }
+        ),
+    )
+    monkeypatch.setattr(svc, "_latest_l1_from_files", lambda symbols: {})
+
+    result = asyncio.run(
+        svc.get_batch_full_features(
+            ["600036.SH"],
+            fields=["closePrice", "ma5", "maGap5", "atr", "macdHist", "volStd20", "turnoverRate"],
+            trade_date="2026-12-31",
+        )
+    )
+    values = result["data"]["items"][0]["values"]
+    ratio = 44.85 / 69.4616
+    assert values["closePrice"] == pytest.approx(44.85)
+    assert values["ma5"] == pytest.approx(69.1363 * ratio)
+    assert values["atr"] == pytest.approx(1.0783 * ratio)
+    assert values["macdHist"] == pytest.approx(0.8121 * ratio)
+    # 比例/百分数指标不随复权系数缩放
+    assert values["maGap5"] == pytest.approx(0.4704)
+    assert values["volStd20"] == pytest.approx(0.8676)
+    # 直接使用 features_daily.hs_turnover
+    assert values["turnoverRate"] == pytest.approx(0.4203)
+    # qfq 锚点不污染对外的 sources 列表
+    assert "daily_forward" not in result["data"]["items"][0]["sources"]
