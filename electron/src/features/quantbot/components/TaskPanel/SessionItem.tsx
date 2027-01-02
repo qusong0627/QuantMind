@@ -97,13 +97,13 @@ const SessionItem: React.FC<SessionItemProps> = ({ session }) => {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, height: 0 }}
             className={`group relative p-3 rounded-xl cursor-pointer transition-all ${isActive
-                ? 'bg-indigo-50 border border-indigo-200'
+                ? 'bg-[#f2f2f7] border border-[#007aff]/20'
                 : 'hover:bg-slate-50 border border-transparent'
                 }`}
             onClick={handleClick}
         >
             <div className="flex items-start gap-3">
-                <div className={`mt-1 p-1.5 rounded-lg ${isActive ? 'bg-indigo-100 text-indigo-600' : 'bg-slate-100 text-slate-400 group-hover:bg-white group-hover:shadow-sm'}`}>
+                <div className={`mt-1 p-1.5 rounded-lg ${isActive ? 'bg-[#f2f2f7] text-[#007aff]' : 'bg-slate-100 text-slate-400 group-hover:bg-white group-hover:shadow-sm'}`}>
                    <MessageCircle className="w-4 h-4" />
                 </div>
 
@@ -118,7 +118,7 @@ const SessionItem: React.FC<SessionItemProps> = ({ session }) => {
                                     if (e.key === 'Enter') handleSaveEdit();
                                     if (e.key === 'Escape') handleCancelEdit();
                                 }}
-                                className="flex-1 px-2 py-1 text-sm border border-indigo-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
+                                className="flex-1 px-2 py-1 text-sm border border-[#007aff]/30 rounded-md focus:outline-none focus:ring-2 focus:ring-[#007aff]/25 bg-white"
                                 autoFocus
                             />
                             <button onClick={handleSaveEdit} className="p-1 hover:bg-emerald-100 rounded text-emerald-600">
@@ -130,7 +130,7 @@ const SessionItem: React.FC<SessionItemProps> = ({ session }) => {
                         </div>
                     ) : (
                         <>
-                            <h4 className={`text-sm font-semibold truncate ${isActive ? 'text-indigo-900' : 'text-slate-700'}`}>
+                            <h4 className={`text-sm font-semibold truncate ${isActive ? 'text-[#0066d6]' : 'text-slate-700'}`}>
                                 {session.name || '新对话'}
                             </h4>
                             <p className="text-[11px] text-slate-400 mt-0.5">

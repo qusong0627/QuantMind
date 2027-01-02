@@ -59,7 +59,7 @@ function renderLogMessage(msg: string, level: LogEntry['level']) {
 
   // Highlight specific patterns
   if (isLlmLine(msg)) {
-    return <span className="text-indigo-300">{msg}</span>;
+    return <span className="text-[#60a5fa]">{msg}</span>;
   }
   if (isFactorLine(msg)) {
     return <span className="text-amber-300">{msg}</span>;

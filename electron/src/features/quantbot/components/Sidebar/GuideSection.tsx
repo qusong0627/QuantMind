@@ -115,7 +115,7 @@ const GuideSection: React.FC = () => {
                       <button
                         key={exIndex}
                         onClick={() => handleExampleClick(example)}
-                        className="w-full text-left px-3 py-2 text-[11px] text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 rounded-lg transition-all cursor-pointer leading-relaxed"
+                        className="w-full text-left px-3 py-2 text-[11px] text-slate-600 hover:bg-[#f2f2f7] hover:text-[#007aff] rounded-lg transition-all cursor-pointer leading-relaxed"
                       >
                         • {example}
                       </button>

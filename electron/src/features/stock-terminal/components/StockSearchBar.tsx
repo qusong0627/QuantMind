@@ -118,7 +118,7 @@ export function StockSearchBar({ onSelect, watchlistSymbols, placeholder = 'æœç
           onKeyDown={handleKeyDown}
           placeholder={focused ? placeholder : ''}
           aria-label={placeholder}
-          className="w-full h-9 pl-10 pr-10 rounded-full border border-slate-200 bg-white text-[13px] text-center text-slate-800 placeholder:text-slate-400 shadow-sm focus:outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100"
+          className="w-full h-9 pl-10 pr-10 rounded-full border border-slate-200 bg-white text-[13px] text-center text-slate-800 placeholder:text-slate-400 shadow-sm focus:outline-none focus:border-[#007aff]/35 focus:ring-2 focus:ring-[#007aff]/15"
         />
         {q ? (
           <button
@@ -153,7 +153,7 @@ export function StockSearchBar({ onSelect, watchlistSymbols, placeholder = 'æœç
                       key={it.symbol}
                       onClick={() => handleSelect(it)}
                       onMouseEnter={() => setHighlight(idx)}
-                      className={`w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-50 ${idx === highlight ? 'bg-indigo-50' : ''}`}
+                      className={`w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-50 ${idx === highlight ? 'bg-[#f2f2f7]' : ''}`}
                     >
                       <span className="flex-1 min-w-0">
                         <span className="flex items-center gap-1.5">

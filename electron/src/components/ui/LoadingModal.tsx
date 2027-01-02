@@ -41,14 +41,14 @@ export const LoadingModal: React.FC<LoadingModalProps> = ({
                     transition={{ duration: 2, repeat: Infinity, ease: 'linear' }}
                     className="absolute inset-0"
                   >
-                    <Zap className="w-12 h-12 text-indigo-500/20" />
+                    <Zap className="w-12 h-12 text-[#007aff]/20" />
                   </motion.div>
                 )}
                 <motion.div
                   animate={{ scale: [1, 1.1, 1] }}
                   transition={{ duration: 2, repeat: Infinity }}
                 >
-                  <Brain className="w-12 h-12 text-indigo-600" />
+                  <Brain className="w-12 h-12 text-[#007aff]" />
                 </motion.div>
               </div>
 
@@ -57,7 +57,7 @@ export const LoadingModal: React.FC<LoadingModalProps> = ({
                 animate={{ rotate: 360 }}
                 transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
               >
-                <Loader2 className="w-8 h-8 text-indigo-600" />
+                <Loader2 className="w-8 h-8 text-[#007aff]" />
               </motion.div>
 
               {/* 内容区域 */}
@@ -75,7 +75,7 @@ export const LoadingModal: React.FC<LoadingModalProps> = ({
                     initial={{ width: '0%' }}
                     animate={{ width: '100%' }}
                     transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
-                    className="bg-indigo-600 h-2 rounded-full"
+                    className="bg-[#007aff] h-2 rounded-full"
                   />
                 </div>
 
@@ -96,7 +96,7 @@ export const LoadingModal: React.FC<LoadingModalProps> = ({
                   key={i}
                   animate={{ scale: [1, 1.5, 1] }}
                   transition={{ duration: 1, delay: i * 0.2, repeat: Infinity }}
-                  className="w-2 h-2 bg-indigo-400 rounded-full"
+                  className="w-2 h-2 bg-[#60a5fa] rounded-full"
                 />
               ))}
             </div>

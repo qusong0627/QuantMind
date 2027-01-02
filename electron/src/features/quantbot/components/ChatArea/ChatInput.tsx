@@ -179,7 +179,7 @@ const ChatInput: React.FC = () => {
           onChange={handleInputChange}
           onKeyDown={handleKeyDown}
           placeholder="输入您的问题或指令... (Enter发送, Shift+Enter换行)"
-          className="w-full px-4 py-3.5 pr-12 border-2 border-slate-100 rounded-xl resize-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/10 transition-all outline-none bg-slate-50/50 hover:bg-white focus:bg-white text-slate-700"
+          className="w-full px-4 py-3.5 pr-12 border-2 border-slate-100 rounded-xl resize-none focus:border-[#007aff]/40 focus:ring-4 focus:ring-[#007aff]/25/10 transition-all outline-none bg-slate-50/50 hover:bg-white focus:bg-white text-slate-700"
           rows={2}
           disabled={isLoading}
         />
@@ -202,7 +202,7 @@ const ChatInput: React.FC = () => {
       <div className="flex items-center justify-between px-1">
         <div className="flex items-center gap-3">
           <div className="text-[11px] text-slate-400 font-medium flex items-center gap-1.5 ml-1">
-            <div className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse" />
+            <div className="w-1.5 h-1.5 rounded-full bg-[#007aff] animate-pulse" />
             <span>QuantBot 已就绪，为您提供智能量化辅助</span>
           </div>
         </div>
@@ -213,7 +213,7 @@ const ChatInput: React.FC = () => {
           onClick={handleSend}
           disabled={!inputValue.trim() || isLoading}
           className={`flex items-center gap-2 px-6 py-2 rounded-xl font-bold text-sm transition-all ${inputValue.trim() && !isLoading
-            ? 'bg-indigo-600 text-white shadow-sm'
+            ? 'bg-[#007aff] text-white shadow-sm'
             : 'bg-slate-100 text-slate-300 cursor-not-allowed'
             }`}
         >

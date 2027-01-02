@@ -90,7 +90,7 @@ export const AIStrategyGenerator: React.FC<AIStrategyGeneratorProps> = ({
       {/* 头部 */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center">
+          <div className="w-10 h-10 rounded-xl bg-[#007aff] flex items-center justify-center">
             <Sparkles className="w-5 h-5 text-white" />
           </div>
           <div>
@@ -111,12 +111,12 @@ export const AIStrategyGenerator: React.FC<AIStrategyGeneratorProps> = ({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="请描述策略逻辑，例如: 股价突破布林带下轨且成交量放大时买入，触及上轨时卖出..."
-              className="w-full h-32 px-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent resize-none text-slate-800 placeholder-slate-400"
+              className="w-full h-32 px-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#007aff]/25 focus:border-transparent resize-none text-slate-800 placeholder-slate-400"
               disabled={isGenerating}
             />
             {initialStockPool.length > 0 && (
-              <div className="mt-3 p-3 bg-indigo-50 border border-indigo-100 rounded-lg">
-                <p className="text-sm text-indigo-700">
+              <div className="mt-3 p-3 bg-[#f2f2f7] border border-slate-200/70 rounded-lg">
+                <p className="text-sm text-[#007aff]">
                   <span className="font-medium">已选股票池:</span> {initialStockPool.length} 只股票
                 </p>
               </div>
@@ -132,7 +132,7 @@ export const AIStrategyGenerator: React.FC<AIStrategyGeneratorProps> = ({
                 <select
                   value={market}
                   onChange={(e) => setMarket(e.target.value as any)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-slate-800"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#007aff]/25 focus:border-transparent text-slate-800"
                   disabled={isGenerating}
                 >
                   <option value="CN">中国A股</option>
@@ -147,7 +147,7 @@ export const AIStrategyGenerator: React.FC<AIStrategyGeneratorProps> = ({
                 <select
                   value={riskLevel}
                   onChange={(e) => setRiskLevel(e.target.value as any)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-slate-800"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#007aff]/25 focus:border-transparent text-slate-800"
                   disabled={isGenerating}
                 >
                   <option value="low">低风险</option>
@@ -161,7 +161,7 @@ export const AIStrategyGenerator: React.FC<AIStrategyGeneratorProps> = ({
                 <select
                   value={timeframe}
                   onChange={(e) => setTimeframe(e.target.value as any)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-slate-800"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#007aff]/25 focus:border-transparent text-slate-800"
                   disabled={isGenerating}
                 >
                   <option value="15m">15分钟</option>
@@ -206,7 +206,7 @@ export const AIStrategyGenerator: React.FC<AIStrategyGeneratorProps> = ({
                           type="number"
                           value={initialCapital}
                           onChange={(e) => setInitialCapital(Number(e.target.value))}
-                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-slate-800"
+                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#007aff]/25 focus:border-transparent text-slate-800"
                           disabled={isGenerating}
                         />
                       </div>
@@ -219,7 +219,7 @@ export const AIStrategyGenerator: React.FC<AIStrategyGeneratorProps> = ({
                           onChange={(e) => setPositionSize(Number(e.target.value))}
                           min={1}
                           max={100}
-                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-slate-800"
+                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#007aff]/25 focus:border-transparent text-slate-800"
                           disabled={isGenerating}
                         />
                       </div>
@@ -232,7 +232,7 @@ export const AIStrategyGenerator: React.FC<AIStrategyGeneratorProps> = ({
                           onChange={(e) => setMaxPositions(Number(e.target.value))}
                           min={1}
                           max={20}
-                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-slate-800"
+                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#007aff]/25 focus:border-transparent text-slate-800"
                           disabled={isGenerating}
                         />
                       </div>
@@ -245,7 +245,7 @@ export const AIStrategyGenerator: React.FC<AIStrategyGeneratorProps> = ({
                           onChange={(e) => setStopLoss(Number(e.target.value))}
                           min={1}
                           max={50}
-                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-slate-800"
+                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#007aff]/25 focus:border-transparent text-slate-800"
                           disabled={isGenerating}
                         />
                       </div>
@@ -258,7 +258,7 @@ export const AIStrategyGenerator: React.FC<AIStrategyGeneratorProps> = ({
                           onChange={(e) => setTakeProfit(Number(e.target.value))}
                           min={1}
                           max={100}
-                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-slate-800"
+                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#007aff]/25 focus:border-transparent text-slate-800"
                           disabled={isGenerating}
                         />
                       </div>
@@ -271,7 +271,7 @@ export const AIStrategyGenerator: React.FC<AIStrategyGeneratorProps> = ({
                           onChange={(e) => setMaxDrawdown(Number(e.target.value))}
                           min={1}
                           max={50}
-                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-slate-800"
+                          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#007aff]/25 focus:border-transparent text-slate-800"
                           disabled={isGenerating}
                         />
                       </div>
@@ -287,7 +287,7 @@ export const AIStrategyGenerator: React.FC<AIStrategyGeneratorProps> = ({
             <button
               onClick={handleGenerate}
               disabled={isGenerating || !description.trim()}
-              className="flex-1 px-6 py-3 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-sm flex items-center justify-center gap-2"
+              className="flex-1 px-6 py-3 bg-[#007aff] text-white rounded-lg font-medium hover:bg-[#0066d6] disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-sm flex items-center justify-center gap-2"
             >
               {isGenerating ? (
                 <>
@@ -359,7 +359,7 @@ export const AIStrategyGenerator: React.FC<AIStrategyGeneratorProps> = ({
                 <div>
                   <button
                     onClick={() => setShowCode(!showCode)}
-                    className="flex items-center gap-2 text-sm font-medium text-indigo-600 hover:text-indigo-700"
+                    className="flex items-center gap-2 text-sm font-medium text-[#007aff] hover:text-[#0066d6]"
                   >
                     <Code2 className="w-4 h-4" />
                     {showCode ? '隐藏代码' : '查看代码'}
@@ -387,7 +387,7 @@ export const AIStrategyGenerator: React.FC<AIStrategyGeneratorProps> = ({
                     {generatedStrategy.metadata.tags.map((tag, idx) => (
                       <span
                         key={idx}
-                        className="px-3 py-1 bg-indigo-50 text-indigo-700 text-xs rounded-full border border-indigo-200"
+                        className="px-3 py-1 bg-[#f2f2f7] text-[#007aff] text-xs rounded-full border border-[#007aff]/20"
                       >
                         {tag}
                       </span>

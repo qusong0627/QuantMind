@@ -36,7 +36,7 @@ const iconMap = {
 
 const statusConfig = {
   pending: { icon: AlertCircle, color: 'text-amber-500', bgColor: 'bg-amber-50' },
-  running: { icon: Loader2, color: 'text-indigo-500', bgColor: 'bg-indigo-50', spin: true },
+  running: { icon: Loader2, color: 'text-[#007aff]', bgColor: 'bg-[#f2f2f7]', spin: true },
   completed: { icon: CheckCircle2, color: 'text-emerald-500', bgColor: 'bg-emerald-50' },
   failed: { icon: XCircle, color: 'text-red-500', bgColor: 'bg-red-50' },
   cancelled: { icon: XCircle, color: 'text-slate-500', bgColor: 'bg-slate-50' },
@@ -92,7 +92,7 @@ const TaskCard: React.FC<TaskCardProps> = ({ task }) => {
             <motion.div
               initial={{ width: 0 }}
               animate={{ width: `${task.progress}%` }}
-              className="h-full bg-indigo-600"
+              className="h-full bg-[#007aff]"
             />
           </div>
           <div className="text-xs text-slate-500 mt-1 text-right">
@@ -129,7 +129,7 @@ const TaskCard: React.FC<TaskCardProps> = ({ task }) => {
                 action.variant === 'danger'
                   ? 'bg-red-50 text-red-600 hover:bg-red-100'
                   : action.variant === 'primary'
-                  ? 'bg-indigo-50 text-indigo-600 hover:bg-indigo-100'
+                  ? 'bg-[#f2f2f7] text-[#007aff] hover:bg-[#e5e5ea]'
                   : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
               }`}
             >

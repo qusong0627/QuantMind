@@ -122,14 +122,14 @@ export const FactorExpressionEditor: React.FC = () => {
       <div className="border-b p-4">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-xl font-bold text-slate-800">因子表达式编辑器</h2>
-          <button onClick={() => setShowTemplates(!showTemplates)} className="px-3 py-1.5 bg-indigo-100 text-indigo-700 rounded-lg hover:bg-indigo-200 transition-colors flex items-center gap-2">
+          <button onClick={() => setShowTemplates(!showTemplates)} className="px-3 py-1.5 bg-[#f2f2f7] text-[#007aff] rounded-lg hover:bg-[#e5e5ea] transition-colors flex items-center gap-2">
             <BookOpen className="w-4 h-4" />
             因子模板
           </button>
         </div>
 
-        <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-3 mb-4">
-          <div className="text-sm text-indigo-800">
+        <div className="bg-[#f2f2f7] border border-[#007aff]/20 rounded-lg p-3 mb-4">
+          <div className="text-sm text-[#0066d6]">
             <div className="font-medium mb-1">Qlib因子表达式语法</div>
             <div className="text-xs space-y-1">
               <div>• 基础字段: $open, $high, $low, $close, $volume</div>
@@ -143,7 +143,7 @@ export const FactorExpressionEditor: React.FC = () => {
           <div className="mb-4 bg-slate-50 border rounded-lg p-4 max-h-60 overflow-y-auto">
             <div className="grid grid-cols-2 gap-2">
               {FACTOR_TEMPLATES.map((template, idx) => (
-                <button key={idx} onClick={() => applyTemplate(template)} className="text-left p-3 bg-white hover:bg-indigo-50 rounded-lg border transition-colors">
+                <button key={idx} onClick={() => applyTemplate(template)} className="text-left p-3 bg-white hover:bg-[#f2f2f7] rounded-lg border transition-colors">
                   <div className="font-medium text-sm text-slate-800">{template.name}</div>
                   <div className="text-xs text-slate-600 mt-1 font-mono">{template.expr}</div>
                   <div className="text-xs text-slate-500 mt-1">{template.description}</div>
@@ -183,7 +183,7 @@ export const FactorExpressionEditor: React.FC = () => {
           <div className="space-y-3 overflow-y-auto">
             <div className="flex items-center justify-between mb-2">
               <h3 className="font-medium text-slate-800">因子列表</h3>
-              <button onClick={addFactor} className="px-3 py-1.5 bg-indigo-500 text-white rounded-lg hover:bg-indigo-600 transition-colors flex items-center gap-1 text-sm">
+              <button onClick={addFactor} className="px-3 py-1.5 bg-[#007aff] text-white rounded-lg hover:bg-[#0066d6] transition-colors flex items-center gap-1 text-sm">
                 <Plus className="w-4 h-4" />
                 添加
               </button>
@@ -209,7 +209,7 @@ export const FactorExpressionEditor: React.FC = () => {
           <div className="border rounded-lg overflow-hidden">
             {loading ? (
               <div className="flex items-center justify-center h-full">
-                <RefreshCw className="w-12 h-12 text-indigo-500 animate-spin" />
+                <RefreshCw className="w-12 h-12 text-[#007aff] animate-spin" />
               </div>
             ) : result ? (
               <div className="h-full flex flex-col">

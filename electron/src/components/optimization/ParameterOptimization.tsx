@@ -36,7 +36,7 @@ export const ParameterOptimization: React.FC = () => {
 
       <button
         onClick={() => setIsHelpOpen(true)}
-        className="absolute bottom-8 right-8 p-4 bg-white text-indigo-600 rounded-full shadow-lg hover:shadow-xl hover:bg-slate-50 transition-all z-20 border border-slate-100 group"
+        className="absolute bottom-8 right-8 p-4 bg-white text-[#007aff] rounded-full shadow-lg hover:shadow-xl hover:bg-slate-50 transition-all z-20 border border-slate-100 group"
         title="查看帮助文档"
       >
         <HelpCircle className="w-6 h-6 group-hover:scale-110 transition-transform" />

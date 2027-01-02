@@ -534,7 +534,7 @@ export const EnhancedQuickBacktest: React.FC = () => {
           {isRunning && (
             <div className="space-y-1.5 px-1">
               <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                <motion.div className="h-full bg-gradient-to-r from-orange-300 via-sky-400 to-[#007aff]" initial={{ width: 0 }} animate={{ width: `${progress}%` }} />
+                <motion.div className="h-full bg-[#007aff]" initial={{ width: 0 }} animate={{ width: `${progress}%` }} />
               </div>
               <div className="flex justify-between text-[10px] text-slate-400 font-medium">
                 <span>{progressMessage || '准备中...'}</span>

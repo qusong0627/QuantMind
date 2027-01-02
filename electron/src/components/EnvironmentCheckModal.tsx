@@ -98,7 +98,7 @@ export const EnvironmentCheckModal: React.FC<EnvironmentCheckModalProps> = ({
             <div className="font-medium text-slate-700">{title}</div>
             <div className="text-sm text-slate-500">检测中...</div>
           </div>
-          <Loader2 className="w-5 h-5 text-indigo-500 animate-spin" />
+          <Loader2 className="w-5 h-5 text-[#007aff] animate-spin" />
         </div>
       );
     }
@@ -130,19 +130,19 @@ export const EnvironmentCheckModal: React.FC<EnvironmentCheckModalProps> = ({
       </h3>
 
       {renderDetectionItem(
-        <Monitor className="w-6 h-6 text-indigo-500" />,
+        <Monitor className="w-6 h-6 text-[#007aff]" />,
         '系统环境',
         stepData.system
       )}
 
       {renderDetectionItem(
-        <Cpu className="w-6 h-6 text-indigo-500" />,
+        <Cpu className="w-6 h-6 text-[#007aff]" />,
         'CPU配置',
         stepData.cpu
       )}
 
       {renderDetectionItem(
-        <HardDrive className="w-6 h-6 text-indigo-500" />,
+        <HardDrive className="w-6 h-6 text-[#007aff]" />,
         '内存配置',
         stepData.memory
       )}
@@ -162,7 +162,7 @@ export const EnvironmentCheckModal: React.FC<EnvironmentCheckModalProps> = ({
               <p className="text-red-600">部分检测项未通过</p>
               <button
                 onClick={performDetection}
-                className="mt-3 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700"
+                className="mt-3 px-4 py-2 bg-[#007aff] text-white rounded-lg hover:bg-[#0066d6]"
               >
                 重新检测
               </button>
@@ -208,9 +208,9 @@ export const EnvironmentCheckModal: React.FC<EnvironmentCheckModalProps> = ({
         </div>
 
         <div className="flex items-center justify-center space-x-2 p-4 bg-slate-50">
-          <div className={`flex items-center ${step === 'detection' ? 'text-indigo-600' : 'text-slate-400'}`}>
+          <div className={`flex items-center ${step === 'detection' ? 'text-[#007aff]' : 'text-slate-400'}`}>
             <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
-              step === 'detection' ? 'bg-indigo-600 text-white' : 'bg-slate-200'
+              step === 'detection' ? 'bg-[#007aff] text-white' : 'bg-slate-200'
             }`}>
               1
             </div>
@@ -219,9 +219,9 @@ export const EnvironmentCheckModal: React.FC<EnvironmentCheckModalProps> = ({
 
           <ChevronRight className="w-5 h-5 text-slate-400" />
 
-          <div className={`flex items-center ${step === 'complete' ? 'text-indigo-600' : 'text-slate-400'}`}>
+          <div className={`flex items-center ${step === 'complete' ? 'text-[#007aff]' : 'text-slate-400'}`}>
             <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
-              step === 'complete' ? 'bg-indigo-600 text-white' : 'bg-slate-200'
+              step === 'complete' ? 'bg-[#007aff] text-white' : 'bg-slate-200'
             }`}>
               2
             </div>

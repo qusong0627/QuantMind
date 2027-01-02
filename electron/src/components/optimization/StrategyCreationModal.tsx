@@ -117,7 +117,7 @@ STRATEGY_CONFIG = {
                 {/* Header */}
                 <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
                     <div className="flex items-center gap-2 text-slate-800">
-                        <Save className="w-5 h-5 text-indigo-600" />
+                        <Save className="w-5 h-5 text-[#007aff]" />
                         <h3 className="font-bold">保存为新策略</h3>
                     </div>
                     <button onClick={onClose} className="text-slate-400 hover:text-slate-600">
@@ -143,7 +143,7 @@ STRATEGY_CONFIG = {
                                     value={name}
                                     onChange={(e) => setName(e.target.value)}
                                     placeholder="例如: Topk50_Optimized_v1"
-                                    className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all"
+                                    className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#007aff]/25 focus:border-[#007aff]/50 outline-none transition-all"
                                 />
                             </div>
 
@@ -155,7 +155,7 @@ STRATEGY_CONFIG = {
                                     value={description}
                                     onChange={(e) => setDescription(e.target.value)}
                                     placeholder="策略说明..."
-                                    className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all h-24 resize-none"
+                                    className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#007aff]/25 focus:border-[#007aff]/50 outline-none transition-all h-24 resize-none"
                                 />
                             </div>
 
@@ -167,7 +167,7 @@ STRATEGY_CONFIG = {
                                 <div className="space-y-1 pl-6">
                                     {Object.entries(bestParams).map(([key, value]) => (
                                         <div key={key}>
-                                            <span className="text-slate-500">{key}:</span> <span className="font-mono text-indigo-700">{value}</span>
+                                            <span className="text-slate-500">{key}:</span> <span className="font-mono text-[#007aff]">{value}</span>
                                         </div>
                                     ))}
                                 </div>
@@ -194,7 +194,7 @@ STRATEGY_CONFIG = {
                         <button
                             onClick={handleSave}
                             disabled={isSaving}
-                            className={`flex items-center gap-2 px-6 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-all font-medium shadow-sm ${isSaving ? 'opacity-70 cursor-not-allowed' : ''
+                            className={`flex items-center gap-2 px-6 py-2 bg-[#007aff] text-white rounded-lg hover:bg-[#0066d6] transition-all font-medium shadow-sm ${isSaving ? 'opacity-70 cursor-not-allowed' : ''
                                 }`}
                         >
                             {isSaving ? '保存中...' : '确认保存'}

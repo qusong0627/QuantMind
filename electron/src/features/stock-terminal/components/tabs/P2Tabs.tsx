@@ -59,11 +59,11 @@ function TabShell({ title, icon: Icon, children, loading, centerTitle, autoHeigh
   return (
     <div className={`flex flex-col gap-3 ${autoHeight ? '' : 'h-full'}`}>
       <div className={`flex items-center gap-1.5 ${centerTitle ? 'justify-center' : ''}`}>
-        <div className="w-6 h-6 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
+        <div className="w-6 h-6 rounded-lg bg-[#f2f2f7] border border-slate-200/70 flex items-center justify-center text-[#007aff]">
           <Icon className="w-3.5 h-3.5" />
         </div>
         <span className="text-xs font-black text-slate-700">{title}</span>
-        {loading && <span className="text-[10px] text-indigo-400 animate-pulse">加载中…</span>}
+        {loading && <span className="text-[10px] text-[#007aff] animate-pulse">加载中…</span>}
       </div>
       {children}
     </div>

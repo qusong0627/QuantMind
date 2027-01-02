@@ -82,7 +82,7 @@ export const HeaderBar: React.FC = () => {
             animate={{ opacity: 1, scale: 1 }}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/68 border border-slate-200/80 text-slate-600 shadow-[0_8px_22px_rgba(15,23,42,0.05)]"
           >
-            <ShieldCheck className="w-3.5 h-3.5 text-indigo-500" />
+            <ShieldCheck className="w-3.5 h-3.5 text-[#007aff]" />
             <span className="text-[11px] font-semibold uppercase tracking-[0.18em]">Secure</span>
           </motion.div>
         )}
@@ -111,14 +111,14 @@ export const HeaderBar: React.FC = () => {
             onClick={() => handleModeSwitch(tradingMode === 'real' ? 'simulation' : 'real')}
             className={`relative flex h-8 w-[72px] shrink-0 items-center rounded-full border px-1 transition-all focus:outline-none shadow-sm ${tradingMode === 'simulation'
               ? 'border-emerald-200 bg-emerald-50/50'
-              : 'border-indigo-200 bg-indigo-50/50'
+              : 'border-[#007aff]/20 bg-[#f2f7ff]'
               }`}
             title={tradingMode === 'real' ? '切换仪表盘数据源：模拟盘' : '切换仪表盘数据源：实盘'}
           >
             <span
               className={`absolute top-0.5 bottom-0.5 w-[32px] rounded-full shadow-sm transition-transform duration-200 ${tradingMode === 'simulation'
                 ? 'translate-x-[32px] bg-emerald-500'
-                : 'translate-x-0 bg-indigo-500'
+                : 'translate-x-0 bg-[#007aff]'
                 }`}
             />
             <span className="relative z-10 flex w-full items-center justify-between px-1.5 text-[9px] font-black tracking-tighter">

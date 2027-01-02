@@ -147,7 +147,7 @@ export const ParameterGrid: React.FC<Props> = ({ onStartOptimization, isRunning,
   return (
     <div className="bg-white rounded-2xl shadow p-6 mb-6">
       <div className="flex items-center gap-2 mb-4">
-        <Settings className="w-5 h-5 text-indigo-600" />
+        <Settings className="w-5 h-5 text-[#007aff]" />
         <h3 className="text-lg font-semibold">网格搜索配置</h3>
       </div>
 
@@ -167,7 +167,7 @@ export const ParameterGrid: React.FC<Props> = ({ onStartOptimization, isRunning,
                 value={topkMin}
                 onChange={(e) => setTopkMin(Number(e.target.value))}
                 disabled={isRunning}
-                className="w-full px-3 py-2 text-center border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-3 py-2 text-center border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#007aff]/25"
               />
             </div>
             <div>
@@ -177,7 +177,7 @@ export const ParameterGrid: React.FC<Props> = ({ onStartOptimization, isRunning,
                 value={topkMax}
                 onChange={(e) => setTopkMax(Number(e.target.value))}
                 disabled={isRunning}
-                className="w-full px-3 py-2 text-center border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-3 py-2 text-center border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#007aff]/25"
               />
             </div>
             <div>
@@ -187,7 +187,7 @@ export const ParameterGrid: React.FC<Props> = ({ onStartOptimization, isRunning,
                 value={topkStep}
                 onChange={(e) => setTopkStep(Number(e.target.value))}
                 disabled={isRunning}
-                className="w-full px-3 py-2 text-center border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-3 py-2 text-center border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#007aff]/25"
               />
             </div>
           </div>
@@ -208,7 +208,7 @@ export const ParameterGrid: React.FC<Props> = ({ onStartOptimization, isRunning,
                 value={nDropMin}
                 onChange={(e) => setNDropMin(Number(e.target.value))}
                 disabled={isRunning}
-                className="w-full px-3 py-2 text-center border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-3 py-2 text-center border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#007aff]/25"
               />
             </div>
             <div>
@@ -218,7 +218,7 @@ export const ParameterGrid: React.FC<Props> = ({ onStartOptimization, isRunning,
                 value={nDropMax}
                 onChange={(e) => setNDropMax(Number(e.target.value))}
                 disabled={isRunning}
-                className="w-full px-3 py-2 text-center border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-3 py-2 text-center border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#007aff]/25"
               />
             </div>
             <div>
@@ -228,7 +228,7 @@ export const ParameterGrid: React.FC<Props> = ({ onStartOptimization, isRunning,
                 value={nDropStep}
                 onChange={(e) => setNDropStep(Number(e.target.value))}
                 disabled={isRunning}
-                className="w-full px-3 py-2 text-center border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-3 py-2 text-center border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#007aff]/25"
               />
             </div>
           </div>
@@ -245,7 +245,7 @@ export const ParameterGrid: React.FC<Props> = ({ onStartOptimization, isRunning,
             value={metric}
             onChange={(e) => setMetric(e.target.value as GridSearchConfig['metric'])}
             disabled={isRunning}
-            className="w-full px-3 py-2 text-center border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full px-3 py-2 text-center border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#007aff]/25"
           >
             <option value="sharpe_ratio">夏普比率 (Sharpe Ratio)</option>
             <option value="annual_return">年化收益率 (Annual Return)</option>
@@ -260,7 +260,7 @@ export const ParameterGrid: React.FC<Props> = ({ onStartOptimization, isRunning,
             value={initialCapital}
             onChange={(e) => setInitialCapital(Number(e.target.value))}
             disabled={isRunning}
-            className="w-full px-3 py-2 text-center border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full px-3 py-2 text-center border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#007aff]/25"
             placeholder="请输入初始资金"
           />
         </div>
@@ -276,26 +276,26 @@ export const ParameterGrid: React.FC<Props> = ({ onStartOptimization, isRunning,
 
       <div className="grid grid-cols-2 gap-4 mb-4">
         {/* 统计信息 */}
-        <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-4">
+        <div className="bg-[#f2f2f7] border border-[#007aff]/20 rounded-2xl p-4">
           <div className="grid grid-cols-3 gap-4 text-center">
             <div>
-              <div className="text-2xl font-bold text-indigo-900">{combinations}</div>
-              <div className="text-xs text-indigo-700">本次预计评估组数</div>
+              <div className="text-2xl font-bold text-[#0066d6]">{combinations}</div>
+              <div className="text-xs text-[#007aff]">本次预计评估组数</div>
             </div>
             <div>
-              <div className="text-2xl font-bold text-indigo-900">
+              <div className="text-2xl font-bold text-[#0066d6]">
                 {generateValues(topkMin, topkMax, topkStep).length}
               </div>
-              <div className="text-xs text-indigo-700">topk取值数</div>
+              <div className="text-xs text-[#007aff]">topk取值数</div>
             </div>
             <div>
-              <div className="text-2xl font-bold text-indigo-900">
+              <div className="text-2xl font-bold text-[#0066d6]">
                 {generateValues(nDropMin, nDropMax, nDropStep).length}
               </div>
-              <div className="text-xs text-indigo-700">n_drop取值数</div>
+              <div className="text-xs text-[#007aff]">n_drop取值数</div>
             </div>
           </div>
-          <div className="mt-3 text-center text-xs text-indigo-700">
+          <div className="mt-3 text-center text-xs text-[#007aff]">
             系统上限 40 组，超过将被前后端同时拒绝
           </div>
         </div>
@@ -321,7 +321,7 @@ export const ParameterGrid: React.FC<Props> = ({ onStartOptimization, isRunning,
       <button
         onClick={handleStart}
         disabled={isRunning || !!validationError}
-        className="w-full px-4 py-3 bg-indigo-600 text-white rounded-2xl font-medium hover:bg-indigo-700 disabled:from-slate-400 disabled:to-slate-400 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
+        className="w-full px-4 py-3 bg-[#007aff] text-white rounded-2xl font-medium hover:bg-[#0066d6] disabled:from-slate-400 disabled:to-slate-400 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
       >
         <Play className="w-5 h-5" />
         {isRunning ? '优化进行中...' : '开始网格搜索'}

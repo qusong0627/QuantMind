@@ -40,7 +40,7 @@ export const Layout: React.FC<LayoutProps> = ({
           className="flex items-center gap-3 cursor-pointer hover:opacity-85 transition-opacity"
           onClick={() => onNavigate('home')}
         >
-          <div className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
+          <div className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-[#007aff] text-white shadow-xs">
             <Sparkles className="h-4 w-4" />
           </div>
           <div>
@@ -60,10 +60,10 @@ export const Layout: React.FC<LayoutProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => handleNavClick(item.id)}
-                  className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
                     isActive
-                      ? 'bg-indigo-600 text-white shadow-xs'
-                      : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100/70'
+                      ? 'bg-[#f2f2f7] text-[#007aff]'
+                      : 'text-slate-500 hover:text-[#007aff] hover:bg-slate-100/70'
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" />

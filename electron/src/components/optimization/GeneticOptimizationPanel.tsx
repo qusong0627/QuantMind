@@ -257,9 +257,9 @@ export const GeneticOptimizationPanel: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-4">
-                <h2 className="text-xl font-bold text-indigo-900 mb-2">遗传算法优化 (Genetic Algorithm)</h2>
-                <p className="text-sm text-indigo-800">
+            <div className="bg-[#f2f2f7] border border-[#007aff]/20 rounded-2xl p-4">
+                <h2 className="text-xl font-bold text-[#0066d6] mb-2">遗传算法优化 (Genetic Algorithm)</h2>
+                <p className="text-sm text-[#0066d6]">
                     适用于 WeightedStrategy 复杂参数空间。模拟生物进化过程（选择、交叉、变异），高效寻找 topk、min_score 和 max_weight 的最佳组合。
                 </p>
             </div>
@@ -286,7 +286,7 @@ export const GeneticOptimizationPanel: React.FC = () => {
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm min-h-[300px]">
                     <div className="flex items-center justify-between mb-4">
                         <h3 className="font-semibold text-slate-800 flex items-center gap-2">
-                            <TrendingUp className="w-5 h-5 text-indigo-600" />
+                            <TrendingUp className="w-5 h-5 text-[#007aff]" />
                             代际进化趋势
                         </h3>
                         <span className="text-xs text-slate-500">当前代数: {currentGeneration}/{config?.ga.generations || '-'}</span>

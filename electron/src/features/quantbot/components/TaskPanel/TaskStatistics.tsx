@@ -24,8 +24,8 @@ const TaskStatistics: React.FC = () => {
       label: '进行中',
       value: statistics.active,
       icon: Activity,
-      color: 'text-indigo-600',
-      bgColor: 'bg-indigo-50',
+      color: 'text-[#007aff]',
+      bgColor: 'bg-[#f2f2f7]',
     },
     {
       label: '已完成',
@@ -38,8 +38,8 @@ const TaskStatistics: React.FC = () => {
       label: '成功率',
       value: `${statistics.successRate}%`,
       icon: TrendingUp,
-      color: 'text-indigo-600',
-      bgColor: 'bg-indigo-50',
+      color: 'text-[#007aff]',
+      bgColor: 'bg-[#f2f2f7]',
     },
   ];
 

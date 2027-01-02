@@ -241,7 +241,7 @@ export const TrainingConsole: React.FC<TrainingConsoleProps> = ({
                 </span>
                 <span className="font-mono">{trainingStatus === 'draft' ? '未开始' : `${progress}%`}</span>
               </div>
-              <Progress percent={progress} showInfo={false} className="mt-2" strokeColor={{ '0%': '#fdba74', '50%': '#60a5fa', '100%': '#007aff' }} />
+              <Progress percent={progress} showInfo={false} className="mt-2" strokeColor="#007aff" />
             </div>
 
             {parameterError && <Alert type="warning" showIcon message={parameterError} />}

@@ -135,7 +135,7 @@ export const GeneticParamForm: React.FC<Props> = ({ onStartOptimization, isRunni
     return (
         <div className="bg-white rounded-2xl shadow p-6 mb-6">
             <div className="flex items-center gap-2 mb-4">
-                <Settings className="w-5 h-5 text-indigo-600" />
+                <Settings className="w-5 h-5 text-[#007aff]" />
                 <h3 className="text-lg font-semibold">遗传算法配置 (WeightedStrategy)</h3>
             </div>
 
@@ -191,7 +191,7 @@ export const GeneticParamForm: React.FC<Props> = ({ onStartOptimization, isRunni
                                 value={populationSize}
                                 onChange={(e) => setPopulationSize(Number(e.target.value))}
                                 disabled={isRunning}
-                                className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#007aff]/25"
                             />
                         </div>
                         <div>
@@ -201,7 +201,7 @@ export const GeneticParamForm: React.FC<Props> = ({ onStartOptimization, isRunni
                                 value={generations}
                                 onChange={(e) => setGenerations(Number(e.target.value))}
                                 disabled={isRunning}
-                                className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#007aff]/25"
                             />
                         </div>
                     </div>
@@ -232,7 +232,7 @@ export const GeneticParamForm: React.FC<Props> = ({ onStartOptimization, isRunni
                             value={metric}
                             onChange={(e) => setMetric(e.target.value as GeneticConfig['metric'])}
                             disabled={isRunning}
-                            className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#007aff]/25"
                         >
                             <option value="sharpe_ratio">夏普比率 (Sharpe Ratio)</option>
                             <option value="annual_return">年化收益率 (Annual Return)</option>
@@ -256,7 +256,7 @@ export const GeneticParamForm: React.FC<Props> = ({ onStartOptimization, isRunni
             </div>
 
             {/* 统计信息 */}
-            <div className="bg-indigo-50 border border-indigo-100 rounded-xl p-3 mb-6 flex items-center justify-between text-indigo-900 text-sm">
+            <div className="bg-[#f2f2f7] border border-slate-200/70 rounded-xl p-3 mb-6 flex items-center justify-between text-[#0066d6] text-sm">
                 <div className="flex items-center gap-2">
                     <RefreshCw className="w-4 h-4" />
                     <span>预计最大评估次数: <strong>{totalEvaluations}</strong> 次回测</span>
@@ -278,7 +278,7 @@ export const GeneticParamForm: React.FC<Props> = ({ onStartOptimization, isRunni
             <button
                 onClick={handleStart}
                 disabled={isRunning}
-                className="w-full px-4 py-3 bg-indigo-600 text-white rounded-2xl font-medium hover:bg-indigo-700 disabled:from-slate-400 disabled:to-slate-400 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 shadow-sm"
+                className="w-full px-4 py-3 bg-[#007aff] text-white rounded-2xl font-medium hover:bg-[#0066d6] disabled:from-slate-400 disabled:to-slate-400 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 shadow-sm"
             >
                 {isRunning ? (
                     <>

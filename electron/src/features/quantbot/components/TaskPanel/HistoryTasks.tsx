@@ -113,7 +113,7 @@ const HistoryTasks: React.FC = () => {
                       </button>
                     )}
                     {task.canRetry && (
-                      <button className="flex-1 px-2 py-1 bg-white text-indigo-600 rounded hover:bg-indigo-50 transition-colors">
+                      <button className="flex-1 px-2 py-1 bg-white text-[#007aff] rounded hover:bg-[#f2f2f7] transition-colors">
                         重试
                       </button>
                     )}

@@ -78,8 +78,8 @@ export const DataExportModal: React.FC<DataExportModalProps> = ({
         {/* 头部 */}
         <div className="p-6 border-b border-slate-200">
           <div className="flex items-center space-x-3">
-            <div className="p-2 bg-indigo-100 rounded-lg">
-              <Download className="w-6 h-6 text-indigo-600" />
+            <div className="p-2 bg-[#f2f2f7] rounded-lg">
+              <Download className="w-6 h-6 text-[#007aff]" />
             </div>
             <div>
               <h3 className="text-xl font-semibold text-slate-900">数据导出</h3>
@@ -104,7 +104,7 @@ export const DataExportModal: React.FC<DataExportModalProps> = ({
                     onClick={() => (setExportOptions as any)(prev => ({ ...prev, format: option.value as any }))}
                     className={`p-3 border rounded-lg flex items-center space-x-2 transition-all ${
                       exportOptions.format === option.value
-                        ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
+                        ? 'border-[#007aff]/60 bg-[#f2f2f7] text-[#007aff]'
                         : 'border-slate-200 hover:border-slate-300'
                     }`}
                   >
@@ -171,7 +171,7 @@ export const DataExportModal: React.FC<DataExportModalProps> = ({
                       ...prev,
                       [item.key]: e.target.checked
                     }))}
-                    className="w-4 h-4 text-indigo-600 border-slate-300 rounded focus:ring-indigo-500"
+                    className="w-4 h-4 text-[#007aff] border-slate-300 rounded focus:ring-[#007aff]/25"
                   />
                   <span className="text-sm text-slate-700">{item.label}</span>
                 </label>
@@ -192,7 +192,7 @@ export const DataExportModal: React.FC<DataExportModalProps> = ({
           <button
             onClick={handleExport}
             disabled={isExporting}
-            className="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50 flex items-center justify-center space-x-2"
+            className="flex-1 px-4 py-2 bg-[#007aff] text-white rounded-lg hover:bg-[#0066d6] transition-colors disabled:opacity-50 flex items-center justify-center space-x-2"
           >
             {isExporting ? (
               <>

@@ -333,7 +333,7 @@ export const AvatarUpload: React.FC<AvatarUploadProps> = ({
         {uploading && (
           <div className="absolute bottom-0 left-0 right-0 h-1 bg-slate-200">
             <div
-              className="h-full bg-gradient-to-r from-orange-300 via-sky-400 to-[#007aff] transition-all duration-300"
+              className="h-full bg-[#007aff] transition-all duration-300"
               style={{ width: `${uploadProgress}%` }}
             />
           </div>

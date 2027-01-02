@@ -960,7 +960,7 @@ export const ModelTrainingPage: React.FC = () => {
               <div className="space-y-1">
                 {TRAINING_MODULES.map((m, i) => (
                   <button key={m.title} onClick={() => setCurrentStep(i)} className={clsx('relative w-full px-6 text-left py-3 flex items-center gap-3', currentStep === i ? 'bg-gradient-to-r from-[#fff6ec] via-[#f5f9ff] to-[#ebf4ff]' : 'hover:bg-slate-50')}>
-                    {currentStep === i && <div className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-orange-300 via-sky-400 to-[#007aff] rounded-r-full" />}
+                    {currentStep === i && <div className="absolute left-0 top-0 bottom-0 w-1 bg-[#007aff] rounded-r-full" />}
                     <div className={clsx('w-9 h-9 rounded-xl flex items-center justify-center', currentStep === i ? 'bg-[#f2f2f7] text-[#007aff]' : 'bg-slate-100 text-slate-400')}>
                       <m.icon size={16} />
                     </div>

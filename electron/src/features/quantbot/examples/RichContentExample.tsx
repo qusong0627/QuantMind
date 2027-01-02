@@ -69,7 +69,7 @@ const RichContentExample: React.FC = () => {
               onClick={() => setActiveTab(tab.id as any)}
               className={`px-4 py-2 font-medium transition-colors relative ${
                 activeTab === tab.id
-                  ? 'text-indigo-600'
+                  ? 'text-[#007aff]'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -77,7 +77,7 @@ const RichContentExample: React.FC = () => {
               {activeTab === tab.id && (
                 <motion.div
                   layoutId="activeTab"
-                  className="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-600"
+                  className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#007aff]"
                 />
               )}
             </button>

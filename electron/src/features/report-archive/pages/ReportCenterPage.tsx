@@ -18,7 +18,7 @@ const ReportCenterPage: React.FC = () => (
         market="CN"
         title="报告中心"
         badge={
-          <span className="rounded-full border border-indigo-100 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-600">
+          <span className="rounded-full border border-slate-200/70 bg-[#f2f2f7] px-2.5 py-0.5 text-[11px] font-bold text-[#007aff]">
             研究报告归档
           </span>
         }

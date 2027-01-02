@@ -460,7 +460,7 @@ const ReportManagerPage: React.FC<ReportManagerPageProps> = ({
         >
           <div className="p-4 border-b border-slate-200">
             <div className="text-sm font-bold text-slate-800 flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
+              <div className="w-7 h-7 rounded-lg bg-[#f2f2f7] border border-slate-200/70 flex items-center justify-center text-[#007aff]">
                 <FileText className="w-4 h-4" />
               </div>
               <span>股票报告档案</span>
@@ -471,7 +471,7 @@ const ReportManagerPage: React.FC<ReportManagerPageProps> = ({
               >
                 <RefreshCw className="w-3.5 h-3.5" />
               </button>
-              <span className="text-[10px] font-bold bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded-md border border-indigo-100/80">
+              <span className="text-[10px] font-bold bg-[#f2f2f7] text-[#007aff] px-2 py-0.5 rounded-md border border-slate-200/70/80">
                 {filtering ? `${rootFiles.length + allFolders.reduce((s, f) => s + countFolderFiles(f), 0)} / ${totalAll}` : totalAll} 份
               </span>
             </div>
@@ -779,14 +779,14 @@ const ReportManagerPage: React.FC<ReportManagerPageProps> = ({
           {selected ? (
             <>
               <div className="flex items-center gap-2 px-5 py-3 border-b border-slate-200 bg-white shrink-0">
-                <FileText className="w-4 h-4 text-indigo-600" />
+                <FileText className="w-4 h-4 text-[#007aff]" />
                 <span className="text-xs font-bold text-slate-800">{selected}</span>
                 {!/\.md$/i.test(selected) && (
                 <a
                   href={`${ENGINE_BASE()}/files/pdf/${encodeURIComponent(selected)}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="ml-auto px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition-colors shadow-2xs no-underline"
+                  className="ml-auto px-3 py-1 bg-[#007aff] hover:bg-[#0066d6] text-white rounded-lg text-xs font-bold transition-colors shadow-2xs no-underline"
                 >
                   新窗口打开
                 </a>
@@ -821,7 +821,7 @@ const ReportManagerPage: React.FC<ReportManagerPageProps> = ({
             </>
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center text-center p-10">
-              <div className="w-16 h-16 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center mb-4 text-indigo-600">
+              <div className="w-16 h-16 rounded-2xl bg-[#f2f2f7] border border-slate-200/70 flex items-center justify-center mb-4 text-[#007aff]">
                 <FileText className="w-8 h-8" />
               </div>
               <div className="text-base font-black text-slate-800 mb-2">

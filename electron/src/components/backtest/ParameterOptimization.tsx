@@ -175,7 +175,7 @@ export const ParameterOptimization: React.FC<ParameterOptimizationProps> = ({
               </div>
               <div className="w-full h-2 bg-[#f2f2f7] rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-r from-orange-300 via-sky-400 to-[#007aff] rounded-full transition-all"
+                  className="h-full bg-[#007aff] rounded-full transition-all"
                   style={{ width: `${Math.round(optimizationProgress * 100)}%` }}
                 />
               </div>

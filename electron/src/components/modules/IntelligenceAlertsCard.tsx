@@ -44,7 +44,7 @@ export const IntelligenceAlertsCard: React.FC = () => {
     switch (type) {
       case 'risk': return 'border-l-red-500 bg-slate-50';
       case 'opportunity': return 'border-l-emerald-500 bg-slate-50';
-      case 'strategy': return 'border-l-indigo-500 bg-slate-50';
+      case 'strategy': return 'border-l-[#007aff] bg-slate-50';
       case 'market': return 'border-l-amber-500 bg-slate-50';
       default: return 'border-l-slate-400 bg-slate-50';
     }

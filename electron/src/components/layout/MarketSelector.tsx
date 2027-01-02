@@ -17,8 +17,8 @@ const MARKET_OPTIONS: MarketOption[] = (
   [
     { id: 'CN', label: 'A股', color: 'text-red-600', bgColor: 'bg-red-50', borderColor: 'border-red-200' },
     { id: 'HK', label: '港股', color: 'text-orange-600', bgColor: 'bg-orange-50', borderColor: 'border-orange-200' },
-    { id: 'US', label: '美股', color: 'text-indigo-600', bgColor: 'bg-indigo-50', borderColor: 'border-indigo-200' },
-    { id: 'CRYPTO', label: '区块链', color: 'text-indigo-600', bgColor: 'bg-indigo-50', borderColor: 'border-indigo-200' },
+    { id: 'US', label: '美股', color: 'text-[#007aff]', bgColor: 'bg-[#f2f2f7]', borderColor: 'border-[#007aff]/20' },
+    { id: 'CRYPTO', label: '区块链', color: 'text-[#007aff]', bgColor: 'bg-[#f2f2f7]', borderColor: 'border-[#007aff]/20' },
     { id: 'FUTURES', label: '期货', color: 'text-amber-600', bgColor: 'bg-amber-50', borderColor: 'border-amber-200' },
     { id: 'CUSTOM', label: '自定义', color: 'text-cyan-600', bgColor: 'bg-cyan-50', borderColor: 'border-cyan-200' },
   ] as MarketOption[]

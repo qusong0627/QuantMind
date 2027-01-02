@@ -141,7 +141,7 @@ const RuntimeLayer: React.FC<RuntimeLayerProps> = ({
                                         </div>
                                         <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
                                             <div
-                                                className="h-full rounded-full bg-gradient-to-r from-orange-300 via-sky-400 to-[#007aff] transition-all"
+                                                className="h-full rounded-full bg-[#007aff] transition-all"
                                                 style={{ width: `${Math.max(0, Math.min(100, progress))}%` }}
                                             />
                                         </div>

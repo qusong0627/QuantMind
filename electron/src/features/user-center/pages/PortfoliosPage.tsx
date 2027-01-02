@@ -135,7 +135,7 @@ const PortfoliosPage: React.FC<PortfoliosPageProps> = ({ userId }) => {
                         <div key={idx} className="flex items-center gap-3">
                           <span className="text-[10px] font-bold text-slate-600 w-12">{pos.symbol}</span>
                           <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                            <div className="h-full bg-gradient-to-r from-orange-300 via-sky-400 to-[#007aff] rounded-full" style={{ width: `${Math.min(pos.weight, 100)}%` }} />
+                            <div className="h-full bg-[#007aff] rounded-full" style={{ width: `${Math.min(pos.weight, 100)}%` }} />
                           </div>
                           <span className="text-[10px] font-black text-slate-400 w-8 text-right">{pos.weight}%</span>
                         </div>

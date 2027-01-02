@@ -122,7 +122,7 @@ const QuantBotPage: React.FC = () => {
       {/* 顶部工具栏 — 清爽融合，规避 TitleBar 遮挡 */}
       <div className="h-10 flex-shrink-0 bg-white border border-slate-200/80 rounded-t-xl px-4 flex items-center justify-between shadow-xs">
         <div className="flex items-center gap-2.5">
-          <div className="w-5 h-5 rounded-md bg-indigo-600 flex items-center justify-center shadow-xs">
+          <div className="w-5 h-5 rounded-md bg-[#007aff] flex items-center justify-center shadow-xs">
             <Bot className="w-3.5 h-3.5 text-white" />
           </div>
           <span className="text-xs font-bold text-slate-800 tracking-tight">QuantBot · QwenPaw</span>
@@ -153,14 +153,14 @@ const QuantBotPage: React.FC = () => {
 
           <button
             onClick={handleOpenExternal}
-            className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-slate-600 hover:text-indigo-600 hover:bg-slate-100 transition-colors"
+            className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-slate-600 hover:text-[#007aff] hover:bg-slate-100 transition-colors"
             title="在外部浏览器打开"
           >
             <ExternalLink className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={handleReload}
-            className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-slate-600 hover:text-indigo-600 hover:bg-slate-100 transition-colors"
+            className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-slate-600 hover:text-[#007aff] hover:bg-slate-100 transition-colors"
             title="重新加载"
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -173,7 +173,7 @@ const QuantBotPage: React.FC = () => {
         {loading && !timedOut && (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/90 backdrop-blur-xs">
             <div className="flex flex-col items-center gap-3">
-              <div className="w-10 h-10 border-3 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+              <div className="w-10 h-10 border-3 border-[#007aff]/60 border-t-transparent rounded-full animate-spin" />
               <div className="text-center">
                 <p className="text-xs font-semibold text-slate-700">QwenPaw 智能体加载中…</p>
                 <p className="text-[11px] text-slate-400 mt-0.5">AI Brain · Code · Backtest · Factor · Data</p>
@@ -199,7 +199,7 @@ const QuantBotPage: React.FC = () => {
               </div>
               <button
                 onClick={handleReload}
-                className="flex items-center gap-1.5 mt-1 px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium transition-colors shadow-xs"
+                className="flex items-center gap-1.5 mt-1 px-4 py-1.5 rounded-lg bg-[#007aff] hover:bg-[#0066d6] text-white text-xs font-medium transition-colors shadow-xs"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 重新连接

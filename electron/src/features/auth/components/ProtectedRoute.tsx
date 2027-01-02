@@ -154,7 +154,7 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
                   style={{ background: 'transparent' }}
                 ></div>
                 <div 
-                  className="w-20 h-20 bg-indigo-600 rounded-3xl flex items-center justify-center shadow-2xl transform shadow-sm z-10"
+                  className="w-20 h-20 bg-[#007aff] rounded-3xl flex items-center justify-center shadow-2xl transform shadow-sm z-10"
                 >
                   <LockOutlined style={{ fontSize: 36, color: 'white' }} />
                 </div>
@@ -176,7 +176,7 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
             <div className="flex gap-4 justify-center items-center mt-10">
               <Button 
                 size="large"
-                className="h-12 rounded-xl px-10 border-slate-200 text-slate-600 font-bold hover:bg-slate-50 hover:text-indigo-600 transition-all"
+                className="h-12 rounded-xl px-10 border-slate-200 text-slate-600 font-bold hover:bg-slate-50 hover:text-[#007aff] transition-all"
                 onClick={() => window.history.back()}
               >
                 返回上一页

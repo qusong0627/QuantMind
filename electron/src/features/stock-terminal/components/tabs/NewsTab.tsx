@@ -31,7 +31,7 @@ const SENT_TONE: Record<string, string> = {
 /** 来源可信度 badge：白名单=高质量源 / 黑名单=反向指标 */
 function SourceBadge({ tier }: { tier?: string }) {
   if (tier === 'gold') return <span className="shrink-0 text-[9px] font-black rounded px-1 py-0.5 bg-amber-100 text-amber-700">高质量源</span>;
-  if (tier === 'reverse') return <span className="shrink-0 text-[9px] font-black rounded px-1 py-0.5 bg-indigo-50 text-indigo-600 border border-indigo-100" title="报告判定的反向指标：情绪标签不可信">反向源</span>;
+  if (tier === 'reverse') return <span className="shrink-0 text-[9px] font-black rounded px-1 py-0.5 bg-[#f2f2f7] text-[#007aff] border border-slate-200/70" title="报告判定的反向指标：情绪标签不可信">反向源</span>;
   return null;
 }
 
@@ -112,7 +112,7 @@ export function NewsTab({ symbol }: { symbol: string }) {
                 {/* 事件标签 */}
                 <EventTags tags={it.event_tags} />
               </span>
-              <span className="block text-xs text-slate-700 group-hover:text-indigo-600 leading-snug line-clamp-2 mt-0.5">
+              <span className="block text-xs text-slate-700 group-hover:text-[#007aff] leading-snug line-clamp-2 mt-0.5">
                 {it.title}
               </span>
               <span className="text-[10px] text-slate-400 mt-1 block">
@@ -122,7 +122,7 @@ export function NewsTab({ symbol }: { symbol: string }) {
                 <span className="text-[10px] font-bold mt-0.5 block text-slate-400">{it.note}</span>
               )}
             </span>
-            <ExternalLink className="w-3 h-3 text-slate-300 group-hover:text-indigo-500 shrink-0 mt-1" />
+            <ExternalLink className="w-3 h-3 text-slate-300 group-hover:text-[#007aff] shrink-0 mt-1" />
           </a>
         ))}
       </div>

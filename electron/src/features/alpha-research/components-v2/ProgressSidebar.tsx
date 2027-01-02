@@ -29,11 +29,11 @@ export const ProgressSidebar: React.FC<ProgressSidebarProps> = ({
         <CardContent className="p-3">
           <div className="flex items-center justify-between mb-2 gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <div className={`p-2 rounded-lg shrink-0 ${isFailed ? 'bg-red-50' : 'bg-indigo-50'}`}>
+              <div className={`p-2 rounded-lg shrink-0 ${isFailed ? 'bg-red-50' : 'bg-[#f2f2f7]'}`}>
                 {isFailed ? (
                   <AlertCircle className="h-4 w-4 text-red-600" />
                 ) : (
-                  <Zap className="h-4 w-4 text-indigo-600 animate-pulse" />
+                  <Zap className="h-4 w-4 text-[#007aff] animate-pulse" />
                 )}
               </div>
               <div className="min-w-0">
@@ -51,7 +51,7 @@ export const ProgressSidebar: React.FC<ProgressSidebarProps> = ({
           </div>
           <div className="relative h-1.5 rounded-full overflow-hidden bg-slate-100">
             <div
-              className={`absolute left-0 top-0 h-full transition-all duration-500 ${isFailed ? 'bg-red-500' : 'bg-indigo-600'}`}
+              className={`absolute left-0 top-0 h-full transition-all duration-500 ${isFailed ? 'bg-red-500' : 'bg-[#007aff]'}`}
               style={{ width: `${progress.progress}%` }}
             />
           </div>

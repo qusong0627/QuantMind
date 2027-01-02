@@ -88,7 +88,7 @@ export const FactorList: React.FC<FactorListProps> = ({ metrics, onBacktestFacto
     <Card className="glass card-hover animate-fade-in-up w-full">
       <CardHeader className="pb-3">
         <CardTitle className="text-sm flex items-center gap-2">
-          <div className="h-2 w-2 rounded-full bg-indigo-500 animate-pulse" />
+          <div className="h-2 w-2 rounded-full bg-[#007aff] animate-pulse" />
           当前因子库 RankIC Top 10
         </CardTitle>
       </CardHeader>
@@ -156,8 +156,8 @@ export const FactorList: React.FC<FactorListProps> = ({ metrics, onBacktestFacto
                                   handleExport(factor.factorId);
                                 }}
                                 className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-md
-                                           bg-indigo-500/10 text-indigo-400 hover:bg-indigo-500/20
-                                           border border-indigo-500/20 transition-colors"
+                                           bg-[#f2f2f7] text-[#007aff] hover:bg-[#007aff]/15
+                                           border border-[#007aff]/60/20 transition-colors"
                                 title="导出因子代码到 AI-IDE 工作空间"
                               >
                                 <FileUp size={12} /> 导出IDE

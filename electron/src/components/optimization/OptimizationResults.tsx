@@ -90,7 +90,7 @@ export const OptimizationResults: React.FC<Props> = ({
 
         <div className="rounded-2xl border border-slate-200 p-4">
           <div className="text-sm text-slate-600 mb-1">{getMetricLabel(targetMetric)}</div>
-          <div className="text-xl font-bold text-indigo-700">
+          <div className="text-xl font-bold text-[#007aff]">
             {formatMetricValue(getMetricValue(bestTask, targetMetric), targetMetric)}
           </div>
         </div>
@@ -115,15 +115,15 @@ export const OptimizationResults: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="flex items-center justify-between rounded-2xl border border-indigo-200 bg-indigo-50 p-4">
-        <div className="text-sm text-indigo-900">
+      <div className="flex items-center justify-between rounded-2xl border border-[#007aff]/20 bg-[#f2f2f7] p-4">
+        <div className="text-sm text-[#0066d6]">
           <div className="font-semibold">一键回填参数到快速回测</div>
           <div className="mt-1">将最优 topk / n_drop 与优化区间写入回测中心配置</div>
         </div>
         <button
           type="button"
           onClick={() => onApplyBestParams?.({ topk: bestTask.topk, n_drop: bestTask.n_drop })}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition-colors"
+          className="inline-flex items-center gap-2 px-4 py-2 bg-[#007aff] text-white rounded-xl hover:bg-[#0066d6] transition-colors"
         >
           <CheckCircle2 className="w-4 h-4" />
           一键回填

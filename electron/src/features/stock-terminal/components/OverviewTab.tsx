@@ -42,10 +42,10 @@ export function OverviewTab({ profile, liveSnapshot }: Props) {
       {/* 基本信息 */}
       <div className="bg-white/70 rounded-2xl border border-slate-100 p-3">
         <div className="flex items-center gap-1.5 pb-2 mb-1 border-b border-slate-100">
-          <Building2 className="w-3 h-3 text-indigo-500" />
+          <Building2 className="w-3 h-3 text-[#007aff]" />
           <span className="text-[11px] font-bold text-slate-600">公司概况</span>
         </div>
-        <Field label="股票代码" value={profile.symbol} accent="text-indigo-600" />
+        <Field label="股票代码" value={profile.symbol} accent="text-[#007aff]" />
         <Field label="市场板块" value={profile.board} />
         <Field label="所属行业" value={profile.industry ?? '--'} />
         <Field label="员工人数" value={profile.staff_num ? `${Math.round(profile.staff_num).toLocaleString()}人` : '--'} />
@@ -65,7 +65,7 @@ export function OverviewTab({ profile, liveSnapshot }: Props) {
             <span className="text-[11px] font-bold text-slate-600">行情与规模</span>
           </div>
           {isLive && (
-            <span className="rounded-md border border-indigo-100 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600">
+            <span className="rounded-md border border-slate-200/70 bg-[#f2f2f7] px-1.5 py-0.5 text-[10px] font-bold text-[#007aff]">
               实时
             </span>
           )}
@@ -95,7 +95,7 @@ export function OverviewTab({ profile, liveSnapshot }: Props) {
       {/* 估值 */}
       <div className="bg-white/70 rounded-2xl border border-slate-100 p-3">
         <div className="flex items-center gap-1.5 pb-2 mb-1 border-b border-slate-100">
-          <Users className="w-3 h-3 text-indigo-500" />
+          <Users className="w-3 h-3 text-[#007aff]" />
           <span className="text-[11px] font-bold text-slate-600">估值指标</span>
         </div>
         <Field label="PE (动)" value={fmt(profile.pe_dynamic)} />

@@ -37,7 +37,7 @@ const STOCK_POOL_TEMPLATES: StockPoolTemplate[] = [
     {
         id: 'all_stocks', name: '全部股票', description: '全市场 A 股，剔除 ST、*ST、退市股',
         query: '全市场A股，排除ST股、*ST股、退市股、新股(上市不足60天)',
-        icon: <Layers size={16} />, color: 'from-indigo-500 to-indigo-500', category: '宽基指数',
+        icon: <Layers size={16} />, color: 'from-[#007aff] to-sky-500', category: '宽基指数',
     },
     {
         id: 'no_st', name: '排除ST', description: '全市场排除所有 ST、*ST、退市风险股',
@@ -57,7 +57,7 @@ const STOCK_POOL_TEMPLATES: StockPoolTemplate[] = [
     {
         id: 'csi1000', name: '中证1000', description: '中证1000成分股，小盘活跃',
         query: '中证1000指数成分股',
-        icon: <Target size={16} />, color: 'from-indigo-500 to-indigo-500', category: '宽基指数',
+        icon: <Target size={16} />, color: 'from-[#007aff] to-sky-500', category: '宽基指数',
     },
     {
         id: 'csi800', name: '中证800', description: '沪深300+中证500，A股核心代表',
@@ -72,12 +72,12 @@ const STOCK_POOL_TEMPLATES: StockPoolTemplate[] = [
     {
         id: 'star50', name: '科创50', description: '科创板50成分股，硬科技核心',
         query: '科创50指数成分股',
-        icon: <Cpu size={16} />, color: 'from-cyan-500 to-indigo-500', category: '宽基指数',
+        icon: <Cpu size={16} />, color: 'from-cyan-500 to-sky-500', category: '宽基指数',
     },
     {
         id: 'chinext', name: '创业板指', description: '创业板成长龙头集合',
         query: '创业板指数成分股',
-        icon: <Rocket size={16} />, color: 'from-indigo-500 to-indigo-600', category: '宽基指数',
+        icon: <Rocket size={16} />, color: 'from-[#007aff] to-[#0066d6]', category: '宽基指数',
     },
     {
         id: 'bse_a', name: '北交所', description: '北京证券交易所全部上市股票',
@@ -99,12 +99,12 @@ const STOCK_POOL_TEMPLATES: StockPoolTemplate[] = [
     {
         id: 'large_cap', name: '大市值', description: '总市值大于500亿的大盘股',
         query: '总市值大于500亿的非ST股票',
-        icon: <TrendingUp size={16} />, color: 'from-indigo-600 to-indigo-800', category: '市值规模',
+        icon: <TrendingUp size={16} />, color: 'from-[#007aff] to-[#0055b3]', category: '市值规模',
     },
     {
         id: 'mega_cap', name: '巨型蓝筹', description: '总市值大于2000亿的核心资产',
         query: '总市值大于2000亿的非ST股票',
-        icon: <Crown size={16} />, color: 'from-indigo-700 to-indigo-900', category: '市值规模',
+        icon: <Crown size={16} />, color: 'from-[#0066d6] to-[#004494]', category: '市值规模',
     },
 
     // ===== 行业板块 =====
@@ -116,7 +116,7 @@ const STOCK_POOL_TEMPLATES: StockPoolTemplate[] = [
     {
         id: 'tech', name: '科技股', description: '半导体、软件、人工智能、计算机',
         query: '半导体、软件开发、人工智能、计算机设备、电子板块的非ST股票',
-        icon: <Cpu size={16} />, color: 'from-indigo-500 to-cyan-500', category: '行业板块',
+        icon: <Cpu size={16} />, color: 'from-[#007aff] to-cyan-500', category: '行业板块',
     },
     {
         id: 'medical', name: '医药生物', description: '医药、生物制品、医疗器械',
@@ -163,7 +163,7 @@ const STOCK_POOL_TEMPLATES: StockPoolTemplate[] = [
     {
         id: 'high_roe', name: '高ROE', description: 'ROE>20%的高质量白马股',
         query: 'ROE大于20%，市盈率大于0且小于30的非ST股票',
-        icon: <Zap size={16} />, color: 'from-indigo-500 to-indigo-600', category: '价值成长',
+        icon: <Zap size={16} />, color: 'from-[#007aff] to-[#0066d6]', category: '价值成长',
     },
     {
         id: 'broken_pb', name: '破净股', description: '市净率小于1的破净价值股',
@@ -178,7 +178,7 @@ const STOCK_POOL_TEMPLATES: StockPoolTemplate[] = [
     {
         id: 'peg', name: 'PEG合理', description: 'PEG<1的价值成长平衡股',
         query: '市盈率大于0且小于25，净利润同比增长大于市盈率的非ST股票',
-        icon: <Gauge size={16} />, color: 'from-indigo-500 to-fuchsia-500', category: '价值成长',
+        icon: <Gauge size={16} />, color: 'from-[#007aff] to-fuchsia-500', category: '价值成长',
     },
 
     // ===== 技术形态 =====
@@ -205,19 +205,19 @@ const STOCK_POOL_TEMPLATES: StockPoolTemplate[] = [
     {
         id: 'high_turnover', name: '换手活跃', description: '换手率>8%的活跃股',
         query: '换手率大于8%，成交额大于5亿的非ST股票',
-        icon: <Activity size={16} />, color: 'from-indigo-500 to-pink-500', category: '技术形态',
+        icon: <Activity size={16} />, color: 'from-[#007aff] to-pink-500', category: '技术形态',
     },
     {
         id: 'new_listing', name: '次新股', description: '上市60-365天的次新股',
         query: '上市时间在60天到365天之间，非ST股票',
-        icon: <Sparkles size={16} />, color: 'from-cyan-400 to-indigo-500', category: '技术形态',
+        icon: <Sparkles size={16} />, color: 'from-cyan-400 to-sky-500', category: '技术形态',
     },
 
     // ===== 资金趋势 =====
     {
         id: 'north_inflow', name: '北向重仓', description: '北向资金持仓占比>5%',
         query: '北向资金持仓占流通股比例大于5%的非ST股票',
-        icon: <Globe size={16} />, color: 'from-indigo-500 to-indigo-600', category: '资金趋势',
+        icon: <Globe size={16} />, color: 'from-[#007aff] to-[#0066d6]', category: '资金趋势',
     },
     {
         id: 'main_inflow', name: '主力净流入', description: '近5日主力资金净流入',
@@ -239,12 +239,12 @@ const STOCK_POOL_TEMPLATES: StockPoolTemplate[] = [
     {
         id: 'ai_concept', name: 'AI人工智能', description: 'AI大模型、算力、机器人',
         query: '人工智能、AI大模型、算力服务器、机器人、AIGC概念的非ST股票',
-        icon: <Cpu size={16} />, color: 'from-indigo-500 to-indigo-600', category: '主题热点',
+        icon: <Cpu size={16} />, color: 'from-[#007aff] to-[#0066d6]', category: '主题热点',
     },
     {
         id: 'chip', name: '半导体芯片', description: '芯片设计、制造、设备、材料',
         query: '芯片设计、半导体制造、半导体设备、半导体材料、封装测试板块',
-        icon: <Cpu size={16} />, color: 'from-indigo-600 to-cyan-700', category: '主题热点',
+        icon: <Cpu size={16} />, color: 'from-[#007aff] to-cyan-700', category: '主题热点',
     },
     {
         id: 'state_owned', name: '中字头央企', description: '中字头央企国企改革标的',
@@ -431,7 +431,7 @@ export const StockSelectionPanel: React.FC<StockSelectionPanelProps> = ({
                                     disabled={isSelecting}
                                     className="group flex items-start gap-3 p-3 rounded-xl border border-slate-100 hover:border-slate-200 hover:shadow-sm transition-all text-left disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
-                                    <div className="w-8 h-8 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 flex-shrink-0 mt-0.5 group-hover:scale-110 transition-transform">
+                                    <div className="w-8 h-8 rounded-lg bg-[#f2f2f7] border border-slate-200/70 flex items-center justify-center text-[#007aff] flex-shrink-0 mt-0.5 group-hover:scale-110 transition-transform">
                                         {t.icon}
                                     </div>
                                     <div className="min-w-0">
@@ -478,8 +478,8 @@ export const StockSelectionPanel: React.FC<StockSelectionPanelProps> = ({
                         </div>
 
                         {/* 自定义输入提示 */}
-                        <div className="mt-3 p-3 bg-indigo-50 border border-indigo-100 rounded-lg">
-                            <p className="text-xs text-indigo-700">
+                        <div className="mt-3 p-3 bg-[#f2f2f7] border border-slate-200/70 rounded-lg">
+                            <p className="text-xs text-[#007aff]">
                                 <span className="font-medium">提示:</span> 点击上方模板快速选股，也可手动输入自定义条件。支持多种条件组合，如"市盈率小于20且ROE大于15%的股票"、"沪深300成分股中市值前50名"等
                             </p>
                         </div>

@@ -367,7 +367,7 @@ export const StrategyLabSidebar: React.FC<Props> = ({
                     {activeStrategyId === s.id && (
                       <motion.div
                         layoutId="strategy-active-bar"
-                        className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-orange-300 via-sky-400 to-[#007aff] rounded-r-full"
+                        className="absolute left-0 top-0 bottom-0 w-1 bg-[#007aff] rounded-r-full"
                         transition={{ type: 'spring', stiffness: 300, damping: 30 }}
                       />
                     )}
@@ -479,7 +479,7 @@ const ModuleButton: React.FC<ModuleButtonProps> = ({ icon: Icon, name, descripti
     {isActive && (
       <motion.div
         layoutId="activeIndicator"
-        className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-orange-300 via-sky-400 to-[#007aff] rounded-r-full"
+        className="absolute left-0 top-0 bottom-0 w-1 bg-[#007aff] rounded-r-full"
         transition={{ type: 'spring', stiffness: 300, damping: 30 }}
       />
     )}
@@ -518,7 +518,7 @@ const SnippetButton: React.FC<SnippetButtonProps> = ({ item, isActive, onClick, 
     {isActive && (
       <motion.div
         layoutId="snippet-active-bar"
-        className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-orange-300 via-sky-400 to-[#007aff] rounded-r-full"
+        className="absolute left-0 top-0 bottom-0 w-1 bg-[#007aff] rounded-r-full"
         transition={{ type: 'spring', stiffness: 300, damping: 30 }}
       />
     )}

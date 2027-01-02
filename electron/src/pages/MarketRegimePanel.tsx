@@ -250,13 +250,13 @@ export const MarketRegimePanel: React.FC<MarketRegimePanelProps> = ({
                 正分
               </span>
             </div>
-            <span className="rounded-md border border-indigo-100 bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-bold text-indigo-600">
+            <span className="rounded-md border border-slate-200/70 bg-[#f2f2f7] px-2 py-0.5 font-mono text-[11px] font-bold text-[#007aff]">
               近 90 交易日
             </span>
             <button
               type="button"
               onClick={() => setCollapsed((v) => !v)}
-              className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600 transition-colors hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-600"
+              className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600 transition-colors hover:border-[#007aff]/25 hover:bg-[#f2f2f7] hover:text-[#007aff]"
             >
               {collapsed ? (
                 <>
@@ -316,7 +316,7 @@ export const MarketRegimePanel: React.FC<MarketRegimePanelProps> = ({
               key: 'explain',
               label: (
                 <span className="flex items-center gap-1.5 text-xs font-black text-slate-800">
-                  <Info size={13} className="text-indigo-600" />
+                  <Info size={13} className="text-[#007aff]" />
                   口径说明
                 </span>
               ),
@@ -336,7 +336,7 @@ export const MarketRegimePanel: React.FC<MarketRegimePanelProps> = ({
         <div className="rounded-[20px] border border-slate-200/80 bg-white px-5 py-4 shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-slate-500">最新全市场均分</span>
-            <TrendingUp size={14} className="text-indigo-600" />
+            <TrendingUp size={14} className="text-[#007aff]" />
           </div>
           <div
             className={clsx(
@@ -354,7 +354,7 @@ export const MarketRegimePanel: React.FC<MarketRegimePanelProps> = ({
         <div className="rounded-[20px] border border-slate-200/80 bg-white px-5 py-4 shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-slate-500">覆盖样本周期</span>
-            <Calendar size={14} className="text-indigo-600" />
+            <Calendar size={14} className="text-[#007aff]" />
           </div>
           <div className="mt-2 text-center font-mono text-2xl font-black tracking-tight text-slate-800">
             {series.length} 日
@@ -389,7 +389,7 @@ export const MarketRegimePanel: React.FC<MarketRegimePanelProps> = ({
                 正分
               </span>
             </div>
-            <span className="rounded-md border border-indigo-100 bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-bold text-indigo-600">
+            <span className="rounded-md border border-slate-200/70 bg-[#f2f2f7] px-2 py-0.5 font-mono text-[11px] font-bold text-[#007aff]">
               近 90 交易日
             </span>
           </div>

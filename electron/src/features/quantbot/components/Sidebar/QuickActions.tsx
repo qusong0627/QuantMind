@@ -48,9 +48,9 @@ const quickActions: QuickActionType[] = [
 ];
 
 const colorClasses = {
-  blue: 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200',
+  blue: 'bg-[#f2f2f7] hover:bg-[#e5e5ea] text-[#007aff] border-[#007aff]/20',
   green: 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200',
-  purple: 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200',
+  purple: 'bg-[#f2f2f7] hover:bg-[#e5e5ea] text-[#007aff] border-[#007aff]/20',
 };
 
 const QuickActions: React.FC = () => {

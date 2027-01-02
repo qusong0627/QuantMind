@@ -18,11 +18,11 @@ const MessageItem: React.FC<MessageItemProps> = ({ message }) => {
   const isUser = message.type === 'user';
   const isSystem = message.type === 'system';
   const markdownTextClass = isUser ? 'text-white' : 'text-slate-900';
-  const mutedTextClass = isUser ? 'text-indigo-100/90' : 'text-slate-600';
+  const mutedTextClass = isUser ? 'text-white/80/90' : 'text-slate-600';
   const strongTextClass = isUser ? 'text-white' : 'text-slate-900';
   const inlineCodeClass = isUser
     ? 'rounded bg-white/15 px-1.5 py-0.5 text-[0.95em] text-white'
-    : 'rounded bg-slate-100 px-1.5 py-0.5 text-[0.95em] text-indigo-700';
+    : 'rounded bg-slate-100 px-1.5 py-0.5 text-[0.95em] text-[#007aff]';
   const preClass = isUser
     ? 'overflow-x-auto rounded-xl bg-slate-900/80 p-3 text-sm text-slate-100'
     : 'overflow-x-auto rounded-xl bg-slate-900 p-3 text-sm text-slate-100';
@@ -59,7 +59,7 @@ const MessageItem: React.FC<MessageItemProps> = ({ message }) => {
       {/* 头像 */}
       <div
         className={`flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center ${isUser
-            ? 'bg-indigo-600'
+            ? 'bg-[#007aff]'
             : 'bg-slate-800'
           }`}
       >
@@ -74,7 +74,7 @@ const MessageItem: React.FC<MessageItemProps> = ({ message }) => {
       <div className={`flex-1 ${isUser ? 'flex justify-end' : 'flex justify-start'}`}>
         <div
           className={`max-w-[80%] rounded-2xl px-4 py-3 ${isUser
-              ? 'bg-indigo-600 text-white rounded-tr-sm'
+              ? 'bg-[#007aff] text-white rounded-tr-sm'
               : 'bg-white border border-slate-200 text-slate-900 rounded-tl-sm shadow-sm'
             }`}
         >
@@ -90,7 +90,7 @@ const MessageItem: React.FC<MessageItemProps> = ({ message }) => {
                   }`}
                 >
                   <div className="font-medium">{attachment.original_name}</div>
-                  <div className={isUser ? 'text-indigo-100/90' : 'text-slate-400'}>
+                  <div className={isUser ? 'text-white/80/90' : 'text-slate-400'}>
                     {[attachment.content_type, formatFileSize(attachment.file_size)].filter(Boolean).join(' · ')}
                   </div>
                 </div>
@@ -123,7 +123,7 @@ const MessageItem: React.FC<MessageItemProps> = ({ message }) => {
                     href={href}
                     target="_blank"
                     rel="noreferrer"
-                    className={isUser ? 'text-white underline underline-offset-2' : 'text-indigo-600 underline underline-offset-2'}
+                    className={isUser ? 'text-white underline underline-offset-2' : 'text-[#007aff] underline underline-offset-2'}
                   >
                     {children}
                   </a>
@@ -160,7 +160,7 @@ const MessageItem: React.FC<MessageItemProps> = ({ message }) => {
 
           {/* 时间戳 */}
           <div
-            className={`text-xs mt-2 ${isUser ? 'text-indigo-100' : 'text-slate-400'
+            className={`text-xs mt-2 ${isUser ? 'text-white/80' : 'text-slate-400'
               }`}
           >
             {(() => {

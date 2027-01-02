@@ -212,9 +212,9 @@ export function getStatusConfig(status: string) {
     case 'ready':
       return { color: 'text-emerald-600', bg: 'bg-emerald-50', border: 'border-emerald-200', label: '已就绪', icon: React.createElement(CheckCircle2, { size: 9 }) };
     case 'candidate':
-      return { color: 'text-indigo-600', bg: 'bg-indigo-50', border: 'border-indigo-200', label: '候选', icon: React.createElement(Clock, { size: 9 }) };
+      return { color: 'text-[#007aff]', bg: 'bg-[#f2f2f7]', border: 'border-[#007aff]/20', label: '候选', icon: React.createElement(Clock, { size: 9 }) };
     case 'syncing':
-      return { color: 'text-indigo-600', bg: 'bg-indigo-50', border: 'border-indigo-200', label: '同步中', icon: React.createElement(Clock, { size: 9 }) };
+      return { color: 'text-[#007aff]', bg: 'bg-[#f2f2f7]', border: 'border-[#007aff]/20', label: '同步中', icon: React.createElement(Clock, { size: 9 }) };
     case 'failed':
       return { color: 'text-red-500', bg: 'bg-red-50', border: 'border-red-200', label: '失败', icon: React.createElement(XCircle, { size: 9 }) };
     case 'archived':

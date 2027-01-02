@@ -2362,7 +2362,7 @@ const AIIDEPage: React.FC = () => {
                     {isRunning && progress && progress.percent >= 0 && (
                         <div className="absolute top-0 left-0 right-0 h-1 bg-slate-100 z-10">
                             <div
-                                className="h-full bg-gradient-to-r from-orange-300 via-sky-400 to-[#007aff] transition-all duration-300 ease-out"
+                                className="h-full bg-[#007aff] transition-all duration-300 ease-out"
                                 style={{ width: `${progress.percent}%` }}
                             />
                         </div>

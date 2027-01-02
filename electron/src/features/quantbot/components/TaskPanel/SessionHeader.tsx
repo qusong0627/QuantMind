@@ -17,7 +17,7 @@ const SessionHeader: React.FC<SessionHeaderProps> = ({ onNewChat, loading = fals
                 onClick={onNewChat}
                 disabled={loading}
                 className="w-full flex items-center justify-center gap-2 px-4 py-2.5
-                   bg-indigo-600 text-white
+                   bg-[#007aff] text-white
                    rounded-xl hover:shadow-lg hover:scale-[1.02] transition-all
                    font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >

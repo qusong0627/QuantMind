@@ -356,7 +356,7 @@ export default function StockTerminalPage() {
                   {displayPctChange != null ? ` ${up ? '+' : ''}${displayPctChange.toFixed(2)}%` : ''}
                 </span>
                 {useLiveQuote && (
-                  <span className="rounded-md border border-indigo-100 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600">
+                  <span className="rounded-md border border-slate-200/70 bg-[#f2f2f7] px-1.5 py-0.5 text-[10px] font-bold text-[#007aff]">
                     实时
                   </span>
                 )}
@@ -379,9 +379,9 @@ export default function StockTerminalPage() {
           }
         />
         {selected && (
-          <div className="mx-0 px-4 py-2 bg-indigo-50/50 border-b border-slate-200/70 flex items-center gap-2.5">
-            <div className="w-6 h-6 rounded-lg bg-indigo-100/80 flex items-center justify-center shrink-0">
-              <Info className="w-3.5 h-3.5 text-indigo-600" />
+          <div className="mx-0 px-4 py-2 bg-[#f2f7ff] border-b border-slate-200/70 flex items-center gap-2.5">
+            <div className="w-6 h-6 rounded-lg bg-[#f2f2f7] flex items-center justify-center shrink-0">
+              <Info className="w-3.5 h-3.5 text-[#007aff]" />
             </div>
             <p className="text-xs leading-none text-slate-600 flex-1">
               <span className="font-bold text-slate-700">模型推理分说明：</span>
@@ -393,8 +393,8 @@ export default function StockTerminalPage() {
         {/* 主体 */}
         {!selected ? (
           <div className="flex-1 flex flex-col items-center justify-center gap-3 bg-[#f4f6f8] p-8 text-center">
-            <div className="w-14 h-14 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center">
-              <Search className="w-6 h-6 text-indigo-600" />
+            <div className="w-14 h-14 rounded-2xl bg-[#f2f2f7] border border-slate-200/70 flex items-center justify-center">
+              <Search className="w-6 h-6 text-[#007aff]" />
             </div>
             <div className="text-sm font-bold text-slate-700">在上方搜索框输入代码或名称开始</div>
             <div className="text-xs text-slate-400 max-w-[420px] leading-relaxed">
@@ -423,7 +423,7 @@ export default function StockTerminalPage() {
                           {displayClose != null ? displayClose.toFixed(3) : '--'} {up ? '+' : ''}{(displayPctChange ?? 0).toFixed(2)}%
                         </span>
                         {useLiveQuote && (
-                          <span className="rounded-md border border-indigo-100 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600">
+                          <span className="rounded-md border border-slate-200/70 bg-[#f2f2f7] px-1.5 py-0.5 text-[10px] font-bold text-[#007aff]">
                             实时
                           </span>
                         )}
@@ -440,9 +440,9 @@ export default function StockTerminalPage() {
                         </span>
                       </span>
                     )}
-                    {modelName && <span className="hidden xl:inline text-[10px] font-mono text-indigo-500 truncate max-w-[120px]">· {modelName}</span>}
+                    {modelName && <span className="hidden xl:inline text-[10px] font-mono text-[#007aff] truncate max-w-[120px]">· {modelName}</span>}
                     {signalDate && (
-                      <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded-md bg-indigo-50 border border-indigo-100 text-indigo-600 font-bold">
+                      <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded-md bg-[#f2f2f7] border border-slate-200/70 text-[#007aff] font-bold">
                         历史 {signalDate}
                       </span>
                     )}
@@ -461,7 +461,7 @@ export default function StockTerminalPage() {
                         <button
                           key={p.key}
                           onClick={() => setPeriod(p.key)}
-                          className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors ${period === p.key ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                          className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors ${period === p.key ? 'bg-white text-[#007aff] shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                         >
                           {p.label}
                         </button>
@@ -471,7 +471,7 @@ export default function StockTerminalPage() {
                         <button
                           key={a.key}
                           onClick={() => setAdjust(a.key)}
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors ${adjust === a.key ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors ${adjust === a.key ? 'bg-white text-[#007aff] shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                         >
                           {a.label}
                         </button>
@@ -512,7 +512,7 @@ export default function StockTerminalPage() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="w-7 h-7 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shrink-0">
+                        <span className="w-7 h-7 rounded-lg bg-[#f2f2f7] border border-slate-200/70 flex items-center justify-center text-[#007aff] shrink-0">
                           <Building2 className="w-3.5 h-3.5" />
                         </span>
                         <span className="text-[15px] font-black text-slate-800 truncate">{profile?.name ?? selected.name}</span>
@@ -526,7 +526,7 @@ export default function StockTerminalPage() {
                           {(displayPctChange ?? 0).toFixed(2)}%
                         </span>
                         {useLiveQuote && (
-                          <span className="rounded-md border border-indigo-100 bg-indigo-50 px-1 py-0.2 text-[10px] font-bold text-indigo-600">
+                          <span className="rounded-md border border-slate-200/70 bg-[#f2f2f7] px-1 py-0.2 text-[10px] font-bold text-[#007aff]">
                             实时
                           </span>
                         )}
@@ -554,7 +554,7 @@ export default function StockTerminalPage() {
                           <span className="text-[10px] font-bold text-slate-400 shrink-0 pt-0.5">宽基</span>
                           <div className="flex flex-wrap gap-1.5 min-w-0 flex-1">
                             {profile.index_membership.map((m) => (
-                              <span key={m.index_code} className="shrink-0 text-[10px] px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-600 border border-indigo-100 font-bold">
+                              <span key={m.index_code} className="shrink-0 text-[10px] px-2 py-0.5 rounded-full bg-[#f2f2f7] text-[#007aff] border border-slate-200/70 font-bold">
                                 {m.index_name}
                               </span>
                             ))}
@@ -586,7 +586,7 @@ export default function StockTerminalPage() {
                       <button
                         key={t.id}
                         onClick={() => setDetailTab(t.id)}
-                        className={`px-2 py-1.5 rounded-full text-[11px] font-bold border transition-colors ${detailTab === t.id ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-white hover:border-slate-300'}`}
+                        className={`px-2 py-1.5 rounded-full text-[11px] font-bold border transition-colors ${detailTab === t.id ? 'bg-[#007aff] text-white border-[#007aff] shadow-sm' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-white hover:border-slate-300'}`}
                       >
                         {t.label}
                       </button>

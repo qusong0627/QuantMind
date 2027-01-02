@@ -204,7 +204,7 @@ export const InferenceBackfillBar: React.FC<InferenceBackfillBarProps> = ({
       {isRunning && (
         <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-orange-300 via-sky-400 to-[#007aff] transition-all duration-300"
+            className="h-full rounded-full bg-[#007aff] transition-all duration-300"
             style={{ width: `${Math.max(4, displayProgress)}%` }}
           />
         </div>

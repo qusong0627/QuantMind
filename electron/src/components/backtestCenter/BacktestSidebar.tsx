@@ -153,7 +153,7 @@ const ModuleButton: React.FC<ModuleButtonProps> = ({
       {isActive && (
         <motion.div
           layoutId="activeIndicator"
-          className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-orange-300 via-sky-400 to-[#007aff] rounded-r-full"
+          className="absolute left-0 top-0 bottom-0 w-1 bg-[#007aff] rounded-r-full"
           transition={{ type: 'spring', stiffness: 300, damping: 30 }}
         />
       )}

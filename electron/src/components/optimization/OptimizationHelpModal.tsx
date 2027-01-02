@@ -14,8 +14,8 @@ export const OptimizationHelpModal: React.FC<Props> = ({ isOpen, onClose }) => {
             <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
 
                 {/* Header */}
-                <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-indigo-50">
-                    <div className="flex items-center gap-2 text-indigo-900">
+                <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-[#f2f2f7]">
+                    <div className="flex items-center gap-2 text-[#0066d6]">
                         <HelpCircle className="w-5 h-5" />
                         <h2 className="text-lg font-bold">参数优化实验室使用指南</h2>
                     </div>
@@ -42,13 +42,13 @@ export const OptimizationHelpModal: React.FC<Props> = ({ isOpen, onClose }) => {
                     <div className="grid md:grid-cols-1 gap-6">
 
                         {/* Grid Search Card */}
-                        <div className="bg-indigo-50/50 border border-indigo-100 rounded-xl p-5 hover:shadow-md transition-shadow">
-                            <div className="flex items-center gap-2 mb-3 text-indigo-800">
+                        <div className="bg-[#f2f7ff] border border-slate-200/70 rounded-xl p-5 hover:shadow-md transition-shadow">
+                            <div className="flex items-center gap-2 mb-3 text-[#0066d6]">
                                 <Grid className="w-5 h-5" />
                                 <h3 className="font-bold text-lg">网格搜索 (Grid Search)</h3>
                             </div>
                             <div className="space-y-3">
-                                <div className="text-sm font-medium text-indigo-700 bg-indigo-100/50 px-2 py-1 rounded w-fit">
+                                <div className="text-sm font-medium text-[#007aff] bg-[#f2f2f7] px-2 py-1 rounded w-fit">
                                     适用策略: TopkDropoutStrategy
                                 </div>
                                 <ul className="text-sm text-slate-600 space-y-2 list-disc list-inside">
@@ -57,11 +57,11 @@ export const OptimizationHelpModal: React.FC<Props> = ({ isOpen, onClose }) => {
                                     <li>可在给定搜索空间内找到<strong>最优结果</strong></li>
                                     <li>建议先小范围试探，再逐步扩大参数区间</li>
                                 </ul>
-                                <div className="mt-4 pt-4 border-t border-indigo-100">
-                                    <span className="text-xs font-semibold text-indigo-900 uppercase tracking-wider">核心参数</span>
+                                <div className="mt-4 pt-4 border-t border-slate-200/70">
+                                    <span className="text-xs font-semibold text-[#0066d6] uppercase tracking-wider">核心参数</span>
                                     <div className="mt-2 flex flex-wrap gap-2">
-                                        <span className="px-2 py-1 bg-white border border-indigo-200 rounded text-xs text-slate-600">TopK (持仓数)</span>
-                                        <span className="px-2 py-1 bg-white border border-indigo-200 rounded text-xs text-slate-600">N_Drop (丢弃数)</span>
+                                        <span className="px-2 py-1 bg-white border border-[#007aff]/20 rounded text-xs text-slate-600">TopK (持仓数)</span>
+                                        <span className="px-2 py-1 bg-white border border-[#007aff]/20 rounded text-xs text-slate-600">N_Drop (丢弃数)</span>
                                     </div>
                                 </div>
                             </div>
@@ -99,7 +99,7 @@ export const OptimizationHelpModal: React.FC<Props> = ({ isOpen, onClose }) => {
                 <div className="px-6 py-4 border-t border-slate-100 bg-slate-50 flex justify-end">
                     <button
                         onClick={onClose}
-                        className="px-6 py-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition w-full sm:w-auto font-medium shadow-sm"
+                        className="px-6 py-2 bg-[#007aff] text-white rounded-xl hover:bg-[#0066d6] transition w-full sm:w-auto font-medium shadow-sm"
                     >
                         我明白了
                     </button>

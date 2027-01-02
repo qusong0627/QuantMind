@@ -39,7 +39,7 @@ export const OptimizationProgress: React.FC<Props> = ({
   const getStatusIcon = (status: OptimizationTask['status']) => {
     switch (status) {
       case 'running':
-        return <Loader2 className="w-4 h-4 text-indigo-600 animate-spin" />;
+        return <Loader2 className="w-4 h-4 text-[#007aff] animate-spin" />;
       case 'completed':
         return <CheckCircle className="w-4 h-4 text-emerald-600" />;
       case 'failed':
@@ -52,7 +52,7 @@ export const OptimizationProgress: React.FC<Props> = ({
   const getStatusColor = (status: OptimizationTask['status']) => {
     switch (status) {
       case 'running':
-        return 'bg-indigo-50 border-indigo-200';
+        return 'bg-[#f2f2f7] border-[#007aff]/20';
       case 'completed':
         return 'bg-emerald-50 border-emerald-200';
       case 'failed':
@@ -74,7 +74,7 @@ export const OptimizationProgress: React.FC<Props> = ({
         </div>
         <div className="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
           <div
-            className="h-full bg-indigo-600 transition-all duration-300 ease-out"
+            className="h-full bg-[#007aff] transition-all duration-300 ease-out"
             style={{ width: `${progress * 100}%` }}
           />
         </div>
@@ -86,11 +86,11 @@ export const OptimizationProgress: React.FC<Props> = ({
           <div className="text-2xl font-bold text-emerald-900">{completedCount}</div>
           <div className="text-xs text-emerald-700">已完成</div>
         </div>
-        <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-4 text-center">
-          <div className="text-2xl font-bold text-indigo-900">
+        <div className="bg-[#f2f2f7] border border-[#007aff]/20 rounded-lg p-4 text-center">
+          <div className="text-2xl font-bold text-[#0066d6]">
             {remainingCount}
           </div>
-          <div className="text-xs text-indigo-700">待处理</div>
+          <div className="text-xs text-[#007aff]">待处理</div>
         </div>
         <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-center">
           <div className="text-2xl font-bold text-red-900">{failedCount}</div>

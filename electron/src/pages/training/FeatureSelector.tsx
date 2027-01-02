@@ -101,7 +101,7 @@ export const FeatureSelector: React.FC<FeatureSelectorProps> = ({
             
             return (
               <div key={category.id} className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md">
-                {isExpanded ? <div className="absolute left-0 top-0 h-full w-1 bg-gradient-to-b from-orange-300 via-sky-400 to-[#007aff]" /> : null}
+                {isExpanded ? <div className="absolute left-0 top-0 h-full w-1 bg-[#007aff]" /> : null}
                 <button
                   type="button"
                   onClick={() => setExpandedId(isExpanded ? '' : category.id)}

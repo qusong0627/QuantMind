@@ -160,8 +160,8 @@ export const StrategyMonitorCard: React.FC<StrategyMonitorCardProps> = ({
 
       <div className="grid grid-cols-4 gap-1.5 mb-2.5 relative z-10 strategy-modal-surface">
         <div className="bg-slate-50 rounded-xl p-1 border border-slate-100/80 text-center">
-          <div className="w-5.5 h-5.5 bg-indigo-50 rounded-lg flex items-center justify-center mx-auto mb-1">
-            <Activity className="w-3 h-3 text-indigo-500" />
+          <div className="w-5.5 h-5.5 bg-[#f2f2f7] rounded-lg flex items-center justify-center mx-auto mb-1">
+            <Activity className="w-3 h-3 text-[#007aff]" />
           </div>
           <p className="text-[9px] text-slate-400 font-bold uppercase leading-tight">总策略</p>
           <p className="text-xs font-black text-slate-800">{stats.totalStrategies}</p>

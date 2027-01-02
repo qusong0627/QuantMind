@@ -668,7 +668,7 @@ const RealTradingPage: React.FC = () => {
                                                                 : 'font-medium text-slate-500 hover:bg-white/70 hover:text-slate-800'
                                                         }`}
                                                     >
-                                                        {selected && <span className="absolute -left-3 h-5 w-[3px] rounded-r-full bg-gradient-to-b from-orange-300 via-sky-400 to-[#007aff]" />}
+                                                        {selected && <span className="absolute -left-3 h-5 w-[3px] rounded-r-full bg-[#007aff]" />}
                                                         <tab.icon size={17} strokeWidth={selected ? 2.2 : 1.8} className={selected ? 'text-[#007aff]' : 'text-slate-400 group-hover:text-slate-600'} />
                                                         <span>{tab.label}</span>
                                                         {tab.id === 'manage' && isRuntimeActive && (

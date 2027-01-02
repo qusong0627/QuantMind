@@ -55,12 +55,12 @@ const FinancialCard: React.FC<FinancialCardProps> = ({
       className="bg-white rounded-xl shadow-lg border border-slate-100 overflow-hidden"
     >
       {/* 卡片头部 */}
-      <div className="bg-indigo-600 p-4 text-white">
+      <div className="bg-[#007aff] p-4 text-white">
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-lg font-bold">{title}</h3>
             {subtitle && (
-              <p className="text-sm text-indigo-100 mt-1">{subtitle}</p>
+              <p className="text-sm text-white/80 mt-1">{subtitle}</p>
             )}
           </div>
           <DollarSign className="w-8 h-8 opacity-80" />
@@ -76,7 +76,7 @@ const FinancialCard: React.FC<FinancialCardProps> = ({
               </span>
             )}
             {period && (
-              <span className="ml-auto text-xs text-indigo-100">{period}</span>
+              <span className="ml-auto text-xs text-white/80">{period}</span>
             )}
           </div>
         )}
@@ -92,7 +92,7 @@ const FinancialCard: React.FC<FinancialCardProps> = ({
             transition={{ delay: index * 0.05 }}
             className={`flex items-center justify-between p-3 rounded-lg ${
               metric.highlight
-                ? 'bg-indigo-50 border border-indigo-200'
+                ? 'bg-[#f2f2f7] border border-[#007aff]/20'
                 : 'bg-slate-50'
             }`}
           >
@@ -105,7 +105,7 @@ const FinancialCard: React.FC<FinancialCardProps> = ({
 
             <div className="flex items-center gap-2">
               <span className={`text-base font-bold ${
-                metric.highlight ? 'text-indigo-600' : 'text-slate-900'
+                metric.highlight ? 'text-[#007aff]' : 'text-slate-900'
               }`}>
                 {formatValue(metric.value, metric.unit)}
               </span>

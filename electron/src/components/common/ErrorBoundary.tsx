@@ -57,7 +57,7 @@ export class ErrorBoundary extends Component<Props, State> {
               <div className="space-y-3">
                 <button
                   onClick={this.handleReset}
-                  className="w-full px-4 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700 transition-colors"
+                  className="w-full px-4 py-2 bg-[#007aff] text-white rounded hover:bg-[#0066d6] transition-colors"
                 >
                   重试
                 </button>
@@ -113,7 +113,7 @@ export const SimpleErrorBoundary: React.FC<SimpleErrorBoundaryProps> = ({
           <div className="text-red-500 text-sm">组件加载失败</div>
           <button
             onClick={() => window.location.reload()}
-            className="mt-2 text-xs text-indigo-600 hover:text-indigo-800"
+            className="mt-2 text-xs text-[#007aff] hover:text-[#0066d6]"
           >
             刷新重试
           </button>

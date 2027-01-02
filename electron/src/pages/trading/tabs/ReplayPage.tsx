@@ -1235,7 +1235,7 @@ function SessionCard({
                         </div>
                         <div className="w-full h-1.5 bg-slate-200/80 rounded-full overflow-hidden my-1.5">
                             <div
-                                className="h-full bg-gradient-to-r from-orange-300 via-sky-400 to-[#007aff] rounded-full transition-all duration-300"
+                                className="h-full bg-[#007aff] rounded-full transition-all duration-300"
                                 style={{ width: `${session.sessions_total ? (session.sessions_done / session.sessions_total) * 100 : 0}%` }}
                             />
                         </div>

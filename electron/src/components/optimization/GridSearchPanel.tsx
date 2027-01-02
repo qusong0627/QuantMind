@@ -658,7 +658,7 @@ export const GridSearchPanel: React.FC = () => {
 
       <div className={`grid grid-cols-1 gap-6 ${isHistoryPanelOpen ? 'xl:grid-cols-[minmax(0,1fr)_360px]' : ''}`}>
       <div className="space-y-6">
-        <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-4">
+        <div className="bg-[#f2f2f7] border border-[#007aff]/20 rounded-2xl p-4">
           <h2 className="text-xl font-bold text-slate-900 mb-2">网格搜索 (Grid Search)</h2>
           <p className="text-sm text-slate-700">
             受限模式：仅支持 TopkDropout 策略参数（topk / n_drop），系统最多允许 40 组组合；当前任务的实际组数以下方“本次预计评估组数”为准。
@@ -671,7 +671,7 @@ export const GridSearchPanel: React.FC = () => {
               type="button"
               onClick={checkWorkerHealth}
               disabled={isCheckingWorker}
-              className="inline-flex items-center gap-1 text-indigo-700 hover:text-indigo-800 disabled:text-slate-400"
+              className="inline-flex items-center gap-1 text-[#007aff] hover:text-[#0066d6] disabled:text-slate-400"
             >
               <RefreshCw className={`w-4 h-4 ${isCheckingWorker ? 'animate-spin' : ''}`} />
               刷新状态
@@ -717,7 +717,7 @@ export const GridSearchPanel: React.FC = () => {
               </div>
               <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-indigo-500 rounded-full transition-all"
+                  className="h-full bg-[#007aff] rounded-full transition-all"
                   style={{ width: `${Math.round(displaySummary.progress * 100)}%` }}
                 />
               </div>
@@ -782,7 +782,7 @@ export const GridSearchPanel: React.FC = () => {
               type="button"
               onClick={() => void loadHistory()}
               disabled={historyLoading || clearingHistory}
-              className="text-sm text-indigo-600 hover:text-indigo-800 disabled:text-slate-400"
+              className="text-sm text-[#007aff] hover:text-[#0066d6] disabled:text-slate-400"
             >
               刷新
             </button>
@@ -823,7 +823,7 @@ export const GridSearchPanel: React.FC = () => {
               }}
               className={`w-full text-left rounded-2xl border p-3 transition-colors ${
                 selectedOptimizationId === item.optimization_id
-                  ? 'border-indigo-400 bg-indigo-50'
+                  ? 'border-[#007aff]/40 bg-[#f2f2f7]'
                   : 'border-slate-200 hover:border-slate-300'
               }`}
             >
@@ -844,7 +844,7 @@ export const GridSearchPanel: React.FC = () => {
                         ? 'bg-amber-100 text-amber-700'
                       : item.status === 'cancelled'
                         ? 'bg-slate-100 text-slate-700'
-                        : 'bg-indigo-100 text-indigo-700'
+                        : 'bg-[#f2f2f7] text-[#007aff]'
                 }`}>
                   {item.status === 'running'
                     ? '运行中'
@@ -891,7 +891,7 @@ export const GridSearchPanel: React.FC = () => {
               </div>
 
               {(selectedDetail.status === 'running' || selectedDetail.status === 'queued' || selectedDetail.status === 'pending') && (
-                <div className="rounded-2xl border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-800 flex items-center gap-2">
+                <div className="rounded-2xl border border-[#007aff]/20 bg-[#f2f2f7] p-3 text-sm text-[#0066d6] flex items-center gap-2">
                   <Clock3 className="w-4 h-4" />
                   {selectedDetail.status === 'running'
                     ? '该任务正在运行，右侧详情会持续刷新，完成后可直接回填。'
@@ -906,7 +906,7 @@ export const GridSearchPanel: React.FC = () => {
                     topk: Number(selectedDetail.best_params?.topk ?? 10),
                     n_drop: Number(selectedDetail.best_params?.n_drop ?? 0),
                   })}
-                  className="w-full px-4 py-2 rounded-2xl bg-indigo-600 text-white hover:bg-indigo-700 transition-colors"
+                  className="w-full px-4 py-2 rounded-2xl bg-[#007aff] text-white hover:bg-[#0066d6] transition-colors"
                 >
                   回填最优参数到快速回测
                 </button>

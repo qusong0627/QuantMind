@@ -390,7 +390,7 @@ export const QlibParameterOptimizer: React.FC = () => {
               </div>
               <div className="w-full h-2 bg-[#f2f2f7] rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-r from-orange-300 via-sky-400 to-[#007aff] rounded-full transition-all"
+                  className="h-full bg-[#007aff] rounded-full transition-all"
                   style={{ width: `${Math.round(progress * 100)}%` }}
                 />
               </div>
@@ -411,7 +411,7 @@ export const QlibParameterOptimizer: React.FC = () => {
               </div>
               <div className="mt-2 w-full h-2 bg-slate-200 rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-r from-orange-300 via-sky-400 to-[#007aff] rounded-full transition-all"
+                  className="h-full bg-[#007aff] rounded-full transition-all"
                   style={{ width: `${Math.round(progress * 100)}%` }}
                 />
               </div>
