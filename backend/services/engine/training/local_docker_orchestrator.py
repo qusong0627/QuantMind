@@ -60,18 +60,19 @@ def _host_mem_limit_gb() -> str | None:
     """训练容器的 mem_limit（GB 字符串），保护宿主机不被训练进程打爆。
 
     编排器运行在 api 容器内，/proc/meminfo 显示宿主机总内存（cgroup v2 不虚拟化）。
-    取宿主机 80%（下限 20GB、上限 64GB）；读不到内存信息时返回 None（不限）。
-    限制留 20% 余量给宿主机其它服务（PG/Redis/LLM 容器等），
-    训练峰值超限时只牺牲训练容器（OOM → ExitCode 137），不拖垮整机。
+    取宿主机总内存的 85%，上限 104 GiB，为 PG、Redis 等服务预留空间。
+    小内存主机也按比例限制；读不到有效 MemTotal 时返回 None。
     """
     try:
         with open("/proc/meminfo", encoding="utf-8") as f:
             for line in f:
                 if line.startswith("MemTotal:"):
-                    total_gb = int(line.split()[1]) / 1024.0 / 1024.0
-                    limit_gb = max(20, min(64, int(total_gb * 0.8)))
-                    return f"{limit_gb}g"
-    except OSError:
+                    limit_kib = int(line.split()[1]) * 85 // 100
+                    if limit_kib <= 0:
+                        return None
+                    limit_gib = min(104, limit_kib // (1024 * 1024))
+                    return f"{limit_gib}g" if limit_gib else f"{limit_kib}k"
+    except (OSError, ValueError, IndexError):
         return None
     return None
 _CALLBACK_TIMEOUT = int(os.getenv("TRAINING_CALLBACK_TIMEOUT_SECONDS", "600"))

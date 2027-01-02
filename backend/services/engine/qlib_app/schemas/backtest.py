@@ -582,7 +582,7 @@ class QlibBacktestResult(BaseModel):
     user_id: str | None = None
     tenant_id: str = "default"
     status: str = "completed"
-    engine: Literal["qlib", "pandas"] | None = None
+    engine: Literal["qlib", "pandas", "auto"] | None = None
     price_basis: Literal["qlib_factor", "unadjusted"] | None = None
     created_at: datetime = Field(default_factory=datetime.now)
     completed_at: datetime | None = None

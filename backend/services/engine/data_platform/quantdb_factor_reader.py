@@ -28,6 +28,7 @@ FactorSource = Literal[
     "l1_l2_factors",
     "factor_dictionary",
     "etf_factors",
+    "alpha_library",
     "ccass_factors",
     "south_factors",
 ]
@@ -37,6 +38,7 @@ FACTOR_SOURCE_DIRS: dict[FactorSource, str] = {
     "l1_l2_factors": "6_ml_datasets/l1_l2_factors",
     "factor_dictionary": "6_ml_datasets/factor_dictionary",
     "etf_factors": "6_ml_datasets/etf_factors",
+    "alpha_library": "6_ml_datasets/alpha_library",
     "ccass_factors": "6_ml_datasets/ccass_factors",
     "south_factors": "6_ml_datasets/south_factors",
 }
@@ -47,7 +49,7 @@ DEFAULT_FACTOR_SOURCE: FactorSource = "l1_factors"
 # 各市场 6_ml_datasets/ 下实际存在的训练直读数据集。
 # CUSTOM 为用户自传市场：仅做因子扫描，不强制 OHLCV 完备性（见 describe）。
 MARKET_FACTOR_SOURCES: dict[str, tuple[FactorSource, ...]] = {
-    "CN": ("l1_factors", "l1_l2_factors", "factor_dictionary", "etf_factors"),
+    "CN": ("l1_factors", "l1_l2_factors", "factor_dictionary", "etf_factors", "alpha_library"),
     "HK": ("l1_factors", "ccass_factors", "south_factors"),
     "US": ("l1_factors",),
     "CRYPTO": ("l1_factors",),
@@ -300,9 +302,9 @@ class QuantDBFactorReader:
         p = files[0].as_posix().replace("'", "''")
         return f"read_parquet('{p}', hive_partitioning=true, union_by_name=true)"
 
-    def _donor_has_ohlcv(self) -> bool:
-        """检查 l1 donor 是否含 OHLCV：同样只采样 1 个文件，避免全扫。"""
-        root = self.data_dir / FACTOR_SOURCE_DIRS[OHLCV_DONOR_SOURCE]
+    def _donor_has_ohlcv(self, relative_path: str) -> bool:
+        """检查行情补给表是否含 OHLCV，只采样 1 个文件。"""
+        root = self.data_dir / relative_path
         if not root.is_dir():
             return False
         files = sorted(root.glob("dt=*/*.parquet"))
@@ -444,12 +446,15 @@ class QuantDBFactorReader:
             missing.remove("date")  # dt 分区列即日期（HK l1_factors 无 date 列）
         reason = None
         if missing and set(missing) <= set(OHLCV_COLUMNS):
-            # 次要源（ccass/south）：OHLCV 由同目录 l1_factors 补给，标签可构建。
-            # 用采样检查代替全量 _relation_columns，避免又一次全扫。
-            if self._donor_has_ohlcv():
+            # Alpha 库自 2016 年起只有特征列，与同交易日的后复权日线对齐。
+            donor = (
+                DAILY_BACKWARD_DIR if source == "alpha_library"
+                else FACTOR_SOURCE_DIRS[OHLCV_DONOR_SOURCE]
+            )
+            if self._donor_has_ohlcv(donor):
                 missing = []
             else:
-                reason = "Missing OHLCV columns (l1_factors donor unavailable)"
+                reason = f"Missing OHLCV columns ({donor.rsplit('/', 1)[-1]} donor unavailable)"
         return FactorSourceStatus(
             dataset_id=source,
             path=str(root),
@@ -572,7 +577,8 @@ class QuantDBFactorReader:
         # 用于构建无泄漏的未来收益标签；含 OHLCV 的源不触发。
         ohlcv_donor = (
             self._ohlcv_donor_relation()
-            if include_ohlcv and not set(OHLCV_COLUMNS) <= set(status.columns)
+            if include_ohlcv and source != "alpha_library"
+            and not set(OHLCV_COLUMNS) <= set(status.columns)
             else None
         )
         ohlcv_join = ohlcv_donor or daily_relation

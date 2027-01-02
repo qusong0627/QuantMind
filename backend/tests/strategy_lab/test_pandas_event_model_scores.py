@@ -227,9 +227,13 @@ def test_skip_missing_filters_model_ranking_after_digest_check(tmp_path):
         run(expected_signal_digest="0" * 64)
     with pytest.raises(ValueError, match="universe changed"):
         run(require_full_coverage=True)
-    provider.skipped_symbols[requested[1]] = "corporate_action_unverified:later mismatch"
-    with pytest.raises(ValueError, match="Unverified"):
-        run()
+    provider.skipped_symbols[requested[1]] = "skipped_flat_factor"
+    assert run().config["resolved_symbols"] == provider.symbols
+    for reason in ("corporate_action_unverified:later mismatch", "invalid_features_daily_is_st"):
+        provider.skipped_symbols[requested[1]] = reason
+        with pytest.raises(ValueError, match="Unverified") as error:
+            run()
+        assert f"{requested[1]}={reason}" in str(error.value)
 
 
 def test_event_no_scores_on_signal_days_is_an_error(tmp_path):

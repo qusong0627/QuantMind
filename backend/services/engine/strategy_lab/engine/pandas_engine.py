@@ -426,9 +426,19 @@ def run_pandas_backtest(
             missing = set(symbols) - allowed
             if (topk_spec and topk_spec.require_full_coverage) or not missing.issubset(skipped):
                 raise ValueError("strategy universe changed after QDB request validation")
-            # Later invalid evidence must not retroactively change earlier rankings.
-            if any(not skipped[s].startswith("missing_") for s in missing):
-                raise ValueError("Unverified historical status or corporate action in requested universe")
+            # Some providers report a flat-factor skip explicitly. Invalid
+            # evidence must still fail instead of changing earlier rankings.
+            unverified = [
+                symbol for symbol in sorted(missing)
+                if skipped[symbol] != "skipped_flat_factor"
+                and not skipped[symbol].startswith("missing_")
+            ]
+            if unverified:
+                sample = "; ".join(f"{symbol}={skipped[symbol]}" for symbol in unverified[:5])
+                raise ValueError(
+                    "Unverified historical status or corporate action in requested universe "
+                    f"({len(unverified)} symbols): {sample}"
+                )
             symbols = sorted(set(symbols) & allowed)
             if not symbols:
                 raise ValueError("No eligible symbols after QuantDB coverage checks")

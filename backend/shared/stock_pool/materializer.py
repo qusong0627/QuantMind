@@ -12,11 +12,14 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 from datetime import date
+from hashlib import sha256
 from pathlib import Path
 from collections.abc import Iterable, Sequence
+from uuid import uuid4
 
 from .constants import INSTRUMENT_FILE_PREFIX
 from .normalize import (
@@ -285,7 +288,12 @@ def write_instruments(
         seen.add(qs)
         lines.append(f"{qs}\t{start}\t{end}")
 
-    target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    tmp = target.with_name(f".{target.name}.{uuid4().hex}.tmp")
+    try:
+        tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        os.replace(tmp, target)
+    finally:
+        tmp.unlink(missing_ok=True)
     logger.info(
         "股票池 instruments 已物化 %s: %d symbols -> %s",
         pool_code,
@@ -329,6 +337,8 @@ def materialize_snapshot(
     *,
     start_date: date | str | None = None,
     end_date: date | str | None = None,
+    tenant_id: str | None = None,
+    user_id: str | None = None,
 ) -> str | None:
     """把 `PoolSnapshot` 物化成 Qlib instruments 文件，返回绝对路径。
 
@@ -341,10 +351,21 @@ def materialize_snapshot(
     if snapshot is None or snapshot.unfiltered or snapshot.is_empty:
         return None
     safe_code = _safe_name(getattr(snapshot, "code", None) or snapshot.pool_id or "pool")
+    symbols = list(snapshot.api_symbols or snapshot.symbols)
+    market = getattr(snapshot, "market", "CN")
+    if tenant_id is not None or user_id is not None:
+        # One owner, snapshot and date range per file. Concurrent backtests
+        # using a different snapshot must not overwrite this run's universe.
+        identity = [
+            tenant_id, user_id, snapshot.pool_id, market,
+            str(start_date or ""), str(end_date or ""), symbols,
+        ]
+        digest = sha256(json.dumps(identity, ensure_ascii=False).encode()).hexdigest()[:24]
+        safe_code = f"{safe_code[:64]}_{digest}"
     return write_instruments(
         safe_code,
-        list(snapshot.api_symbols or snapshot.symbols),
-        getattr(snapshot, "market", "CN"),
+        symbols,
+        market,
         start_date=start_date,
         end_date=end_date,
     )
