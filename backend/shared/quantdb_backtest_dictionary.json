@@ -1768,7 +1768,7 @@
     },
     "etf_factors": {
       "title": "ETF 因子",
-      "rel_dir": "6_ml_datasets/etf_factors",
+      "rel_dir": "4_bond_etf/etf_factors",
       "layout": "partition",
       "symbol_col": null,
       "date_col": null,

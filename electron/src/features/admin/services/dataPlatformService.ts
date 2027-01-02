@@ -141,6 +141,9 @@ export interface QuantDBDataset {
     layout: QuantDBLayout;
     rel_dir: string;
     note: string;
+    access?: string | null;
+    source?: 'remote' | 'local';
+    registered?: boolean;
     synced: boolean;
     files: number;
     size_mb: number;
@@ -702,13 +705,15 @@ class DataPlatformService {
         return this.unwrap(resp);
     }
 
-    async getQuantDBCatalog(): Promise<{
+    async getQuantDBCatalog(options?: { refresh?: boolean }): Promise<{
         data_dir: string;
+        catalog_source?: 'remote' | 'local';
         groups: QuantDBGroup[];
         datasets: QuantDBDataset[];
         timestamp: string;
     }> {
         const resp = await this.axiosInstance.get('/admin/data-platform/quantdb/catalog', {
+            params: options?.refresh ? { refresh: true } : undefined,
             timeout: 120000, // 目录统计需遍历数万个 parquet 文件
         });
         return this.unwrap(resp);

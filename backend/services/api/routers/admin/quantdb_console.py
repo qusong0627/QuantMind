@@ -66,13 +66,147 @@ def _now_iso() -> str:
 from backend.shared.quantdb_datasets import DATASETS, DatasetSpec, GROUPS  # noqa: E402
 
 _BY_NAME = {ds.dataset: ds for ds in DATASETS}
+_GROUP_BY_CAT: dict[str, dict[str, str]] = {g["category_id"]: g for g in GROUPS}
+_REMOTE_CATALOG_TTL_SECONDS = 60.0
+_remote_catalog_lock = threading.Lock()
+_remote_catalog_cache: dict[str, Any] = {
+    "ts": 0.0,
+    "source": "local",
+    "entries": None,
+}
+
+
+def _map_remote_layout(raw_layout: str, local_spec: DatasetSpec | None) -> str:
+    """将远端 SDK layout 映射为面板使用的三态 layout（partition/symbol/single）。"""
+    ly = str(raw_layout or "").strip().lower()
+    if ly in ("v2_daily_partition", "tick_shard", "partition"):
+        return "partition"
+    if local_spec is not None and local_spec.layout == "single":
+        return "single"
+    if ly == "single":
+        return "single"
+    return "symbol"
+
+
+def _resolve_catalog_entries(force_refresh: bool = False) -> tuple[str, list[dict[str, Any]], list[dict[str, str]]]:
+    """动态合并远端 client.data.datasets() 与本地元数据（60s 缓存，离线回退本地）。
+
+    返回 (catalog_source, entries, groups)：
+    - catalog_source: "remote" | "local"
+    - entries: [{"spec": DatasetSpec, "access": str|None, "source": "remote"|"local", "registered": bool}, ...]
+    - groups: GROUPS + 远端可能新增的 category 分组
+    """
+    now = time.monotonic()
+    with _remote_catalog_lock:
+        if (
+            not force_refresh
+            and _remote_catalog_cache["entries"] is not None
+            and (now - _remote_catalog_cache["ts"]) < _REMOTE_CATALOG_TTL_SECONDS
+        ):
+            return (
+                _remote_catalog_cache["source"],
+                _remote_catalog_cache["entries"],
+                _remote_catalog_cache["groups"],
+            )
+
+    remote_rows: list[dict[str, Any]] | None = None
+    try:
+        from backend.scripts.quantdb_daily_sync import _make_client
+
+        client = _make_client()
+        df = client.data.datasets()
+        if df is not None and len(df) > 0:
+            remote_rows = df.to_dict(orient="records")
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("quantdb remote catalog unavailable, falling back to static: %s", exc)
+
+    groups_map: dict[str, dict[str, str]] = {g["id"]: dict(g) for g in GROUPS}
+    entries: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    if remote_rows:
+        for row in remote_rows:
+            ds_name = str(row.get("dataset") or "").strip()
+            if not ds_name:
+                continue
+            seen.add(ds_name)
+            local = _BY_NAME.get(ds_name)
+            cat_id = str(row.get("category_id") or (local.category_id if local else "")).strip() or "other"
+            cat_dir = str(row.get("category_dir") or "").strip().strip("/")
+            group_info = _GROUP_BY_CAT.get(cat_id)
+            if group_info is not None:
+                group_id = group_info["id"]
+            elif local is not None:
+                group_id = local.group
+            else:
+                group_id = f"cat_{cat_id}"
+                if group_id not in groups_map:
+                    groups_map[group_id] = {
+                        "id": group_id,
+                        "name": cat_dir or f"分类 {cat_id}",
+                        "category_id": cat_id,
+                    }
+            rel_dir = f"{cat_dir}/{ds_name}" if cat_dir else (local.rel_dir if local else ds_name)
+            layout = _map_remote_layout(str(row.get("layout") or ""), local)
+            remote_name = str(row.get("name") or "").strip()
+            display_name = local.name if local is not None else (remote_name or ds_name)
+            note = local.note if local is not None else "远端动态发现的数据集（尚未接入本地同步配置）"
+            spec = DatasetSpec(
+                dataset=ds_name,
+                name=display_name,
+                category_id=cat_id,
+                group=group_id,
+                rel_dir=rel_dir,
+                layout=layout,  # type: ignore[arg-type]
+                note=note,
+            )
+            access_val = str(row.get("access") or "").strip() or None
+            entries.append({
+                "spec": spec,
+                "access": access_val,
+                "source": "remote",
+                "registered": local is not None,
+            })
+
+        # 保留远端未列出但本地已登记的数据集（避免存量本地文件从界面消失）
+        for local in DATASETS:
+            if local.dataset in seen:
+                continue
+            entries.append({
+                "spec": local,
+                "access": None,
+                "source": "local",
+                "registered": True,
+            })
+        catalog_source = "remote"
+    else:
+        for local in DATASETS:
+            entries.append({
+                "spec": local,
+                "access": None,
+                "source": "local",
+                "registered": True,
+            })
+        catalog_source = "local"
+
+    groups_list = list(groups_map.values())
+    with _remote_catalog_lock:
+        _remote_catalog_cache["ts"] = now
+        _remote_catalog_cache["source"] = catalog_source
+        _remote_catalog_cache["entries"] = entries
+        _remote_catalog_cache["groups"] = groups_list
+    return catalog_source, entries, groups_list
 
 
 def _spec(dataset: str) -> DatasetSpec:
     spec = _BY_NAME.get(dataset)
-    if spec is None:
-        raise HTTPException(status_code=400, detail=f"未知数据集: {dataset}")
-    return spec
+    if spec is not None:
+        return spec
+    _, entries, _ = _resolve_catalog_entries()
+    for entry in entries:
+        if entry["spec"].dataset == dataset:
+            return entry["spec"]
+    raise HTTPException(status_code=400, detail=f"未知数据集: {dataset}")
 
 
 def _data_dir() -> Path:
@@ -134,14 +268,16 @@ def _dataset_stats(spec: DatasetSpec, root: Path) -> dict[str, Any]:
     return stats
 
 
-def _build_catalog_payload(root: Path) -> dict[str, Any]:
-    """同步组装目录载荷（含全量磁盘扫盘）。
+def _build_catalog_payload(root: Path, force_refresh: bool = False) -> dict[str, Any]:
+    """同步组装目录载荷（动态合并远端目录 + 全量磁盘扫盘）。
 
     调用方必须经 asyncio.to_thread 执行，禁止在事件循环线程直接调用，
     否则单 worker 下 /health 会被长时间饿死并触发 watchdog 重启。
     """
+    catalog_source, entries, group_defs = _resolve_catalog_entries(force_refresh=force_refresh)
     items = []
-    for spec in DATASETS:
+    for entry in entries:
+        spec: DatasetSpec = entry["spec"]
         items.append({
             "dataset": spec.dataset,
             "name": spec.name,
@@ -150,11 +286,14 @@ def _build_catalog_payload(root: Path) -> dict[str, Any]:
             "layout": spec.layout,
             "rel_dir": spec.rel_dir,
             "note": spec.note,
+            "access": entry["access"],
+            "source": entry["source"],
+            "registered": entry["registered"],
             **_dataset_stats(spec, root),
         })
 
     groups = []
-    for g in GROUPS:
+    for g in group_defs:
         members = [it for it in items if it["group"] == g["id"]]
         groups.append({
             **g,
@@ -166,6 +305,7 @@ def _build_catalog_payload(root: Path) -> dict[str, Any]:
 
     return {
         "data_dir": str(root),
+        "catalog_source": catalog_source,
         "groups": groups,
         "datasets": items,
         "timestamp": _now_iso(),
@@ -173,11 +313,14 @@ def _build_catalog_payload(root: Path) -> dict[str, Any]:
 
 
 @router.get("/catalog")
-async def get_catalog(current_user: dict = Depends(require_admin)):
-    """返回数据集目录（按大类分组）+ 本地落盘统计。"""
+async def get_catalog(
+    refresh: bool = Query(False, description="是否忽略 60s 缓存强制拉取远端目录"),
+    current_user: dict = Depends(require_admin),
+):
+    """返回数据集目录（远端动态合并本地元数据 + 本地落盘统计）。"""
     try:
         root = _data_dir()
-        payload = await asyncio.to_thread(_build_catalog_payload, root)
+        payload = await asyncio.to_thread(_build_catalog_payload, root, refresh)
 
         return {
             "success": True,
@@ -1553,7 +1696,8 @@ async def get_remote_diff(
         raise HTTPException(status_code=503, detail=f"QuantDB SDK 不可用: {exc}") from None
 
     filter_names = [s.strip() for s in datasets.split(",") if s.strip()] if datasets else None
-    specs = [s for s in DATASETS if not filter_names or s.dataset in filter_names]
+    _, entries, _ = _resolve_catalog_entries()
+    specs = [e["spec"] for e in entries if not filter_names or e["spec"].dataset in filter_names]
 
     root = _data_dir()
 

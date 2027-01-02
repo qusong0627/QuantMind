@@ -768,7 +768,7 @@ class QlibDataBuilder:
 
         - 价格写成 ``未复权价 × 后复权因子``，``$factor`` 即该因子，
           保证 ``$close / $factor == 原始终价``，与 A 股口径一致；
-        - 因子来自 ``3_financial_data/etf_adjust_factors``（逐标每日累计因子），
+        - 因子来自 ``4_bond_etf/etf_adjust_factors``（兼容旧 ``3_financial_data/etf_adjust_factors``，逐标每日累计因子），
           缺文件/缺行时该标的按 1.0 处理（未复权）；
         - ``$change`` 用复权价计算，除息日分母自然换成参考价。
         """
@@ -797,10 +797,15 @@ class QlibDataBuilder:
                 """
             ).fetchdf()
 
-            # 后复权因子（逐标每日累计）：有则乘、无则 1.0
-            adj_glob = str(self._hub.data_dir / "3_financial_data/etf_adjust_factors/*.parquet")
+            # 后复权因子（逐标每日累计）：优先 4_bond_etf，兼容旧 3_financial_data；有则乘、无则 1.0
+            adj_dir = self._hub.data_dir / "4_bond_etf" / "etf_adjust_factors"
+            if not (adj_dir.is_dir() and next(adj_dir.glob("*.parquet"), None)):
+                legacy_adj_dir = self._hub.data_dir / "3_financial_data" / "etf_adjust_factors"
+                if legacy_adj_dir.is_dir() and next(legacy_adj_dir.glob("*.parquet"), None):
+                    adj_dir = legacy_adj_dir
             adj = pd.DataFrame()
-            if next((self._hub.data_dir / "3_financial_data" / "etf_adjust_factors").glob("*.parquet"), None):
+            if adj_dir.is_dir() and next(adj_dir.glob("*.parquet"), None):
+                adj_glob = str(adj_dir / "*.parquet")
                 adj = con.execute(
                     f"""
                     SELECT Symbol AS symbol, CAST(time AS DATE) AS d,

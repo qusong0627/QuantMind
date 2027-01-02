@@ -19,17 +19,17 @@ const { Text } = Typography;
 
 const JOB_POLL_INTERVAL_MS = 3000;
 
-const LAYOUT_LABELS: Record<QuantDBDataset['layout'], { text: string; color: string }> = {
-    partition: { text: '按日分区', color: 'blue' },
-    symbol: { text: '按标的', color: 'purple' },
-    single: { text: '单文件', color: 'default' },
+const LAYOUT_LABELS: Record<QuantDBDataset['layout'], { text: string; className: string }> = {
+    partition: { text: '按日分区', className: 'bg-indigo-50 text-indigo-600 border-indigo-100' },
+    symbol: { text: '按标的', className: 'bg-slate-100 text-slate-600 border-slate-200' },
+    single: { text: '单文件', className: 'bg-slate-50 text-slate-500 border-slate-200' },
 };
 
-const DIFF_STATUS_TAG: Record<string, { color: string; label: string }> = {
-    up_to_date: { color: 'green', label: '最新' },
-    updates_available: { color: 'orange', label: '有更新' },
-    not_synced: { color: 'default', label: '未同步' },
-    unknown: { color: 'default', label: '未知' },
+const DIFF_STATUS_TAG: Record<string, { label: string; className: string }> = {
+    up_to_date: { label: '最新', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+    updates_available: { label: '有更新', className: 'bg-amber-50 text-amber-700 border-amber-200' },
+    not_synced: { label: '未同步', className: 'bg-slate-100 text-slate-500 border-slate-200' },
+    unknown: { label: '未知', className: 'bg-slate-50 text-slate-400 border-slate-200' },
 };
 
 interface QuantDBCatalogPanelProps {
@@ -43,6 +43,7 @@ interface QuantDBCatalogPanelProps {
 export function QuantDBCatalogPanel({ connected, onPreview, refreshSignal = 0, embedded = false }: QuantDBCatalogPanelProps) {
     const [groups, setGroups] = useState<QuantDBGroup[]>([]);
     const [datasets, setDatasets] = useState<QuantDBDataset[]>([]);
+    const [catalogSource, setCatalogSource] = useState<'remote' | 'local' | null>(null);
     const [dataDir, setDataDir] = useState('');
     const [loading, setLoading] = useState(false);
     const [selected, setSelected] = useState<string[]>([]);
@@ -55,19 +56,25 @@ export function QuantDBCatalogPanel({ connected, onPreview, refreshSignal = 0, e
     const [diff, setDiff] = useState<QuantDBDiffResult | null>(null);
     const [diffLoading, setDiffLoading] = useState(false);
 
-    const loadCatalog = useCallback(async () => {
+    const loadCatalog = useCallback(async (forceRefresh = false) => {
         setLoading(true);
         try {
-            const resp = await dataPlatformService.getQuantDBCatalog();
-            // 仅过滤前端隐藏数据集（1分/5分/Tick）；债券/ETF 大类（含 etf_kline）必须正常展示与同步
+            const resp = await dataPlatformService.getQuantDBCatalog(
+                forceRefresh ? { refresh: true } : undefined,
+            );
+            // 仅过滤前端隐藏数据集（1分/5分/Tick）；债券/ETF 大类（含 etf_kline / etf_factors / etf_adjust_factors / etf_basic）正常展示
             const visibleDatasets = (resp.datasets ?? []).filter(
                 (d) => !HIDDEN_DATASETS.has(d.dataset),
             );
             setGroups(resp.groups ?? []);
             setDatasets(visibleDatasets);
+            setCatalogSource(resp.catalog_source ?? 'local');
             setDataDir(resp.data_dir ?? '');
             if (!hasAppliedDefaultSelection.current) {
-                setSelected(visibleDatasets.map((dataset) => dataset.dataset));
+                const registered = visibleDatasets.filter((d) => d.registered !== false);
+                const synced = registered.filter((d) => d.synced);
+                const defaults = synced.length > 0 ? synced : registered;
+                setSelected(defaults.map((dataset) => dataset.dataset));
                 hasAppliedDefaultSelection.current = true;
             }
         } catch (error: unknown) {
@@ -136,10 +143,12 @@ export function QuantDBCatalogPanel({ connected, onPreview, refreshSignal = 0, e
         }
     }, []);
 
-    // 下方目录实际展示的数据集名集合（已剔除隐藏大类/隐藏集），
+    // 下方目录实际展示且可同步的数据集名集合（剔除隐藏集与尚未接入本地同步配置的远端新增集），
     // 传给 diff 卡片做统计作用域，使上下两处口径一致。
     const visibleDatasetNames = useMemo(
-        () => (datasets.length > 0 ? new Set(datasets.map((d) => d.dataset)) : null),
+        () => (datasets.length > 0
+            ? new Set(datasets.filter((d) => d.registered !== false).map((d) => d.dataset))
+            : null),
         [datasets],
     );
 
@@ -198,7 +207,9 @@ export function QuantDBCatalogPanel({ connected, onPreview, refreshSignal = 0, e
     }, [diff]);
 
     const toggleGroup = (groupId: string, checked: boolean) => {
-        const names = (datasetsByGroup.get(groupId) ?? []).map((d) => d.dataset);
+        const names = (datasetsByGroup.get(groupId) ?? [])
+            .filter((d) => d.registered !== false)
+            .map((d) => d.dataset);
         setSelected(checked
             ? Array.from(new Set([...selected, ...names]))
             : selected.filter((n) => !names.includes(n)));
@@ -227,12 +238,24 @@ export function QuantDBCatalogPanel({ connected, onPreview, refreshSignal = 0, e
         {
             title: '数据集',
             dataIndex: 'name',
-            width: 190,
+            width: 220,
             align: 'center',
             render: (name: string, row) => (
-                <Space direction="vertical" size={0}>
-                    <Text strong>{name}</Text>
-                    <Text type="secondary" className="text-xs">{row.dataset}</Text>
+                <Space direction="vertical" size={2} align="center">
+                    <Space size={4} wrap className="justify-center">
+                        <Text strong className="text-slate-800">{name}</Text>
+                        {row.registered === false && (
+                            <Tag className="m-0 rounded-md border border-indigo-100 bg-indigo-50 px-1.5 text-[11px] leading-4 text-indigo-600">
+                                远端新增
+                            </Tag>
+                        )}
+                        {row.access === 'subscription' && (
+                            <Tag className="m-0 rounded-md border border-amber-200 bg-amber-50 px-1.5 text-[11px] leading-4 text-amber-700">
+                                订阅
+                            </Tag>
+                        )}
+                    </Space>
+                    <Text type="secondary" className="text-xs text-slate-400">{row.dataset}</Text>
                 </Space>
             ),
         },
@@ -242,8 +265,12 @@ export function QuantDBCatalogPanel({ connected, onPreview, refreshSignal = 0, e
             width: 100,
             align: 'center',
             render: (layout: QuantDBDataset['layout']) => {
-                const cfg = LAYOUT_LABELS[layout] || { text: '未知', color: 'default' };
-                return <Tag color={cfg.color}>{cfg.text}</Tag>;
+                const cfg = LAYOUT_LABELS[layout] || { text: '未知', className: 'bg-slate-50 text-slate-400 border-slate-200' };
+                return (
+                    <Tag className={`m-0 rounded-md border px-2 text-xs ${cfg.className}`}>
+                        {cfg.text}
+                    </Tag>
+                );
             },
         },
         {
@@ -255,9 +282,20 @@ export function QuantDBCatalogPanel({ connected, onPreview, refreshSignal = 0, e
                 const diffStatus = diffByDataset.get(row.dataset);
                 if (diffStatus) {
                     const cfg = DIFF_STATUS_TAG[diffStatus] || DIFF_STATUS_TAG.unknown;
-                    return <Tag color={cfg.color}>{cfg.label}</Tag>;
+                    return (
+                        <Tag className={`m-0 rounded-md border px-2 text-xs ${cfg.className}`}>
+                            {cfg.label}
+                        </Tag>
+                    );
                 }
-                return <Tag color={synced ? 'green' : 'default'}>{synced ? '已同步' : '未同步'}</Tag>;
+                const cls = synced
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-slate-100 text-slate-500 border-slate-200';
+                return (
+                    <Tag className={`m-0 rounded-md border px-2 text-xs ${cls}`}>
+                        {synced ? '已同步' : '未同步'}
+                    </Tag>
+                );
             },
         },
         {
@@ -313,10 +351,10 @@ export function QuantDBCatalogPanel({ connected, onPreview, refreshSignal = 0, e
 
     const headerExtra = (
         <Space>
-            <Text type="secondary" className="text-xs">
+            <Text type="secondary" className="text-xs text-slate-500">
                 {datasets.filter((d) => d.synced).length}/{datasets.length} 已同步 · {formatSize(totalSizeMb)}
             </Text>
-            <Button size="small" icon={<ReloadOutlined />} onClick={loadCatalog} loading={loading}>
+            <Button size="small" icon={<ReloadOutlined />} onClick={() => loadCatalog(true)} loading={loading}>
                 刷新
             </Button>
         </Space>
@@ -324,10 +362,23 @@ export function QuantDBCatalogPanel({ connected, onPreview, refreshSignal = 0, e
 
     const inner = (
         <>
-            {dataDir && (
-                <Text type="secondary" className="text-xs block mb-3">
-                    本地目录 <Text code>{dataDir}</Text>
-                </Text>
+            {(dataDir || catalogSource) && (
+                <Space wrap size="small" className="mb-3">
+                    {dataDir && (
+                        <Text type="secondary" className="text-xs text-slate-500">
+                            本地目录 <Text code>{dataDir}</Text>
+                        </Text>
+                    )}
+                    {catalogSource === 'remote' ? (
+                        <Tag className="m-0 rounded-md border border-emerald-200 bg-emerald-50 px-2 text-xs text-emerald-700">
+                            远端动态目录
+                        </Tag>
+                    ) : catalogSource === 'local' ? (
+                        <Tag className="m-0 rounded-md border border-slate-200 bg-slate-100 px-2 text-xs text-slate-600">
+                            本地静态兜底
+                        </Tag>
+                    ) : null}
+                </Space>
             )}
             {!embedded && <div className="mb-3 flex justify-end">{headerExtra}</div>}
 
@@ -346,21 +397,25 @@ export function QuantDBCatalogPanel({ connected, onPreview, refreshSignal = 0, e
                 defaultActiveKey={groups.length > 0 ? [groups[0].id] : []}
                 items={groups.map((group) => {
                     const members = datasetsByGroup.get(group.id) ?? [];
-                    const names = members.map((d) => d.dataset);
-                    const checkedCount = names.filter((n) => selected.includes(n)).length;
+                    const selectableNames = members.filter((d) => d.registered !== false).map((d) => d.dataset);
+                    const checkedCount = selectableNames.filter((n) => selected.includes(n)).length;
+                    const groupSizeMb = members.reduce((sum, d) => sum + (d.size_mb || 0), 0);
                     return {
                         key: group.id,
                         label: (
                             <Space onClick={(e) => e.stopPropagation()}>
                                 <Checkbox
-                                    checked={checkedCount > 0 && checkedCount === names.length}
-                                    indeterminate={checkedCount > 0 && checkedCount < names.length}
+                                    disabled={selectableNames.length === 0}
+                                    checked={checkedCount > 0 && checkedCount === selectableNames.length}
+                                    indeterminate={checkedCount > 0 && checkedCount < selectableNames.length}
                                     onChange={(e) => toggleGroup(group.id, e.target.checked)}
                                 >
-                                    <Text strong>{group.name}</Text>
+                                    <Text strong className="text-slate-800">{group.name}</Text>
                                 </Checkbox>
-                                <Tag>{members.filter((d) => d.synced).length}/{members.length} 已同步</Tag>
-                                <Text type="secondary" className="text-xs">{formatSize(group.size_mb)}</Text>
+                                <Tag className="m-0 rounded-md border border-slate-200 bg-slate-50 px-2 text-xs text-slate-600">
+                                    {members.filter((d) => d.synced).length}/{members.length} 已同步
+                                </Tag>
+                                <Text type="secondary" className="text-xs text-slate-500">{formatSize(groupSizeMb)}</Text>
                             </Space>
                         ),
                         children: (
@@ -376,11 +431,15 @@ export function QuantDBCatalogPanel({ connected, onPreview, refreshSignal = 0, e
                                     style: { cursor: 'pointer' },
                                 })}
                                 rowSelection={{
-                                    selectedRowKeys: selected.filter((n) => names.includes(n)),
+                                    selectedRowKeys: selected.filter((n) => selectableNames.includes(n)),
+                                    getCheckboxProps: (record) => ({
+                                        disabled: record.registered === false,
+                                        title: record.registered === false ? '远端新增数据集，尚未接入本地同步配置' : undefined,
+                                    }),
                                     onChange: (keys) => {
                                         const picked = keys as string[];
                                         setSelected([
-                                            ...selected.filter((n) => !names.includes(n)),
+                                            ...selected.filter((n) => !selectableNames.includes(n)),
                                             ...picked,
                                         ]);
                                     },
@@ -459,24 +518,22 @@ function SyncJobProgress({ job }: { job: QuantDBSyncJob }) {
             : job.status === 'cancelled'
                 ? '已取消'
                 : job.status;
-    const statusColor = job.status === 'completed'
-        ? 'green'
+    const statusTagClass = job.status === 'completed'
+        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
         : job.status === 'failed'
-            ? 'red'
-            : job.status === 'cancelled'
-                ? 'orange'
-                : job.status === 'cancelling'
-                    ? 'orange'
-                    : 'blue';
+            ? 'bg-red-50 text-red-700 border-red-200'
+            : job.status === 'cancelled' || job.status === 'cancelling'
+                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                : 'bg-indigo-50 text-indigo-600 border-indigo-100';
 
     return (
-        <div className="mt-4 p-3 bg-slate-50 rounded">
+        <div className="mt-4 p-3 bg-slate-50 border border-slate-200 rounded-xl">
             <Space direction="vertical" className="w-full" size="small">
                 <Space wrap>
-                    <Text strong>{job.job_id}</Text>
-                    <Tag color={statusColor}>{statusLabel}</Tag>
-                    {job.current && <Text type="secondary" className="text-xs">正在同步 {job.current}</Text>}
-                    {job.started_by && <Text type="secondary" className="text-xs">由 {job.started_by} 启动</Text>}
+                    <Text strong className="text-slate-800">{job.job_id}</Text>
+                    <Tag className={`m-0 rounded-md border px-2 text-xs ${statusTagClass}`}>{statusLabel}</Tag>
+                    {job.current && <Text type="secondary" className="text-xs text-slate-500">正在同步 {job.current}</Text>}
+                    {job.started_by && <Text type="secondary" className="text-xs text-slate-500">由 {job.started_by} 启动</Text>}
                 </Space>
                 <Progress
                     percent={percent}
@@ -484,16 +541,22 @@ function SyncJobProgress({ job }: { job: QuantDBSyncJob }) {
                     format={() => `${job.done}/${job.total}`}
                 />
                 <Space wrap size="small">
-                    <Tag color="blue">下载 {downloaded} 个文件</Tag>
-                    {failed.length > 0 && <Tag color="red">{failed.length} 个数据集失败</Tag>}
+                    <Tag className="m-0 rounded-md border border-indigo-100 bg-indigo-50 px-2 text-xs text-indigo-600">
+                        下载 {downloaded} 个文件
+                    </Tag>
+                    {failed.length > 0 && (
+                        <Tag className="m-0 rounded-md border border-red-200 bg-red-50 px-2 text-xs text-red-700">
+                            {failed.length} 个数据集失败
+                        </Tag>
+                    )}
                     {job.pg_fill && (
-                        <Tag color={job.pg_fill.status === 'ok' ? 'green' : 'orange'}>
+                        <Tag className={`m-0 rounded-md border px-2 text-xs ${job.pg_fill.status === 'ok' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
                             PG: {job.pg_fill.status}
                             {job.pg_fill.rows !== undefined && ` (${job.pg_fill.rows.toLocaleString()} 行)`}
                         </Tag>
                     )}
                     {job.qlib_cache && (
-                        <Tag color={job.qlib_cache.status === 'ok' ? 'green' : 'orange'}>
+                        <Tag className={`m-0 rounded-md border px-2 text-xs ${job.qlib_cache.status === 'ok' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
                             Qlib: {job.qlib_cache.status}
                         </Tag>
                     )}
@@ -501,18 +564,24 @@ function SyncJobProgress({ job }: { job: QuantDBSyncJob }) {
                 {/* Per-dataset results */}
                 {results.length > 0 && (
                     <div className="mt-1">
-                        <Text type="secondary" className="text-xs">数据集进度：</Text>
+                        <Text type="secondary" className="text-xs text-slate-500">数据集进度：</Text>
                         <div className="flex flex-wrap gap-1 mt-1">
-                            {results.map((r) => (
-                                <Tag
-                                    key={r.dataset}
-                                    color={r.status === 'synced' ? 'green' : r.status === 'up_to_date' ? 'blue' : 'red'}
-                                    className="text-xs"
-                                >
-                                    {r.dataset}
-                                    {r.downloaded > 0 && ` (+${r.downloaded})`}
-                                </Tag>
-                            ))}
+                            {results.map((r) => {
+                                const cls = r.status === 'synced'
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : r.status === 'up_to_date'
+                                        ? 'bg-indigo-50 text-indigo-600 border-indigo-100'
+                                        : 'bg-red-50 text-red-700 border-red-200';
+                                return (
+                                    <Tag
+                                        key={r.dataset}
+                                        className={`m-0 rounded-md border px-1.5 text-xs ${cls}`}
+                                    >
+                                        {r.dataset}
+                                        {r.downloaded > 0 && ` (+${r.downloaded})`}
+                                    </Tag>
+                                );
+                            })}
                         </div>
                     </div>
                 )}

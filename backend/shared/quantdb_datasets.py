@@ -46,8 +46,8 @@ DATASETS: tuple[DatasetSpec, ...] = (
     DatasetSpec("daily_backward", "日线后复权", "1", "kline", "1_kline_data/daily_backward", "partition", "当前价×复权因子，除权后整段回溯"),
     DatasetSpec("daily_unadjusted", "日线不复权", "1", "kline", "1_kline_data/daily_unadjusted", "partition", "原始价，撮合/涨跌停判定用"),
     DatasetSpec("index_daily", "指数日线", "1", "kline", "1_kline_data/index_daily", "partition", "主要指数日K走势"),
-    DatasetSpec("min5_kline", "5分钟线", "1", "kline", "1_kline_data/min5_kline", "symbol", "5 分钟级日内行情"),
-    DatasetSpec("min1_kline", "1分钟线", "1", "kline", "1_kline_data/min1_kline", "symbol", "体积大，按需同步"),
+    DatasetSpec("min5_kline", "5分钟线", "1", "kline", "1_kline_data/min5_kline", "partition", "5 分钟级日内行情（按日分区，兼容旧单标的文件）"),
+    DatasetSpec("min1_kline", "1分钟线", "1", "kline", "1_kline_data/min1_kline", "partition", "体积大，按需同步（按日分区，兼容旧单标的文件）"),
     DatasetSpec("tick_data", "Tick逐笔", "1", "kline", "1_kline_data/tick_data", "partition", "逐笔成交，流量消耗极高"),
     # 2 基础板块
     DatasetSpec("instrument_detail", "个股详情", "2", "base_sector", "2_base_sector/instrument_detail", "single", "152 列基本面快照"),
@@ -64,10 +64,11 @@ DATASETS: tuple[DatasetSpec, ...] = (
     DatasetSpec("per_share", "每股指标(TTM)", "3", "financial", "3_financial_data/per_share", "symbol", "TTM 每股收益/营收/现金流"),
     DatasetSpec("dividend_factors", "分红因子", "3", "financial", "3_financial_data/dividend_factors", "symbol", "历次分红送转因子"),
     DatasetSpec("holder_num", "股东户数", "3", "financial", "3_financial_data/holder_num", "symbol", "股东户数变化"),
-    DatasetSpec("etf_adjust_factors", "ETF复权因子", "3", "financial", "3_financial_data/etf_adjust_factors", "symbol", "ETF 复权因子（SDK 0.5.2 新增）"),
     # 4 债券/ETF
     DatasetSpec("etf_pcf", "ETF申赎清单", "4", "bond_etf", "4_bond_etf/etf_pcf", "symbol", "ETF 申购赎回清单"),
     DatasetSpec("etf_kline", "ETF日线", "4", "bond_etf", "4_bond_etf/etf_kline", "partition", "ETF 日线 OHLCV（回测/推理标的行情）"),
+    DatasetSpec("etf_adjust_factors", "ETF复权因子", "4", "bond_etf", "4_bond_etf/etf_adjust_factors", "symbol", "ETF 复权因子（已从 3_financial_data 迁移至 4_bond_etf）"),
+    DatasetSpec("etf_factors", "ETF因子", "4", "bond_etf", "4_bond_etf/etf_factors", "partition", "ETF 多维因子集（已从 6_ml_datasets 迁移至 4_bond_etf）"),
     DatasetSpec("convertible_bond", "可转债", "4", "bond_etf", "4_bond_etf/convertible_bond", "symbol", "可转债行情与条款"),
     # 5 技术衍生
     DatasetSpec("valuation", "估值", "5", "technical", "5_technical_derived/valuation", "partition", "PE/PB/市值"),
@@ -78,7 +79,6 @@ DATASETS: tuple[DatasetSpec, ...] = (
     DatasetSpec("l1_factors", "L1 因子", "6", "ml", "6_ml_datasets/l1_factors", "partition", "因子挖掘核心"),
     DatasetSpec("l1_l2_factors", "L1+L2 合并", "6", "ml", "6_ml_datasets/l1_l2_factors", "partition", "L1 与 L2 因子合并集"),
     DatasetSpec("factor_dictionary", "动态因子库", "6", "ml", "6_ml_datasets/factor_dictionary", "partition", "L1/L2/Alpha全量因子字典宽表（571列，schema随版本演进）"),
-    DatasetSpec("etf_factors", "ETF因子", "6", "ml", "6_ml_datasets/etf_factors", "partition", "ETF 多维因子集（SDK 0.5.2 新增）"),
 )
 
 _BY_NAME: dict[str, DatasetSpec] = {ds.dataset: ds for ds in DATASETS}

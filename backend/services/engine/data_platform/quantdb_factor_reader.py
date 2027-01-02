@@ -37,7 +37,7 @@ FACTOR_SOURCE_DIRS: dict[FactorSource, str] = {
     "l1_factors": "6_ml_datasets/l1_factors",
     "l1_l2_factors": "6_ml_datasets/l1_l2_factors",
     "factor_dictionary": "6_ml_datasets/factor_dictionary",
-    "etf_factors": "6_ml_datasets/etf_factors",
+    "etf_factors": "4_bond_etf/etf_factors",
     "alpha_library": "6_ml_datasets/alpha_library",
     "ccass_factors": "6_ml_datasets/ccass_factors",
     "south_factors": "6_ml_datasets/south_factors",
@@ -260,7 +260,13 @@ class QuantDBFactorReader:
         return source  # type: ignore[return-value]
 
     def source_path(self, source: str) -> Path:
-        return self.data_dir / FACTOR_SOURCE_DIRS[self.validate_source(source)]
+        validated = self.validate_source(source)
+        primary = self.data_dir / FACTOR_SOURCE_DIRS[validated]
+        if validated == "etf_factors" and not (primary.is_dir() and any(primary.glob("dt=*"))):
+            legacy = self.data_dir / "6_ml_datasets/etf_factors"
+            if legacy.is_dir() and any(legacy.glob("dt=*")):
+                return legacy
+        return primary
 
     def _files(self, source: str) -> list[Path]:
         root = self.source_path(source)

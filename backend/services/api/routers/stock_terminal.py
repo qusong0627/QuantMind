@@ -1151,11 +1151,28 @@ async def stock_minute_kline(
         from backend.services.engine.data_platform.quantdb_hub import QuantDBDataHub
 
         subdir = "min1_kline" if freq == "min1" else "min5_kline"
+        rel = f"1_kline_data/{subdir}"
+        hub = QuantDBDataHub(data_dir=_quantdb_dir())
+        all_dates = hub._partition_dates(rel)
+        if all_dates:
+            # 按日分区（新版布局）：仅读取最近 days 个交易日分区，避免扫描全历史
+            recent_dates = all_dates[-days:]
+            raw = hub._read_partitioned(
+                rel,
+                recent_dates,
+                where_sql="symbol = ?",
+                order_by="dt",
+                bind=[sym],
+            )
+            return hub._normalize_kline(raw) if not raw.empty else raw
+
+        # 回退兼容旧版单标的文件 {symbol}.parquet
         f = _quantdb_dir() / "1_kline_data" / subdir / f"{sym}.parquet"
         if not f.exists():
             return pd.DataFrame()
         try:
-            return pd.read_parquet(f)
+            raw = pd.read_parquet(f)
+            return hub._normalize_kline(raw) if not raw.empty else raw
         except Exception as exc:  # noqa: BLE001
             logger.warning("read %s/%s failed: %s", subdir, sym, exc)
             return pd.DataFrame()
@@ -1165,10 +1182,12 @@ async def stock_minute_kline(
     df = await asyncio.to_thread(_run)
     if df.empty:
         return {"success": True, "data": {"items": [], "available": False}}
-    df = df.sort_values("time").tail(days * 48)
+    bars_per_day = 240 if freq == "min1" else 48
+    ts_col = "trade_date" if "trade_date" in df.columns else "time"
+    df = df.sort_values(ts_col).tail(days * bars_per_day)
     items = [
         {
-            "date": str(r.get("time"))[:16].replace(" ", " "),
+            "date": str(r.get(ts_col))[:16].replace(" ", " "),
             "open": _safe_f(r.get("open")),
             "high": _safe_f(r.get("high")),
             "low": _safe_f(r.get("low")),

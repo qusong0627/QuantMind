@@ -10,8 +10,8 @@ QuantDB 数据中枢 — A 股所有数据读取的单一入口。
   data/quantdb/
     1_kline_data/daily_{forward,backward,unadjusted}/dt=YYYYMMDD/data.parquet
     1_kline_data/index_daily/dt=YYYYMMDD/data.parquet
-    1_kline_data/min1_kline/{symbol}.parquet
-    1_kline_data/min5_kline/{symbol}.parquet
+    1_kline_data/min1_kline/dt=YYYYMMDD/data.parquet (兼容旧 {symbol}.parquet)
+    1_kline_data/min5_kline/dt=YYYYMMDD/data.parquet (兼容旧 {symbol}.parquet)
     2_base_sector/instrument_detail/instrument_detail.parquet
     2_base_sector/sector_concept/sector_members.parquet
     2_base_sector/trading_calendar/
@@ -253,6 +253,31 @@ class QuantDBDataHub:
             self._local.conn_gen = self._dir_generation
         return self._local.duck_conn
 
+    def _resolve_etf_factors_rel(self) -> str:
+        """优先读取新路径 4_bond_etf/etf_factors，无分区时回退旧 6_ml_datasets/etf_factors。"""
+        primary = "4_bond_etf/etf_factors"
+        legacy = "6_ml_datasets/etf_factors"
+        if self._partition_dates(primary):
+            return primary
+        if self._partition_dates(legacy):
+            return legacy
+        return primary
+
+    def _resolve_etf_adjust_dir(self) -> Path:
+        """优先读取新路径 4_bond_etf/etf_adjust_factors，无文件时回退旧 3_financial_data/etf_adjust_factors。"""
+        primary = self.data_dir / "4_bond_etf" / "etf_adjust_factors"
+        if primary.is_dir() and next(primary.glob("*.parquet"), None) is not None:
+            return primary
+        legacy = self.data_dir / "3_financial_data" / "etf_adjust_factors"
+        if legacy.is_dir() and next(legacy.glob("*.parquet"), None) is not None:
+            return legacy
+        return primary
+
+    def _view_rel_path(self, view: str) -> str | None:
+        if view == "qdb_etf_factors":
+            return self._resolve_etf_factors_rel()
+        return self._VIEW_REL_MAP.get(view)
+
     def _mount_views(self, conn, force: bool = False) -> None:
         """为分区数据创建 DuckDB 视图（懒加载，首次查询时才读文件）。
 
@@ -276,7 +301,7 @@ class QuantDBDataHub:
             "qdb_features_daily": "6_ml_datasets/features_daily",
             "qdb_margin_trading": "2_base_sector/margin_trading",
             "qdb_l1_l2_factors": "6_ml_datasets/l1_l2_factors",
-            "qdb_etf_factors": "6_ml_datasets/etf_factors",
+            "qdb_etf_factors": self._resolve_etf_factors_rel(),
         }
         # l1_factors has mixed format (flat files + partitioned dirs); only read partitioned dirs
         l1_dir = dd / "6_ml_datasets" / "l1_factors"
@@ -304,12 +329,12 @@ class QuantDBDataHub:
                 logger.warning("创建 DuckDB 视图 %s 失败: %s", view_name, exc)
 
         # 非分区 per-symbol parquet 视图（无 dt= Hive 分区）
+        etf_adj_dir = self._resolve_etf_adjust_dir()
         per_symbol_views = {
-            "qdb_hsgt_north_daily": "2_base_sector/hsgt_north/daily_freq/*.parquet",
-            "qdb_etf_adjust_factors": "3_financial_data/etf_adjust_factors/*.parquet",
+            "qdb_hsgt_north_daily": dd / "2_base_sector/hsgt_north/daily_freq/*.parquet",
+            "qdb_etf_adjust_factors": etf_adj_dir / "*.parquet",
         }
-        for view_name, parquet_rel in per_symbol_views.items():
-            glob_path = dd / parquet_rel
+        for view_name, glob_path in per_symbol_views.items():
             glob_dir = str(glob_path).replace("\\", "/")
             if next(glob_path.parent.glob("*.parquet"), None) is None:
                 continue  # 目录为空则跳过
@@ -351,7 +376,7 @@ class QuantDBDataHub:
         "qdb_l1_l2_factors": "6_ml_datasets/l1_l2_factors",
         "qdb_l1_factors": "6_ml_datasets/l1_factors",
         "qdb_alpha_library": "6_ml_datasets/alpha_library",
-        "qdb_etf_factors": "6_ml_datasets/etf_factors",
+        "qdb_etf_factors": "4_bond_etf/etf_factors",
     }
 
     def _exact_conn(self):
@@ -468,7 +493,7 @@ class QuantDBDataHub:
         分区。columns 传入时做列裁剪（只 SELECT symbol + 指定列），避免宽表
         （l2/l1 等 100+ 列）整表扫描。返回 DataFrame（含 rn 过滤后的最新行）。
         """
-        rel = self._VIEW_REL_MAP.get(view)
+        rel = self._view_rel_path(view)
         if rel is None:
             return pd.DataFrame()
         dates = self._partition_dates(rel)
@@ -533,7 +558,7 @@ class QuantDBDataHub:
         范围内的分区文件（替代原 ``FROM qdb_xxx WHERE dt BETWEEN ...`` 冷扫全分区）。
         columns 传入时做列裁剪。返回含 dt 列（YYYYMMDD 整数）的 DataFrame。
         """
-        rel = self._VIEW_REL_MAP.get(view)
+        rel = self._view_rel_path(view)
         if rel is None:
             return pd.DataFrame()
         start = date(int(str(start_dt)[:4]), int(str(start_dt)[4:6]), int(str(start_dt)[6:8]))
@@ -630,7 +655,7 @@ class QuantDBDataHub:
         """从 ``4_bond_etf/etf_kline`` 读取 ETF 日线并应用复权口径。
 
         ETF 原始分区只有不复权价；``qfq`` / ``hfq`` 用
-        ``3_financial_data/etf_adjust_factors/{symbol}.parquet`` 的累计后复权因子：
+        ``4_bond_etf/etf_adjust_factors/{symbol}.parquet``（兼容旧 ``3_financial_data``）的累计后复权因子：
         - hfq: raw * factor
         - qfq: raw * factor / latest_factor（锚定最新价，与股票 daily_forward 一致）
         缺因子文件/行时按因子 1.0 处理（等价不复权）。
@@ -650,12 +675,7 @@ class QuantDBDataHub:
         if adjust not in ("qfq", "hfq") or df.empty or "trade_date" not in df.columns:
             return df
         try:
-            adj_path = (
-                self.data_dir
-                / "3_financial_data"
-                / "etf_adjust_factors"
-                / f"{symbol}.parquet"
-            )
+            adj_path = self._resolve_etf_adjust_dir() / f"{symbol}.parquet"
             if not adj_path.exists():
                 return df
             adj = pd.read_parquet(adj_path, columns=["time", "adj_factor"])
@@ -759,13 +779,38 @@ class QuantDBDataHub:
     def fetch_minute_kline(
         self,
         symbol: str,
-        start: date,
-        end: date,
+        start: date | None = None,
+        end: date | None = None,
         *,
         freq: str = "1min",
     ) -> pd.DataFrame:
-        """读取分钟 K 线（单文件 per-symbol parquet）。"""
+        """读取分钟 K 线：优先按日分区 ``dt=YYYYMMDD/data.parquet``，回退旧单标的文件。
+
+        新版远端 schema 为 ``symbol, time, open, high, low, close, volume(int64), amount``；
+        旧单标的文件无 ``symbol`` 列且含 ``volinstock``/``forwardfactor``。
+        """
         subdir = "min1_kline" if freq == "1min" else "min5_kline"
+        rel = f"1_kline_data/{subdir}"
+        dates = self._partition_dates(rel, start, end)
+        if dates:
+            df = self._read_partitioned(
+                rel,
+                dates,
+                where_sql="symbol = ?",
+                order_by="dt",
+                bind=[symbol],
+            )
+            if df.empty:
+                return df
+            df = self._normalize_kline(df)
+            if "trade_date" in df.columns:
+                df = df.sort_values("trade_date").reset_index(drop=True)
+            return df
+
+        # 目录存在任意 dt= 分区说明已切到新布局，此时查询窗口为空不应误回退到过期单标的文件
+        if self._partition_dates(rel):
+            return pd.DataFrame()
+
         file_path = self.data_dir / "1_kline_data" / subdir / f"{symbol}.parquet"
         if not file_path.exists():
             return pd.DataFrame()
@@ -773,9 +818,10 @@ class QuantDBDataHub:
         df = pd.read_parquet(file_path)
         if "time" in df.columns:
             df["time"] = pd.to_datetime(df["time"])
-            # 日期范围过滤
-            mask = (df["time"].dt.date >= start) & (df["time"].dt.date <= end)
-            df = df.loc[mask]
+            if start is not None:
+                df = df.loc[df["time"].dt.date >= start]
+            if end is not None:
+                df = df.loc[df["time"].dt.date <= end]
 
         return self._normalize_kline(df)
 
@@ -1347,13 +1393,13 @@ class QuantDBDataHub:
         """场内 ETF 全量清单（列：symbol, weight）。
 
         来源优先级（全部本地读，零流量）：
-        1. ``6_ml_datasets/etf_factors`` 最新分区：与 ETF 训练因子表严格对齐；
+        1. ``4_bond_etf/etf_factors`` 最新分区（兼容旧 ``6_ml_datasets/etf_factors``）：与 ETF 训练因子表严格对齐；
         2. ``4_bond_etf/etf_kline`` 最新分区：当前仍在交易的 ETF；
         3. ``4_bond_etf/etf_pcf/etf_components.parquet`` 去重 EtfCode：离线兜底，
            含已退市标的，仅在前两者都缺失时使用。
         """
         candidates = [
-            "6_ml_datasets/etf_factors",
+            self._resolve_etf_factors_rel(),
             "4_bond_etf/etf_kline",
         ]
         for rel in candidates:

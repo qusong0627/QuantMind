@@ -20,6 +20,9 @@ MINIMAL_ML_DAYS = 30
 # 回测强依赖 features_daily.is_st（历史 ST 状态），且全量体积很小（约 2MB/天），
 # 因此「最小数据」模式必须保留 features_daily 全量历史，只裁剪其余庞大因子/训练数据集。
 ML_REQUIRED_FULL_DATASETS = frozenset({"features_daily"})
+# etf_factors 远端已迁移至 4_bond_etf（group=bond_etf），但全量约 2.7GB，
+# 「最小数据」模式仍需按最近 N 天裁剪，防止误拉历史。
+EXTRA_MINIMAL_TRIMMED_DATASETS = frozenset({"etf_factors"})
 POLICY_REL_PATH = Path("_meta") / "sync_policy.json"
 
 
@@ -32,7 +35,7 @@ def ml_dataset_names() -> set[str]:
 
 def ml_trimmed_dataset_names() -> set[str]:
     """「最小数据」模式下允许按最近 N 天裁剪的庞大 ML/因子数据集（保留 features_daily）。"""
-    return ml_dataset_names() - ML_REQUIRED_FULL_DATASETS
+    return (ml_dataset_names() | EXTRA_MINIMAL_TRIMMED_DATASETS) - ML_REQUIRED_FULL_DATASETS
 
 
 def policy_path(root: Path) -> Path:
