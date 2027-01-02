@@ -657,12 +657,12 @@ def _filter_signal_rows(
                 }
                 for symbol in inferred_sell_symbols
             ]
-        if strategy_type in _TOPK_STYLE_STRATEGIES and current_symbols and n_drop > 0:
+        if strategy_type in _TOPK_STYLE_STRATEGIES and current_symbols:
             buy_candidates = [
                 row
                 for row in buy_candidates
                 if str(row.get("symbol") or "").strip().upper() not in current_symbols
-            ][: len(sell_candidates)]
+            ]
     else:
         inferred = True
         ranked = sorted_rows[:topk]
@@ -688,8 +688,6 @@ def _filter_signal_rows(
             for row in ranked
             if str(row.get("symbol") or "").strip().upper() not in current_symbols
         ]
-        if current_symbols and n_drop > 0:
-            buy_pool = buy_pool[: len(sell_candidates)]
         buy_candidates = buy_pool
 
     return {
@@ -807,23 +805,18 @@ def _build_execution_plan_from_signals(
     sequential_budget = buy_budget
 
     raw_buy_candidates = signal_plan["buy_candidates"]
-    if positions and signal_plan["n_drop"] == 0 and (
+    if positions and (
         signal_plan["inferred"] or signal_plan["strategy_type"] in _TOPK_STYLE_STRATEGIES
     ):
         # 只有整笔退出才能释放名额，T+1 锁定及部分卖出仍占仓位。
+        # 按真实 TopK 缺口补位（满仓时等价于 exits，不突破 n_drop 轮换上限；
+        # 若此前被风控卖出产生缺口，则一并补足缺口 + 本轮卖出名额）。
         exits = sum(order["quantity"] >= order["current_volume"] for order in sell_orders)
         slots = max(0, signal_plan["topk"] - len(positions) + exits)
         raw_buy_candidates = [
             row for row in raw_buy_candidates
             if str(row.get("symbol") or "").strip().upper() not in positions
         ][:slots]
-    if positions and signal_plan["n_drop"] > 0:
-        # T+1 不可卖或缺价时没有实际卖单，不能仍按候选卖出数新增持仓。
-        if (
-            signal_plan["inferred"]
-            or signal_plan["strategy_type"] in _TOPK_STYLE_STRATEGIES
-        ):
-            raw_buy_candidates = raw_buy_candidates[: len(sell_orders)]
     valid_candidates: list[dict[str, Any]] = []
     for row in raw_buy_candidates:
         symbol = str(row.get("symbol") or "").strip().upper()

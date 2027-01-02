@@ -69,7 +69,8 @@ def test_manual_topk_reads_code_dropout_and_limits_rotation(explicit_buys):
     assert "n_drop" not in strategy["parameters"]
     assert plan["summary"]["n_drop"] == 10
     assert len(plan["sell_orders"]) == 10
-    assert len(plan["buy_orders"]) == 10
+    # 持仓 45 / topk 50（缺口 5）+ 本轮卖出 10 = 15 只买入
+    assert len(plan["buy_orders"]) == 15
     # 卖出分数最低的 10 只，保留其余 35 只。
     assert {order["symbol"] for order in plan["sell_orders"]} == {
         p["symbol"] for p in account["positions"][-10:]
@@ -104,7 +105,8 @@ def test_manual_topk_resolves_ratio_before_explicit_count():
         account_snapshot=account,
     )
     assert plan["summary"]["n_drop"] == 10
-    assert len(plan["sell_orders"]) == len(plan["buy_orders"]) == 10
+    assert len(plan["sell_orders"]) == 10
+    assert len(plan["buy_orders"]) == 15
 
 
 @pytest.mark.parametrize("explicit", [False, True])
@@ -144,7 +146,8 @@ def test_manual_topk_limits_explicit_sell_signals():
         strategy_params={"strategy_type": "standard_topk", "topk": 50, "n_drop": 10},
         account_snapshot=account,
     )
-    assert len(plan["sell_orders"]) == len(plan["buy_orders"]) == 10
+    assert len(plan["sell_orders"]) == 10
+    assert len(plan["buy_orders"]) == 15
 
 
 def test_manual_topk_does_not_buy_when_dropout_sells_are_unavailable():
@@ -157,8 +160,66 @@ def test_manual_topk_does_not_buy_when_dropout_sells_are_unavailable():
         account_snapshot=account,
     )
     assert plan["sell_orders"] == []
+    # 持仓 45 / topk 50，T+1 锁定的 10 只不可卖，但允许补足真实缺口 5 只。
+    assert len(plan["buy_orders"]) == 5
+    assert len(plan["skipped_items"]) == 10
+
+
+def test_manual_topk_does_not_overbuy_when_full_and_sells_locked():
+    rows, account = _topk_rotation_case()
+    # 补齐到满仓 50/50 且全部 T+1 锁定 -> 不可超买
+    extra_positions = [
+        {
+            "symbol": f"{600100 + i}.SH",
+            "volume": 1000,
+            "available_volume": 0,
+            "last_price": 10.0,
+            "market_value": 10_000.0,
+        }
+        for i in range(5)
+    ]
+    for position in account["positions"]:
+        position["available_volume"] = 0
+    account["positions"].extend(extra_positions)
+    plan = _build_execution_plan_from_signals(
+        signal_rows=rows,
+        strategy_params={"strategy_type": "standard_topk", "topk": 50, "n_drop": 10},
+        account_snapshot=account,
+    )
+    assert plan["sell_orders"] == []
     assert plan["buy_orders"] == []
     assert len(plan["skipped_items"]) == 10
+
+
+def test_manual_topk_refills_risk_exit_gap_plus_rotation():
+    # topk=10, n_drop=2；被风控卖出 4 只后仅剩 6 只持仓，本轮卖出 2 只 -> 买入 6 只（4 补位 + 2 轮换）
+    positions = [
+        {
+            "symbol": f"{600000 + i}.SH",
+            "volume": 1000,
+            "available_volume": 1000,
+            "last_price": 10.0,
+            "market_value": 10_000.0,
+        }
+        for i in range(6)
+    ]
+    signal_rows = [
+        {"symbol": f"{600000 + i}.SH", "fusion_score": 1.0 - i / 100, "expected_price": 10.0}
+        for i in range(4)
+    ] + [
+        {"symbol": f"{601000 + i}.SH", "fusion_score": 0.9 - i / 100, "expected_price": 10.0}
+        for i in range(6)
+    ] + [
+        {"symbol": f"{600000 + i}.SH", "fusion_score": -1.0 - i, "expected_price": 10.0}
+        for i in range(4, 6)
+    ]
+    plan = _build_execution_plan_from_signals(
+        signal_rows=signal_rows,
+        strategy_params={"strategy_type": "standard_topk", "topk": 10, "n_drop": 2},
+        account_snapshot={"available_cash": 100_000.0, "positions": positions},
+    )
+    assert len(plan["sell_orders"]) == 2
+    assert len(plan["buy_orders"]) == 6
 
 
 def test_manual_topk_initial_purchase_is_not_limited_to_dropout_count():
@@ -172,7 +233,7 @@ def test_manual_topk_initial_purchase_is_not_limited_to_dropout_count():
     assert len(plan["buy_orders"]) == 50
 
 
-def test_manual_topk_does_not_buy_when_existing_topk_holdings_are_unchanged():
+def test_manual_topk_refills_gap_when_existing_topk_holdings_are_unchanged():
     rows, account = _topk_rotation_case()
     account["positions"] = account["positions"][:6]
     plan = _build_execution_plan_from_signals(
@@ -181,7 +242,8 @@ def test_manual_topk_does_not_buy_when_existing_topk_holdings_are_unchanged():
         account_snapshot=account,
     )
     assert plan["sell_orders"] == []
-    assert plan["buy_orders"] == []
+    # 缺口 44 只，全部来自 Top50 非持仓标的（且受现金预算约束，<= 44 只）
+    assert len(plan["buy_orders"]) == 44
 
 
 def test_manual_strategy_config_is_parsed_without_executing_code():
@@ -232,7 +294,8 @@ async def test_manual_preview_uses_code_limit_and_rejects_previous_uncapped_hash
     }
     preview = await service.build_execution_preview(**args)
     assert preview["strategy_context"]["strategy_params"]["n_drop"] == 10
-    assert len(preview["sell_orders"]) == len(preview["buy_orders"]) == 10
+    assert len(preview["sell_orders"]) == 10
+    assert len(preview["buy_orders"]) == 15
 
     # 模拟修复前仅使用 parameters 生成的 39 卖 / 44 买预案。
     old_plan = _build_execution_plan_from_signals(
